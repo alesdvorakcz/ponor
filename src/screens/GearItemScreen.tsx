@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View, useColorScheme, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -18,6 +18,7 @@ import { formatDiveDate } from '../format/display';
 import { t, useT } from '../i18n';
 import { completeGearPick, forgetGearPick } from '../navigation/gearPick';
 import { backToSettings } from '../navigation/leaveScreen';
+import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -88,7 +89,13 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
     mode === 'create' || gearId === undefined ? null : (items.find((candidate) => candidate.id === gearId) ?? null);
 
   const [draft, setDraft] = useState<GearDraft>(() => draftFor(item));
-  if (draft.sourceId !== (item?.id ?? null)) setDraft(draftFor(item));
+  // What the page opened with, and what there is to lose is measured against: a sync can bring a newer
+  // row under it, and that is nothing the diver wrote.
+  const [openedWith, setOpenedWith] = useState<GearDraft>(draft);
+  if (draft.sourceId !== (item?.id ?? null)) {
+    setDraft(draftFor(item));
+    setOpenedWith(draftFor(item));
+  }
 
   const [refused, setRefused] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -98,15 +105,30 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  const leave = () => {
-    if (token !== undefined) forgetGearPick(token);
+  const leaveFreely = useDiscardGuard({
+    dirty: draft.name !== openedWith.name || draft.type !== openedWith.type,
+    subject: 'gear',
+    editing: mode === 'edit',
+  });
+  /** The way out once something is written: at that moment the page still holds all of it. */
+  const done = () => {
+    leaveFreely();
     backToSettings();
   };
+
+  // Forgotten once the page has gone, however it went, and not on *‹ Cancel*: that asks now, and a
+  // page that was kept still owes the dive form its item.
+  useEffect(
+    () => () => {
+      if (token !== undefined) forgetGearPick(token);
+    },
+    [token],
+  );
 
   if (mode === 'edit' && item === null) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-        <BackControl styles={styles} onPress={leave} />
+        <BackControl styles={styles} onPress={backToSettings} />
         <View style={styles.centerFill}>
           {/* Said only once the list has answered, and which sentence depends on `error`: a gear list
               that could not be read says so rather than claiming the item was deleted. */}
@@ -171,11 +193,13 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
         if (item === null) {
           // A new item takes the name and the type as typed; `changes()` set both.
           const created = await createGearItem(db, { name: patch.name ?? null, type: patch.type ?? null });
-          if (token !== undefined) completeGearPick(token, created.id);
-          else backToSettings();
+          if (token !== undefined) {
+            leaveFreely();
+            completeGearPick(token, created.id);
+          } else done();
         } else {
           await updateGearItem(db, item.id, { ...patch, ...extra });
-          backToSettings();
+          done();
         }
       },
       () => setSaveError(t('gear.saveFailed')),
@@ -193,7 +217,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
         void run(
           async () => {
             await softDeleteGearItem(db, item.id);
-            backToSettings();
+            done();
           },
           () => setDeleteError(t('gear.deleteFailed')),
         );
@@ -207,7 +231,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <BackControl styles={styles} onPress={leave} />
+      <BackControl styles={styles} onPress={backToSettings} />
       <ScrollView
         style={styles.formScroll}
         contentContainerStyle={styles.formScrollContent}
@@ -295,8 +319,10 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
       </ScrollView>
 
       {saveError !== null && (
-        <View style={styles.gearNotice}>
-          <Text style={styles.gearNoticeText}>{saveError}</Text>
+        <View style={styles.pageColumn}>
+          <View style={styles.gearNotice}>
+            <Text style={styles.gearNoticeText}>{saveError}</Text>
+          </View>
         </View>
       )}
 

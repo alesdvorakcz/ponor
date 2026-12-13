@@ -34,6 +34,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { readImportFile } from '../domain/import/registry';
 import { suuntoJsonImporter } from '../domain/import/suunto';
 import { type ImportedDive } from '../domain/import/types';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { openAddProfile } from '../navigation/profilePick';
 import { notify } from '../platform/notify';
 import { pickImportFile } from '../platform/pickImportFiles';
@@ -68,6 +69,11 @@ import DiveDetailScreen, { conditionTiles } from './DiveDetailScreen';
 // hook, so it needs the same module mock rather than a render prop.
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
+// The window (#143). A phone unless a test says otherwise; the arithmetic stays real.
+jest.mock('../hooks/useWideLayout', () => ({
+  ...jest.requireActual('../hooks/useWideLayout'),
+  useWindowLayout: jest.fn(() => ({ wide: false, rail: 'none', pane: 393 })),
+}));
 // The unit preference (§3), mocked per module exactly as `useDives` is above and for the
 // same reason: it is a live database read, and this screen must be renderable in either
 // system without one. Left on its own default, `metric`, by every test that does not care
@@ -3314,5 +3320,85 @@ describe('a computed figure, explained', () => {
     const t = await show(target({ waterTempC: 19 }));
     expect(t.queryByRole('button', { name: /^Water temp/ })).toBeNull();
     expect(t.queryByRole('button', { name: /^Duration/ })).toBeNull();
+  });
+});
+
+describe('two columns (#143)', () => {
+  const windowed = useWindowLayout as jest.Mock;
+  const pane = (width: number) => windowed.mockReturnValue({ wide: true, rail: 'full', pane: width });
+  const styles = makeStyles('light');
+  const wearing = (t: RenderResult, style: unknown) =>
+    t.root?.queryAll((n) => [n.props?.style].flat(5).includes(style as never)) ?? [];
+  /** The cluster labels a column holds, top to bottom. */
+  const labels = (column: { queryAll: (by: (n: never) => boolean) => { children: unknown[] }[] }) =>
+    column
+      .queryAll(((n: { type: string; props: Record<string, unknown> }) => n.type === 'Text' && [n.props.style].flat(5).includes(styles.detailClusterTitle as never)) as never)
+      .map((n) => n.children.join(''));
+
+  /** A dive with something in every group the page can draw. */
+  const FULL = dive({
+    id: 'full',
+    timeIn: '09:42',
+    durationMin: 47,
+    siteName: 'Kotelna',
+    centerName: 'Nautica',
+    maxDepthM: 28.4,
+    avgDepthM: 16.7,
+    features: ['wreck'],
+    entry: 'boat',
+    waterTempC: 19,
+    tanks: [tank()],
+    suit: 'wet',
+    weightsKg: 6,
+    buddy: 'Jana',
+    rating: 4,
+    notes: 'A quiet morning.',
+    importDevice: 'Suunto D5',
+  });
+
+  afterEach(() => {
+    windowed.mockReturnValue({ wide: false, rail: 'none', pane: 393 });
+  });
+
+  it('splits the same groups, and nothing is added or left out', async () => {
+    const one = textIn(await renderDetailTree(FULL));
+    pane(880);
+    const t = await renderDetailTree(FULL);
+    const columns = wearing(t, styles.detailColumn);
+    expect(columns.map((column) => labels(column as never))).toEqual([
+      ['On this dive', 'Conditions', 'Site & centre', 'Notes'],
+      ['Date & time', 'Depth & duration', 'Gas & cylinders', 'Equipment & people'],
+    ]);
+    expect([...textIn(t)].sort()).toEqual([...one].sort());
+  });
+
+  it('keeps one column in a pane of 879, and beside the list until the list’s width is there too', async () => {
+    pane(879);
+    expect(wearing(await renderDetailTree(FULL), styles.detailColumn)).toHaveLength(0);
+    pane(880 + 371);
+    stubDives({ dives: [FULL], numbers: new Map(), error: undefined });
+    expect(wearing(await render(<DiveDetailScreen id="full" besideList />), styles.detailColumn)).toHaveLength(0);
+    pane(880 + 372);
+    expect(wearing(await render(<DiveDetailScreen id="full" besideList />), styles.detailColumn)).toHaveLength(2);
+  });
+
+  // The left one would be empty: a bare dive reads better as the one column it is.
+  it('keeps one column for a dive with nothing for the left one', async () => {
+    pane(1060);
+    const bare = dive({ id: 'bare', siteName: null, centerName: null, maxDepthM: 12 });
+    expect(wearing(await renderDetailTree(bare), styles.detailColumn)).toHaveLength(0);
+  });
+
+  it('is 912 wide in two columns and the page’s 640 in one, its top row with it', async () => {
+    const widths = async () => {
+      const t = await renderDetailTree(FULL);
+      const [bar] = wearing(t, styles.detailTopBar);
+      const scroll = t.root!.queryAll((n) => n.props?.contentContainerStyle !== undefined)[0];
+      return [bar!.props.style, scroll!.props.contentContainerStyle].map((style) => StyleSheet.flatten(style as never)['maxWidth' as never]);
+    };
+    pane(1060);
+    expect(await widths()).toEqual([912, 912]);
+    pane(700);
+    expect(await widths()).toEqual([640, 640]);
   });
 });

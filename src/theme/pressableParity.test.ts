@@ -214,6 +214,7 @@ const EXEMPTIONS: Record<string, readonly Exemption[]> = {
   'src/components/MapLayersSheet.tsx': ['scrim'],
   'src/components/ActionsSheet.tsx': ['scrim'],
   'src/screens/AddProfileGas.tsx': ['scrim'],
+  'src/components/AppRail.tsx': ['scrim'],
   'src/components/FormField.tsx': ['focus'],
   'src/screens/DiveFormGasFields.tsx': ['focus'],
   'src/components/DateTimeField.tsx': ['held'],
@@ -277,6 +278,7 @@ describe('every Pressable says what a press does (#5)', () => {
    */
   it('marks every row that leaves for a page or another app', () => {
     const UNMARKED: Record<string, string> = {
+      'src/components/AppRail.tsx': 'the rail (#143): the tabs themselves and New dive, controls as the bar’s tabs and the list’s + are',
       'src/screens/DivesScreen.tsx': 'a list (pick 2 B); the capsule’s search glyph, the + and the account offer’s button are controls',
       'src/screens/SearchScreen.tsx': 'a list: what the search found (pick 2 B)',
       'src/screens/SiteDivesScreen.tsx': 'a list: every dive at a place (pick 2 B)',

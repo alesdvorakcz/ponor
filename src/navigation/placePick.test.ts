@@ -6,6 +6,7 @@ import {
   forgetPlacePick,
   openPlacePicker,
   placePickRequest,
+  placePickSettled,
   type PlacePickRequest,
 } from './placePick';
 
@@ -119,4 +120,14 @@ it('firstParam reads a route param sent as one string or as several', () => {
   expect(firstParam('a')).toBe('a');
   expect(firstParam(['a', 'b'])).toBe('a');
   expect(firstParam(undefined)).toBeUndefined();
+});
+
+// The half-written new site under a match's own page asks this before it asks the diver (#143).
+it('says whether a pick has been answered, which a token it never saw has not', () => {
+  openPlacePicker(request());
+  const token = pushedToken();
+  expect(placePickSettled(token)).toBe(false);
+  completePlacePick(token, { id: 's1', name: 'Vis' }, 3);
+  expect(placePickSettled(token)).toBe(true);
+  expect(placePickSettled('never-seen')).toBe(false);
 });

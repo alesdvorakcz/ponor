@@ -20,6 +20,7 @@ import {
 import { type Certification } from '../domain/types';
 import { t, useT } from '../i18n';
 import { backToSettings } from '../navigation/leaveScreen';
+import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -107,6 +108,8 @@ function draftFor(certification: Certification | null): CertificationDraft {
   };
 }
 
+const CERTIFICATION_FIELDS: readonly (keyof CertificationFields)[] = ['agency', 'course', 'cardNumber', 'issuedOn', 'expiresOn'];
+
 export interface CertificationScreenProps {
   /**
    * `'create'` writes a new card, `'edit'` writes the one `certificationId` names.
@@ -168,9 +171,20 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
   // effect-plus-setState round trip it replaces (which this repo's lint config rejects
   // outright). See `CertificationDraft` for what the gate is keyed on and why.
   const [draft, setDraft] = useState<CertificationDraft>(() => draftFor(certification));
+  // What the page opened with, and what there is to lose is measured against: a sync can bring a newer
+  // row under it, and that is nothing the diver wrote.
+  const [openedWith, setOpenedWith] = useState<CertificationDraft>(draft);
   if (draft.sourceId !== (certification?.id ?? null)) {
     setDraft(draftFor(certification));
+    setOpenedWith(draftFor(certification));
   }
+
+  const leaveFreely = useDiscardGuard({
+    // An emptied box holds what an untouched one does.
+    dirty: CERTIFICATION_FIELDS.some((field) => (draft[field] ?? '') !== (openedWith[field] ?? '')),
+    subject: 'certification',
+    editing: mode === 'edit',
+  });
 
   // The one refusal this screen can state (`certificationRefusal`), under the row it is about
   // — §0.6: "a field error is text, not a field. Muted, trailing, under the row it belongs
@@ -244,6 +258,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
         // Save is a no-op there rather than a write that advances §7's clock over nothing.
         await updateCertification(db, certification.id, refusal.stored);
       }
+      leaveFreely();
       backToSettings();
     } catch {
       setSaveError(saveErrorMessage());
@@ -265,6 +280,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
       // deletion to the diver's other devices. Every read already filters on it, so the card
       // leaves the wallet at once.
       await softDeleteCertification(db, certification.id);
+      leaveFreely();
       backToSettings();
     } catch {
       setDeleteError(deleteErrorMessage());
@@ -382,8 +398,10 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
       {/* A sibling of the footer rather than scroll content, so it is visible without
           scrolling exactly as the control that produced it is. */}
       {saveError !== null && (
-        <View style={styles.certificationNotice}>
-          <Text style={styles.certificationNoticeText}>{saveError}</Text>
+        <View style={styles.pageColumn}>
+          <View style={styles.certificationNotice}>
+            <Text style={styles.certificationNoticeText}>{saveError}</Text>
+          </View>
         </View>
       )}
 

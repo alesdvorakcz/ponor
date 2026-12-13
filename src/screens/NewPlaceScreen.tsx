@@ -70,9 +70,10 @@ import {
 } from '../format/display';
 import { positionRefusalSentence } from '../format/positionRefusal';
 import { displayNumber, displayValueFor, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
+import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
-import { completePlacePick, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
+import { completePlacePick, placePickSettled, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
 import { openPositionPicker } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition } from '../platform/location';
@@ -406,6 +407,9 @@ function PlaceForm({
   const alive = useRef(true);
   const leaving = useRef(false);
   const inFlight = useRef(false);
+  // Which press of Save counts, and whether it has got as far as the row.
+  const attempt = useRef(0);
+  const writing = useRef(false);
   const asking = useRef(false);
   useEffect(() => {
     alive.current = true;
@@ -496,6 +500,42 @@ function PlaceForm({
   const everyone = suggesting && diver && choice === 'everyone';
   const wreck = siteTypes.includes('wreck');
 
+  // The note of a suggestion (`changed`, below, is the rest of it).
+  const [note, setNote] = useState('');
+  /**
+   * Everything the page takes, as one value to hold against what it opened with: the picker's name, a
+   * pin from the map and the dive's water are on the page already then, and none of them is the diver's
+   * work here. An empty row for another name holds nothing, and who sees a place is a change only to a
+   * place that exists.
+   */
+  const written = JSON.stringify([
+    name,
+    position,
+    [salinity, waterBody, entry, siteTypes, suitableFor, depth, altitude, wreckName, wreckYear],
+    altNames.filter((other) => other.trim() !== ''),
+    [address, website, phone, email, openingHours, services, agencies],
+    description,
+    note,
+    editing ? picked : null,
+  ]);
+  const [openedWith] = useState(written);
+  const dirty = written !== openedWith;
+  const leaveFreely = useDiscardGuard({
+    dirty,
+    subject: kind,
+    editing: editing || suggesting,
+    // A save still waiting for its check or its lookup is taken back, and Save can be pressed again; one
+    // that is writing cannot be, and closes the page under the question.
+    onAsk: () => {
+      if (!inFlight.current || writing.current) return;
+      attempt.current += 1;
+      release();
+    },
+    // Only where there is a pick to answer: Edit and Suggest have no token, and neither has a picker
+    // opened by its bare address, which settles the empty one when it closes.
+    decided: () => token !== '' && placePickSettled(token),
+  });
+
   const groupProps = (group: PlaceGroup) => ({
     expanded: opened[group],
     onToggle: (expanded: boolean) => setOpened((current) => ({ ...current, [group]: expanded })),
@@ -541,11 +581,23 @@ function PlaceForm({
   };
   // Back to the form with the place, closing this page and the picker — or, with no request left
   // to answer (Review Focus 3), just this page.
-  const deliver = (pick: PlacePick) => leave(() => (request === null ? router.back() : completePlacePick(token, pick, 2)));
-  const back = () => leave(() => router.back());
+  const deliver = (pick: PlacePick) =>
+    leave(() => {
+      leaveFreely();
+      if (request === null) router.back();
+      else completePlacePick(token, pick, 2);
+    });
+  // With something written the diver is asked first, and the page has to be the same page if the
+  // answer is no: so it is not claimed here.
+  const back = () => {
+    if (leaving.current) return;
+    if (dirty) router.back();
+    else leave(() => router.back());
+  };
 
   const release = () => {
     inFlight.current = false;
+    writing.current = false;
     setSaving(false);
   };
 
@@ -656,7 +708,6 @@ function PlaceForm({
   // from the row it opened on — the diver's own version of it since #55. The country is the page's
   // answer for its position, so a moved pin can carry the new one; an unanswered lookup says nothing
   // rather than clearing it.
-  const [note, setNote] = useState('');
   const changed: Record<string, unknown> =
     suggesting && place !== null
       ? suggestionFields(kind, place, {
@@ -694,6 +745,7 @@ function PlaceForm({
   const send = async () => {
     if (leaving.current || inFlight.current || place === null || publicPlace === null || nothingToSave) return;
     inFlight.current = true;
+    writing.current = true;
     setSaving(true);
     setFailed(false);
     setSavedNotQueued(false);
@@ -724,7 +776,10 @@ function PlaceForm({
     // meanwhile: *sent* when a suggestion was queued, *saved* when only the diver's version was.
     markSuggestionSent(place.id, queued ? 'sent' : 'saved');
     if (!alive.current) return;
-    leave(() => router.back());
+    leave(() => {
+      leaveFreely();
+      router.back();
+    });
   };
 
   const save = async () => {
@@ -734,6 +789,9 @@ function PlaceForm({
     // place would be written *Only me* without their choosing it (PR #127's review).
     if (!resolved || leaving.current || inFlight.current || asking.current || !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null })) return;
     inFlight.current = true;
+    const mine = ++attempt.current;
+    /** Closed, left or taken back while the press was waiting: nothing is written. */
+    const over = () => !alive.current || leaving.current || mine !== attempt.current;
     setSaving(true);
     setFailed(false);
     // Both halves or neither — `position` holds a whole point or none.
@@ -748,14 +806,14 @@ function PlaceForm({
       addressAnswer = { address: trimmedAddress, country: await addressPending.current.answer };
       // Closed, or `‹ Back` pressed while the lookup was out: nothing is written, as after the twin
       // check below — a community row cannot be deleted once it exists (§5).
-      if (!alive.current || leaving.current) return;
+      if (over()) return;
     }
 
     // Not in Edit: the place exists, and duplicates are the admin's to merge (§10).
     if (!editing && kind === 'site' && matches.length === 0) {
       const found = await findSiteTwins(trimmed, others, at);
       // Closed, or `‹ Back` pressed while the check was out: nothing is written.
-      if (!alive.current || leaving.current) return;
+      if (over()) return;
       if (found.length > 0) {
         setMatches(found);
         return release();
@@ -768,6 +826,7 @@ function PlaceForm({
     // `pending`) is not the phone's to restate — and a guest has no chips, so never.
     const editSharing = sharing === null || sharing === startingChoice ? null : placeStatus;
     let id: string;
+    writing.current = true;
     try {
       if (kind === 'site') {
         const facts = siteFactsFor(at, others);

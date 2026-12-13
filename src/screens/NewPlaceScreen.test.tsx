@@ -21,9 +21,10 @@ import { SUPPORT_EMAIL } from '../domain/support';
 import { type OwnField, type OwnFieldState } from '../domain/ownVersion';
 import { takeSuggestionSent } from '../domain/suggestion';
 import { type OwnVersion } from '../domain/types';
+import { useDiscardGuard, type DiscardGuard } from '../hooks/useDiscardGuard';
 import { setActiveLanguage } from '../i18n';
 import { en } from '../i18n/en';
-import { completePlacePick, placePickRequest, type DiveContext, type PlacePickRequest } from '../navigation/placePick';
+import { completePlacePick, placePickRequest, placePickSettled, type DiveContext, type PlacePickRequest } from '../navigation/placePick';
 import { openPositionPicker, type PositionPickRequest } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition, type PositionOutcome } from '../platform/location';
@@ -42,6 +43,10 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(() => ({ token: 'tok', name: 'Lom Leštinka' })),
   useFocusEffect: jest.fn(),
 }));
+// The question before something half-written is left, at its own seam: `useDiscardGuard.test.tsx` runs it
+// against the real router. What is this page's is what counts as written, and when it may go freely.
+const mockLeaveFreely = jest.fn();
+jest.mock('../hooks/useDiscardGuard', () => ({ useDiscardGuard: jest.fn(() => mockLeaveFreely) }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
 jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn(() => false) }));
 jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
@@ -50,6 +55,7 @@ jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
 // with what.
 jest.mock('../navigation/placePick', () => ({
   placePickRequest: jest.fn(),
+  placePickSettled: jest.fn(() => false),
   completePlacePick: jest.fn(),
   firstParam: jest.requireActual('../navigation/placePick').firstParam,
   pointFromParams: jest.requireActual('../navigation/placePick').pointFromParams,
@@ -83,6 +89,8 @@ jest.mock('../platform/geocode', () => ({ countryFor: jest.fn(), countryForAddre
 jest.mock('../navigation/positionPick', () => ({ openPositionPicker: jest.fn() }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 
+/** What the page last told the guard. */
+const guard = () => (useDiscardGuard as jest.Mock).mock.lastCall![0] as DiscardGuard;
 const mockParams = useLocalSearchParams as jest.MockedFunction<typeof useLocalSearchParams>;
 const mockUseAuthSession = useAuthSession as jest.MockedFunction<typeof useAuthSession>;
 const mockRequest = placePickRequest as jest.MockedFunction<typeof placePickRequest>;
@@ -2016,6 +2024,8 @@ it('‹ Back while Save waits for the address lookup writes nothing', async () =
   await enterAddress(t, 'Otok Vis, Kut 12');
   await press(t, 'Save centre');
   await press(t, 'Go back');
+  // The address was typed, so the page is asked about, and the question takes the waiting save back.
+  await act(async () => guard().onAsk!());
   await act(async () => answer.resolve('HR'));
   expect(mockAddCenter).not.toHaveBeenCalled();
   expect(mockComplete).not.toHaveBeenCalled();
@@ -3147,5 +3157,160 @@ describe('a suspended diver', () => {
     await t.rerender(<NewPlaceScreen kind="site" />);
     expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
     expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: false, disabled: true });
+  });
+});
+
+// --- Leaving it half-written (#143) ---------------------------------------------------------------
+
+describe('what there is to lose', () => {
+  // The picker hands the typed name over, the map a pin, the dive its water: none of it is this page's.
+  it('is nothing on a page as it opened, whatever it was handed', async () => {
+    mockParams.mockReturnValue({ token: 'tok', name: 'Lom Leštinka', latitude: '43.06', longitude: '16.18' } as never);
+    mockRequest.mockReturnValue(request({ dive: diveAt }));
+    await showSite();
+    expect(guard()).toMatchObject({ dirty: false, subject: 'site', editing: false });
+  });
+
+  it.each<[string, (t: RenderResult) => Promise<void>]>([
+    ['a name', (t) => type(t, 'Name', 'Lom Leština')],
+    ['a position', (t) => locateAt(t)],
+    ['another name', async (t) => {
+      await expand(t, 'Other names');
+      await typeOtherName(t, 0, 'Leština');
+    }],
+    ['a type', async (t) => {
+      await expand(t, 'The site');
+      await press(t, 'Site type: Wreck');
+    }],
+  ])('is %s', async (_name, put) => {
+    const t = await showSite();
+    await put(t);
+    expect(guard().dirty).toBe(true);
+  });
+
+  it('goes again when the field is put back', async () => {
+    const t = await showSite();
+    await type(t, 'Name', 'Lom');
+    await type(t, 'Name', 'Lom Leštinka');
+    expect(guard().dirty).toBe(false);
+    // A second empty row for another name holds nothing.
+    await expand(t, 'Other names');
+    await press(t, 'Add another name');
+    expect(guard().dirty).toBe(false);
+  });
+
+  it('is a centre’s contact too', async () => {
+    mockParams.mockReturnValue({ token: 'tok', name: 'Nautica Vis' });
+    mockRequest.mockReturnValue(request({ kind: 'center' }));
+    const t = await showCenter();
+    expect(guard()).toMatchObject({ dirty: false, subject: 'center' });
+    await type(t, 'Address', 'Otok Vis, Kut 12');
+    expect(guard().dirty).toBe(true);
+  });
+
+  // Who sees a place that does not exist yet is not work; on a place that does, it is a change.
+  it('is who sees it only where that changes a place', async () => {
+    mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } }, resolved: true } as never);
+    const created = await showSite();
+    await press(created, 'Who sees it: Only me');
+    expect(guard().dirty).toBe(false);
+    const edited = await showEdit(siteRow());
+    expect(guard()).toMatchObject({ dirty: false, editing: true });
+    await press(edited, 'Who sees it: Only me');
+    expect(guard().dirty).toBe(true);
+  });
+
+  it('is a suggestion’s note', async () => {
+    mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } }, resolved: true } as never);
+    const t = await showSuggest(publicSite());
+    expect(guard()).toMatchObject({ dirty: false, subject: 'site', editing: true });
+    await type(t, 'Note', 'The pin is in a field.');
+    expect(guard().dirty).toBe(true);
+  });
+});
+
+describe('leaving it', () => {
+  it('goes freely once it is saved, before the screens close', async () => {
+    mockLeaveFreely.mockImplementationOnce(() => expect(mockComplete).not.toHaveBeenCalled());
+    const t = await showSite();
+    await type(t, 'Name', 'Lom');
+    await press(t, 'Save site');
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes freely once a correction is saved', async () => {
+    mockLeaveFreely.mockImplementationOnce(() => expect(router.back).not.toHaveBeenCalled());
+    const t = await showSuggest(publicSite());
+    await type(t, 'Name', 'Blue Hole North');
+    await press(t, 'Save for me');
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  // *‹ Back* asks, and *Keep editing* must leave a page that can still be saved.
+  it('is as it was after a ‹ Back that was taken back', async () => {
+    const t = await showSite();
+    await type(t, 'Name', 'Lom');
+    await press(t, 'Go back');
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(mockLeaveFreely).not.toHaveBeenCalled();
+    await press(t, 'Save site');
+    expect(mockAddSite).toHaveBeenCalledTimes(1);
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+  });
+
+  // *What you've filled in won't be saved* has to be true while it is on screen, and a place shared
+  // with everyone cannot be taken back (§5).
+  it('takes back a save that was still waiting, and can be saved again', async () => {
+    const checked = deferred<SiteTwin[]>();
+    mockTwins.mockReturnValueOnce(checked.promise);
+    const t = await showSite();
+    await type(t, 'Name', 'Lom');
+    await press(t, 'Save site');
+    expect(has(t, 'Saving…')).toBe(true);
+    await act(async () => guard().onAsk!());
+    await act(async () => checked.resolve([]));
+    expect(mockAddSite).not.toHaveBeenCalled();
+    await press(t, 'Save site');
+    expect(mockAddSite).toHaveBeenCalledTimes(1);
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+  });
+
+  // Once the row is being written there is nothing to take back, and a second one must not follow it.
+  it('does not take back a save that is writing', async () => {
+    const written = deferred<string>();
+    mockAddSite.mockReturnValue(written.promise);
+    const t = await showSite();
+    await type(t, 'Name', 'Lom');
+    await press(t, 'Save site');
+    await act(async () => guard().onAsk!());
+    await act(async () => onPressOf(labelled(t, 'Saving…'))());
+    await act(async () => written.resolve('new-id'));
+    expect(mockAddSite).toHaveBeenCalledTimes(1);
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+  });
+
+  // *Use this site* on a near-match's page closes this one under it: that was the answer.
+  it('is decided once the pick it was opened for has been answered', async () => {
+    await showSite();
+    expect(guard().decided!()).toBe(false);
+    (placePickSettled as jest.Mock).mockReturnValueOnce(true);
+    expect(guard().decided!()).toBe(true);
+    expect(placePickSettled).toHaveBeenCalledWith('tok');
+  });
+
+  // Edit and Suggest answer no pick, so they have no token, and a picker opened by a bare address and
+  // closed again settles that very one for good (review of PR #172).
+  it('is never decided on a page that was opened for no pick', async () => {
+    (placePickSettled as jest.Mock).mockReturnValue(true);
+    try {
+      mockParams.mockReturnValue({});
+      mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } }, resolved: true } as never);
+      await showEdit(siteRow());
+      expect(guard().decided!()).toBe(false);
+    } finally {
+      (placePickSettled as jest.Mock).mockReturnValue(false);
+    }
   });
 });

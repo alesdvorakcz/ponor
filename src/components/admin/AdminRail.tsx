@@ -25,27 +25,27 @@ export function AdminRail({ view, onSelect, onBack, counts }: AdminRailProps) {
   const styles = makeStyles(scheme);
   const ink = themeFor(scheme);
   return (
-    <View style={styles.adminRail} accessibilityRole="navigation" accessibilityLabel={t('admin.rail.spoken')}>
+    <View style={[styles.rail, styles.adminRail]} accessibilityRole="navigation" accessibilityLabel={t('admin.rail.spoken')}>
       <View>
-        <View style={styles.adminRailHead}>
-          <Text style={styles.adminRailTitle}>{t('admin.rail.title')}</Text>
+        <View style={styles.railHead}>
+          <Text style={styles.railTitle}>{t('admin.rail.title')}</Text>
           <Text style={styles.adminRailKicker}>{t('admin.rail.kicker')}</Text>
         </View>
-        <View style={styles.adminRailRows}>
+        <View style={styles.railRows}>
           {ADMIN_VIEWS.map((entry) => {
             const selected = entry === view;
             const count = counts?.[entry];
             return (
               <Pressable
                 key={entry}
-                style={pressedStyle(styles, 'row', [styles.adminRailRow, selected && styles.adminRailRowSelected])}
+                style={pressedStyle(styles, 'row', [styles.railRow, selected && styles.railRowSelected])}
                 onPress={() => onSelect(entry)}
                 accessibilityRole="button"
                 accessibilityLabel={t(`admin.rail.${entry}`)}
                 accessibilityState={{ selected }}
               >
                 <AdminGlyph name={entry} color={selected ? ink.fg : ink.fgMuted} />
-                <Text style={selected ? styles.adminRailRowLabelSelected : styles.adminRailRowLabel}>
+                <Text style={selected ? styles.railRowLabelSelected : styles.railRowLabel}>
                   {t(`admin.rail.${entry}`)}
                 </Text>
                 {count !== undefined && <Text style={styles.adminRailRowCount}>{t('admin.rail.count', { count })}</Text>}
@@ -55,7 +55,7 @@ export function AdminRail({ view, onSelect, onBack, counts }: AdminRailProps) {
         </View>
       </View>
       <Pressable
-        style={pressedStyle(styles, 'row', [styles.adminRailRow, styles.adminRailBack])}
+        style={pressedStyle(styles, 'row', [styles.railRow, styles.adminRailBack])}
         onPress={onBack}
         accessibilityRole="button"
         accessibilityLabel={t('admin.rail.back')}

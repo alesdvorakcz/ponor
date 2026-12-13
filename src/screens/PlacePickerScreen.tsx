@@ -539,12 +539,14 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
           </Text>
         </View>
       )}
-      <SearchField
-        scheme={scheme}
-        value={query}
-        onChangeText={setQuery}
-        placeholder={t(kind === 'site' ? 'picker.searchSites' : 'picker.searchCenters')}
-      />
+      <View style={styles.pageColumn}>
+        <SearchField
+          scheme={scheme}
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t(kind === 'site' ? 'picker.searchSites' : 'picker.searchCenters')}
+        />
+      </View>
       <View style={styles.pickerPills}>
         <Pressable
           style={styles.pickerNearMe}

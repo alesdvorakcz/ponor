@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useSheetCard } from './sheetCard';
 
 /**
  * **A confirmation as an iOS action sheet** (issue #54, the owner's board): over the dimmed page,
@@ -35,6 +36,7 @@ export function ConfirmSheet({
   onClose: () => void;
 }) {
   const styles = makeStyles(scheme);
+  const card = useSheetCard(styles);
   const insets = useSafeAreaInsets();
   const acted = useRef(false);
   useEffect(() => {
@@ -50,7 +52,7 @@ export function ConfirmSheet({
         accessibilityLabel={t('common.close')}
       />
       {/* 8 in from the sides as the sheet's neighbours are, and above the home indicator. */}
-      <View style={[styles.confirmSheet, { bottom: Math.max(8, insets.bottom) }]} accessibilityViewIsModal>
+      <View style={[styles.confirmSheet, { bottom: Math.max(8, insets.bottom) }, card]} accessibilityViewIsModal>
         <View style={styles.confirmSheetGroup}>
           <Text style={styles.confirmSheetLine}>{line}</Text>
           <View style={styles.confirmSheetDivider} />

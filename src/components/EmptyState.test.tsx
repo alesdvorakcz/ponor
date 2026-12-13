@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-lib
 import { Dimensions, StyleSheet } from 'react-native';
 
 import { UNIT_SYSTEMS } from '../format/units';
+import { useWideLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { themeFor } from '../theme/resolve';
@@ -19,6 +20,7 @@ import { depthScale } from '../theme/tokens';
 import { EmptyState } from './EmptyState';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+jest.mock('../hooks/useWideLayout', () => ({ ...jest.requireActual('../hooks/useWideLayout'), useWideLayout: jest.fn(() => false) }));
 
 function nodesIn(t: RenderResult) {
   return t.root ? [t.root, ...t.root.queryAll(() => true)] : [];
@@ -448,5 +450,62 @@ describe('in Czech', () => {
 
     const imperial = await render(<EmptyState scheme="dark" system="imperial" onPress={() => {}} />);
     expect(textIn(imperial)).toContain('červená mizí v 20 ft, modrá drží i za 131 ft — škála sleduje světlo');
+  });
+});
+
+// **Side by side in a wide window** (#143, the owner's pick 3 B): what Ponor is, and what to do, both
+// on screen at once, in a window too low to hold the one over the other.
+describe('in a wide window', () => {
+  const wide = useWideLayout as jest.Mock;
+  beforeEach(() => wide.mockReturnValue(true));
+  afterEach(() => wide.mockReturnValue(false));
+
+  const halves = (t: RenderResult) => {
+    const styles = makeStyles('dark');
+    const find = (style: unknown) => nodesIn(t).find((n) => [n.props?.style].flat(5).includes(style as never));
+    return { teach: find(styles.emptyStateTeach), act: find(styles.emptyStateAct) };
+  };
+  const within = (half: ReturnType<typeof halves>['teach'], node: unknown) => half?.queryAll((n) => n === node).length === 1;
+
+  it('teaches on the left and acts on the right', async () => {
+    const t = await render(<EmptyState scheme="dark" system="metric" onPress={() => {}} onAccount={() => {}} />);
+    const { teach, act: acts } = halves(t);
+    expect(within(teach, markIn(t))).toBe(true);
+    expect(within(acts, actionIn(t))).toBe(true);
+    expect(within(acts, buttonNamed(t, 'Sign in or create an account'))).toBe(true);
+    expect(within(teach, actionIn(t))).toBe(false);
+    expect(teaches(t)).toEqual({ reasons: true, mark: true, legend: true, promise: true });
+  });
+
+  it('says what a phone says', async () => {
+    const two = await render(<EmptyState scheme="dark" system="metric" onPress={() => {}} onAccount={() => {}} />);
+    const said = linesIn(two);
+    wide.mockReturnValue(false);
+    const one = await render(<EmptyState scheme="dark" system="metric" onPress={() => {}} onAccount={() => {}} />);
+    expect([...said].sort()).toEqual([...linesIn(one)].sort());
+  });
+
+  it('offers no account to a diver who has one', async () => {
+    const t = await render(<EmptyState scheme="dark" system="metric" onPress={() => {}} />);
+    expect(within(halves(t).act, actionIn(t))).toBe(true);
+    expect(linesIn(t)).not.toContain('Better with an account');
+    expect(linesIn(t)).not.toContain('or');
+  });
+
+  // Nothing is pinned and nothing is trimmed: the button is beside the lesson, never under it, and a
+  // window too low for either half scrolls the two as one page.
+  it('scrolls both halves together, and never teaches less', async () => {
+    const t = await render(<EmptyState scheme="dark" system="metric" onPress={() => {}} onAccount={() => {}} />);
+    expect(insideScroll(t, markIn(t))).toBe(true);
+    expect(insideScroll(t, actionIn(t))).toBe(true);
+    await measure(t, { viewport: 300, footerY: 700 });
+    expect(teaches(t)).toEqual({ reasons: true, mark: true, legend: true, promise: true });
+  });
+
+  it('stands in a measure of its own, the scroll as wide as the page', async () => {
+    const t = await render(<EmptyState scheme="dark" system="metric" onPress={() => {}} />);
+    const scroll = scrollNode(t);
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle).maxWidth).toBe(892);
+    expect(StyleSheet.flatten(scroll.props.style)?.maxWidth).toBeUndefined();
   });
 });

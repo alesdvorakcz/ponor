@@ -5,8 +5,8 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
-import { TextInput } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { Alert, TextInput } from 'react-native';
+import { useFocusEffect, usePreventRemove } from 'expo-router';
 
 import { getDiveSite } from '../db/catalogue';
 import { updateDive } from '../db/dives';
@@ -343,6 +343,26 @@ describe('a dive at a site with a start pressure and nothing else', () => {
     expect(findTextInput(t, 'Max depth')?.props?.value).toBe('24');
     expect(findTextInput(t, 'End pressure')?.props?.value).toBe('70');
     expect(findTextInput(t, 'Duration')).toBeDefined();
+  });
+
+  // The dive exists and stays as it was, so it is the changes that would go (#143; until then this
+  // page asked *Discard this dive?* about a dive in the logbook).
+  it('asks about the changes on the way out, and not about the dive', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    let held: ((event: { repeat: () => void }) => void) | undefined;
+    (usePreventRemove as jest.Mock).mockImplementation((prevent: boolean, callback: typeof held) => {
+      if (prevent) held = callback;
+      return () => {};
+    });
+    try {
+      const t = await renderFill(startedOnly(), recordsEverything());
+      await typeInto(t, 'Max depth', '24');
+      await act(async () => held!({ repeat: jest.fn() }));
+      expect(alert.mock.calls[0]!.slice(0, 2)).toEqual(['Discard your changes?', 'This dive will stay as it was.']);
+    } finally {
+      alert.mockRestore();
+      (usePreventRemove as jest.Mock).mockImplementation(() => () => {});
+    }
   });
 
   it('asks a sidemount pair only for the side missing its reading', async () => {

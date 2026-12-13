@@ -29,10 +29,12 @@ import { depthBandColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
 import MapScreen from './MapScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+jest.mock('../hooks/useWideLayout', () => ({ ...jest.requireActual('../hooks/useWideLayout'), useWindowLayout: jest.fn(() => ({ wide: false, rail: 'none', pane: 393 })) }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 // The centres half of the catalogue (M3c) — its own hook, mocked on its own, which is also what
@@ -946,6 +948,53 @@ it("passes each dive its own series from useDiveSampleShapes() through to the sh
   const t = await show();
   await tapMark(t, 'Blue Hole, 2 dives');
   expect(t.root ? t.root.queryAll((n) => n.type === 'RNSVGPath') : []).toHaveLength(1);
+});
+
+// **A card in the corner of a wide window** (#143): the same sheet, with the map in sight around it.
+describe('the place in a wide window', () => {
+  const windowed = useWindowLayout as jest.Mock;
+  /** An iPad held upright (#143): the card goes with the rail, not with the list beside a dive. */
+  const wide = { mockReturnValue: (railed: boolean) => windowed.mockReturnValue({ wide: false, rail: railed ? 'narrow' : 'none', pane: railed ? 762 : 393 }) };
+  afterEach(() => wide.mockReturnValue(false));
+  const open = async () => {
+    mockUseDives.mockReturnValue(divesState([pinned(), pinned()]));
+    const t = await show();
+    await tapMark(t, 'Blue Hole, 2 dives');
+    const [sheet] = allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
+    if (sheet === undefined) throw new Error('no place is open');
+    const [list] = allNodes(t).filter((n) => n.props?.contentContainerStyle !== undefined);
+    const around = sheet.parent!;
+    return { t, around, place: StyleSheet.flatten(around.props.style), frame: StyleSheet.flatten(sheet.props.style), list: StyleSheet.flatten(list?.props.contentContainerStyle) };
+  };
+
+  it('is a card 372 wide, 24 from the corner, at most 420 high', async () => {
+    wide.mockReturnValue(true);
+    const { place, frame, list } = await open();
+    expect(place).toMatchObject({ position: 'absolute', left: 24, bottom: 24, width: 372 });
+    expect(frame).toMatchObject({ position: 'relative', maxHeight: 420, borderRadius: 16 });
+    // Its foot stands clear of everything, so the last dive needs air and not a bar's clearance.
+    expect(list.paddingBottom).toBe(8);
+  });
+
+  // By arithmetic in review: at 420 whatever the window, the card of a much-dived place covered the
+  // title and the way back in a browser 540 high. It gives way instead, and never past the map's head.
+  it('gives way in a low window and leaves the map’s own head in sight', async () => {
+    wide.mockReturnValue(true);
+    const { around, place, frame } = await open();
+    expect(place).toMatchObject({ top: 72, justifyContent: 'flex-end' });
+    expect(frame.flexShrink).toBe(1);
+    // The room above a short card is the map's, and takes its touches.
+    expect(around.props.pointerEvents).toBe('box-none');
+  });
+
+  it('says what the phone’s sheet says', async () => {
+    wide.mockReturnValue(true);
+    const card = textIn((await open()).t);
+    wide.mockReturnValue(false);
+    const { t, frame } = await open();
+    expect([...card].sort()).toEqual([...textIn(t)].sort());
+    expect(frame).toMatchObject({ left: 0, right: 0, bottom: 0, maxHeight: '50%' });
+  });
 });
 
 // ...and a dive at a site typed by hand — no id, so no catalogue row — has no mark at all since

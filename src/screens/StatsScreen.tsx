@@ -6,6 +6,7 @@ import { DepthBandChart } from '../components/DepthBandChart';
 import { RmvSparkline } from '../components/RmvSparkline';
 import { useDives } from '../db/useDives';
 import { logbookUnreadable } from '../domain/logbook';
+import { fitsTwoColumns, useWindowLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -471,6 +472,7 @@ export default function StatsScreen() {
   // all, and time is not one of them).
   const units = useUnitSystem();
   const insets = useSafeAreaInsets();
+  const layout = useWindowLayout();
   // `resolved` alongside the list for the reason every screen in this app reads it: `dives`
   // alone cannot say whether the read has answered, and an unread logbook and an empty one are
   // the same `[]` (db/liveQuery.ts).
@@ -503,7 +505,10 @@ export default function StatsScreen() {
    * exactly as `DivesScreen`'s and `MapScreen`'s do. It carries its own top clearance
    * (`statsHeading`), so it lands in the same place on the branches that draw no scroll.
    */
-  const title = <Text style={styles.statsHeading}>{t('stats.title')}</Text>;
+  // Asked before the branches: the title starts where the columns under it start, on the branches that
+  // have none too, or it would move when the figures land (#143).
+  const two = fitsTwoColumns(layout);
+  const title = <Text style={[styles.statsHeading, two && styles.statsWide]}>{t('stats.title')}</Text>;
 
   if (error) {
     return (
@@ -577,6 +582,88 @@ export default function StatsScreen() {
   const line = formatStatsLine(firstDiveDate(dives), lastDive === null ? null : lastDive.days);
   const trend = rmvTrend(dives, today);
 
+  // **The sections, in one column or two** (#143): the tiles and the bands, then the countries and the
+  // gas, beside them where the pane has room. The same elements either way.
+
+  // §3's figures for the period, two to a row. The first three are the Dives header's
+  // three — one owner, rendered twice, never computed twice (§4.1). A count is a figure
+  // even at `0` (Sites, as `formatDiveCount` keeps `0 dives`): a period whose dives
+  // name no place has been read, and nought is what it says.
+  const tiles = (
+    <View style={styles.statsTiles}>
+      <View style={styles.statsTileRow}>
+        <Tile label={t('stats.dives')} figure={countFigure(figures.dives)} styles={styles} />
+        <Tile label={t('stats.underwater')} figure={formatTimeUnderwaterParts(figures.minutes)} styles={styles} />
+      </View>
+      <View style={styles.statsTileRow}>
+        <Tile label={t('stats.deepest')} figure={oneFigure(formatDepthParts(figures.deepestM, units))} styles={styles} />
+        <Tile
+          label={t('stats.avgDepth')}
+          figure={oneFigure(formatDepthParts(averageDepth(shown), units))}
+          styles={styles}
+        />
+      </View>
+      <View style={styles.statsTileRow}>
+        <Tile label={t('stats.sites')} figure={countFigure(sitesVisited(shown, today))} styles={styles} />
+        <Tile label={t('stats.countries')} figure={countriesTile} styles={styles} />
+      </View>
+    </View>
+  );
+  // Every dive in the period counts in a band, as it does in Deepest; the ones with no
+  // max depth to place are said under the chart rather than drawn as a seventh bar.
+  const bandChart = (
+    <View>
+      <Text style={styles.statsSectionLabel}>{t('stats.byBand')}</Text>
+      <DepthBandChart counts={bands.counts} scheme={scheme} system={units} />
+      <Note message={bands.unknown > 0 ? formatNoMaxDepth(bands.unknown) : null} styles={styles} />
+    </View>
+  );
+  const countryList = countrySection ? (
+    <CountryList rows={countries.rows} unknown={countries.unknown} system={units} styles={styles} />
+  ) : null;
+  // §3's "RMV trend", as counters: where it is now, and which way it moved. Both rows are
+  // drawn whether or not there is a figure — an RMV needs an average depth, a duration
+  // and a cylinder size together (§2.2 asks for none of them), so a dash here is the
+  // ordinary state of a perfectly good logbook rather than a fault. It reads every dive
+  // whatever the chip: it is the last dives with gas, not a span.
+  //
+  // Both figures take `units`, exactly as the depth tiles do — §3's promise that units
+  // follow the diver had one hole in it and this was it, an RMV reading `l/min` on a
+  // screen where every other figure had already converted (M3). The sparkline does not:
+  // its bars are proportions of the tallest, and a proportion is the same number in both
+  // systems.
+  const gas = (
+    <Group title={t('stats.groupGas')} styles={styles}>
+      <Counter
+        label={t('stats.rmv')}
+        value={trend === null ? null : formatRmv(trend.recent, units)}
+        // The dives it draws are the dives the number beside it is averaged over —
+        // `rmvTrend`'s own window, handed over whole rather than re-selected here. A window
+        // of its own would have been a drawing and a figure computed from two populations
+        // under one caption, which is §4.1's defining defect with a picture attached;
+        // `RmvSparkline` carries the rest of the reasoning, including why a dive with no RMV
+        // is not a bar of no height.
+        shape={
+          trend === null ? null : <RmvSparkline values={trend.recentValues} scheme={scheme} system={units} />
+        }
+        styles={styles}
+      />
+      <Counter
+        label={t('stats.trend')}
+        value={trend === null ? null : formatRmvTrend(trend, units)}
+        styles={styles}
+      />
+      {/* Only when there is a figure to qualify. An unstated window makes an RMV
+          unreadable — five dives and fifty answer different questions — and a caption
+          explaining the window of a dash would be explaining nothing. It counts the same
+          array the bars are drawn from, so the sentence and the shape cannot disagree
+          about how many dives this is. */}
+      <Note
+        message={trend === null ? null : formatRmvWindow(trend.recentValues.length)}
+        styles={styles}
+      />
+    </Group>
+  );
   return (
     <View style={root}>
       <ScrollView
@@ -586,7 +673,7 @@ export default function StatsScreen() {
         // of the display and what it reports on a screen inside `(tabs)` already contains the
         // Liquid Glass bar — without it the last counter scrolls under the glass, which is the
         // defect that owner was written for, arriving on a third screen.
-        contentContainerStyle={[styles.statsContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
+        contentContainerStyle={[styles.statsContent, two && styles.statsWide, { paddingBottom: screenBottomInset(insets.bottom) }]}
       >
         {/* The title, the period and its figures, set as one column with no gap of its own:
             the board's clearances between them live on their own styles (the line's, the chip
@@ -603,83 +690,27 @@ export default function StatsScreen() {
 
           <PeriodChips years={years} period={period} onChoose={setChosen} styles={styles} />
 
-          {/* §3's figures for the period, two to a row. The first three are the Dives header's
-              three — one owner, rendered twice, never computed twice (§4.1). A count is a figure
-              even at `0` (Sites, as `formatDiveCount` keeps `0 dives`): a period whose dives
-              name no place has been read, and nought is what it says. */}
-          <View style={styles.statsTiles}>
-            <View style={styles.statsTileRow}>
-              <Tile label={t('stats.dives')} figure={countFigure(figures.dives)} styles={styles} />
-              <Tile label={t('stats.underwater')} figure={formatTimeUnderwaterParts(figures.minutes)} styles={styles} />
+          {two ? (
+            <View style={styles.statsColumns}>
+              <View style={styles.statsLeft}>
+                {tiles}
+                {bandChart}
+              </View>
+              <View style={styles.statsRight}>
+                {countryList}
+                <View style={countryList === null ? styles.statsGasAlone : undefined}>{gas}</View>
+              </View>
             </View>
-            <View style={styles.statsTileRow}>
-              <Tile label={t('stats.deepest')} figure={oneFigure(formatDepthParts(figures.deepestM, units))} styles={styles} />
-              <Tile
-                label={t('stats.avgDepth')}
-                figure={oneFigure(formatDepthParts(averageDepth(shown), units))}
-                styles={styles}
-              />
-            </View>
-            <View style={styles.statsTileRow}>
-              <Tile label={t('stats.sites')} figure={countFigure(sitesVisited(shown, today))} styles={styles} />
-              <Tile label={t('stats.countries')} figure={countriesTile} styles={styles} />
-            </View>
-          </View>
-
-          {/* Every dive in the period counts in a band, as it does in Deepest; the ones with no
-              max depth to place are said under the chart rather than drawn as a seventh bar. */}
-          <View>
-            <Text style={styles.statsSectionLabel}>{t('stats.byBand')}</Text>
-            <DepthBandChart counts={bands.counts} scheme={scheme} system={units} />
-            <Note message={bands.unknown > 0 ? formatNoMaxDepth(bands.unknown) : null} styles={styles} />
-          </View>
-
-          {countrySection ? (
-            <CountryList rows={countries.rows} unknown={countries.unknown} system={units} styles={styles} />
-          ) : null}
+          ) : (
+            <>
+              {tiles}
+              {bandChart}
+              {countryList}
+            </>
+          )}
         </View>
 
-        {/* §3's "RMV trend", as counters: where it is now, and which way it moved. Both rows are
-            drawn whether or not there is a figure — an RMV needs an average depth, a duration
-            and a cylinder size together (§2.2 asks for none of them), so a dash here is the
-            ordinary state of a perfectly good logbook rather than a fault. It reads every dive
-            whatever the chip: it is the last dives with gas, not a span.
-
-            Both figures take `units`, exactly as the depth tiles do — §3's promise that units
-            follow the diver had one hole in it and this was it, an RMV reading `l/min` on a
-            screen where every other figure had already converted (M3). The sparkline does not:
-            its bars are proportions of the tallest, and a proportion is the same number in both
-            systems. */}
-        <Group title={t('stats.groupGas')} styles={styles}>
-          <Counter
-            label={t('stats.rmv')}
-            value={trend === null ? null : formatRmv(trend.recent, units)}
-            // The dives it draws are the dives the number beside it is averaged over —
-            // `rmvTrend`'s own window, handed over whole rather than re-selected here. A window
-            // of its own would have been a drawing and a figure computed from two populations
-            // under one caption, which is §4.1's defining defect with a picture attached;
-            // `RmvSparkline` carries the rest of the reasoning, including why a dive with no RMV
-            // is not a bar of no height.
-            shape={
-              trend === null ? null : <RmvSparkline values={trend.recentValues} scheme={scheme} system={units} />
-            }
-            styles={styles}
-          />
-          <Counter
-            label={t('stats.trend')}
-            value={trend === null ? null : formatRmvTrend(trend, units)}
-            styles={styles}
-          />
-          {/* Only when there is a figure to qualify. An unstated window makes an RMV
-              unreadable — five dives and fifty answer different questions — and a caption
-              explaining the window of a dash would be explaining nothing. It counts the same
-              array the bars are drawn from, so the sentence and the shape cannot disagree
-              about how many dives this is. */}
-          <Note
-            message={trend === null ? null : formatRmvWindow(trend.recentValues.length)}
-            styles={styles}
-          />
-        </Group>
+        {!two && gas}
       </ScrollView>
     </View>
   );

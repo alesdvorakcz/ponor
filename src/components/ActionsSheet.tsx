@@ -7,6 +7,7 @@ import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useSheetCard } from './sheetCard';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
 /** One row of an `ActionsSheet`: a glyph, a label, and what the action costs or does said under it. */
@@ -62,6 +63,7 @@ export function ActionsSheet({
   onDismiss?: () => void;
 }) {
   const styles = makeStyles(scheme);
+  const card = useSheetCard(styles);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss}>
       {/* The scrim is the whole screen behind the sheet, and pressing it closes the sheet the way
@@ -74,7 +76,7 @@ export function ActionsSheet({
         accessibilityRole="button"
         accessibilityLabel={t('common.close')}
       />
-      <View style={styles.recordSheet} accessibilityViewIsModal>
+      <View style={[styles.recordSheet, card]} accessibilityViewIsModal>
         <View style={styles.recordSheetHeader}>
           <Text style={styles.recordSheetTitle}>{title}</Text>
           {meta !== undefined && (

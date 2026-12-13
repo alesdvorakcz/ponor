@@ -10,6 +10,7 @@ import { INFO_SHEET_MAX_SHARE, INFO_STEP_ICON, makeStyles } from '../theme/style
 import { type ColorScheme } from '../theme/tokens';
 import { ConditionIcon } from './ConditionIcon';
 import { EmphasisText } from './EmphasisText';
+import { useSheetCard } from './sheetCard';
 
 /**
  * Issue #46: **the sheet a field's ⓘ opens.** What the field is, where a diver reads it, what Ponor
@@ -123,6 +124,7 @@ function InfoSheet({
   onClose: () => void;
 }) {
   const styles = makeStyles(scheme);
+  const card = useSheetCard(styles);
   const { height } = useWindowDimensions();
   const text = (value: string, extra?: object) => (
     <EmphasisText text={value} style={[styles.infoText, extra]} emphasisStyle={styles.infoItalic} />
@@ -210,7 +212,7 @@ function InfoSheet({
         accessibilityRole="button"
         accessibilityLabel={t('info.close')}
       />
-      <View style={styles.recordSheet} accessibilityViewIsModal>
+      <View style={[styles.recordSheet, card]} accessibilityViewIsModal>
         <ScrollView style={[styles.infoSheetBody, { maxHeight: height * INFO_SHEET_MAX_SHARE }]}>{body}</ScrollView>
         <Pressable style={pressedStyle(styles, 'card', styles.infoClose)} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('info.close')}>
           <Text style={styles.recordSheetCancelLabel}>{t('info.close')}</Text>

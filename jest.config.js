@@ -29,6 +29,14 @@ module.exports = {
   // `src/testing/gestureRoot.tsx` — and Jest has no native side to attach to. Jest appends this
   // to jest-expo's own `setupFiles` rather than replacing them.
   setupFiles: ['react-native-gesture-handler/jestSetup.js'],
+  // Reanimated's own resolver (the rail's motion, #143): without it anything that imports Reanimated
+  // asks for a native module Jest has not got. It hands every other request on.
+  resolver: 'react-native-reanimated/jest/resolver.js',
+  // ...and with Reanimated there to be found, gesture-handler asks it for the UI thread's runtime a
+  // moment after it is imported, which Jest has not got either. Its browser version asks for nothing.
+  moduleNameMapper: {
+    '^\\./installUIRuntimeBindings$': '<rootDir>/node_modules/react-native-gesture-handler/src/handlers/gestures/installUIRuntimeBindings.web.ts',
+  },
   // A test that prints to console.error fails (#61); see the file for why and how a test that
   // means to provoke one says so.
   setupFilesAfterEnv: ['<rootDir>/src/testing/failOnConsoleError.ts'],

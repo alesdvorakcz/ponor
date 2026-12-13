@@ -278,6 +278,10 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     '`Modal`, the record-actions sheet\'s scrim over again, so its height is the display\'s and no ' +
     'number a style could state. The sheet\'s own action and Cancel rows are 56 and are swept like ' +
     'every other control.',
+  railScrimPress:
+    'The page under the open rail in a window with no room for both (issue #143): `flex: 1` in a ' +
+    'layer laid over the whole window, so its height is the window\'s and no number a style could ' +
+    'state. The rail\'s own rows and controls are 48 and are swept like every other control.',
   reorderButton:
     'A 34 x 26 visible box that reaches 48 x 48 through `ARROW_HIT_SLOP` (ReorderControls.tsx), ' +
     'which is a prop and not a style — §0.6 wanted the arrows narrower than the row they sit ' +
@@ -1242,11 +1246,18 @@ describe('the app content column', () => {
   // OUTER margin is the column, asserted below), a centred message's breathing room, the search
   // screen's bottom dock.
   const NOT_THE_COLUMN = [
-    // The admin area's own chrome (#56, web only): a rail beside the list, not a screen's content
-    // column. Its distances are inside the rail's 220 and a gate's centred sentence.
-    'adminRail',
-    'adminRailHead',
-    'adminRailRow',
+    // The two rails (#143, #56): a column beside the page, not the page's. Their distances are inside
+    // the rail's own width; a narrow rail's are what centres a 48 square in 72.
+    'rail',
+    'railNarrow',
+    'railBrand',
+    'railBrandNarrow',
+    'railHead',
+    'railRow',
+    'railRowNarrow',
+    'railNewDiveNarrow',
+    // The admin area's own chrome (#56, web only): its distances are inside its panes and a gate's
+    // centred sentence.
     'adminPill',
     'adminGate',
     'adminLineBox',

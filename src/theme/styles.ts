@@ -1,5 +1,6 @@
 import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
+import { DIVE_TWO_COLUMNS, EMPTY_TWO_HALVES, LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH, SHEET_CARD, STATS_TWO_COLUMNS } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
@@ -348,9 +349,6 @@ export const MAP_DOT = 15;
 export const MAP_COUNT = 21;
 /** A dive centre: a small square carrying the shop glyph. */
 export const MAP_SQUARE = 20;
-
-/** The admin area's rail (#56), in the web app: the left column of its rail-list-item layout. */
-export const ADMIN_RAIL_WIDTH = 220;
 
 /** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
  * wave step's drawing beside its sentence is this size. */
@@ -1146,12 +1144,21 @@ function build(scheme: ColorScheme) {
   // distinguish it and was deleted rather than left as a second spelling of `screen`.
   const screenGround: ViewStyle = { flex: 1, backgroundColor: theme.bg };
 
-  // The list column of the wide layout, one definition for the Dives list and the admin area's.
-  const wideColumn: ViewStyle = {
-    width: 360,
+  // A list with the thing it opens beside it: the Dives list and the admin area's, each at its width.
+  const listColumn: ViewStyle = {
     borderRightWidth: 1,
     borderRightColor: theme.border,
   };
+
+  /**
+   * **The page's one measure** (#143, §0.6): 640 in the middle of any pane wider than that, and the
+   * whole width of a narrower one, so a phone never sees it. It goes on what a screen's root HOLDS
+   * and never on the root, and on a scroll view's content and never on the scroll view: the page
+   * stays as wide as its pane, so a wheel beside the column still scrolls it.
+   * `pageColumnParity.test.ts` reads every screen for it. A style with a margin of its own cannot
+   * wear it (100 % and a margin overflow) and stands in a `pageColumn` view instead.
+   */
+  const pageColumn: ViewStyle = { width: '100%', maxWidth: PAGE_COLUMN, alignSelf: 'center' };
 
   const rowScroll: ViewStyle = { flex: 1 };
   // **The shared part only, and the bottom is deliberately not in it** (M1h). This carried
@@ -1164,6 +1171,7 @@ function build(scheme: ColorScheme) {
   // screens are the same column of §0.6 rows — so they stay here, and each alias states what
   // it meets at its own end (`formScrollContent`, `settingsContent` below).
   const rowScrollContent: ViewStyle = {
+    ...pageColumn,
     // `SCREEN_HEADING_TOP` above, not a 4 of its own: what this padding actually decides is
     // where the screen's title sits under the safe area, and the Dives list has to land on
     // the same line without sharing this style.
@@ -1233,6 +1241,7 @@ function build(scheme: ColorScheme) {
     // to compose it lands its content under the clock instead of quietly looking a little
     // tight — the failure is the visible kind.
     screen: screenGround,
+    pageColumn,
     // M1c task 11, DESIGN.md §0.6 rev 5: the Dives screen's search field used to live here
     // — a bordered/filled box at the TOP of the screen (`searchInput`, `searchBarCollapse`,
     // `searchBarHidden`; `git log` has them) — until it moved to a floating capsule at the
@@ -1347,7 +1356,7 @@ function build(scheme: ColorScheme) {
     // its site name cut mid-word and its duration line lost entirely. Seen on the device,
     // once the logbook had enough dives to scroll; the branch that shows it is the one every
     // returning diver sees, and nothing in 1400 tests could.
-    listContent: {},
+    listContent: pageColumn,
     // DivesScreen's wide (tablet) layout (DESIGN.md §3, useWideLayout.ts). Replaces `screen`
     // as the outer wrapper only on that branch — `flexDirection: 'row'` is the one thing it
     // adds. It carries no top inset: the list column and the detail pane's own `screen` each
@@ -1365,40 +1374,81 @@ function build(scheme: ColorScheme) {
     // The two columns line up by construction rather than by two numbers happening to agree:
     // this one and the `DiveDetailScreen` in the pane beside it ask one function, so an
     // iPad's 24 pt inset floors to 48 on both sides and any future device moves both.
-    wideListColumn: wideColumn,
+    wideListColumn: { ...listColumn, width: LIST_WIDTH },
+    // The same column in a window that is not wide: the list is the page. And the dive over it, when
+    // the window stopped being wide with one open (#143): over, not instead, so the list is still
+    // laid out underneath and keeps its place.
+    listAlone: { flex: 1 },
+    diveOverList: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
     // The detail pane beside it. No padding of its own: the embedded DiveDetailScreen
     // supplies its own root (`screen`, plus the `screenTopInset` it composes in) regardless
     // of whether it's routed to full-screen or embedded here, so this column just has to get
     // out of the way and let that happen — adding padding here too would stack a second top
-    // inset under the first and misalign the detail content against the list beside it. The
-    // "nothing selected yet" placeholder (DivesScreen.tsx) composes `screen` + the same
-    // inset + `centerFill` itself for the same reason, rather than this column supplying it.
+    // inset under the first and misalign the detail content against the list beside it.
     wideDetailColumn: {
       flex: 1,
     },
-    // ── The admin area (#56), web only: rail 220 · list 360 · item in the rest, each scrolling on
-    // its own. Grey steps and ink only: §0.1 spends colour on depth, so a selected row is a
-    // step off the ground, never a hue. Top clearance is composed at the call site, as `screen`'s.
-    adminScreen: { ...screenGround, flexDirection: 'row' },
-    adminRail: {
-      width: ADMIN_RAIL_WIDTH,
+    // The root layout's row (#143): the rail, when the window has one, and the pages in the rest.
+    windowRow: { ...screenGround, flexDirection: 'row' },
+    windowPages: { flex: 1 },
+    // ── The two rails: the app's own (`AppRail`, #143) and the admin area's (`AdminRail`, #56), which
+    // draw one column in one hand. Grey steps and ink only: §0.1 spends colour on depth, so the
+    // selected row is a step off the ground, never a hue. Their clearances are the device's and
+    // are composed at the call site, as `screen`'s top is.
+    rail: {
+      width: RAIL_WIDTH,
       borderRightWidth: 1,
       borderRightColor: theme.border,
       paddingHorizontal: 12,
-      paddingBottom: 20,
-      justifyContent: 'space-between',
+      backgroundColor: theme.bg,
+      // What is wider than a rail on its way to the glyphs is cut by it, and never lies over the page.
+      overflow: 'hidden',
     },
-    adminRailHead: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 18, gap: 2 },
-    adminRailTitle: {
+    // The window between 600 and 1,099, and the rail folded by hand: glyphs alone, each on a 48 square.
+    railNarrow: { width: RAIL_NARROW_WIDTH, paddingHorizontal: 11 },
+    // The app's name, in the line the page's own title stands in beside it.
+    railBrand: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingLeft: 12,
+      marginBottom: 12,
+    },
+    railBrandLow: { marginBottom: 4 },
+    // A window with no room for the whole rail beside a page: the glyphs' width is kept for it and the
+    // rail lies over the page when it opens, above the sheets' own scrim.
+    railPlace: { width: RAIL_NARROW_WIDTH },
+    railOver: { position: 'absolute', left: 0, top: 0, bottom: 0, zIndex: 2 },
+    railScrim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 1, backgroundColor: theme.scrim },
+    railScrimPress: { flex: 1 },
+    // The fold alone, and while the rail is moving: at the rail's right edge, which
+    // is the middle of it once it is folded, so the glyph rides the edge to its place.
+    railBrandNarrow: { justifyContent: 'flex-end', paddingLeft: 0 },
+    railTitleMoving: { position: 'absolute', left: 12 },
+    // §0.5's 48 floor, where the canvas draws 44.
+    railFold: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    // The rows scroll and *New dive* does not: in a low window both are still there to press.
+    railScroll: { flex: 1 },
+    railRowNarrow: { justifyContent: 'center', paddingHorizontal: 0 },
+    railNewDiveNarrow: { paddingHorizontal: 0 },
+    // The plus over the words it trades places with.
+    railNewDivePlus: { position: 'absolute' },
+    // ── The admin area (#56), web only: rail 220 · list 360 · item in the rest, each scrolling on
+    // its own. Top clearance is composed at the call site, as `screen`'s.
+    adminScreen: { ...screenGround, flexDirection: 'row' },
+    adminRail: { paddingBottom: 20, justifyContent: 'space-between' },
+    railHead: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 18, gap: 2 },
+    railTitle: {
       fontFamily: fonts['sans-bold'],
       fontSize: 16,
       letterSpacing: -0.2,
       color: theme.fg,
     },
     adminRailKicker: clusterLabel,
-    adminRailRows: { gap: 2 },
+    railRows: { gap: 4 },
     // §0.5's 48 dp floor, where the board draws 44.
-    adminRailRow: {
+    railRow: {
       minHeight: 48,
       flexDirection: 'row',
       alignItems: 'center',
@@ -1406,13 +1456,16 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: 12,
       borderRadius: 12,
     },
-    adminRailRowSelected: { backgroundColor: theme.surface },
-    adminRailRowLabel: {
+    railRowSelected: { backgroundColor: theme.surface },
+    // `flexShrink`: at a large text size a word wraps and its row grows (§0.5), inside the rail's width.
+    railRowLabel: {
+      flexShrink: 1,
       fontFamily: fonts.sans,
       fontSize: 15,
       color: theme.fgMuted,
     },
-    adminRailRowLabelSelected: {
+    railRowLabelSelected: {
+      flexShrink: 1,
       fontFamily: fonts['sans-medium'],
       fontSize: 15,
       color: theme.fg,
@@ -1429,7 +1482,7 @@ function build(scheme: ColorScheme) {
       fontSize: 14,
       color: theme.fgMuted,
     },
-    adminList: wideColumn,
+    adminList: { ...listColumn, width: 360 },
     adminItem: { flex: 1 },
     adminActionBar: {
       flexDirection: 'row',
@@ -1751,6 +1804,7 @@ function build(scheme: ColorScheme) {
     // Shared by every full-screen message state: the read error, and a
     // search that matched nothing.
     centerFill: {
+      ...pageColumn,
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
@@ -1844,6 +1898,7 @@ function build(scheme: ColorScheme) {
     // longer be reintroduced anywhere. Still pinned next door as a relation to `divesTitle`,
     // because the rule is *the same column* and not *this number*.
     emptyStateWrap: {
+      ...pageColumn,
       flex: 1,
       paddingHorizontal: CONTENT_INSET,
       gap: 16,
@@ -1912,6 +1967,23 @@ function build(scheme: ColorScheme) {
     emptyStateFooterInScroll: {
       marginTop: 'auto',
     },
+    // Two halves in a wide window (#143), in a measure of their own: 404 for the lesson, 64, and 392 for
+    // the two ways in, with the column's inset on each side. A narrower pane takes it from the lesson.
+    emptyStateWide: {
+      width: '100%',
+      maxWidth: EMPTY_TWO_HALVES,
+      alignSelf: 'center',
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 64,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 20,
+    },
+    emptyStateTeach: { flex: 1, gap: 16, alignItems: 'flex-start' },
+    emptyStateAct: { width: 392 },
+    // The title over them, and over a wide logbook that has not been read yet, where the list will be.
+    divesTitleWide: { maxWidth: EMPTY_TWO_HALVES },
+    divesTitleList: { maxWidth: LIST_WIDTH, alignSelf: 'flex-start' },
     // **The mark, drawn once, monochrome — and the monochrome is §0.1 enforcing itself.**
     // §0.3 strokes this same shape in the depth gradient *on the app icon*, where the mark is
     // the only thing there is. On screen the identical gradient would be colour used as
@@ -2148,6 +2220,10 @@ function build(scheme: ColorScheme) {
       top: 0,
       right: CONTENT_INSET,
     },
+    // The same capsule over a list that stands in the page's column (#143): the layer is as wide as
+    // the page and takes no touch, and the capsule keeps its distance from the COLUMN's edge.
+    capsuleLayer: { position: 'absolute', top: 0, left: 0, right: 0 },
+    capsuleColumn: { ...pageColumn, alignItems: 'flex-end', paddingHorizontal: CONTENT_INSET },
     // The large title, and it is a **block in the list's own content** — the SectionList's
     // `ListHeaderComponent` — not a row in a bar above. That is the whole of the native
     // arrangement: it scrolls away with the logbook and nothing takes its place.
@@ -2199,6 +2275,7 @@ function build(scheme: ColorScheme) {
     // correct failure: §0.5 already says labels wrap rather than truncate, and a title running
     // under the glass is the defect this whole entry is about.
     divesTitle: {
+      ...pageColumn,
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
       paddingRight: DIVES_HEADER_TRAILING_INSET,
@@ -2240,6 +2317,7 @@ function build(scheme: ColorScheme) {
     // job nor worth a layout pass for a case no logbook reaches (three lines needs ~68 characters
     // where the three-digit example is 40).
     divesSummary: {
+      ...pageColumn,
       fontFamily: fonts.mono,
       fontSize: 11.5,
       color: theme.fgMuted,
@@ -2271,6 +2349,7 @@ function build(scheme: ColorScheme) {
     // mistake, which bought clearance out of vertical space above the title and made the title
     // itself look wrong.
     divesPending: {
+      ...pageColumn,
       fontFamily: fonts.mono,
       fontSize: 11.5,
       color: theme.fgMuted,
@@ -2635,6 +2714,8 @@ function build(scheme: ColorScheme) {
     // `surface` with the app's own hairline and a rounded top: the same card `noticeBanner`
     // above is, at the scale of a panel. Rounded at the top only, since the bottom runs off the
     // screen edge behind the tab bar.
+    // Where the sheet stands: the whole of the map's region, and it takes no touch of its own.
+    mapSheetPlace: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
     mapSheet: {
       position: 'absolute',
       left: 0,
@@ -2646,6 +2727,26 @@ function build(scheme: ColorScheme) {
       borderTopColor: theme.border,
       borderTopLeftRadius: 16,
       borderTopRightRadius: 16,
+    },
+    // The same sheet beside the rail (#143): a card in the corner, as wide as the list of dives it
+    // holds, with the map in sight on every side of it.
+    mapCardPlace: {
+      left: 24,
+      right: 'auto',
+      bottom: 24,
+      width: LIST_WIDTH,
+      // Under the map's own head, its title and its count: in a low window the card gives way to them.
+      top: 72,
+      justifyContent: 'flex-end',
+    },
+    mapCard: {
+      position: 'relative',
+      maxHeight: 420,
+      flexShrink: 1,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 16,
     },
     // Its title row: the site's name, and the way out at the trailing edge. `space-between`
     // rather than `marginLeft: 'auto'` on the control, because both children are always drawn
@@ -2786,7 +2887,15 @@ function build(scheme: ColorScheme) {
     // same near-duplicate `settingsContent` names above: this ScrollView is its root's only
     // child, so it runs to the bottom of the display and its last row scrolls under the tab
     // bar's Liquid Glass without it.
-    statsContent: { gap: 20 },
+    statsContent: { ...pageColumn, gap: 20 },
+    // Two columns (#143): 536 for the tiles and the bands, as the board draws them at the page's full
+    // 924, and in the same proportion under it.
+    statsWide: { maxWidth: STATS_TWO_COLUMNS },
+    statsColumns: { flexDirection: 'row', gap: 16 },
+    statsLeft: { flexGrow: 536, flexBasis: 0 },
+    statsRight: { flexGrow: STATS_TWO_COLUMNS - 536 - 16, flexBasis: 0, paddingTop: 8, gap: 20 },
+    // With no countries above it the gas starts where they would have.
+    statsGasAlone: { paddingTop: 24 },
     // The large title. `settingsHeading`'s twin apart from that top padding, and deliberately
     // its own key rather than a shared one: what makes them alike is that neither screen floats
     // a capsule beside its title, so neither needs a trailing cap — a fact about what each
@@ -2795,6 +2904,7 @@ function build(scheme: ColorScheme) {
     // and with `SCREEN_HEADING_TOP` it is what puts "Stats" on the same line as "Dives", "Map"
     // and "Settings".
     statsHeading: {
+      ...pageColumn,
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
       paddingTop: SCREEN_HEADING_TOP,
@@ -3070,6 +3180,7 @@ function build(scheme: ColorScheme) {
     // value a scheme-only sheet cannot know (the same composition `formFooter` already
     // makes).
     searchDock: {
+      ...pageColumn,
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 24,
@@ -3081,6 +3192,7 @@ function build(scheme: ColorScheme) {
     // screen's own inset. A little at the bottom so the last row is not flush against the
     // dock's hairline-free edge.
     searchResults: {
+      ...pageColumn,
       paddingBottom: 12,
     },
     // DiveRow (§3: "row = number, site, depth · time chips, rating"). §0.5's tap-target
@@ -3114,6 +3226,8 @@ function build(scheme: ColorScheme) {
       borderTopWidth: 1,
       borderTopColor: theme.border,
     },
+    // The dive that stands open beside the list (#143): a step off the ground, as the rail's open tab.
+    diveRowSelected: { backgroundColor: theme.surface },
     // `alignItems: 'flex-end'` is what lines depthValue up against the site name's own
     // baseline (§0.6) rather than the row's midline — diveRowMain's last line is the
     // site, so aligning both children's trailing edge puts the depth beside it rather
@@ -3156,6 +3270,7 @@ function build(scheme: ColorScheme) {
       paddingLeft: 8,
       marginTop: 3,
     },
+    diveMissingTagOnSurface: { backgroundColor: theme.bg },
     diveMissingTagText: {
       fontFamily: fonts['mono-medium'],
       fontSize: 11.5,
@@ -3544,6 +3659,11 @@ function build(scheme: ColorScheme) {
     detailContent: {
       paddingBottom: 48,
     },
+    // Two columns (#143): the page is as wide as both, and each is the one column's groups with the
+    // one column's own insets, so a row's hairline runs its column and stops.
+    detailWide: { maxWidth: DIVE_TWO_COLUMNS },
+    detailColumns: { flexDirection: 'row', gap: 16 },
+    detailColumn: { flex: 1 },
     // A cluster's label and the air around it (issue #3, the canvas's `22 / 16 / 6`). The 22 is
     // what separates one cluster's last row from the next cluster — there is no rule between
     // them, since the last row of a group carries no line beneath it (§0.6) — and the 6 holds the
@@ -3990,6 +4110,7 @@ function build(scheme: ColorScheme) {
     // The top bar (M1d task 7): the way out at its leading edge, the dive's own actions at its
     // trailing edge. A row of peers rather than stacked controls, all chrome above the hero.
     detailTopBar: {
+      ...pageColumn,
       flexDirection: 'row',
       alignItems: 'center',
     },
@@ -4158,6 +4279,15 @@ function build(scheme: ColorScheme) {
     confirmSheetScrim: {
       flex: 1,
       backgroundColor: theme.scrim,
+    },
+    // The same sheet in a window with the rail (`useSheetCard`, #143): 400 wide, in the middle of the window, its
+    // own height deciding where its edges fall.
+    sheetCard: {
+      width: SHEET_CARD,
+      left: '50%',
+      right: 'auto',
+      bottom: '50%',
+      transform: [{ translateX: -SHEET_CARD / 2 }, { translateY: '50%' }],
     },
     confirmSheet: {
       position: 'absolute',
@@ -5241,6 +5371,7 @@ function build(scheme: ColorScheme) {
     // floor — a suggestion is a control a diver taps with wet hands — and a row with history
     // under its name comes out at the canvas's 64 through the padding and the two lines.
     formSuggestion: {
+      ...pageColumn,
       minHeight: 48,
       flexDirection: 'row',
       alignItems: 'center',
@@ -5648,6 +5779,7 @@ function build(scheme: ColorScheme) {
     // long form — "one scroll view" (brief) describes the form's OWN fields, not this
     // persistent action bar.
     formFooter: {
+      ...pageColumn,
       paddingHorizontal: CONTENT_INSET,
       paddingTop: 12,
       paddingBottom: 24,
@@ -5709,6 +5841,7 @@ function build(scheme: ColorScheme) {
     // own screen's column, and there is one column now (M1l). It is still what the heading
     // directly beneath it — and every field row below that — is aligned to.
     formBack: {
+      ...pageColumn,
       ...backControl,
       paddingHorizontal: CONTENT_INSET,
     },
@@ -6681,6 +6814,7 @@ function build(scheme: ColorScheme) {
     // The page of every dive at a place (`SiteDivesScreen`): the title and the name line on the
     // column, then the rows edge to edge, each on its own hairline, with no gap between.
     siteDivesContent: {
+      ...pageColumn,
       paddingTop: SCREEN_HEADING_TOP,
     },
     siteDivesHead: {
@@ -6791,6 +6925,7 @@ function build(scheme: ColorScheme) {
       paddingBottom: 12,
     },
     regionsBack: {
+      ...pageColumn,
       ...backControl,
       paddingHorizontal: CONTENT_INSET,
     },
@@ -6827,12 +6962,14 @@ function build(scheme: ColorScheme) {
     //
     // The way out: `backControl` on the column, exactly as the form's own `‹ Cancel` is.
     pickerBack: {
+      ...pageColumn,
       ...backControl,
       paddingHorizontal: CONTENT_INSET,
     },
     pickerBackLabel: backControlLabel,
     // *Choose a site* — `screenHeading` on the column, the composition every screen title makes.
     pickerHeading: {
+      ...pageColumn,
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
     },
@@ -6840,6 +6977,7 @@ function build(scheme: ColorScheme) {
     // something. A row so the small check leads; the sentence wraps beside it and never clips
     // (no `numberOfLines` at the call site), and the check is held to the first line.
     pickerSelected: {
+      ...pageColumn,
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: 6,
@@ -6888,6 +7026,7 @@ function build(scheme: ColorScheme) {
     },
     // The row of toggle pills under the field — *Near me* today, *Map* with #30.
     pickerPills: {
+      ...pageColumn,
       flexDirection: 'row',
       gap: 8,
       paddingHorizontal: CONTENT_INSET,
@@ -6905,6 +7044,7 @@ function build(scheme: ColorScheme) {
     // km*, the unreadable catalogue, and the prompt a page with nothing to list opens on.
     // `captionBlock`/`captionText`, the sentence-under-a-block Settings already speaks in.
     pickerNote: {
+      ...pageColumn,
       ...captionBlock,
       paddingBottom: 6,
     },
@@ -6913,6 +7053,7 @@ function build(scheme: ColorScheme) {
     // `paddingBottom` composed at the call site from `screenBottomInset`: the page is pushed over
     // the tab bar, so the list runs to the bottom of the display.
     pickerListContent: {
+      ...pageColumn,
       paddingTop: 4,
     },
     // *DIVED HERE · 2*, *NEAR VRAK TETI*, *OR* — §0.6's one treatment for a group header.
@@ -6980,6 +7121,7 @@ function build(scheme: ColorScheme) {
     //
     // The way out: `backControl` on the column, exactly as the picker's `‹ Cancel` is.
     newPlaceBack: {
+      ...pageColumn,
       ...backControl,
       paddingHorizontal: CONTENT_INSET,
     },
@@ -6988,6 +7130,7 @@ function build(scheme: ColorScheme) {
     // The title's line is `SCREEN_HEADING_TOP` below the way out, as on every screen; 40 at the end
     // is `formScrollContent`'s run-out above a footer that clears the device edge itself.
     newPlaceContent: {
+      ...pageColumn,
       paddingTop: SCREEN_HEADING_TOP,
       paddingBottom: 40,
     },
@@ -7058,6 +7201,7 @@ function build(scheme: ColorScheme) {
     },
     // A failed write, above the button: the sentence-under-a-block the picker's notes speak in.
     newPlaceNote: {
+      ...pageColumn,
       ...captionBlock,
       paddingBottom: 6,
     },
@@ -7075,6 +7219,7 @@ function build(scheme: ColorScheme) {
     // **The picker's map** (issue #30): it takes the list's place under the pills and runs to the
     // bottom of the display; the hint floats over its top until something is chosen on it.
     pickerMap: {
+      ...pageColumn,
       flex: 1,
       marginTop: 4,
     },
@@ -7103,6 +7248,7 @@ function build(scheme: ColorScheme) {
     // **The placing screen** (#30): the map under the header, and the pin held over its middle —
     // the map moves under it, so the pin's tip is always the camera's centre.
     placePositionMap: {
+      ...pageColumn,
       flex: 1,
       marginTop: 8,
     },

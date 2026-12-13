@@ -22,6 +22,7 @@ import { CLOSE_SEARCH_GLYPH } from '../screens/SearchScreen';
 import { makeStyles } from '../theme/styles';
 import { ACCOUNT_PERK_GLYPHS } from './AccountPerks';
 import { ActionCapsule } from './ActionCapsule';
+import { NEW_DIVE_GLYPH } from './AppRail';
 import { CENTERS_GLYPH, DiveMap } from './DiveMap';
 import { CARRIED_MARK_SYMBOL, CarriedMark } from './CarriedMark';
 import { CLEAR_FIELD_SYMBOL, ClearFieldControl } from './ClearFieldControl';
@@ -223,6 +224,7 @@ const NAMED_GLYPHS = [
   ['picker’s chosen-row check', PICKED_PLACE_GLYPH, 'check'],
   ['place page’s suggestion-sent check', SUGGESTION_SENT_GLYPH, 'check'],
   ['picker’s create plus', CREATE_PLACE_GLYPH, 'add'],
+  ['narrow rail’s plus', NEW_DIVE_GLYPH, 'add'],
   // The *New dive site* page's *Use current position* card.
   ['new place’s current-position arrow', CURRENT_POSITION_GLYPH, 'near_me'],
   // What an account adds (issue #24) — the first-run card, Settings' card and the account

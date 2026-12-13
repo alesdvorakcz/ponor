@@ -13,8 +13,8 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react-native';
-import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, StyleSheet } from 'react-native';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { Alert, BackHandler, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { syncEngine } from '../cloud/syncEngine';
@@ -30,13 +30,15 @@ import { reorderDivesForDate, softDeleteDive, type ReorderOutcome } from '../db/
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useUnitSystem } from '../db/useUnitSystem';
-import { useWideLayout } from '../hooks/useWideLayout';
+import { useWideLayout, useWindowLayout } from '../hooks/useWideLayout';
+import { pressedAgain } from '../navigation/tabAgain';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { formatDiveCount, formatPendingChanges, NON_BREAKING_SPACE } from '../format/display';
 import { setActiveLanguage } from '../i18n';
 import { depthBandColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
+import { tokens } from '../theme/tokens';
 import { logbookUnreadable } from '../domain/logbook';
 import { missingBasicsById } from '../domain/unfinished';
 import DivesScreen, { syncFailedMessage } from './DivesScreen';
@@ -104,7 +106,13 @@ jest.mock('../db/dives', () => ({ reorderDivesForDate: jest.fn(), softDeleteDive
 // A bare jest.fn() returns undefined, which is falsy — every pre-existing test below, none
 // of which mentions wide layouts, is unaffected and keeps exercising the narrow layout.
 // Only the wide-layout tests near the bottom of this file set this to true.
-jest.mock('../hooks/useWideLayout', () => ({ useWideLayout: jest.fn() }));
+// One answer drives both hooks, as it does in the app: `useWideLayout` is `useWindowLayout`'s first
+// field. A wide window has the rail unless a test says otherwise (a 13-inch iPad held upright).
+jest.mock('../hooks/useWideLayout', () => {
+  const isWideNow = jest.fn();
+  const layout = () => (isWideNow() ? { wide: true, rail: 'full', pane: 1060 } : { wide: false, rail: 'none', pane: 393 });
+  return { ...jest.requireActual('../hooks/useWideLayout'), useWideLayout: isWideNow, useWindowLayout: jest.fn(layout) };
+});
 // The rule itself, untouched and watched: the missing tag's memo is a claim about how often the
 // screen asks it (#40's final review), which only a count of the calls can check.
 jest.mock('../domain/unfinished', () => {
@@ -116,9 +124,20 @@ jest.mock('../domain/unfinished', () => {
 // and Jest mocks a module once per test FILE regardless of which file under test does the
 // importing. `router` doubles as this screen's own real navigation call for the narrow
 // layout (`openDive`/`logDive`).
+const mockTabPress = new Set<() => void>();
+const mockNavigation = {
+  isFocused: jest.fn(() => true),
+  addListener: jest.fn((event: string, heard: () => void) => {
+    if (event === 'tabPress') mockTabPress.add(heard);
+    return () => mockTabPress.delete(heard);
+  }),
+};
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
   useLocalSearchParams: jest.fn(),
+  useIsFocused: jest.fn(() => true),
+  // The navigator's own bar, under 600: it tells the screen of every press on its tab.
+  useNavigation: jest.fn(() => mockNavigation),
 }));
 
 // Adapted from the brief's react-test-renderer-shaped example to the API the installed
@@ -262,7 +281,7 @@ function stickyIndices(t: RenderResult): unknown {
  * time, over a list whose headers no longer stick. */
 function findCapsule(t: RenderResult) {
   const [node] = t.root
-    ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleFloat))
+    ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleColumn))
     : [];
   if (!node) throw new Error('DivesScreen did not render its floating capsule');
   return node;
@@ -644,9 +663,11 @@ it('floats the capsule over the list, inside the region the title heads', async 
   expect(area.queryAll((n) => typeof n.props?.onScroll === 'function').length).toBeGreaterThan(0);
   const float = findCapsule(t);
   const siblings = area.children;
-  expect(siblings).toContain(float);
+  // The float stands in the layer that is as wide as the list (#143), and the layer is the sibling.
+  const layer = float.parent!;
+  expect(siblings).toContain(layer);
   // Last, so nothing the list draws paints over it: on iOS the later sibling wins.
-  expect(siblings.indexOf(float)).toBe(siblings.length - 1);
+  expect(siblings.indexOf(layer)).toBe(siblings.length - 1);
   expect(siblings.length).toBeGreaterThan(1);
   // ...and the list is genuinely one of the earlier siblings rather than something nested
   // inside the float (which would make "last child" true and meaningless).
@@ -765,7 +786,10 @@ it('spends the device safe-area inset on the screen root, so the title clears a 
     </SafeAreaProvider>,
   );
 
-  const root = findRoot(t);
+  // The list's own view since #143, where the root holds the list and, in a wide window, a dive
+  // beside it: each spends the inset for itself.
+  const [root] = findRoot(t).queryAll((n) => n.props.testID === 'dives-list');
+  if (!root) throw new Error('DivesScreen rendered no list');
   const style = [root.props.style].flat(5).filter(Boolean) as Record<string, unknown>[];
   const paddingTop = style.map((s) => s.paddingTop).find((value) => value !== undefined);
   expect(paddingTop).toBe(screenTopInset(62));
@@ -906,7 +930,7 @@ it('spends the device bottom inset on the list, so the last dive clears the tab 
 // inset moves both with it rather than silently splitting them.
 it('aligns the capsule and the title to the same column the list rows use', async () => {
   const styles = makeStyles('dark');
-  const inset = (styles.capsuleFloat as Record<string, unknown>).right;
+  const inset = (styles.capsuleColumn as Record<string, unknown>).paddingHorizontal;
   expect(inset).toBe((styles.divesTitle as Record<string, unknown>).paddingHorizontal);
   expect(inset).toBe((styles.tripHeader as Record<string, unknown>).paddingHorizontal);
   expect(inset).toBe((styles.diveRow as Record<string, unknown>).paddingHorizontal);
@@ -938,7 +962,7 @@ it('caps the header wide enough for every glyph the capsule actually renders', a
     (styles.actionCapsulePlain?.paddingHorizontal as number) * 2 +
     glyphs * (styles.capsuleGlyph?.width as number) +
     (glyphs - 1) * (styles.capsuleDivider?.width as number);
-  const leadingEdge = (styles.capsuleFloat?.right as number) + capsuleWidth;
+  const leadingEdge = (styles.capsuleColumn?.paddingHorizontal as number) + capsuleWidth;
 
   expect(styles.divesTitle?.paddingRight).toBeGreaterThanOrEqual(leadingEdge);
   expect(styles.divesSummary?.paddingRight).toBeGreaterThanOrEqual(leadingEdge);
@@ -965,7 +989,9 @@ it('keeps the capsule reachable however far the list is scrolled', async () => {
   const float = findCapsule(t);
   const style = [float.props.style].flat(5).filter(Boolean) as Record<string, unknown>[];
   expect(style.some((s) => s.opacity !== undefined)).toBe(false);
-  expect(float.props.pointerEvents ?? 'auto').toBe('auto');
+  // The capsule takes presses, and the layer it stands in takes none: it is as wide as the list
+  // (#143), so anything but `box-none` would swallow a press on the rows scrolled under it.
+  expect([float.parent?.props.pointerEvents, float.props.pointerEvents]).toEqual(['box-none', 'box-none']);
   expect(float.props.accessibilityElementsHidden ?? false).toBe(false);
   expect(findSearchToggle(t)).toBeTruthy();
   expect(findLogDive(t)).toBeTruthy();
@@ -996,7 +1022,7 @@ it('names the screen on an empty logbook, with no capsule beside it', async () =
   expect(t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Search dives') : []).toHaveLength(0);
   // Nothing floats here, so nothing may be laid out to make room for it either: the title is
   // the root's first child, exactly as it is the list's first content on the branch next door.
-  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleFloat)) : []).toHaveLength(0);
+  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleColumn)) : []).toHaveLength(0);
   const root = findRoot(t);
   const [firstText] = root.queryAll((n) => n.type === 'Text');
   expect(firstText?.children).toContain('Dives');
@@ -1263,7 +1289,7 @@ it('names the screen on a failed read, with no capsule beside it', async () => {
   expect(textIn(t)).toContain('Dives');
   expect(textIn(t).join(' ')).toContain(logbookUnreadable());
   expect(t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Log a dive') : []).toHaveLength(0);
-  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleFloat)) : []).toHaveLength(0);
+  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleColumn)) : []).toHaveLength(0);
   expect(findRoot(t)).toBeTruthy();
 });
 
@@ -1762,16 +1788,265 @@ it('shows the selected dive beside the list instead of navigating, on a wide lay
   expect(textIn(t).join(' ')).toContain('Date & time'); // DiveDetailScreen's own cluster title
 });
 
-it('shows a placeholder in the detail pane until a dive is selected, on a wide layout', async () => {
-  mockUseWideLayout.mockReturnValue(true);
-  mockUseLocalSearchParams.mockReturnValue({});
-  stubDives({
-    dives: [dive({ id: 'a', siteName: 'Blue Hole' })],
-    numbers: new Map([['a', 1]]),
-    error: undefined,
+describe('the dive beside the list (#143)', () => {
+  const THREE = ['c', 'b', 'a'].map((id, i) => dive({ id, date: `2026-08-${20 - i}`, siteName: `Site ${id.toUpperCase()}` }));
+  const numbers = new Map([['a', 1], ['b', 2], ['c', 3]]);
+  const stub = (dives = THREE) => stubDives({ dives, numbers, error: undefined });
+  const wide = (answer: boolean) => mockUseWideLayout.mockReturnValue(answer);
+  /** The number of the dive whose page is open, read off its hero; null when no page is. */
+  const openNumber = (t: RenderResult) => {
+    const [pane] = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').detailHeroMain)) : [];
+    return pane === undefined ? null : pane.queryAll((n) => n.type === 'Text')[0]?.children.join('');
+  };
+  /** The pressable row holding that number, which is what is marked. */
+  const rowOf = (t: RenderResult, number: number) => {
+    let node = findRow(t, number);
+    while (node.props.accessibilityRole !== 'button') node = node.parent!;
+    return node;
+  };
+  const rowState = (t: RenderResult, number: number) => rowOf(t, number).props.accessibilityState;
+  const list = (t: RenderResult) => findScrollable(t);
+
+  const asTheAppDoes = (useWindowLayout as jest.Mock).getMockImplementation()!;
+
+  beforeEach(() => {
+    mockUseLocalSearchParams.mockReturnValue({});
+    (useWindowLayout as jest.Mock).mockImplementation(asTheAppDoes);
+    wide(true);
+    stub();
   });
-  const t = await render(<DivesScreen />);
-  expect(textIn(t).join(' ').toLowerCase()).toContain('select a dive');
+
+  it('opens the newest dive by itself, and marks its row', async () => {
+    const t = await render(<DivesScreen />);
+    expect(openNumber(t)).toBe('#3');
+    expect(rowState(t, 3)).toEqual({ selected: true });
+    expect(rowState(t, 2)).toEqual({ selected: false });
+    const row = StyleSheet.flatten(rowOf(t, 3).props.style);
+    expect(row.backgroundColor).toBe(tokens.light.surface);
+  });
+
+  it('opens the one that is pressed, and leaves no row marked on a phone', async () => {
+    const t = await render(<DivesScreen />);
+    await fireEvent.press(findRow(t, 1));
+    expect(openNumber(t)).toBe('#1');
+    expect(rowState(t, 1)).toEqual({ selected: true });
+    wide(false);
+    const phone = await render(<DivesScreen />);
+    expect(rowState(phone, 3)?.selected).toBeUndefined();
+  });
+
+  it('opens the next dive when the open one goes', async () => {
+    const t = await render(<DivesScreen />);
+    await fireEvent.press(findRow(t, 2));
+    stub(THREE.filter(({ id }) => id !== 'b'));
+    await t.rerender(<DivesScreen />);
+    expect(openNumber(t)).toBe('#1');
+  });
+
+  // §0.6's one left edge, in a wide window too: the title over an empty logbook starts where its two
+  // halves do, and over a logbook where the list does.
+  it('starts the title where the content under it starts', async () => {
+    stub([]);
+    const empty = await render(<DivesScreen />);
+    const widthOf = (t: RenderResult, text: string) =>
+      StyleSheet.flatten(t.root!.queryAll((n) => n.type === 'Text' && n.children.join('').replaceAll(NON_BREAKING_SPACE, ' ') === text)[0]!.props.style);
+    expect(widthOf(empty, 'Dives').maxWidth).toBe(892);
+    expect(widthOf(empty, formatDiveCount(0)).maxWidth).toBe(892);
+    stubDives({ dives: [], numbers: new Map(), error: undefined, resolved: false });
+    const unread = await render(<DivesScreen />);
+    expect(widthOf(unread, 'Dives')).toMatchObject({ maxWidth: 372, alignSelf: 'flex-start' });
+  });
+
+  // Found in review: the ⋯ sheet was the pane's and not the dive's, so a newer dive landing from a sync
+  // slid under an open sheet, and *Delete dive* took the wrong one.
+  it('closes the ⋯ sheet with the dive it was about', async () => {
+    const t = await render(<DivesScreen />);
+    await fireEvent.press(findControl(t, 'More actions')!);
+    expect(findControl(t, 'Delete dive')).toBeDefined();
+    stub([dive({ id: 'n', date: '2026-09-01', siteName: 'Newest' }), ...THREE]);
+    await t.rerender(<DivesScreen />);
+    expect(openNumber(t)).not.toBe('#3');
+    expect(findControl(t, 'Delete dive')).toBeUndefined();
+  });
+
+  // Read to its foot, one dive must not open the next one halfway down.
+  it('opens each dive at its top', async () => {
+    const t = await render(<DivesScreen />);
+    const page = () => t.root!.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').detailScroll))[0];
+    const first = page();
+    await fireEvent.press(findRow(t, 1));
+    expect(page()).toBeDefined();
+    expect(page()).not.toBe(first);
+    // ...and the same dive keeps its place when the window turns.
+    const second = page();
+    wide(false);
+    await t.rerender(<DivesScreen />);
+    expect(page()).toBe(second);
+  });
+
+  // The rail holds *New dive* (`AppRail`), so the list offers it only where there is no rail, which is
+  // a phone. An iPad held upright has the rail and one column.
+  it('leaves New dive to the rail', async () => {
+    const railed = await render(<DivesScreen />);
+    expect(railed.root?.queryAll((n) => n.props?.accessibilityLabel === 'Log a dive')).toHaveLength(0);
+    expect(findSearchToggle(railed)).toBeTruthy();
+    (useWindowLayout as jest.Mock).mockReturnValue({ wide: false, rail: 'narrow', pane: 762 });
+    const upright = await render(<DivesScreen />);
+    expect(upright.root?.queryAll((n) => n.props?.accessibilityLabel === 'Log a dive')).toHaveLength(0);
+    expect(openNumber(upright)).toBeNull();
+    (useWindowLayout as jest.Mock).mockReturnValue({ wide: false, rail: 'none', pane: 393 });
+    expect(findLogDive(await render(<DivesScreen />))).toBeTruthy();
+  });
+
+  // A day being put in order is the list's own rows with arrows in them, and a press on one still opens
+  // its dive beside the list (review of PR #172).
+  it('keeps the open dive’s mark while its day is being put in order', async () => {
+    const day = [dive({ id: 'x', date: '2026-08-16', siteName: 'Blue Hole' }), dive({ id: 'y', date: '2026-08-16', siteName: 'Blue Hole' })];
+    stub(day);
+    const t = await render(<DivesScreen />);
+    const marks = () =>
+      t
+        .root!.queryAll((n) => n.props?.testID === 'dives-list')[0]!
+        .queryAll((n) => n.props?.accessibilityRole === 'button' && n.props.accessibilityState?.selected !== undefined)
+        .map((n) => n.props.accessibilityState.selected);
+    expect(marks()).toEqual([true, false]);
+    await fireEvent.press(findDayStripAction(t, 'Reorder')[0]!);
+    expect(marks()).toEqual([true, false]);
+  });
+
+  describe('when the window changes', () => {
+    it('keeps a pressed dive on screen, with the way back to the list', async () => {
+      const t = await render(<DivesScreen />);
+      await fireEvent.press(findRow(t, 2));
+      expect(t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Go back')).toHaveLength(0);
+      const list = () => t.root!.queryAll((n) => n.props?.testID === 'dives-list')[0]!;
+      expect(list().props.inert).toBeUndefined();
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      expect(openNumber(t)).toBe('#2');
+      // The rows are still laid out under it, and the Tab key must not walk them.
+      expect(list().props.inert).toBe(true);
+      const [back] = t.root!.queryAll((n) => n.props?.accessibilityLabel === 'Go back' && n.props?.accessibilityRole === 'button');
+      await fireEvent.press(back!);
+      expect(openNumber(t)).toBeNull();
+      // Back to the list that was there all along, not to another screen.
+      expect(mockRouterBack).not.toHaveBeenCalled();
+      expect(mockRouterReplace).not.toHaveBeenCalled();
+    });
+
+    it('gives way to the list when nobody had pressed the dive', async () => {
+      const t = await render(<DivesScreen />);
+      expect(openNumber(t)).toBe('#3');
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      expect(openNumber(t)).toBeNull();
+    });
+
+    // It lies over the list as the screen's own state and not as a page, so the system's Back knows
+    // nothing of it: on an Android tablet it left for the tab before, or left Ponor (review of PR #172).
+    it('goes back to the list on Android’s Back, while Dives is the page on screen', async () => {
+      const held: (() => boolean)[] = [];
+      const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+        held.push(handler as () => boolean);
+        return { remove: () => held.splice(held.indexOf(handler as () => boolean), 1) } as never;
+      });
+      try {
+        const t = await render(<DivesScreen />);
+        await fireEvent.press(findRow(t, 2));
+        // Beside the list there is nothing to go back from.
+        expect(held).toHaveLength(0);
+        wide(false);
+        await t.rerender(<DivesScreen />);
+        expect(openNumber(t)).toBe('#2');
+        // The tab stays mounted under the others and under every page: from there Back is not its own.
+        (useIsFocused as jest.Mock).mockReturnValue(false);
+        await t.rerender(<DivesScreen />);
+        expect(held).toHaveLength(0);
+        (useIsFocused as jest.Mock).mockReturnValue(true);
+        await t.rerender(<DivesScreen />);
+        let handled = false;
+        await act(async () => {
+          handled = held.at(-1)!();
+        });
+        expect(handled).toBe(true);
+        expect(openNumber(t)).toBeNull();
+        expect(held).toHaveLength(0);
+      } finally {
+        listen.mockRestore();
+        (useIsFocused as jest.Mock).mockReturnValue(true);
+      }
+    });
+
+    // *A press on the tab that is open goes back to its first page* (#143), and the list is that page.
+    it('goes back to the list on a press on the Dives tab', async () => {
+      const t = await render(<DivesScreen />);
+      await fireEvent.press(findRow(t, 2));
+      // Beside the list the dive is on the first page already.
+      await act(async () => pressedAgain('index'));
+      expect(openNumber(t)).toBe('#2');
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      await act(async () => pressedAgain('map'));
+      expect(openNumber(t)).toBe('#2');
+      await act(async () => pressedAgain('index'));
+      expect(openNumber(t)).toBeNull();
+    });
+
+    // A window dragged down to a phone's width has the navigator's own bar again, which the rail knows
+    // nothing of (review of PR #172).
+    it('and on a press on it in the bar, where that is what there is', async () => {
+      const t = await render(<DivesScreen />);
+      await fireEvent.press(findRow(t, 2));
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      const press = () => act(async () => mockTabPress.forEach((heard) => heard()));
+      // From another tab it only brings this one, as it was left.
+      mockNavigation.isFocused.mockReturnValueOnce(false);
+      await press();
+      expect(openNumber(t)).toBe('#2');
+      await press();
+      expect(openNumber(t)).toBeNull();
+      expect(mockTabPress.size).toBe(0);
+    });
+
+    it('has the same dive open when it turns back', async () => {
+      const t = await render(<DivesScreen />);
+      await fireEvent.press(findRow(t, 1));
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      wide(true);
+      await t.rerender(<DivesScreen />);
+      expect(openNumber(t)).toBe('#1');
+    });
+
+    // The same host node, so the same scroll view with the same offset: a second tree for the wide
+    // window would have mounted another list at its top.
+    it('keeps the very list it had', async () => {
+      const t = await render(<DivesScreen />);
+      const before = list(t);
+      await fireEvent.press(findRow(t, 2));
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      expect(list(t)).toBe(before);
+      wide(true);
+      await t.rerender(<DivesScreen />);
+      expect(list(t)).toBe(before);
+    });
+
+    // It lies under the dive there, so it must not be read out or pressed through it.
+    it('silences the list while a dive covers it', async () => {
+      const t = await render(<DivesScreen />);
+      await fireEvent.press(findRow(t, 2));
+      const cover = () => {
+        const [column] = t.root!.queryAll((n) => n.props?.testID === 'dives-list');
+        return [column!.props.pointerEvents ?? 'auto', column!.props.accessibilityElementsHidden ?? false, column!.props['aria-hidden'] ?? false];
+      };
+      expect(cover()).toEqual(['auto', false, false]);
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      expect(cover()).toEqual(['none', true, true]);
+    });
+  });
 });
 
 // The title belongs to the LIST, not to the window: at 900 px and up the detail pane is a
@@ -1793,13 +2068,13 @@ it('keeps the title inside the list column on a wide layout, not across the wind
 
   const [column] = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.wideListColumn)) : [];
   if (!column) throw new Error('the wide layout rendered no list column');
-  expect(column.queryAll((n) => [n.props?.style].flat(5).includes(styles.capsuleFloat))).toHaveLength(1);
+  expect(column.queryAll((n) => [n.props?.style].flat(5).includes(styles.capsuleColumn))).toHaveLength(1);
   // The title itself, in the column's own list — so it is the list it names on a wide layout,
   // not the dive beside it.
   expect(column.queryAll((n) => n.type === 'Text' && n.children.includes('Dives'))).toHaveLength(1);
   // ...and each is the only one on screen, so the detail pane did not grow a second capsule or
   // a second title of its own out of the shared fragment.
-  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.capsuleFloat)) : []).toHaveLength(1);
+  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.capsuleColumn)) : []).toHaveLength(1);
   expect(findTitles(t)).toHaveLength(1);
   // **The column composes the top inset itself** (M1k). The pinned bar it used to begin with
   // spent that clearance; without it the column would start its title at the very top of the
@@ -1833,12 +2108,12 @@ it("does not render the detail screen's own back control when embedded beside th
 });
 
 // §2.4's other wide-layout wiring, and the one this screen owns rather than DiveDetailScreen:
-// `onDeleted={() => setSelectedId(null)}`. Deleting from the pane must not navigate — the
+// `onDeleted`, which opens the next dive (#143). Deleting from the pane must not navigate — the
 // list is already on screen, and `router.back()` would leave the Dives screen entirely — and
 // it must not do nothing either, or the pane sits on "Dive not found." for a dive that was
 // just correctly removed. DiveDetailScreen.test.tsx pins that the prop works when passed;
 // this is the proof that this screen actually passes it.
-it('clears the tablet detail pane when the dive in it is deleted, rather than stranding it', async () => {
+it('opens the next dive in the tablet detail pane when the one in it is deleted, rather than stranding it', async () => {
   mockUseWideLayout.mockReturnValue(true);
   mockUseLocalSearchParams.mockReturnValue({});
   mockSoftDelete.mockResolvedValue(undefined);
@@ -1864,6 +2139,10 @@ it('clears the tablet detail pane when the dive in it is deleted, rather than st
     destructive.onPress?.();
   });
 
+  // At once, with the list not read again yet: the deleted dive's page would say it was not found.
+  expect(textIn(t).filter((text) => text === 'Shark Reef').length).toBeGreaterThan(2);
+  expect(textIn(t).join(' ')).not.toContain('Dive not found');
+
   // The live query catches up, which is the half a stubbed hook will not do by itself: the
   // tombstoned dive is gone from `useDives()`'s own list. Without this the pane would still
   // find the dive and the defect would be invisible — it is the dive DISAPPEARING under a
@@ -1871,7 +2150,8 @@ it('clears the tablet detail pane when the dive in it is deleted, rather than st
   stubDives({ dives: [survivor], numbers: new Map([['b', 1]]), error: undefined });
   await t.rerender(<DivesScreen />);
 
-  expect(textIn(t).join(' ')).toContain('Select a dive');
+  expect(textIn(t).filter((text) => text === 'Shark Reef').length).toBeGreaterThan(2);
+  expect(textIn(t).join(' ')).not.toContain('Blue Hole');
   expect(textIn(t).join(' ')).not.toContain('Dive not found');
   // Nothing navigated: the default `onDeleted` is `backToDives`, which would pop the stack
   // (or replace to '/') and take the diver off the list they are looking at.

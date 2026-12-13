@@ -11,6 +11,8 @@ import {
   readOpenFormGroups,
   readSuspended,
   readTrusted,
+  railFoldedQuery,
+  readRailFolded,
   readUnitSystem,
   setDivesBefore,
   setLanguage,
@@ -19,6 +21,7 @@ import {
   setTrusted,
   suspendedQuery,
   forgetSuspended,
+  setRailFolded,
   setUnitSystem,
   trustedQuery,
   unitSystemQuery,
@@ -192,6 +195,21 @@ describe('readUnitSystem', () => {
       expect(() => readUnitSystem(bad as unknown[])).not.toThrow();
       expect(readUnitSystem(bad as unknown[])).toBe('metric');
     }
+  });
+});
+
+// The rail's fold (#143): one value folds it, and anything else is the open rail.
+describe('the rail’s fold', () => {
+  it('is open until it was folded, and comes back as it was left', async () => {
+    expect(readRailFolded(await railFoldedQuery(db))).toBe(false);
+    await setRailFolded(db, true);
+    expect(readRailFolded(await railFoldedQuery(db))).toBe(true);
+    await setRailFolded(db, false);
+    expect(readRailFolded(await railFoldedQuery(db))).toBe(false);
+  });
+
+  it.each([[[]], [[null]], [[{}]], [[{ value: 'yes' }]], [undefined]])('reads %j as open', (rows) => {
+    expect(readRailFolded(rows as unknown[])).toBe(false);
   });
 });
 

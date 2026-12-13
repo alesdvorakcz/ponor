@@ -232,6 +232,8 @@ interface ReorderControlsProps {
    * for the whole list; optional, as only that screen draws the tag.
    */
   missing?: ReadonlyMap<string, readonly Basic[]>;
+  /** The dive open beside the list (#143), marked here as on every other row; undefined where none is. */
+  selectedId?: string | null;
   scheme: ColorScheme;
   /**
    * The diver's unit system (§3), forwarded to `DiveRow` untouched.
@@ -322,6 +324,7 @@ export function ReorderControls({
   numbers,
   shapes,
   missing,
+  selectedId,
   scheme,
   units,
   onPress,
@@ -381,6 +384,7 @@ export function ReorderControls({
             // Unconditional, unlike the Dives list's own rows: a reorder group has no other
             // shape — it is same-date by construction and never appears without that strip.
             datedByContext
+            selected={selectedId === undefined ? undefined : dive.id === selectedId}
           />
         );
       })}

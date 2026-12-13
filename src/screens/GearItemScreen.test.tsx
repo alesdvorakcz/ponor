@@ -10,6 +10,7 @@ import { createGearItem, softDeleteGearItem, updateGearItem } from '../db/gearIt
 import { useGearItems, useGearUse } from '../db/useGearItems';
 import { type GearUse } from '../domain/gear';
 import { type GearItem } from '../domain/types';
+import { useDiscardGuard, type DiscardGuard } from '../hooks/useDiscardGuard';
 import { openNewGearItem } from '../navigation/gearPick';
 import { confirmDestructive, type DestructiveConfirmation } from '../platform/confirmDestructive';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
@@ -18,6 +19,10 @@ import { makeStyles } from '../theme/styles';
 import GearItemScreen from './GearItemScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+// The question before something half-written is left, at its own seam: `useDiscardGuard.test.tsx` runs it
+// against the real router. What is this screen's is what counts as written, and when it may go freely.
+const mockLeaveFreely = jest.fn();
+jest.mock('../hooks/useDiscardGuard', () => ({ useDiscardGuard: jest.fn(() => mockLeaveFreely) }));
 jest.mock('../db/useGearItems', () => ({ useGearItems: jest.fn(), useGearUse: jest.fn() }));
 jest.mock('../db/gearItems', () => ({
   ...jest.requireActual('../db/gearItems'),
@@ -32,6 +37,8 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(() => ({})),
 }));
 
+/** What the screen last told the guard. */
+const guard = () => (useDiscardGuard as jest.Mock).mock.lastCall![0] as DiscardGuard;
 const mockUseGearItems = useGearItems as jest.Mock;
 const mockUseGearUse = useGearUse as jest.Mock;
 const mockCreate = createGearItem as jest.Mock;
@@ -499,5 +506,96 @@ describe('the page’s acts (#5)', () => {
     expect(StyleSheet.flatten(words!.parent!.props.style as never).backgroundColor).toBe(themeFor('light').surface);
     expect((await held(t, 'Save item')).opacity).toBe(0.7);
     expect((await held(t, 'Leave without saving')).opacity).toBe(0.7);
+  });
+});
+
+// #143: the rail is on this page, so it is one press from any tab.
+describe('leaving it half-written', () => {
+  it('has something to lose once a name or a type is in, and not before', async () => {
+    const t = await render(<GearItemScreen mode="create" />);
+    expect(guard()).toMatchObject({ dirty: false, subject: 'gear', editing: false });
+    await typeName(t, 'Torch');
+    expect(guard().dirty).toBe(true);
+    await typeName(t, '');
+    expect(guard().dirty).toBe(false);
+    await press(t, 'Type: Torch');
+    expect(guard().dirty).toBe(true);
+  });
+
+  it('measures an item being edited against the item', async () => {
+    const t = await openEdit(item({ name: 'Big torch', type: 'torch' }));
+    expect(guard()).toMatchObject({ dirty: false, editing: true });
+    await typeName(t, 'Bigger torch');
+    expect(guard().dirty).toBe(true);
+    await typeName(t, 'Big torch');
+    expect(guard().dirty).toBe(false);
+  });
+
+  // A sync that brings a newer row under the open page has written nothing here (review of PR #172).
+  it('has nothing to lose because the item changed elsewhere', async () => {
+    const target = item({ id: 'g1', name: 'Big torch' });
+    const t = await openEdit(target);
+    stub([{ ...target, name: 'Big red torch' }]);
+    await t.rerender(<GearItemScreen mode="edit" gearId="g1" />);
+    expect(guard().dirty).toBe(false);
+  });
+
+  it('measures an item that was read late against what was read', async () => {
+    stub([], {}, { resolved: false });
+    const t = await render(<GearItemScreen mode="edit" gearId="g1" />);
+    expect(guard().dirty).toBe(false);
+    stub([item({ id: 'g1', name: 'Big torch' })]);
+    await t.rerender(<GearItemScreen mode="edit" gearId="g1" />);
+    expect(nameField(t)?.props?.value).toBe('Big torch');
+    expect(guard().dirty).toBe(false);
+  });
+
+  it('goes freely once it is written, and only then', async () => {
+    const t = await render(<GearItemScreen mode="create" />);
+    await typeName(t, 'Torch');
+    mockCreate.mockRejectedValueOnce(new Error('disk'));
+    await press(t, 'Add item');
+    expect(mockLeaveFreely).not.toHaveBeenCalled();
+    mockLeaveFreely.mockImplementationOnce(() => expect(mockBack).not.toHaveBeenCalled());
+    await press(t, 'Add item');
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes freely when it is retired or deleted', async () => {
+    const t = await openEdit(item({ id: 'g1' }), { g1: { dives: 3 } as GearUse });
+    await press(t, 'Retire item');
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+    const u = await openEdit(item({ id: 'g2' }));
+    await press(u, 'Delete item');
+    await act(async () => (mockConfirm.mock.lastCall![0] as DestructiveConfirmation).onConfirm());
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(2);
+  });
+
+  // *‹ Cancel* asks now, and *Keep editing* has to leave a page that still hands its item over.
+  it('still answers the dive form after a Cancel that was taken back', async () => {
+    const onAdded = jest.fn();
+    openNewGearItem(onAdded);
+    const token = mockPush.mock.lastCall![0].params.token as string;
+    const t = await render(<GearItemScreen mode="create" token={token} />);
+    await typeName(t, 'Spare regulator');
+    await press(t, 'Leave without saving');
+    await press(t, 'Add item');
+    expect(onAdded).toHaveBeenCalledWith('new-id');
+  });
+
+  it('and a save that lands after the page has gone hands over nothing', async () => {
+    const onAdded = jest.fn();
+    openNewGearItem(onAdded);
+    const token = mockPush.mock.lastCall![0].params.token as string;
+    let written: (value: GearItem) => void = () => {};
+    mockCreate.mockReturnValue(new Promise<GearItem>((resolve) => (written = resolve)));
+    const t = await render(<GearItemScreen mode="create" token={token} />);
+    await typeName(t, 'Spare regulator');
+    await press(t, 'Add item');
+    await t.unmount();
+    await act(async () => written(item({ id: 'new-id' })));
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(mockBack).not.toHaveBeenCalled();
   });
 });

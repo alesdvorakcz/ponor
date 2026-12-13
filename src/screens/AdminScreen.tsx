@@ -14,6 +14,7 @@ import { AdminGateContext } from '../hooks/adminGate';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
+import { goToLogbook } from '../navigation/rail';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenTopInset } from '../theme/styles';
@@ -54,7 +55,6 @@ export interface AdminSlots {
   renderItem?: (context: AdminSlotContext) => ReactNode;
 }
 
-const goToLogbook = () => router.replace('/');
 
 /**
  * **The admin area's page** (#56), web only — `src/app/admin.web.tsx` renders it, and a phone's

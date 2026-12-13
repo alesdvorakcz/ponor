@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useIsFocused, useNavigation } from 'expo-router';
 import { Pressable, SectionList, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import { DayStrip } from '../components/DayStrip';
+import { coveredProps } from '../components/covered';
 import { DiveRow } from '../components/DiveRow';
 import { EmptyState } from '../components/EmptyState';
 import { applyReorder, createReorderGate, ReorderControls, type ReorderGate } from '../components/ReorderControls';
@@ -18,6 +19,7 @@ import { reorderDivesForDate } from '../db/dives';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { logbookUnreadable } from '../domain/logbook';
+import { chooseDive, keepChosen, shownDive, withoutDive, type ChosenDive } from '../domain/openDive';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { logbookStats } from '../domain/logbookStats';
 import { todayCalendarDate } from '../domain/datetime';
@@ -28,8 +30,10 @@ import {
   formatLogbookSummary,
   formatPendingChanges,
 } from '../format/display';
-import { useWideLayout } from '../hooks/useWideLayout';
+import { useBackPress } from '../hooks/useDismiss';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
+import { onTabAgain } from '../navigation/tabAgain';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
@@ -139,20 +143,16 @@ function entryKey(entry: ListEntry): string {
  * `useDives()`'s live query re-running, the one path everything else here
  * already uses. See `ReorderControls.tsx` for the rest of that mechanism.
  *
- * **Wide (tablet) layout** (DESIGN.md §3, `useWideLayout.ts`): `wide` splits the render
- * into a fixed-width list column plus a detail pane for whichever dive is `selectedId`.
- * The list column's own JSX — the notices, the section list with the large title at the head
- * of its content, and the capsule floating beside it — is identical to the narrow layout's; it
- * is written ONCE (`listPane`, below) and reused in both branches, rather than kept as two
- * copies that could quietly drift apart. That is also what keeps the title inside the COLUMN
- * rather than across the window: it is part of the pane, not of the wrapper the two panes sit
- * in, so at 900 px the heading names the list and not the dive beside it. The detail
- * pane reuses `DiveDetailScreen` itself, the exact component `/dive/[id]` renders, rather
- * than a second view that redraws a dive's fields a second way — see that file's own
- * docblock for the two props (`id`, `showBackButton`) this needed and why. `openDive`
- * (below) is the one place that decides whether selecting a row navigates or just updates
- * `selectedId`; every caller — `DiveRow` and `ReorderControls` alike — already goes through
- * it, so neither had to learn about wide layouts at all.
+ * **Wide layout** (DESIGN.md §0.6, `useWideLayout.ts`): the list is a fixed-width column and the
+ * open dive stands beside it (`domain/openDive.ts` says which). Both are in ONE tree for every
+ * window (#143), and only their styles change, so turning an iPad keeps the list where it was
+ * scrolled to and the dive as it was being read. The list (`listPane`, below) is the notices, the
+ * section list with the large title at the head of its content, and the capsule floating beside
+ * it, so the title is the COLUMN's and not the window's. The detail pane is `DiveDetailScreen`
+ * itself, the exact component `/dive/[id]` renders, rather than a second view that redraws a
+ * dive's fields a second way. `openDive` (below) is the one place that decides whether a press on
+ * a row navigates or opens the dive beside the list; every caller — `DiveRow` and
+ * `ReorderControls` alike — already goes through it, so neither had to learn about wide layouts.
  */
 
 /**
@@ -222,7 +222,7 @@ export default function DivesScreen() {
   // screen the way a failed DIVES read does — a row with no entry in `shapes` renders exactly
   // as it does for the (still ordinary) case of a dive nothing was ever imported for.
   const { shapes } = useDiveSampleShapes();
-  const wide = useWideLayout();
+  const { wide, rail } = useWindowLayout();
   /**
    * **Whether anyone is signed in, and it gates both of this screen's §7.5 additions.**
    *
@@ -254,15 +254,20 @@ export default function DivesScreen() {
   // into a line, or into nothing, by `formatPendingChanges` below.
   const pending = usePendingChanges();
   // The device's own safe area, read for how far down this screen's content begins: this
-  // screen's root (`root` below), the wide layout's list column, and the wide layout's
-  // "nothing selected" pane, all three through `screenTopInset` — the one owner every screen
-  // in the app asks. The Dynamic Island is the whole reason — a static inset that clears a
+  // screen's root (`root` below) and the list's own view, both through `screenTopInset` — the one
+  // owner every screen in the app asks. The Dynamic Island is the whole reason — a static inset that clears a
   // notch does not clear an island, and there is no way for a scheme-only stylesheet to know
   // which one this phone has.
   const insets = useSafeAreaInsets();
-  // Wide layout only: which dive's detail shows beside the list (this screen's own
-  // docblock, above). Narrow layout never reads this — openDive navigates instead.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Which dive stands open beside the list (`domain/openDive.ts`): null until a row is pressed, and
+  // then the newest is. Asked against the list of every render, so a dive deleted here or on another
+  // device gives way to its neighbour; a read that failed or has not answered is no list to ask.
+  const [kept, setChosen] = useState<ChosenDive | null>(null);
+  const order = useMemo(() => dives.map(({ id }) => id), [dives]);
+  const chosen = resolved && error === undefined ? keepChosen(order, kept) : kept;
+  // React's own pattern for state derived from a changed input, as `EmptyState`'s level is.
+  if (chosen !== kept) setChosen(chosen);
+  const openId = shownDive(order, chosen);
   // Set only when a reorder request could not fully take effect
   // (`applyReorder`'s ApplyReorderResult) — canReorder is meant to keep that
   // unreachable, but it is still handled: see ReorderControls.tsx's
@@ -322,7 +327,7 @@ export default function DivesScreen() {
   // same function for a tap, so neither needed to learn about `wide` itself.
   const openDive = (id: string) => {
     if (wide) {
-      setSelectedId(id);
+      setChosen(chooseDive(order, id));
     } else {
       // Absolute for the same reason `logDive` below is: `/dive/[id]` is a real typed
       // route, and the template form is what expo-router's typed routes actually checks.
@@ -358,8 +363,9 @@ export default function DivesScreen() {
   const capsuleActions: readonly CapsuleAction[] = [
     { key: 'search', symbol: SEARCH_GLYPH, label: t('dives.search'), onPress: openSearch },
     // Unchanged label from the 60 dp circle this replaces: it is the same action, said the
-    // same way, and DivesScreen.test.tsx finds it by exactly this string.
-    { key: 'log-dive', symbol: LOG_DIVE_GLYPH, label: t('dives.logDive'), onPress: logDive },
+    // same way, and DivesScreen.test.tsx finds it by exactly this string. **Not beside the rail**
+    // (#143), whose *New dive* is always on screen: one way to a new dive at a time.
+    ...(rail === 'none' ? [{ key: 'log-dive', symbol: LOG_DIVE_GLYPH, label: t('dives.logDive'), onPress: logDive }] : []),
   ];
 
   // One `ReorderGate` (ReorderControls.tsx) for the screen's lifetime — a
@@ -436,7 +442,11 @@ export default function DivesScreen() {
    * on three branches and the first content of the list on the fourth, and the list's content
    * has no top padding (`listContent`).
    */
-  const title = <Text style={styles.divesTitle}>{t('dives.title')}</Text>;
+  // It starts where the content under it starts (§0.6's one left edge), and in a wide window that is
+  // not one place (#143): an empty logbook stands in its own measure, and a logbook with dives, or
+  // one not read yet, keeps to the list's column on the left.
+  const edge = !wide ? undefined : resolved && error === undefined && dives.length === 0 ? styles.divesTitleWide : styles.divesTitleList;
+  const title = <Text style={[styles.divesTitle, edge]}>{t('dives.title')}</Text>;
 
   /**
    * **§7.5's quiet indicator, or nothing** — `3 changes waiting to sync`, under the summary
@@ -491,8 +501,8 @@ export default function DivesScreen() {
   const heading = (
     <>
       {title}
-      <Text style={styles.divesSummary}>{formatLogbookSummary(logbookStats(dives), units)}</Text>
-      {pendingLine !== null && <Text style={styles.divesPending}>{pendingLine}</Text>}
+      <Text style={[styles.divesSummary, edge]}>{formatLogbookSummary(logbookStats(dives), units)}</Text>
+      {pendingLine !== null && <Text style={[styles.divesPending, edge]}>{pendingLine}</Text>}
     </>
   );
 
@@ -614,6 +624,7 @@ export default function DivesScreen() {
           numbers={numbers}
           shapes={shapes}
           missing={missingById}
+          selectedId={wide ? openId : undefined}
           scheme={scheme}
           units={units}
           onPress={openDive}
@@ -651,6 +662,7 @@ export default function DivesScreen() {
           onPress={openDive}
           datedByContext
           missing={missingById.get(item.dive.id)}
+          selected={wide ? item.dive.id === openId : undefined}
         />
       </View>
     );
@@ -675,52 +687,54 @@ export default function DivesScreen() {
   // measured the title against.
   const listPane = (
     <>
-      {reorderMessage !== null && (
-        <Pressable
-          style={pressedStyle(styles, 'card', styles.reorderNotice)}
-          onPress={() => setReorderMessage(null)}
-          accessibilityRole="button"
-          accessibilityLabel={t('dives.dismiss')}
-        >
-          <Text style={styles.reorderNoticeText}>{reorderMessage}</Text>
-        </Pressable>
-      )}
-      {settingsError !== undefined && (
-        // Not a Pressable, unlike reorderMessage above: this tracks useDives()'s live
-        // settingsError, not a one-off action outcome, so there is no single attempt to
-        // dismiss. See this file's own top docblock (Important #3) for why a failed settings
-        // read must not blank the dives below, and must not fail silently either.
-        //
-        // **It does clear itself once the settings read recovers, and that took a mechanism**
-        // (M1g). `useLiveQuery` calls `setError` only in its two failure paths and never clears
-        // it (db/useLiveQuery.ts), so this banner used to stand for the life of
-        // the component: a later successful re-run set `data` and `updatedAt` and left the
-        // notice over numbers that were correct again. That is the same plausible lie the
-        // banner exists to prevent, told from the other end — the numbers are right and the
-        // screen says they may not be. `useCurrentError` (db/liveQuery.ts) is where the rule
-        // lives now, and `useDives` applies it to both of its error fields; nothing on this
-        // screen decides it, which is why there is no timer, no dismiss and no comparison here.
-        <View style={styles.settingsNotice}>
-          <Text style={styles.settingsNoticeText}>{t('dives.settingsUnreadable')}</Text>
-        </View>
-      )}
-      {/* The one thing this screen says about sync in words, and only ever about a pull the
-          diver made themselves (`refresh` above). Pressable and dismissible like
-          `reorderMessage` and unlike `settingsNotice`, because it reports one attempt rather
-          than a standing condition — and pinned above the list with the other two, because a
-          diver who has just pulled the list down is looking at the top of it. */}
-      {syncMessage !== null && (
-        <Pressable
-          style={pressedStyle(styles, 'card', styles.syncNotice)}
-          onPress={() => setSyncMessage(null)}
-          accessibilityRole="button"
-          accessibilityLabel={t('dives.dismiss')}
-        >
-          <Text style={styles.syncNoticeText}>{syncMessage}</Text>
-        </Pressable>
-      )}
+      <View style={styles.pageColumn}>
+        {reorderMessage !== null && (
+          <Pressable
+            style={pressedStyle(styles, 'card', styles.reorderNotice)}
+            onPress={() => setReorderMessage(null)}
+            accessibilityRole="button"
+            accessibilityLabel={t('dives.dismiss')}
+          >
+            <Text style={styles.reorderNoticeText}>{reorderMessage}</Text>
+          </Pressable>
+        )}
+        {settingsError !== undefined && (
+          // Not a Pressable, unlike reorderMessage above: this tracks useDives()'s live
+          // settingsError, not a one-off action outcome, so there is no single attempt to
+          // dismiss. See this file's own top docblock (Important #3) for why a failed settings
+          // read must not blank the dives below, and must not fail silently either.
+          //
+          // **It does clear itself once the settings read recovers, and that took a mechanism**
+          // (M1g). `useLiveQuery` calls `setError` only in its two failure paths and never clears
+          // it (db/useLiveQuery.ts), so this banner used to stand for the life of
+          // the component: a later successful re-run set `data` and `updatedAt` and left the
+          // notice over numbers that were correct again. That is the same plausible lie the
+          // banner exists to prevent, told from the other end — the numbers are right and the
+          // screen says they may not be. `useCurrentError` (db/liveQuery.ts) is where the rule
+          // lives now, and `useDives` applies it to both of its error fields; nothing on this
+          // screen decides it, which is why there is no timer, no dismiss and no comparison here.
+          <View style={styles.settingsNotice}>
+            <Text style={styles.settingsNoticeText}>{t('dives.settingsUnreadable')}</Text>
+          </View>
+        )}
+        {/* The one thing this screen says about sync in words, and only ever about a pull the
+            diver made themselves (`refresh` above). Pressable and dismissible like
+            `reorderMessage` and unlike `settingsNotice`, because it reports one attempt rather
+            than a standing condition — and pinned above the list with the other two, because a
+            diver who has just pulled the list down is looking at the top of it. */}
+        {syncMessage !== null && (
+          <Pressable
+            style={pressedStyle(styles, 'card', styles.syncNotice)}
+            onPress={() => setSyncMessage(null)}
+            accessibilityRole="button"
+            accessibilityLabel={t('dives.dismiss')}
+          >
+            <Text style={styles.syncNoticeText}>{syncMessage}</Text>
+          </Pressable>
+        )}
+      </View>
       {/* **The region the capsule floats in**, and it is a wrapper with one job: its top edge
-          is the title's top edge, so `capsuleFloat` can position against it and land
+          is the title's top edge, so `capsuleLayer` can position against it and land
           beside the title rather than at a measured distance from the display. Both branches
           below are inside it, because both draw the title. See theme/styles.ts. */}
       <View style={styles.divesListArea}>
@@ -804,46 +818,103 @@ export default function DivesScreen() {
         {/* **The capsule, floating at the title's trailing side** (§0.6, §10 — the owner's
             call, M1k). Rendered AFTER the list so it paints over it, and last inside this
             region so nothing it overlaps can cover it back.
-            `styles.capsuleFloat` is the whole of its position; there is no inset
-            arithmetic here, because the region's own top edge is where it belongs. */}
-        <View style={styles.capsuleFloat}>
-          <ActionCapsule scheme={scheme} actions={capsuleActions} />
+            `styles.capsuleLayer` is the whole of its position; there is no inset
+            arithmetic here, because the region's own top edge is where it belongs. The layer is
+            the list's whole width and lets every touch through, and the capsule stands at the
+            edge of the list's COLUMN in it (#143), which on a phone is the same edge. */}
+        <View style={styles.capsuleLayer} pointerEvents="box-none">
+          <View style={styles.capsuleColumn} pointerEvents="box-none">
+            <ActionCapsule scheme={scheme} actions={capsuleActions} />
+          </View>
         </View>
       </View>
     </>
   );
 
-  if (!wide) {
-    return <View style={root}>{listPane}</View>;
-  }
-
+  // **One tree for every window** (#143): the list and the dive beside it keep their places in it and
+  // only their styles change, so an iPad turned upright, or a browser window dragged narrower, keeps
+  // the list where it was scrolled to and the dive as it was being read. A second tree for the wide
+  // window would mount both again.
+  //
+  // In a window that is not wide a row opens a page of its own (`openDive`), so the one dive this
+  // can still hold is one that was pressed while the window was wide. It stays, as the page, over
+  // the list, with *‹ Back* to it; one that only opened by itself gives way to the list.
+  const covered = !wide && chosen?.pressed === true;
   return (
-    <View style={styles.wideScreen}>
-      {/* The list column composes the top inset itself, exactly as `root` does above and as
-          the detail pane beside it does — one per column, so the two line up by construction
-          and neither stacks under the other (theme/styles.ts, `wideListColumn`). */}
-      <View style={[styles.wideListColumn, { paddingTop: screenTopInset(insets.top) }]}>{listPane}</View>
-      <View style={styles.wideDetailColumn}>
-        {selectedId === null ? (
-          // Composes screen + the top inset + centerFill itself (rather than
-          // wideDetailColumn supplying the padding) so this placeholder lines up with
-          // DiveDetailScreen's own root exactly the way a selected dive's detail does — see
-          // wideDetailColumn's style comment (theme/styles.ts) for why that padding belongs
-          // here, not the column. Same `screenTopInset` call the detail screen makes, so the
-          // two cannot drift apart by a point.
-          <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-            <View style={styles.centerFill}>
-              <Text style={styles.messageText}>{t('dives.selectPrompt')}</Text>
-            </View>
-          </View>
-        ) : (
-          // `onDeleted` (M1d task 7) for the same reason `showBackButton={false}` is here:
-          // deleting from this pane must not navigate anywhere — the list is already on
-          // screen — it must clear the selection, or this pane would sit on "Dive not
-          // found." for a dive that was just correctly removed.
-          <DiveDetailScreen id={selectedId} showBackButton={false} onDeleted={() => setSelectedId(null)} />
-        )}
+    <View style={wide ? styles.wideScreen : styles.screen}>
+      {/* The list composes the top inset itself, exactly as `root` does above and as the dive beside
+          it does — one per column, so the two line up by construction and neither stacks under the
+          other (theme/styles.ts, `wideListColumn`). Under a dive it is laid out as ever and reachable
+          by nobody (`coveredProps`). */}
+      <View
+        key="list"
+        testID="dives-list"
+        style={[wide ? styles.wideListColumn : styles.listAlone, { paddingTop: screenTopInset(insets.top) }]}
+        {...coveredProps(covered)}
+      >
+        {listPane}
       </View>
+      {covered && <BackToList setChosen={setChosen} />}
+      {openId !== null && (wide || covered) && (
+        <View key="dive" style={wide ? styles.wideDetailColumn : styles.diveOverList}>
+          {/* Nothing here navigates: the list is on screen, or lying underneath. `onDeleted` (M1d task
+              7) moves to the next dive at once, or this pane would sit on "Dive not found." until the
+              list is read again. */}
+          {/* **Keyed by the dive**: its page, its ⋯ sheet and where it was scrolled to are that dive's, so the
+              next one opens at its top, and one that arrives from a sync cannot slide under an open sheet
+              and take its *Delete dive*. A turn keeps the dive, and so everything in it. */}
+          <DiveDetailScreen
+            key={openId}
+            id={openId}
+            showBackButton={!wide}
+            besideList={wide}
+            onBack={() => setChosen(null)}
+            onDeleted={() => setChosen(wide ? withoutDive(order, chosen, openId) : null)}
+          />
+        </View>
+      )}
     </View>
   );
+}
+
+/** The tab navigator as this screen hears it: both bars, the native and the browser's, say `tabPress`. */
+interface TabPresses {
+  isFocused: () => boolean;
+  addListener: (event: 'tabPress', heard: () => void) => () => void;
+}
+
+/**
+ * **The ways back from a dive that covers the list, besides *‹ Back*** (#143). The dive is this screen's
+ * own state and not a page, so nobody else knows of it: the router would answer Android's Back by
+ * leaving for the tab before, or leaving Ponor, and a press on the tab that is open by doing nothing,
+ * in the rail as in the navigator's own bar, which a window dragged down to a phone's width has again.
+ *
+ * Back only while Dives is the page on screen: the tab stays mounted under the others and under every
+ * page opened over it, and a Back pressed there belongs to them. Esc is not a way out here: the dive is
+ * the page, and the ⋯ sheet over it takes Esc for itself.
+ *
+ * A component and not two hooks in the screen, so the list is not drawn again each time the tab gains or
+ * loses focus. It takes the setter and not a function made for it, which would be new on every draw and
+ * would overtake the rail's drawer among those who hear Back.
+ */
+function BackToList({ setChosen }: { setChosen: (chosen: null) => void }) {
+  const back = useCallback(() => setChosen(null), [setChosen]);
+  useBackPress(useIsFocused(), back);
+  useEffect(
+    () =>
+      onTabAgain((tab) => {
+        if (tab === 'index') back();
+      }),
+    [back],
+  );
+  const navigation = useNavigation<TabPresses>();
+  useEffect(
+    () =>
+      // Said before the navigator moves, so a press that only brings this tab from another finds it away.
+      navigation.addListener('tabPress', () => {
+        if (navigation.isFocused()) back();
+      }),
+    [navigation, back],
+  );
+  return null;
 }

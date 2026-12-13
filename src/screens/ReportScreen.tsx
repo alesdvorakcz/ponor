@@ -21,6 +21,7 @@ import { markSuggestionSent } from '../domain/suggestion';
 import { SUPPORT_EMAIL } from '../domain/support';
 import { ACTIVE_CATALOGUE_STATUS, type DiveSite } from '../domain/types';
 import { formatRegionLine, unnamedCenter, unnamedSite } from '../format/display';
+import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
@@ -66,6 +67,8 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   // taps before the next render would each queue the report and go back, and the second back
   // would pop the place's page (the final review). Cleared only when the write fails.
   const inFlight = useRef(false);
+
+  const leaveFreely = useDiscardGuard({ dirty: reason !== '' || note.trim() !== '', subject: 'report' });
 
   const cancel = (
     <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.cancelLabel')}>
@@ -123,6 +126,7 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
       return;
     }
     markSuggestionSent(place.id, 'reported');
+    leaveFreely();
     router.back();
   };
 

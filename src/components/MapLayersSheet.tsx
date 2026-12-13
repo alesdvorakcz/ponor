@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useSheetCard } from './sheetCard';
 
 /** One kind of mark the map can show, as a row of the sheet. */
 export interface LayerRow {
@@ -46,6 +47,7 @@ export function MapLayersSheet({
   onClose: () => void;
 }) {
   const styles = makeStyles(scheme);
+  const card = useSheetCard(styles);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {/* The scrim closes the sheet as an iOS sheet closes, and says so in the app's word for it
@@ -57,7 +59,7 @@ export function MapLayersSheet({
         accessibilityRole="button"
         accessibilityLabel={t('common.close')}
       />
-      <View style={styles.recordSheet} accessibilityViewIsModal>
+      <View style={[styles.recordSheet, card]} accessibilityViewIsModal>
         <View style={styles.recordSheetHeader}>
           <Text style={styles.recordSheetTitle}>{t('map.layersTitle')}</Text>
         </View>

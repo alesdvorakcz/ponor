@@ -248,6 +248,21 @@ describe('ReorderControls', () => {
     expect(t.root ? t.root.queryAll((n) => n.type === 'RNSVGPath') : []).toHaveLength(0);
   });
 
+  // A press on a row opens its dive beside the list here too, so the list has to go on saying which
+  // one is open (review of PR #172). Without a dive beside it, it says nothing.
+  it('marks the open dive’s row, where there is one beside the list', async () => {
+    const marks = async (selectedId?: string | null) => {
+      const t = await render(
+        <ReorderControls dives={[a, b, c]} numbers={new Map()} selectedId={selectedId} scheme="dark" units="metric" onPress={() => {}} onReorder={() => {}} />,
+      );
+      return t
+        .root!.queryAll((n) => n.props?.accessibilityRole === 'button' && /Site [ABC]/.test(String(n.props?.accessibilityLabel)) && !/Move/.test(String(n.props?.accessibilityLabel)))
+        .map((n) => n.props.accessibilityState?.selected);
+    };
+    expect(await marks('b')).toEqual([false, true, false]);
+    expect(await marks()).toEqual([undefined, undefined, undefined]);
+  });
+
   it('disables move-up on the first row and move-down on the last, and nothing else', async () => {
     const t = await render(
       <ReorderControls dives={[a, b, c]} numbers={new Map()} scheme="dark" units="metric" onPress={() => {}} onReorder={() => {}} />,

@@ -21,7 +21,7 @@ jest.mock('../hooks/useWideLayout', () => ({ useWideLayout: jest.fn() }));
 
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), replace: jest.fn(), setParams: jest.fn() },
+  router: { push: jest.fn(), dismissTo: jest.fn(), setParams: jest.fn() },
   useLocalSearchParams: () => mockParams,
   useIsFocused: () => mockFocused,
 }));
@@ -73,7 +73,7 @@ describe('the gate', () => {
     await waitFor(() => expect(screen.getByText('This page is for Ponor’s admin.')).toBeTruthy());
     expect(screen.getByText('Your logbook is where it was.')).toBeTruthy();
     await press('Back to your logbook');
-    expect(router.replace).toHaveBeenCalledWith('/');
+    expect(router.dismissTo).toHaveBeenCalledWith('/');
     expect(screen.queryByLabelText('Waiting')).toBeNull();
   });
 
@@ -299,7 +299,7 @@ describe('the area', () => {
     await render(<AdminScreen />);
     await waitFor(() => expect(screen.getByLabelText('Back to your logbook')).toBeTruthy());
     await press('Back to your logbook');
-    expect(router.replace).toHaveBeenCalledWith('/');
+    expect(router.dismissTo).toHaveBeenCalledWith('/');
   });
 
   it('shows a count a list reports, in the rail', async () => {
