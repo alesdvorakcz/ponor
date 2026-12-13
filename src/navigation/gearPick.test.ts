@@ -3,13 +3,11 @@ import { router } from 'expo-router';
 import { completeGearPick, forgetGearPick, gearPickRequest, openNewGearItem } from './gearPick';
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn() },
 }));
 
 const mockPush = router.push as jest.Mock;
 const mockBack = router.back as jest.Mock;
-const mockCanGoBack = router.canGoBack as jest.Mock;
-const mockReplace = router.replace as jest.Mock;
 
 /** The token `openNewGearItem` handed to the router — the only way a page ever learns it. */
 function pushedToken(): string {
@@ -18,7 +16,6 @@ function pushedToken(): string {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockCanGoBack.mockReturnValue(true);
 });
 
 it('open registers the callback under a fresh token and pushes the new-item page with it', () => {
@@ -63,13 +60,5 @@ it('forgetting settles the token, so a late completion hands nothing over and cl
   forgetGearPick(token);
   completeGearPick(token, 'gear-1');
   expect(onAdded).not.toHaveBeenCalled();
-  expect(mockBack).not.toHaveBeenCalled();
-});
-
-// #177: after a browser's reload there is no page under this one to go back to.
-it('a token it never saw, with nothing under the page, opens Settings, as the page’s Cancel does', () => {
-  mockCanGoBack.mockReturnValue(false);
-  completeGearPick('lost-to-a-browser-reload', 'gear-1');
-  expect(mockReplace).toHaveBeenCalledWith('/settings');
   expect(mockBack).not.toHaveBeenCalled();
 });

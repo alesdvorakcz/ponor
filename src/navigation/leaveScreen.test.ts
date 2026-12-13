@@ -1,18 +1,17 @@
 import { router } from 'expo-router';
 
-import { backToCenters, backToDives, backToMap, backToPlace, backToPlaces, backToSettings, backToSites, closeToDives } from './leaveScreen';
+import { backToCenters, backToDives, backToMap, backToPlace, backToPlaces, backToSettings, backToSites } from './leaveScreen';
 
 // The same expo-router shape both screen tests already mock — `router` is a plain object of
 // functions, so the whole module is replaced rather than any one method spied on.
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn(), canGoBack: jest.fn(), dismiss: jest.fn(), replace: jest.fn(), push: jest.fn() },
+  router: { back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), push: jest.fn() },
 }));
 
 const mockCanGoBack = router.canGoBack as jest.Mock;
 const mockBack = router.back as jest.Mock;
 const mockReplace = router.replace as jest.Mock;
 const mockPush = router.push as jest.Mock;
-const mockDismiss = router.dismiss as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -72,23 +71,4 @@ it.each(exits)('%s never pushes, so the fallback cannot grow the stack', (_name,
   mockCanGoBack.mockReturnValue(false);
   leave();
   expect(mockPush).not.toHaveBeenCalled();
-});
-
-// #177: a pick closes every page pushed for it, and the dive form they were pushed over is gone after
-// a browser's reload.
-describe('closeToDives', () => {
-  it('closes as many pages as it is told when there is something under them', () => {
-    mockCanGoBack.mockReturnValue(true);
-    closeToDives(3);
-    expect(mockDismiss).toHaveBeenCalledTimes(1);
-    expect(mockDismiss).toHaveBeenCalledWith(3);
-    expect(mockReplace).not.toHaveBeenCalled();
-  });
-
-  it('opens the dives list in their place when there is nothing', () => {
-    mockCanGoBack.mockReturnValue(false);
-    closeToDives(1);
-    expect(mockReplace).toHaveBeenCalledWith('/');
-    expect(mockDismiss).not.toHaveBeenCalled();
-  });
 });

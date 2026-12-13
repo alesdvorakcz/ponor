@@ -121,17 +121,3 @@ export function backToPlace(kind: PlaceKind, id: string | null): void {
   if (id === null || id === '') backToPlaces(kind);
   else leaveTo(`/${kind}/${id}`);
 }
-
-/**
- * Closes the `screens` pages pushed over the dive form for one pick (`placePick.ts`), or opens the
- * dives list when nothing is under them: a browser's reload took the form too, and the list is what
- * the form itself falls back to (#177). `leaveTo`'s rule for more pages than one, which `back` cannot
- * close and `dismiss` can.
- */
-export function closeToDives(screens: number): void {
-  if (router.canGoBack()) {
-    router.dismiss(screens);
-  } else {
-    router.replace('/');
-  }
-}

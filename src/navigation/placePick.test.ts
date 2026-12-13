@@ -11,13 +11,11 @@ import {
 } from './placePick';
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), dismiss: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
+  router: { push: jest.fn(), dismiss: jest.fn() },
 }));
 
 const mockPush = router.push as jest.Mock;
 const mockDismiss = router.dismiss as jest.Mock;
-const mockCanGoBack = router.canGoBack as jest.Mock;
-const mockReplace = router.replace as jest.Mock;
 
 const dive = { entry: [], salinity: null, waterBody: null, siteId: null, diveId: null };
 
@@ -32,7 +30,6 @@ function pushedToken(): string {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockCanGoBack.mockReturnValue(true);
 });
 
 it('open registers the request under a fresh token and pushes the picker for its kind', () => {
@@ -86,14 +83,6 @@ it('a second complete for the same token does nothing at all — one onPick, one
 it('an unknown token completes without throwing and still closes', () => {
   expect(() => completePlacePick('nope', { id: 'a', name: 'A' }, 2)).not.toThrow();
   expect(mockDismiss).toHaveBeenCalledWith(2);
-});
-
-// #177: a browser's reload takes the dive form too, so there is nothing under the picker to close to.
-it('an unknown token with nothing under the picker opens the dives list', () => {
-  mockCanGoBack.mockReturnValue(false);
-  completePlacePick('lost-to-a-browser-reload', { id: 'a', name: 'A' }, 1);
-  expect(mockReplace).toHaveBeenCalledWith('/');
-  expect(mockDismiss).not.toHaveBeenCalled();
 });
 
 it('forget drops the request', () => {

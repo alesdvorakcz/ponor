@@ -463,7 +463,12 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   const selectedName =
     selected === null ? null : selected.name !== '' ? selected.name : selected.id !== null ? unnamed() : null;
 
-  const pick = (row: PickerRow) => once(() => completePlacePick(token, { id: row.id, name: row.name ?? '' }, 1));
+  // With no request there is no form waiting (`placePick.ts`), so a pick only leaves, as *‹ Cancel* does.
+  const pick = (row: PickerRow) =>
+    once(() => {
+      if (request === null) backToDives();
+      else completePlacePick(token, { id: row.id, name: row.name ?? '' }, 1);
+    });
   const leave = () =>
     once(() => {
       forgetPlacePick(token);

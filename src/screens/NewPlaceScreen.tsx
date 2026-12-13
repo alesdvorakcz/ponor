@@ -532,9 +532,9 @@ function PlaceForm({
       attempt.current += 1;
       release();
     },
-    // Only where there is a pick to answer: Edit and Suggest have no token, and neither has a picker
-    // opened by its bare address, which settles the empty one when it closes.
-    decided: () => token !== '' && placePickSettled(token),
+    // Only where there was a pick to answer when the page opened: Edit and Suggest have none, and a
+    // token can have been settled before, by a picker that closed (a browser's Forward opens both again).
+    decided: () => request !== null && placePickSettled(token),
   });
 
   const groupProps = (group: PlaceGroup) => ({

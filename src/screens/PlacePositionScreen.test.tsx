@@ -181,6 +181,30 @@ it('leaves for the sites when there is nothing under the page', async () => {
   expect(router.back).not.toHaveBeenCalled();
 });
 
+// Lost to a reload, or forgotten when the page closed and a browser's Forward opened it again: the
+// registry would do nothing for the second, so the page leaves by itself.
+it('with no request behind the token, Use this position just leaves, once', async () => {
+  mockRequest.mockReturnValue(null);
+  mockRough.mockResolvedValue({ found: true, latitude: 43.5, longitude: 16.4 });
+  const use = async (t: RenderResult) => {
+    await settle(t, CLOSE);
+    for (let taps = 0; taps < 2; taps += 1) {
+      await act(async () => {
+        fireEvent.press(t.getByRole('button', { name: 'Use this position' }));
+      });
+    }
+    await t.unmount();
+  };
+  await use(await show());
+  expect(router.back).toHaveBeenCalledTimes(1);
+  (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
+  await use(await show());
+  expect(router.replace).toHaveBeenCalledTimes(1);
+  expect(router.replace).toHaveBeenCalledWith('/sites');
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(mockComplete).not.toHaveBeenCalled();
+});
+
 it('asks for the rough location when the page holds no pin and nothing is dived', async () => {
   mockRequest.mockReturnValue(request({ start: null }));
   mockRough.mockResolvedValue({ found: true, latitude: 43.5, longitude: 16.4 });

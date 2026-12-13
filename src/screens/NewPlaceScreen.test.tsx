@@ -3301,6 +3301,19 @@ describe('leaving it', () => {
     expect(placePickSettled).toHaveBeenCalledWith('tok');
   });
 
+  // A browser's Forward opens the page again after the picker under it has closed, which settled the
+  // token without an answer. What is typed then is asked about like anything else (#177).
+  it('is not decided by a pick that was over before the page opened', async () => {
+    mockRequest.mockReturnValue(null);
+    (placePickSettled as jest.Mock).mockReturnValue(true);
+    try {
+      await showSite();
+      expect(guard().decided!()).toBe(false);
+    } finally {
+      (placePickSettled as jest.Mock).mockReturnValue(false);
+    }
+  });
+
   // Edit and Suggest answer no pick, so they have no token, and a picker opened by a bare address and
   // closed again settles that very one for good (review of PR #172).
   it('is never decided on a page that was opened for no pick', async () => {

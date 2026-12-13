@@ -824,14 +824,18 @@ it('a first catalogue read that failed says so, never calls the catalogue empty,
   expect(textIn(t).join(' ')).not.toContain('Nothing within');
 });
 
-it('a token the registry no longer knows still lists, searches and creates, and a pick just closes', async () => {
+// Lost to a reload, or forgotten when the page closed and a browser's Forward opened it again (#177):
+// the registry would do nothing for the second, so the page leaves by itself.
+it('with no request behind the token it still lists, searches and creates, and a pick just goes back, once', async () => {
   mockRequest.mockReturnValue(null);
   mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-vis', name: 'Vis' })]));
   const t = await showSite();
   await type(t, 'vis');
   expect(rowNames(t)).toEqual(['Vis', 'Create “vis”']);
   await press(t, 'Vis');
-  expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's-vis', name: 'Vis' }, 1);
+  await press(t, 'Vis');
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(mockComplete).not.toHaveBeenCalled();
 });
 
 it('long names render whole', async () => {
@@ -863,6 +867,17 @@ it('Cancel with nothing under the page opens the dives list', async () => {
   const t = await showSite();
   await fireEvent.press(labelled(t, 'Leave without choosing'));
   expect(mockForget).toHaveBeenCalledWith('tok');
+  expect(router.replace).toHaveBeenCalledWith('/');
+  expect(router.back).not.toHaveBeenCalled();
+});
+
+it('so does a pick', async () => {
+  (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
+  mockRequest.mockReturnValue(null);
+  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-vis', name: 'Vis' })]));
+  const t = await showSite();
+  await type(t, 'vis');
+  await press(t, 'Vis');
   expect(router.replace).toHaveBeenCalledWith('/');
   expect(router.back).not.toHaveBeenCalled();
 });

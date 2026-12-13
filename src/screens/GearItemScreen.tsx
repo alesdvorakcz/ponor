@@ -16,7 +16,7 @@ import { gearRefusal, gearTypeOf } from '../domain/gear';
 import { GEAR_TYPE_VALUES, type GearItem } from '../domain/types';
 import { formatDiveDate } from '../format/display';
 import { t, useT } from '../i18n';
-import { completeGearPick, forgetGearPick } from '../navigation/gearPick';
+import { completeGearPick, forgetGearPick, gearPickRequest } from '../navigation/gearPick';
 import { backToSettings } from '../navigation/leaveScreen';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { confirmDestructive } from '../platform/confirmDestructive';
@@ -110,20 +110,35 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
     subject: 'gear',
     editing: mode === 'edit',
   });
+  // **The first way off the page wins**, as on the picker (`PlacePickerScreen`). The page is still drawn
+  // while it slides away: a press on *Add item* then would write a second item, and a second way out
+  // would take the page underneath. Once it has gone, a write that lands late takes nothing either.
+  const leaving = useRef(false);
   /** The way out once something is written: at that moment the page still holds all of it. */
-  const done = () => {
+  const done = (go: () => void = backToSettings) => {
+    if (leaving.current) return;
+    leaving.current = true;
     leaveFreely();
-    backToSettings();
+    go();
   };
+  // Not claimed here: with something typed the diver is asked, and may stay.
+  const cancel = () => {
+    if (!leaving.current) backToSettings();
+  };
+
+  // Read once, when the page opens. With no request behind the token (`placePick.ts`) there is no dive
+  // form waiting, and this is an ordinary new item.
+  const [awaited] = useState(() => token !== undefined && gearPickRequest(token) !== null);
 
   // Forgotten once the page has gone, however it went, and not on *‹ Cancel*: that asks now, and a
   // page that was kept still owes the dive form its item.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    leaving.current = false;
+    return () => {
+      leaving.current = true;
       if (token !== undefined) forgetGearPick(token);
-    },
-    [token],
-  );
+    };
+  }, [token]);
 
   if (mode === 'edit' && item === null) {
     return (
@@ -170,7 +185,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
 
   /** Runs a write under the in-flight guard; a failure is said, a success leaves. */
   const run = async (write: () => Promise<void>, failed: () => void) => {
-    if (busyRef.current) return;
+    if (busyRef.current || leaving.current) return;
     busyRef.current = true;
     setBusy(true);
     setSaveError(null);
@@ -193,10 +208,8 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
         if (item === null) {
           // A new item takes the name and the type as typed; `changes()` set both.
           const created = await createGearItem(db, { name: patch.name ?? null, type: patch.type ?? null });
-          if (token !== undefined) {
-            leaveFreely();
-            completeGearPick(token, created.id);
-          } else done();
+          if (token !== undefined && awaited) done(() => completeGearPick(token, created.id));
+          else done();
         } else {
           await updateGearItem(db, item.id, { ...patch, ...extra });
           done();
@@ -231,7 +244,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <BackControl styles={styles} onPress={backToSettings} />
+      <BackControl styles={styles} onPress={cancel} />
       <ScrollView
         style={styles.formScroll}
         contentContainerStyle={styles.formScrollContent}
