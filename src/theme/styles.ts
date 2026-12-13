@@ -5197,6 +5197,11 @@ function build(scheme: ColorScheme) {
       lineHeight: 22,
       textAlign: 'left',
     },
+    // The unseen copy of a block's text that says which line the caret is on (issue #136): the box's
+    // own face, line and width from the same top-left corner.
+    formFieldCaretMeasure: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, overflow: 'hidden', opacity: 0 },
+    formFieldCaretMeasureText: { ...rowValueSans, lineHeight: 22, textAlign: 'left' },
+    formFieldCaretMeasureLine: { position: 'absolute', bottom: 0, left: 0 },
     // DateTimeField.tsx's trigger (M1d, date/time pickers): the control that stands where a
     // `formFieldInput` stands for every other field, so the form reads as one column of
     // identically-shaped rows rather than one odd row among six. Deliberately the same slot

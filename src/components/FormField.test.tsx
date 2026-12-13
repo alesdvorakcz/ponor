@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { createRef, useState, type Ref } from 'react';
 import { Platform, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 
@@ -7,7 +7,7 @@ import { setActiveLanguage } from '../i18n';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
-import { FormField, type FormFieldProps, type OfferedSuggestion } from './FormField';
+import { CARET_REPORT_MS, FormField, type FormFieldProps, type OfferedSuggestion } from './FormField';
 import { FormRevealContext } from './FormReveal';
 
 // Same RTL adaptation every test file in this codebase uses (DiveRow.test.tsx,
@@ -1238,5 +1238,111 @@ it('draws nothing outside its own treatment while it reads Not set (§0.4/§0.1)
     const t = await render(<FormField label="Notes" value="" onChange={() => {}} scheme="dark" multiline={multiline} />);
     expect(textIn(t)).toContain('Not set');
     expect(unexpectedGraphics(t, 'dark')).toHaveLength(0);
+  }
+});
+
+// Issue #136: a block hands the form the place of its caret as well, so a long note is kept by the
+// line being typed. The measuring copy of the text exists only while the diver is in the field.
+it('hands the form the line its caret stands on, for a block of text only', async () => {
+  const asked: { holding: boolean; caret: unknown }[] = [];
+  const keep = (_node: unknown, holding: boolean, caret?: unknown) => asked.push({ holding, caret });
+  const note = 'first line\nsecond line';
+  const t = await render(
+    <FormRevealContext.Provider value={keep}>
+      <View>
+        <FormField label="Notes" value={note} onChange={() => {}} scheme="light" multiline />
+        <FormField label="Title" value="Wall" onChange={() => {}} scheme="light" />
+      </View>
+    </FormRevealContext.Provider>,
+  );
+  const [block, line] = inputsOf(t);
+  if (!block || !line) throw new Error('both fields expected');
+  expect(textIn(t)).not.toContain(`${note}\u200b`);
+
+  // Focused, and the caret's place not told yet: `null`, not "this field has no caret".
+  await fireEvent(block, 'focus');
+  expect(asked.at(-1)).toEqual({ holding: true, caret: null });
+
+  await fireEvent(block, 'selectionChange', { nativeEvent: { selection: { start: note.length, end: note.length } } });
+  expect(textIn(t)).toContain(`${note}\u200b`);
+  expect(asked.at(-1)?.holding).toBe(true);
+  expect(asked.at(-1)?.caret).toBeTruthy();
+
+  // A selection being dragged is not followed: its far end may be off the screen on purpose.
+  const before = asked.length;
+  await fireEvent(block, 'selectionChange', { nativeEvent: { selection: { start: 0, end: note.length } } });
+  expect(asked).toHaveLength(before);
+
+  await fireEvent(block, 'blur');
+  expect(textIn(t)).not.toContain(`${note}\u200b`);
+
+  // A word picked by a long press as the field is entered says where the diver is all the same.
+  await fireEvent(block, 'focus');
+  await fireEvent(block, 'selectionChange', { nativeEvent: { selection: { start: 6, end: 10 } } });
+  expect(textIn(t)).toContain('first line\u200b');
+  await fireEvent(block, 'blur');
+
+  await fireEvent(line, 'focus');
+  expect(asked.at(-1)).toEqual({ holding: true, caret: undefined });
+});
+
+it('asks again when the caret moves to another line, or the line being typed grows', async () => {
+  const keep = jest.fn();
+  function Note() {
+    const [value, setValue] = useState('one');
+    return <FormField label="Notes" value={value} onChange={setValue} scheme="light" multiline />;
+  }
+  const t = await render(
+    <FormRevealContext.Provider value={keep}>
+      <Note />
+    </FormRevealContext.Provider>,
+  );
+  const block = () => {
+    const input = inputsOf(t)[0];
+    if (!input) throw new Error('no TextInput found');
+    return input;
+  };
+  const caretAt = (at: number) =>
+    fireEvent(block(), 'selectionChange', { nativeEvent: { selection: { start: at, end: at } } });
+  await fireEvent(block(), 'focus');
+  await caretAt(3);
+  const asked = keep.mock.calls.length;
+  await fireEvent.changeText(block(), 'one\n');
+  await caretAt(4);
+  expect(keep.mock.calls.length).toBeGreaterThan(asked);
+  expect(textIn(t)).toContain('one\n\u200b');
+});
+
+// iOS reports the caret when it MOVES, so pressing the very place it was left at says nothing at all,
+// and the line stayed under the keyboard (found on the simulator, issue #136). A field never edited
+// has its caret at the end of its text.
+it('takes the caret to be where it was left when the platform reports nothing after the focus', async () => {
+  jest.useFakeTimers();
+  try {
+    const keep = jest.fn();
+    const note = 'one\ntwo\nthree';
+    const t = await render(
+      <FormRevealContext.Provider value={keep}>
+        <FormField label="Notes" value={note} onChange={() => {}} scheme="light" multiline />
+      </FormRevealContext.Provider>,
+    );
+    const block = inputsOf(t)[0];
+    if (!block) throw new Error('no TextInput found');
+    const wait = () => act(async () => jest.advanceTimersByTime(CARET_REPORT_MS));
+
+    await fireEvent(block, 'focus');
+    expect(textIn(t)).not.toContain(`${note}\u200b`);
+    await wait();
+    expect(textIn(t)).toContain(`${note}\u200b`);
+
+    await fireEvent(block, 'selectionChange', { nativeEvent: { selection: { start: 3, end: 3 } } });
+    await fireEvent(block, 'blur');
+    await fireEvent(block, 'focus');
+    expect(keep.mock.calls.at(-1)?.[2]).toBeNull();
+    await wait();
+    expect(textIn(t)).toContain('one\u200b');
+    expect(keep.mock.calls.at(-1)?.[2]).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
   }
 });
