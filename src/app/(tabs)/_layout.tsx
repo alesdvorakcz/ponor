@@ -46,7 +46,7 @@ export default function TabsLayout() {
   // §3's language setting. The bar's four words come from `navigation/tabs.ts` per render;
   // this is what makes a render happen when the diver changes the language (src/i18n).
   useT();
-  // An iPad held sideways has the app's rail instead (#143, `AppRail` in the root layout). The bar is
+  // An iPad has the app's rail instead (#143, `AppRail` in the root layout), either way up. The bar is
   // hidden rather than the navigator swapped, so the tabs stay mounted through a turn; without the
   // animation, or the page would grow under the bar while it leaves.
   const { rail } = useWindowLayout();

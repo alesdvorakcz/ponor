@@ -51,10 +51,19 @@ describe('the window (#143)', () => {
     const t = await render(app());
     size(834, 1210);
     await t.rerender(app());
-    expect(screen.queryByText(/^rail/)).toBeNull();
+    expect(screen.getByText('rail narrow false')).toBeTruthy();
     size(1210, 834);
     await t.rerender(app());
     expect(screen.getByText('rail full true')).toBeTruthy();
+    expect([mounted.mock.calls.length, unmounted.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it('keeps every page mounted while a window is dragged down to a phone’s width', async () => {
+    size(834, 1210);
+    const t = await render(app());
+    size(500, 1210);
+    await t.rerender(app());
+    expect(screen.queryByText(/^rail/)).toBeNull();
     expect([mounted.mock.calls.length, unmounted.mock.calls.length]).toEqual([1, 0]);
   });
 

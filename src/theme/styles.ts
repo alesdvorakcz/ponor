@@ -1401,8 +1401,10 @@ function build(scheme: ColorScheme) {
       borderRightColor: theme.border,
       paddingHorizontal: 12,
       backgroundColor: theme.bg,
+      // What is wider than a rail on its way to the glyphs is cut by it, and never lies over the page.
+      overflow: 'hidden',
     },
-    // The window between 900 and 1,099: glyphs alone, each on a 48 square.
+    // The window between 600 and 1,099, and the rail folded by hand: glyphs alone, each on a 48 square.
     railNarrow: { width: RAIL_NARROW_WIDTH, paddingHorizontal: 11 },
     // The app's name, in the line the page's own title stands in beside it.
     railBrand: {
@@ -1413,14 +1415,18 @@ function build(scheme: ColorScheme) {
       paddingLeft: 12,
       marginBottom: 12,
     },
-    // One over the other: the letter, and the way back to the whole rail under it.
-    railBrandNarrow: { flexDirection: 'column', justifyContent: 'center', paddingLeft: 0 },
+    // The fold alone, where there is one to offer, and while the rail is moving: at the rail's right
+    // edge, which is the middle of it once it is folded, so the glyph rides the edge to its place.
+    railBrandNarrow: { justifyContent: 'flex-end', paddingLeft: 0 },
+    railTitleMoving: { position: 'absolute', left: 12 },
     // §0.5's 48 floor, where the canvas draws 44.
     railFold: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     // The rows scroll and *New dive* does not: in a low window both are still there to press.
     railScroll: { flex: 1 },
     railRowNarrow: { justifyContent: 'center', paddingHorizontal: 0 },
     railNewDiveNarrow: { paddingHorizontal: 0 },
+    // The plus over the words it trades places with.
+    railNewDivePlus: { position: 'absolute' },
     // ── The admin area (#56), web only: rail 220 · list 360 · item in the rest, each scrolling on
     // its own. Top clearance is composed at the call site, as `screen`'s.
     adminScreen: { ...screenGround, flexDirection: 'row' },
@@ -2715,7 +2721,7 @@ function build(scheme: ColorScheme) {
       borderTopLeftRadius: 16,
       borderTopRightRadius: 16,
     },
-    // The same sheet in a wide window (#143): a card in the corner, as wide as the list of dives it
+    // The same sheet beside the rail (#143): a card in the corner, as wide as the list of dives it
     // holds, with the map in sight on every side of it.
     mapCardPlace: {
       left: 24,
@@ -4267,7 +4273,7 @@ function build(scheme: ColorScheme) {
       flex: 1,
       backgroundColor: theme.scrim,
     },
-    // The same sheet in a wide window (`useSheetCard`, #143): 400 wide, in the middle of the window, its
+    // The same sheet in a window with the rail (`useSheetCard`, #143): 400 wide, in the middle of the window, its
     // own height deciding where its edges fall.
     sheetCard: {
       width: SHEET_CARD,

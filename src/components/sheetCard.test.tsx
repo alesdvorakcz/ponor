@@ -6,7 +6,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useWideLayout } from '../hooks/useWideLayout';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { PairingSheet } from '../screens/AddProfileGas';
 import { makeStyles } from '../theme/styles';
 import { ActionsSheet } from './ActionsSheet';
@@ -15,9 +15,12 @@ import { InfoSheetProvider, useInfoSheet } from './InfoSheet';
 import { MapLayersSheet } from './MapLayersSheet';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
-jest.mock('../hooks/useWideLayout', () => ({ ...jest.requireActual('../hooks/useWideLayout'), useWideLayout: jest.fn() }));
+jest.mock('../hooks/useWideLayout', () => ({ ...jest.requireActual('../hooks/useWideLayout'), useWindowLayout: jest.fn() }));
 
-const wide = useWideLayout as jest.Mock;
+const windowed = useWindowLayout as jest.Mock;
+/** An iPad held upright: not wide enough for a list beside a dive, and no phone either. */
+const UPRIGHT = { wide: false, rail: 'narrow', pane: 762 };
+const PHONE = { wide: false, rail: 'none', pane: 393 };
 const styles = makeStyles('dark');
 const nothing = () => {};
 
@@ -55,8 +58,8 @@ function frame() {
 }
 
 describe.each(SHEETS)('%s (#143)', (_name, open) => {
-  it('is a card in the middle of a wide window', async () => {
-    wide.mockReturnValue(true);
+  it('is a card in the middle of any window with the rail', async () => {
+    windowed.mockReturnValue(UPRIGHT);
     await open();
     expect(frame()).toMatchObject({
       position: 'absolute',
@@ -69,7 +72,7 @@ describe.each(SHEETS)('%s (#143)', (_name, open) => {
   });
 
   it('is the phone’s sheet along the bottom of any other', async () => {
-    wide.mockReturnValue(false);
+    windowed.mockReturnValue(PHONE);
     await open();
     expect(frame()).toMatchObject({ left: 8, right: 8 });
     expect(frame().width).toBeUndefined();

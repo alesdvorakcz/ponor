@@ -454,7 +454,7 @@ export const en = {
 
     /** The web app's start, while the logbook opens (`components/StartPage.tsx`, #151). The mark's
      * word is the name, in every language. */
-    /** The rail of a wide window (`AppRail`, #143): spoken only, the control is a glyph. Its rows are
+    /** The rail (`AppRail`, #143): spoken only, the control is a glyph. Its rows are
      * `tabs.*` and its button the form's own title. */
     rail: {
       fold: 'Collapse the menu',

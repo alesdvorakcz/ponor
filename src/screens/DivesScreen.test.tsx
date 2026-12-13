@@ -1872,15 +1872,18 @@ describe('the dive beside the list (#143)', () => {
     expect(page()).toBe(second);
   });
 
-  // The rail holds *New dive* (`AppRail`), so the list offers it only where there is no rail.
+  // The rail holds *New dive* (`AppRail`), so the list offers it only where there is no rail, which is
+  // a phone. An iPad held upright has the rail and one column.
   it('leaves New dive to the rail', async () => {
     const railed = await render(<DivesScreen />);
     expect(railed.root?.queryAll((n) => n.props?.accessibilityLabel === 'Log a dive')).toHaveLength(0);
     expect(findSearchToggle(railed)).toBeTruthy();
-    (useWindowLayout as jest.Mock).mockReturnValue({ wide: true, rail: 'none', pane: 1032 });
+    (useWindowLayout as jest.Mock).mockReturnValue({ wide: false, rail: 'narrow', pane: 762 });
     const upright = await render(<DivesScreen />);
-    expect(findLogDive(upright)).toBeTruthy();
-    expect(openNumber(upright)).toBe('#3');
+    expect(upright.root?.queryAll((n) => n.props?.accessibilityLabel === 'Log a dive')).toHaveLength(0);
+    expect(openNumber(upright)).toBeNull();
+    (useWindowLayout as jest.Mock).mockReturnValue({ wide: false, rail: 'none', pane: 393 });
+    expect(findLogDive(await render(<DivesScreen />))).toBeTruthy();
   });
 
   describe('when the window changes', () => {

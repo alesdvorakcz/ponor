@@ -365,7 +365,7 @@ export async function setOpenFormGroups(db: Db, groups: Readonly<Record<string, 
 }
 
 /**
- * Whether the rail of a wide window is folded to its glyphs (#143): the room the tabs take on THIS
+ * Whether the rail is folded to its glyphs (#143): the room the tabs take on THIS
  * screen, so it stays on the device like everything in this table, and a sign-out keeps it.
  */
 const RAIL_FOLDED_KEY = 'rail_folded';

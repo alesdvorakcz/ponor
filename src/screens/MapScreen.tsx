@@ -53,7 +53,7 @@ import {
 } from '../domain/mapFocus';
 import { catalogueSiteIdentity } from '../domain/siteIdentity';
 import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
-import { useWideLayout } from '../hooks/useWideLayout';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { activeLanguage, t, useT, type TranslationKey } from '../i18n';
 import {
   diveSiteLabel,
@@ -440,7 +440,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const units = useUnitSystem();
   const viewer = usePlaceViewer();
   const insets = useSafeAreaInsets();
-  const wide = useWideLayout();
+  const card = useWindowLayout().rail !== 'none';
   const { dives, numbers, resolved, error } = useDives();
   // Task 6's row sparkline map — its own hook (see that file's own docblock for why), read
   // alongside `useDives()` and, deliberately, with neither of its own `resolved`/`error`
@@ -1066,8 +1066,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
           />
         )}
         {selectedPlace !== undefined && (
-          <View style={[styles.mapSheetPlace, wide && styles.mapCardPlace]} pointerEvents="box-none">
-            <View style={[styles.mapSheet, wide && styles.mapCard]}>
+          <View style={[styles.mapSheetPlace, card && styles.mapCardPlace]} pointerEvents="box-none">
+            <View style={[styles.mapSheet, card && styles.mapCard]}>
               <View style={styles.mapSheetHeader}>
                 <Text style={styles.mapSheetTitle}>{selectedPlace.label}</Text>
                 {closeSheet(t('map.closeSheet', { name: selectedPlace.label }))}
@@ -1133,7 +1133,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
                 contentContainerStyle={[
                   styles.mapSheetList,
                   // A card stands clear of the bar and of the edge (#143), and needs air alone.
-                  { paddingBottom: wide ? 8 : screenBottomInset(insets.bottom) },
+                  { paddingBottom: card ? 8 : screenBottomInset(insets.bottom) },
                 ]}
               />
             </View>

@@ -14,7 +14,7 @@ interface AppWindowProps {
 }
 
 /**
- * **The rail and the pages beside it** (#143): the root layout's frame. In a wide window the four tabs
+ * **The rail and the pages beside it** (#143): the root layout's frame. Anywhere but on a phone the four tabs
  * are a column on the left that no page covers, and the tab navigators hide their own bar
  * (`(tabs)/_layout`).
  *
@@ -29,7 +29,7 @@ export function AppWindow({ scheme, children }: AppWindowProps) {
   const { width } = useWindowDimensions();
   return (
     <View style={styles.windowRow}>
-      {layout.rail !== 'none' && <AppRail key="rail" scheme={scheme} rail={layout.rail} foldable={canFoldRail(layout, width)} />}
+      {layout.rail !== 'none' && <AppRail key="rail" scheme={scheme} rail={layout.rail} foldable={canFoldRail(width)} />}
       <View key="pages" style={styles.windowPages}>
         <SafeAreaProvider>{children}</SafeAreaProvider>
       </View>

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useRootNavigationState } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { StyleSheet } from 'react-native';
+import { AccessibilityInfo, Animated, StyleSheet } from 'react-native';
 
 import { useHasDives } from '../db/useHasDives';
 import { RailFoldContext } from '../hooks/railFoldContext';
@@ -120,7 +120,7 @@ describe('the four tabs (#143)', () => {
 describe('narrow', () => {
   it('draws glyphs alone and still says every name', async () => {
     await rail('narrow');
-    for (const word of ['Dives', 'Map', 'Stats', 'Settings', 'New dive', 'Ponor']) expect(screen.queryByText(word)).toBeNull();
+    for (const word of ['Dives', 'Map', 'Stats', 'Settings', 'New dive', 'Ponor', 'P']) expect(screen.queryByText(word)).toBeNull();
     expect(screen.getAllByRole('tab').map((row) => row.props.accessibilityLabel)).toEqual(['Dives', 'Map', 'Stats', 'Settings']);
     expect(screen.getByRole('button', { name: 'New dive' })).toBeTruthy();
     // The plus has a Material name too, or the browser's button would be an empty square.
@@ -203,11 +203,16 @@ describe('the fold', () => {
     expect(mockToggle).toHaveBeenCalledTimes(1);
   });
 
-  // Between 900 and 1,099 the whole rail does not fit, so a control there could do nothing.
+  // Between 600 and 1,099 the whole rail does not fit, so a control there could do nothing.
   it('is not offered where there is nothing to choose', async () => {
     await rail('narrow', false);
     expect(control('Expand the menu')).toBeNull();
     expect(control('Collapse the menu')).toBeNull();
+    // Nor is its room: the tabs start at the top, beside the page's own title.
+    const head = () => screen.getByTestId('app-rail').children[0] as { type?: string };
+    expect(head().type).toBe('RCTScrollView');
+    await rail('narrow', true);
+    expect((screen.getAllByTestId('app-rail').at(-1)!.children[0] as { type?: string }).type).toBe('View');
   });
 
   it('stands before the tabs and is a 48 square', async () => {
@@ -220,6 +225,73 @@ describe('the fold', () => {
     setActiveLanguage('cs');
     await rail('full');
     expect(control('Sbalit menu')).toBeTruthy();
+  });
+});
+
+// The owner's call (#143): the press slides the rail, and the page with it. Only the press does.
+describe('the fold moves', () => {
+  let finish: (() => void) | undefined;
+  let timing: jest.SpyInstance;
+  beforeEach(() => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+    finish = undefined;
+    timing = jest.spyOn(Animated, 'timing').mockImplementation(
+      () => ({ start: (done: (end: { finished: boolean }) => void) => (finish = () => done({ finished: true })), stop: jest.fn(), reset: jest.fn() }) as never,
+    );
+  });
+  afterEach(() => jest.restoreAllMocks());
+  const width = () => styleOf(screen.getByTestId('app-rail')).width;
+
+  it('from the words to the glyphs, the words going with it', async () => {
+    const t = await rail('full');
+    expect(width()).toBe(220);
+    await act(async () => t.rerender(railed('narrow')));
+    expect(timing.mock.calls.map(([, { toValue }]) => toValue)).toEqual([0]);
+    // On its way, so still as wide as it was and every word still there to go.
+    expect(width()).toBe(220);
+    for (const word of ['Ponor', 'Dives', 'New dive']) expect(screen.getByText(word)).toBeTruthy();
+    await act(async () => finish!());
+    expect(width()).toBe(72);
+    for (const word of ['Ponor', 'Dives', 'New dive']) expect(screen.queryByText(word)).toBeNull();
+  });
+
+  it('and back, the words there before the room is', async () => {
+    const t = await rail('narrow');
+    await act(async () => t.rerender(railed('full')));
+    expect(timing.mock.calls.map(([, { toValue }]) => toValue)).toEqual([1]);
+    expect(width()).toBe(72);
+    // One line while there is no room for it, or a row would grow and shrink again on the way.
+    for (const word of ['Ponor', 'Dives', 'New dive']) expect(screen.getByText(word).props.numberOfLines).toBe(1);
+    await act(async () => finish!());
+    expect(width()).toBe(220);
+    // §0.5: and as many as it needs once it stands.
+    for (const word of ['Ponor', 'Dives', 'New dive']) expect(screen.getByText(word).props.numberOfLines).toBeUndefined();
+  });
+
+  it('turns back when it is pressed on the way', async () => {
+    const t = await rail('full');
+    await act(async () => t.rerender(railed('narrow')));
+    await act(async () => t.rerender(railed('full')));
+    expect(timing.mock.calls.map(([, { toValue }]) => toValue)).toEqual([0, 1]);
+    await act(async () => finish!());
+    expect(width()).toBe(220);
+  });
+
+  // An iPad's turn has the system's own animation, and a dragged window is under the hand.
+  it('not when it is the window that changed', async () => {
+    const t = await rail('full');
+    await act(async () => t.rerender(railed('narrow', false)));
+    expect(timing).not.toHaveBeenCalled();
+    expect(width()).toBe(72);
+  });
+
+  it('not under Reduce motion', async () => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+    const t = await rail('full');
+    await act(async () => {});
+    await act(async () => t.rerender(railed('narrow')));
+    expect(timing).not.toHaveBeenCalled();
+    expect(width()).toBe(72);
   });
 });
 

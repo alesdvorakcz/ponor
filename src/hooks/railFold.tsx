@@ -5,7 +5,7 @@ import { db } from '../db/client';
 import { setRailFolded } from '../db/settings';
 import { useStoredRailFold } from '../db/useStoredRailFold';
 import { RailFoldContext } from './railFoldContext';
-import { canFoldRail, useWindowLayout } from './useWideLayout';
+import { canFoldRail } from './useWideLayout';
 
 export { useRailFold } from './railFoldContext';
 
@@ -37,10 +37,9 @@ export function RailFoldProvider({ waiting, children }: { waiting: ReactNode; ch
     }),
     [folded],
   );
-  const layout = useWindowLayout();
   const { width } = useWindowDimensions();
   const [drawn, setDrawn] = useState(false);
-  const ready = drawn || folded !== undefined || !canFoldRail(layout, width);
+  const ready = drawn || folded !== undefined || !canFoldRail(width);
   // React's own pattern for state derived from a changed input, as `EmptyState`'s level is.
   if (ready && !drawn) setDrawn(true);
   if (!ready) return waiting;

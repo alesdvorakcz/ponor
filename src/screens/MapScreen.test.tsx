@@ -29,12 +29,12 @@ import { depthBandColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
-import { useWideLayout } from '../hooks/useWideLayout';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
 import MapScreen from './MapScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
-jest.mock('../hooks/useWideLayout', () => ({ ...jest.requireActual('../hooks/useWideLayout'), useWideLayout: jest.fn(() => false) }));
+jest.mock('../hooks/useWideLayout', () => ({ ...jest.requireActual('../hooks/useWideLayout'), useWindowLayout: jest.fn(() => ({ wide: false, rail: 'none', pane: 393 })) }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 // The centres half of the catalogue (M3c) — its own hook, mocked on its own, which is also what
@@ -952,7 +952,9 @@ it("passes each dive its own series from useDiveSampleShapes() through to the sh
 
 // **A card in the corner of a wide window** (#143): the same sheet, with the map in sight around it.
 describe('the place in a wide window', () => {
-  const wide = useWideLayout as jest.Mock;
+  const windowed = useWindowLayout as jest.Mock;
+  /** An iPad held upright (#143): the card goes with the rail, not with the list beside a dive. */
+  const wide = { mockReturnValue: (railed: boolean) => windowed.mockReturnValue({ wide: false, rail: railed ? 'narrow' : 'none', pane: railed ? 762 : 393 }) };
   afterEach(() => wide.mockReturnValue(false));
   const open = async () => {
     mockUseDives.mockReturnValue(divesState([pinned(), pinned()]));
