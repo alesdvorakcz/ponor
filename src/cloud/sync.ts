@@ -1,4 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { getTableColumns, getTableName } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
@@ -76,6 +75,7 @@ import {
   recordPullPosition,
 } from '../db/syncState';
 import type { Db } from '../db/types';
+import type { AccountClient } from './accountClient';
 import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
 import type { DiveRegion } from '../domain/types';
@@ -505,7 +505,7 @@ function readEnvelope(data: unknown, rpc: string): Record<string, unknown> {
  * string cannot.
  */
 async function call(
-  client: SupabaseClient,
+  client: AccountClient,
   rpc: string,
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
@@ -523,7 +523,7 @@ async function call(
  * boolean is false**: a server without *Applying #57* answers `trusted` alone.
  */
 export async function fetchStanding(
-  client: SupabaseClient,
+  client: AccountClient,
 ): Promise<{ trusted: boolean; suspended: boolean } | null> {
   try {
     const envelope = await call(client, STANDING_RPC, {});
@@ -618,7 +618,7 @@ export interface SyncReport {
  */
 export async function pushPendingRows(
   db: Db,
-  client: SupabaseClient,
+  client: AccountClient,
   stop: StopDownload = NEVER_STOP,
 ): Promise<number> {
   let acknowledged = 0;
@@ -698,7 +698,7 @@ interface PushPart {
  * cleared takes the server's copy whatever the clocks say, because the answer is the server's row
  * after this push. A place held public comes back unchanged and older than the edit that went up
  * (file 4 filed the edit as a suggestion), and the phone must show what the server holds. */
-async function pushPart(db: Db, client: SupabaseClient, part: PushPart): Promise<number> {
+async function pushPart(db: Db, client: AccountClient, part: PushPart): Promise<number> {
   const envelope = await call(client, PUSH_RPC, { changes: part.changes });
   const canonical = readChangeSet(envelope.changes);
 
@@ -857,7 +857,7 @@ interface PagedPull {
  */
 async function pullPages(
   db: Db,
-  client: SupabaseClient,
+  client: AccountClient,
   pull: PagedPull,
   stop: StopDownload,
   landed: PageLanded,
@@ -972,7 +972,7 @@ function isBadData(error: unknown): boolean {
  */
 export async function pullChanges(
   db: Db,
-  client: SupabaseClient,
+  client: AccountClient,
   stop: StopDownload = NEVER_STOP,
   landed: PageLanded = TELL_NOBODY,
 ): Promise<number> {
@@ -1003,7 +1003,7 @@ const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveR
  *
  * Since #28 a guest reads the community catalogue: their site picker, map and directories show the
  * community's places, online and — after one download — offline. `pull_catalogue` is the server's
- * half; this is the phone's, and it is `pullChanges` with three differences, each a rule:
+ * half; this is the phone's, and it is `pullChanges` with four differences, each a rule:
  *
  *  · **Its own watermark, and its own position** (`db/syncState.ts`). If it moved the account's, a guest who signed in
  *    after a download would ask `pull_changes` for "everything since then", and every dive of the
@@ -1011,6 +1011,8 @@ const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveR
  *  · **The catalogue tables alone.** An answer that carried anything else — dives, a profile —
  *    is not something a guest download may write, so it is dropped before it is read: a guest's
  *    phone holds the community's rows and its own, and nothing of any account.
+ *  · **It is nobody's** (#186, `guestClient`). An answer that comes back once somebody has signed in may
+ *    hold places only they may see, so it is not written, and the download is over.
  *  · **No push**, because there is nobody to push as. A guest's own places stay dirty on the phone
  *    until the first sign-in sends them (§7.4).
  *
@@ -1021,7 +1023,7 @@ const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveR
  */
 export async function pullCatalogue(
   db: Db,
-  client: SupabaseClient,
+  client: AccountClient,
   stop: StopDownload = NEVER_STOP,
   landed: PageLanded = TELL_NOBODY,
 ): Promise<number> {
@@ -1064,13 +1066,18 @@ function catalogueOnly(payload: unknown): unknown {
  * of every part it did not get through (#114) and never reaches the pull; a failed pull never moves the watermark forward, and leaves
  * the place it got to for the next one (`pullPages`).
  *
+ * **Every request is the account's the cycle was claimed for** (#186, `cloud/accountClient.ts`). If the
+ * session changes on the way, the next request throws and nothing after it goes up or comes down. The
+ * two steps that forgive a failed call, the reports and the standing, change nothing then: the pull
+ * that follows them throws.
+ *
  * Asked to stop once the push is done, or when the push gave way between two parts, the cycle does not
  * start the pull: what waits is exclusive work, and what comes right after the erase must not be a
  * pull (`cloud/syncEngine.ts`).
  */
 export async function syncNow(
   db: Db,
-  client: SupabaseClient,
+  client: AccountClient,
   stop: StopDownload = NEVER_STOP,
   landed: PageLanded = TELL_NOBODY,
 ): Promise<SyncReport> {

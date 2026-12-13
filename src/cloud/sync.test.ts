@@ -1,4 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { eq, getTableColumns, getTableName, is } from 'drizzle-orm';
 import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import fs from 'node:fs';
@@ -57,6 +56,7 @@ import type { Dive } from '../domain/types';
 import {
   fakeSupabaseClient,
   FakeSyncServer,
+  type ProtocolClient,
   SERVER_TABLES,
   wireColumnsOf,
   type ServerTable,
@@ -114,12 +114,12 @@ import { PULL_ONLY_TABLES, readMigrations } from '../testing/migrationSql';
 
 let db: TestDb;
 let server: FakeSyncServer;
-let client: SupabaseClient;
+let client: ProtocolClient;
 
 beforeEach(() => {
   db = createTestDb();
   server = new FakeSyncServer();
-  client = fakeSupabaseClient(server) as unknown as SupabaseClient;
+  client = fakeSupabaseClient(server) as unknown as ProtocolClient;
 });
 
 /** Long enough for `new Date().toISOString()` to move — the repositories' own `tick`. */
@@ -420,7 +420,7 @@ describe('push (§7.1)', () => {
         const answer = (await server.call(rpc, args)) as { data: Record<string, unknown> };
         return { data: { ...answer.data, changes: { dives: [] } }, error: null };
       },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
 
     expect(await pushPendingRows(db, forgetful)).toBe(0);
     expect(await isDirty(dives, dive.id)).toBe(true);
@@ -472,7 +472,7 @@ describe('push (§7.1)', () => {
  */
 describe('a push too big for one call (#114)', () => {
   /** The fake's client, with something to do before its n-th call (1 is the first). */
-  function clientWith(before: (n: number) => Promise<void>): SupabaseClient {
+  function clientWith(before: (n: number) => Promise<void>): ProtocolClient {
     const inner = fakeSupabaseClient(server);
     let n = 0;
     return {
@@ -482,7 +482,7 @@ describe('a push too big for one call (#114)', () => {
         await before(n);
         return inner.rpc(name, args);
       },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
   }
 
   /** Thousands of rows through a real database and the fake take longer than Jest's 5 s. */
@@ -692,7 +692,7 @@ describe('a push too big for one call (#114)', () => {
           const dives_ = (changes.dives ?? []).filter((row) => row.id !== left.id);
           return { data: { ...answer.data, changes: { ...changes, dives: dives_ } }, error: null };
         },
-      } as unknown as SupabaseClient;
+      } as unknown as ProtocolClient;
 
       expect(await pushPendingRows(db, leaving)).toBe(2999);
 
@@ -799,7 +799,7 @@ describe('pull (§7.2, §7.3)', () => {
         const { last_pulled_at: _gone, ...rest } = answer.data;
         return { data: rest, error: null };
       },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
 
     await expect(pullChanges(db, mute)).rejects.toThrow(/watermark/);
     expect(await getLastPulledAt(db)).toBe('2026-09-01T00:00:00.000Z');
@@ -816,7 +816,7 @@ describe('pull (§7.2, §7.3)', () => {
         // A row with no id: refused by the client, after the envelope and before the watermark.
         return { data: { ...answer.data, changes: { ...changes, dives: [{ ...changes.dives?.[0], id: null }] } }, error: null };
       },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
 
     await expect(pullChanges(db, broken)).rejects.toThrow();
     expect(await getLastPulledAt(db)).toBeNull();
@@ -1056,7 +1056,7 @@ describe('a whole cycle (§4.1, §7)', () => {
 
   /** #57: the standing says whether the diver is suspended too; an old server says only `trusted`. */
   it('fetchStanding reads suspended; absent or not a boolean is false', async () => {
-    const answering = (data: unknown) => ({ rpc: async () => ({ data, error: null }) }) as unknown as SupabaseClient;
+    const answering = (data: unknown) => ({ rpc: async () => ({ data, error: null }) }) as unknown as ProtocolClient;
     await expect(fetchStanding(answering({ trusted: true, suspended: true }))).resolves.toEqual({ trusted: true, suspended: true });
     await expect(fetchStanding(answering({ trusted: false }))).resolves.toEqual({ trusted: false, suspended: false });
     await expect(fetchStanding(answering({ trusted: true, suspended: 'yes' }))).resolves.toEqual({ trusted: true, suspended: false });
@@ -1066,7 +1066,7 @@ describe('a whole cycle (§4.1, §7)', () => {
 
   it('syncNow stores a suspension, and clears it', async () => {
     const suspending = { rpc: async (rpc: string, args: Record<string, unknown>) =>
-      rpc === 'my_standing' ? { data: { trusted: true, suspended: true }, error: null } : client.rpc(rpc, args) } as unknown as SupabaseClient;
+      rpc === 'my_standing' ? { data: { trusted: true, suspended: true }, error: null } : client.rpc(rpc, args) } as unknown as ProtocolClient;
     await syncNow(db, suspending);
     expect(readSuspended(await suspendedQuery(db))).toBe(true);
     expect(readTrusted(await trustedQuery(db))).toBe(true);
@@ -1080,7 +1080,7 @@ describe('a whole cycle (§4.1, §7)', () => {
     const unpasted = { rpc: async (rpc: string, args: Record<string, unknown>) =>
       rpc === 'report_place'
         ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }
-        : client.rpc(rpc, args) } as unknown as SupabaseClient;
+        : client.rpc(rpc, args) } as unknown as ProtocolClient;
 
     await expect(syncNow(db, unpasted)).resolves.toEqual({ pushed: 0, pulled: 0 });
 
@@ -2213,7 +2213,7 @@ describe('who sees a place (#54)', () => {
   });
 
   it("a guest's download brings only the places that are public", async () => {
-    const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+    const guest = fakeSupabaseClient(server, { session: null }) as unknown as ProtocolClient;
     server.seed('dive_sites', wireRow('dive_sites', { id: 'in-review', name: 'Their Reef', status: 'pending', created_by: server.uid }));
     server.seed('dive_sites', wireRow('dive_sites', { id: 'public', name: 'Shark Point' }));
     server.seed('dive_centers', wireRow('dive_centers', { id: 'kept', name: 'Their Dive', status: 'private', created_by: server.uid }));
@@ -2231,7 +2231,7 @@ describe('who sees a place (#54)', () => {
     server.seed('dive_sites', wireRow('dive_sites', { id: 'trusted', name: 'Shark Point', created_by: someoneElse, approved_via: 'trusted' }));
     server.seed('dive_sites', wireRow('dive_sites', { id: 'mine', name: 'Our Reef', created_by: server.uid, approved_via: 'review' }));
     server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor', created_by: someoneElse, approved_via: 'import' }));
-    const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+    const guest = fakeSupabaseClient(server, { session: null }) as unknown as ProtocolClient;
 
     const pulled = (await client.rpc(PULL_RPC, {})).data as { changes: Record<string, WireRow[]> };
     const downloaded = (await guest.rpc(PULL_CATALOGUE_RPC, {})).data as { changes: Record<string, WireRow[]> };
@@ -2329,7 +2329,7 @@ describe('a merge arriving in a pull (§5, M2r)', () => {
     // copy of a dive win at all: `createDive` stamps with the local clock, §7.2's comparison is
     // a plain string comparison, and the fake's default instant is in the past.
     server = new FakeSyncServer({ startAt: '2030-01-01T00:00:00.000Z' });
-    client = fakeSupabaseClient(server) as unknown as SupabaseClient;
+    client = fakeSupabaseClient(server) as unknown as ProtocolClient;
 
     const dive = await createDive(db, { date: '2026-08-16', siteId: 'folded' });
     await syncNow(db, client);
@@ -2583,10 +2583,10 @@ describe('a dive deleted on another device, and its profile here (#9)', () => {
  * own that the account's first pull never sees.
  */
 describe("pullCatalogue — a guest's download (#28)", () => {
-  let guest: SupabaseClient;
+  let guest: ProtocolClient;
 
   beforeEach(() => {
-    guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+    guest = fakeSupabaseClient(server, { session: null }) as unknown as ProtocolClient;
   });
 
   const catalogueCalls = () => server.calls.filter((call) => call.rpc === PULL_CATALOGUE_RPC);
@@ -2637,7 +2637,7 @@ describe("pullCatalogue — a guest's download (#28)", () => {
         error: null,
       }),
       auth: { getSession: async () => ({ data: { session: null } }) },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
 
     await pullCatalogue(db, answering);
 
@@ -2740,7 +2740,7 @@ describe.each([
   }
 
   /** The fake's client, with something to do before its n-th call (1 is the first). */
-  function clientWith(before: (n: number) => void = () => undefined): SupabaseClient {
+  function clientWith(before: (n: number) => void = () => undefined): ProtocolClient {
     const inner = fakeSupabaseClient(server, { session });
     let n = 0;
     return {
@@ -2750,7 +2750,7 @@ describe.each([
         before(n);
         return inner.rpc(name, args);
       },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
   }
 
   const asked = () => server.calls.map((call) => call.args);
@@ -2941,12 +2941,12 @@ describe.each([
     const always = {
       rpc: jest.fn(async () => ({ data: null, error: { message: 'bad', code: '22023' } })),
     };
-    await expect(pull(db, always as unknown as SupabaseClient)).rejects.toThrow(rpc);
+    await expect(pull(db, always as unknown as ProtocolClient)).rejects.toThrow(rpc);
     expect(always.rpc).toHaveBeenCalledTimes(2);
   });
 
   /** The fake's answers, each changed on its way back. */
-  function answering(change: (data: Record<string, unknown>) => void): SupabaseClient {
+  function answering(change: (data: Record<string, unknown>) => void): ProtocolClient {
     const inner = clientWith();
     return {
       ...inner,
@@ -2955,7 +2955,7 @@ describe.each([
         change(answer.data);
         return answer;
       },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
   }
 
   it('refuses an answer that does not say whether there is more', async () => {
@@ -3021,7 +3021,7 @@ describe('whose unfinished download it is (#76)', () => {
         if (n === 2) throw cut;
         return inner.rpc(name, args);
       },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
     await expect(pullChanges(db, closing)).rejects.toThrow('the app was closed');
 
     server.uid = '22222222-2222-7222-8222-222222222222';
@@ -3069,7 +3069,7 @@ describe('a merge that is newer than the dives beside it (#76)', () => {
   }
 
   /** The fake's client, with something to do before its n-th pull (1 is the first). */
-  function clientWith(before: (n: number) => void): SupabaseClient {
+  function clientWith(before: (n: number) => void): ProtocolClient {
     const inner = fakeSupabaseClient(server);
     let n = 0;
     return {
@@ -3078,7 +3078,7 @@ describe('a merge that is newer than the dives beside it (#76)', () => {
         if (name === PULL_RPC) before((n += 1));
         return inner.rpc(name, args);
       },
-    } as unknown as SupabaseClient;
+    } as unknown as ProtocolClient;
   }
 
   const closedBeforePage = (page: number) =>

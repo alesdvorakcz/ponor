@@ -1,7 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-
 import { queuedReports, queueReport } from '../db/reportQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
+import type { ProtocolClient } from '../testing/fakeSyncServer';
 import { REPORT_RPC, sendQueuedReports } from './reports';
 
 /**
@@ -34,7 +33,7 @@ function scripted(answers: readonly Answer[] = []) {
       if (answer === 'throw') throw new Error('Network request failed');
       return { data: { id: args.p_id }, error: answer?.error ?? null };
     },
-  } as unknown as SupabaseClient;
+  } as unknown as ProtocolClient;
   return { client, calls };
 }
 

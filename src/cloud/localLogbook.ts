@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from '../db/client';
+import { getLogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
+import { accountClient } from './accountClient';
 import { claimLogbook, eraseLocalLogbook, type ClaimOutcome, type SessionAccount } from './claim';
 import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
@@ -207,6 +209,19 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
   const eraseEverything = (): Promise<void> => eraseLocalLogbook(deps.db);
 
   /**
+   * Whose account the push before an erase is for (#186): the one the logbook belongs to, and not
+   * whoever is signed in. If that is another account by now, nothing goes up, the rows stay flagged and
+   * the count below refuses the erase. A logbook nobody has claimed yet, because the sign-in's claim
+   * failed and no cycle has run since, goes to the session, as a cycle would send it.
+   */
+  const pushesFor = async (client: SupabaseClient): Promise<string | null> => {
+    const owner = await getLogbookOwner(deps.db);
+    if (owner !== null) return owner.id;
+    const { data } = await client.auth.getSession();
+    return data.session?.user.id ?? null;
+  };
+
+  /**
    * **Push, then look, then erase** — the sequence §7.4 gates the wipe with, shared by
    * sign-out and by start over because it is one rule and the difference between them happens
    * *before* it.
@@ -226,10 +241,14 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
     const client = deps.client();
     if (client !== null) {
       try {
-        await pushPendingRows(deps.db, client);
-        await sendQueuedSuggestions(deps.db, client);
-        // Its outcome is not counted: a report waiting never holds a sign-out (#57), and it never throws.
-        await sendQueuedReports(deps.db, client);
+        const accountId = await pushesFor(client);
+        if (accountId !== null) {
+          const own = accountClient(client, accountId);
+          await pushPendingRows(deps.db, own);
+          await sendQueuedSuggestions(deps.db, own);
+          // Its outcome is not counted: a report waiting never holds a sign-out (#57), and it never throws.
+          await sendQueuedReports(deps.db, own);
+        }
       } catch {
         // Deliberately not reported: the count below is what decides, and it is unaffected
         // by why the push did not happen.

@@ -1,11 +1,10 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { pullChanges } from '../cloud/sync';
-import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
 import * as schema from './schema';
 
 /**
@@ -376,7 +375,7 @@ describe('0014: research arrives, and the phone pulls the catalogue again (#91)'
       updated_at: stamp,
     });
     const db = drizzle(sqlite, { schema });
-    await pullChanges(db, fakeSupabaseClient(server) as unknown as SupabaseClient);
+    await pullChanges(db, fakeSupabaseClient(server) as unknown as ProtocolClient);
 
     expect(sqlite.prepare(`select region_id, research, min_depth_m, updated_at from dive_sites where id = 'pulled'`).get()).toEqual({
       region_id: 'r1',
@@ -475,7 +474,7 @@ describe('0016: a place says where it came from (#93)', () => {
     server.seed('dive_sites', { id: 'pulled', name: 'Kotelna', source: 'osm', created_at: stamp, updated_at: stamp });
     server.seed('dive_centers', { id: 'pulled-c', name: 'Aqua', source: 'osm', created_at: stamp, updated_at: stamp });
     const db = drizzle(sqlite, { schema });
-    await pullChanges(db, fakeSupabaseClient(server) as unknown as SupabaseClient);
+    await pullChanges(db, fakeSupabaseClient(server) as unknown as ProtocolClient);
 
     expect(sqlite.prepare(`select source, updated_at from dive_sites where id = 'pulled'`).get()).toEqual({
       source: 'osm',

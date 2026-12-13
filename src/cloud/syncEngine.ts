@@ -5,6 +5,7 @@ import type { LogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
 import { forgetTurnedAway, tellTurnedAway } from '../platform/linkTab';
 import { forgetNewPassword } from '../platform/newPasswordOwed';
+import { accountClient, couldNotRenew, guestClient, type AccountClient } from './accountClient';
 import { authLinkState, setAuthLinkState } from './authLinkState';
 import { claimLogbook, sessionAccount } from './claim';
 import { pullCatalogue, syncNow, type SyncReport } from './sync';
@@ -116,7 +117,8 @@ export const RETRY_CEILING_MS = 300_000;
  * must not be reported as one — a build with no backend, or a keychain that will not answer, is an
  * ordinary, specified state of this app (§1). `downloaded` is a guest's cycle that ran (#28): the catalogue came down and nothing
  * went up, which is everything a phone with no account has to do. `stopped` is a download that gave
- * way between two pages (#76): not a failure either, and the next cycle carries on. */
+ * way between two pages (#76), or a sync whose session changed while it ran (#186): not a
+ * failure either, and the next cycle carries on. */
 export type SyncOutcome =
   | { readonly kind: 'synced'; readonly report: SyncReport }
   | { readonly kind: 'downloaded'; readonly pulled: number }
@@ -244,7 +246,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
    * complete offline logbook and now the community's places with it; a guest's own rows are
    * pending and stay so — there is nobody to push as until the first sign-in adopts them (§7.4).
    *
-   * **Signed in, and it is §7's cycle**: push, then pull (`syncNow`).
+   * **Signed in, and it is §7's cycle**: push, then pull (`syncNow`), every request of it as the account
+   * the logbook was claimed for (#186, `accountClient`).
    *
    * The session is read **here**, at the moment the cycle runs, rather than remembered from
    * whenever the trigger was armed: a save-window timer armed while signed in fires ten seconds
@@ -256,6 +259,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
    * keychain for every RPC's token (`_getSessionToken` → `auth.getSession()`): the download would
    * fail too, and climb the retry ladder against a keychain nothing here can unlock. A skip
    * settles the ladder, and the next trigger asks again.
+   *
+   * **A session with no signal to renew it fails the cycle** (#186): its diver has not left, so this is
+   * no guest's download either, and the retry is what sends their dives once there is signal. supabase-js
+   * keeps that answer for a minute, so the first retry may well get it again (review of PR #190).
    */
   const cycle = async (): Promise<SyncOutcome> => {
     const client = deps.client();
@@ -263,13 +270,19 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
     let session: Session | null;
     try {
-      const { data } = await client.auth.getSession();
+      const { data, error } = await client.auth.getSession();
       session = data.session;
+      if (couldNotRenew(session, error)) {
+        deps.onDownload?.(true);
+        return { kind: 'failed' };
+      }
     } catch {
       deps.onDownload?.(true);
       return { kind: 'skipped' };
     }
     const signedIn = session !== null;
+    /** The client held to whoever this cycle is for (#186): its account, or nobody. */
+    let held: AccountClient | null = null;
 
     const landed = () => deps.onDownload?.(false);
     let stopped = false;
@@ -298,13 +311,18 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
         }
         forgetTurnedAway(account.id);
         if (claimed.kind === 'replaced') deps.onReplaced?.(claimed.previous);
-      }
+        held = accountClient(client, account.id);
+      } else held = guestClient(client);
       const outcome: SyncOutcome = signedIn
-        ? { kind: 'synced', report: await syncNow(deps.db, client, stop, landed) }
-        : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client, stop, landed) };
+        ? { kind: 'synced', report: await syncNow(deps.db, held, stop, landed) }
+        : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, held, stop, landed) };
       deps.onDownload?.(false);
       return stopped ? { kind: 'stopped' } : outcome;
     } catch {
+      // The session is another account's now, or nobody's, or somebody's in a guest's download (#186).
+      // Nothing went wrong, so nothing is said and no retry is armed: the change of session asks for a
+      // cycle itself (`syncTriggers.tsx`), and that one claims the logbook for whoever it finds.
+      if (held?.lost()) return { kind: 'stopped' };
       // Swallowed here and nowhere else. §1: a sync failure costs the sync, never the logbook,
       // and never a screen. The rows keep their flags, no watermark moves forward, and the
       // retry below is what tries again.

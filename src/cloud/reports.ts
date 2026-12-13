@@ -1,8 +1,7 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-
 import { dropQueuedReport, queuedReports } from '../db/reportQueue';
 import type { Db } from '../db/types';
 import type { PlaceKind } from '../domain/placePicker';
+import type { AccountClient } from './accountClient';
 import { isPermanentRefusal } from './suggestions';
 
 /**
@@ -31,7 +30,7 @@ export const REPORT_RPC = 'report_place';
 const SERVER_KIND: Record<PlaceKind, string> = { site: 'site', center: 'centre' };
 
 /** How many reports the server took (a dropped one is not counted). Never throws. */
-export async function sendQueuedReports(db: Db, client: SupabaseClient): Promise<number> {
+export async function sendQueuedReports(db: Db, client: AccountClient): Promise<number> {
   let filed = 0;
   try {
     for (const report of await queuedReports(db)) {

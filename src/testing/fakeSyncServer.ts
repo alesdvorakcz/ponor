@@ -1,3 +1,6 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import type { AccountClient } from '../cloud/accountClient';
 import { reviewStatusOf } from '../domain/reviewStatus';
 import { placeFieldKey, sameValue } from '../domain/suggestion';
 import { PULL_ONLY_TABLES, readMigrationFile, readMigrations } from './migrationSql';
@@ -212,6 +215,33 @@ export interface RpcCall {
   readonly args: Record<string, unknown>;
 }
 
+/** The account an `Authorization` header names: `fakeSession`'s token says whose it is. */
+function uidOf(authorization: string): string {
+  const uid = /^Bearer token-\d+-of-(.+)$/.exec(authorization)?.[1];
+  if (uid === undefined) throw new Error(`fakeSyncServer: not a token of this fake's: ${authorization}`);
+  return uid;
+}
+
+/**
+ * A request as `.rpc()` hands it back: nothing is sent until it is awaited, and a header may be put on
+ * it before that (#186). `send` gets the `Authorization` header, or null when the request set none —
+ * supabase-js then reads the session for a token, at the moment it sends.
+ */
+export function fakeRequest(send: (authorization: string | null) => Promise<RpcResult>) {
+  let authorization: string | null = null;
+  const request = {
+    setHeader: (name: string, value: string) => {
+      if (name === 'Authorization') authorization = value;
+      return request;
+    },
+    then: <Answered, Refused>(
+      answered?: ((result: RpcResult) => Answered | PromiseLike<Answered>) | null,
+      refused?: ((reason: unknown) => Refused | PromiseLike<Refused>) | null,
+    ) => send(authorization).then(answered, refused),
+  };
+  return request;
+}
+
 /** A row as it travels: every column of the table, nulls included. */
 export type WireRow = Record<string, unknown>;
 
@@ -254,6 +284,8 @@ export class FakeSyncServer {
   uid = '11111111-1111-7111-8111-111111111111';
   /** The address that session reports (#115) — the account screen names a kept logbook by it. */
   email: string | null = 'diver@example.com';
+  /** How many times that session was renewed: a new token for the same account (#186). */
+  renewals = 0;
   /** How many times a client ended its session on this phone (#115). */
   signOuts = 0;
 
@@ -325,6 +357,31 @@ export class FakeSyncServer {
    * holds for it (#91, `push`); taken as it was handed over, the fake stored `undefined` there —
    * what neither the SQL before #91 (a null) nor after it (the held value) would. */
   async call(rpc: string, sent: Record<string, unknown> = {}): Promise<RpcResult> {
+    return this.answer(rpc, sent);
+  }
+
+  /**
+   * The same call with a token of its own (#186): it is answered for the account the token names,
+   * whoever is signed in by then, as `auth.uid()` reads it. Nothing in `answer` waits, so the
+   * session's own `uid` is back before anyone can look.
+   */
+  async callAs(authorization: string, rpc: string, sent: Record<string, unknown> = {}): Promise<RpcResult> {
+    const signedIn = this.uid;
+    this.uid = uidOf(authorization);
+    try {
+      return this.answer(rpc, sent);
+    } finally {
+      this.uid = signedIn;
+    }
+  }
+
+  /** The same call with nobody signed in: file 3's policies for `anon` read the catalogue (#54). Only
+   * `pull_catalogue` is a guest's to ask, so it is the only one that differs. */
+  async callAsGuest(rpc: string, sent: Record<string, unknown> = {}): Promise<RpcResult> {
+    return this.answer(rpc, sent, null);
+  }
+
+  private answer(rpc: string, sent: Record<string, unknown>, reader: string | null = this.uid): RpcResult {
     const args = JSON.parse(JSON.stringify(sent)) as Record<string, unknown>;
     this.calls.push({ rpc, args });
     if (this.refusal !== null) {
@@ -344,10 +401,11 @@ export class FakeSyncServer {
       }
       return { data: this.push(args.changes), error: null };
     }
-    if (rpc === 'pull_changes') return this.pull(args, SERVER_TABLES, this.uid);
+    if (rpc === 'pull_changes') return this.pull(args, SERVER_TABLES, this.uid, this.uid);
     // #28: a guest's download — the catalogue tables alone, under the same watermark rule. The real
-    // function asks for no session, so neither does this, and a position of its belongs to nobody.
-    if (rpc === 'pull_catalogue') return this.pull(args, CATALOGUE_TABLES, null);
+    // function asks for no session, so neither does this, and a position of its belongs to nobody. It
+    // runs as its caller, though, so somebody signed in gets the places only they may see too (#186).
+    if (rpc === 'pull_catalogue') return this.pull(args, CATALOGUE_TABLES, null, reader);
     if (rpc === 'delete_account') return this.deleteAccount(args);
     // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
     if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
@@ -732,9 +790,14 @@ export class FakeSyncServer {
     this.table(table).set(id, { ...this.blank(table), ...kept, updated_at: now, deleted_at: now });
   }
 
-  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account. It
-   * says whose download a position belongs to, and who is reading (`readableBy`). */
-  private pull(args: Record<string, unknown>, tables: readonly ServerTable[], uid: string | null): RpcResult {
+  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account, and says
+   * whose download a position belongs to; `reader` is who is asking (`readableBy`). */
+  private pull(
+    args: Record<string, unknown>,
+    tables: readonly ServerTable[],
+    uid: string | null,
+    reader: string | null,
+  ): RpcResult {
     const refused = (message: string): RpcResult => ({ data: null, error: { message, code: '22023' } });
     const size = typeof args.page_size === 'number' ? args.page_size : null;
     if (size !== null && size < 1) return refused('page_size must be at least 1');
@@ -763,7 +826,7 @@ export class FakeSyncServer {
       // spelling, and nothing filtering `deleted_at`. File 3's SELECT policies first, as RLS
       // narrows a table before the page is counted.
       const rows = this.rows(table)
-        .filter((row) => readableBy(table, row, uid) && isAfter(row, after))
+        .filter((row) => readableBy(table, row, reader) && isAfter(row, after))
         .sort((one, other) => (isAfter(one, keyOf(other)) ? 1 : -1))
         .slice(0, left);
       out[table] = rows.map((row) => onWire(table, row));
@@ -844,6 +907,18 @@ function isAfter(row: WireRow, [at, id]: readonly [string, string]): boolean {
 }
 
 /**
+ * A client for a test of the protocol itself, where one account is signed in from beginning to end: the
+ * fake's own, standing in for the account's (#186). What holds a sync to its account is tested in
+ * `cloud/accountClient.test.ts` and `cloud/syncEngine.test.ts`.
+ */
+export type ProtocolClient = SupabaseClient & AccountClient;
+
+/** The session of whoever is signed in to the fake: the account, and a token that names it. */
+export function fakeSession(server: FakeSyncServer) {
+  return { user: { id: server.uid, email: server.email }, access_token: `token-${server.renewals}-of-${server.uid}` };
+}
+
+/**
  * The fake dressed as the parts of a Supabase client this app's sync path touches: `rpc`, and
  * the `auth.getSession` that `cloud/syncEngine.ts` asks before it runs anything at all.
  *
@@ -853,7 +928,7 @@ function isAfter(row: WireRow, [at, id]: readonly [string, string]): boolean {
  * how it says *a keychain that will not answer*; §7.5 gives those two the same outcome and the
  * engine's own tests are what prove it.
  *
- * It is deliberately not a model of auth. Nothing here checks a token, and `push_changes`'
+ * It is deliberately not a model of auth. Nothing here checks a token beyond whose it is, and `push_changes`'
  * real gate is RLS on the server, which this fake does not model either (see the docblock
  * above) — what it models is the one question the client asks itself before it dials.
  */
@@ -868,15 +943,19 @@ export function fakeSupabaseClient(
   return {
     // supabase-js reads the keychain for every RPC's token (`_getSessionToken` →
     // `auth.getSession()`), so a keychain that will not answer fails the call too — reaching the
-    // server here regardless is how a test once passed that a real phone would fail (PR #105).
-    rpc: async (rpc: string, args: Record<string, unknown>) => {
-      if (session === 'unreadable') throw new Error('fakeSyncServer: the keychain refused');
-      return server.call(rpc, args);
-    },
+    // server here regardless is how a test once passed that a real phone would fail (PR #105). A
+    // request that brings its own token is answered for that one (#186); any other is answered for
+    // whoever is signed in when it goes out.
+    rpc: (rpc: string, args?: Record<string, unknown>) =>
+      fakeRequest(async (authorization) => {
+        if (session === 'unreadable') throw new Error('fakeSyncServer: the keychain refused');
+        if (authorization !== null) return server.callAs(authorization, rpc, args);
+        return session === null ? server.callAsGuest(rpc, args) : server.call(rpc, args);
+      }),
     auth: {
       getSession: async () => {
         if (session === 'unreadable') throw new Error('fakeSyncServer: the keychain refused');
-        return { data: { session: session === 'signedIn' ? { user: { id: server.uid, email: server.email } } : null } };
+        return { data: { session: session === 'signedIn' ? fakeSession(server) : null }, error: null };
       },
       // Ending the session on this phone (#115's refusal, sign-out's last step): the next read is a guest's.
       signOut: async () => {
