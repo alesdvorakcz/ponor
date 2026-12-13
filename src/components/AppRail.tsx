@@ -88,7 +88,13 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
           </Pressable>
         )}
       </View>
-      <ScrollView style={styles.railScroll} contentContainerStyle={styles.railRows} accessibilityRole="tablist">
+      <ScrollView
+        style={styles.railScroll}
+        contentContainerStyle={styles.railRows}
+        accessibilityRole="tablist"
+        // A press with the keyboard up is a press on the tab, not on the keyboard.
+        keyboardShouldPersistTaps="handled"
+      >
         {jsTabItems().map(({ name, title, icon }) => {
           const selected = name === marked;
           return (

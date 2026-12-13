@@ -202,6 +202,15 @@ it('the rows scroll above the button', async () => {
   expect(within('New dive', 'button')).toBe(false);
 });
 
+// Found on an iPad: with the keyboard up under a search field, the first press on a tab only put the
+// keyboard away, because a scroll view spends it on that unless told not to.
+it('takes a press while the keyboard is up', async () => {
+  await rail();
+  let node = screen.getByRole('tab', { name: 'Map' }).parent;
+  while (node !== null && node.type !== 'RCTScrollView') node = node.parent;
+  expect(node?.props.keyboardShouldPersistTaps).toBe('handled');
+});
+
 // Ponor as one of several windows on an iPad: the window's own buttons stand in the rail's corner.
 it('clears the window’s buttons on an iPad', async () => {
   mockInsets.mockImplementation((options?: { cornerAdaptation?: string }) =>
