@@ -1178,6 +1178,9 @@ function build(scheme: ColorScheme) {
     paddingTop: SCREEN_HEADING_TOP,
     gap: 20,
   };
+  // **The same column for a `FlatList` of dives, with no `gap`** (#169). Each row is a child of a
+  // list's content, so a gap there falls between every row and lifts its hairline off the row above.
+  const rowListContent: ViewStyle = { ...pageColumn, paddingTop: SCREEN_HEADING_TOP };
 
   // **The two definitions the catalogue's four screens share** (M3c wrote them for a centre's
   // page and directory; M3f gave a site's the same pair and hoisted them here rather than
@@ -6299,8 +6302,9 @@ function build(scheme: ColorScheme) {
     // `paddingBottom` composed at the call site from `screenBottomInset`, exactly as
     // `settingsContent` leaves it: both of these screens are pushed OVER the tab bar, so their
     // scrolls run to the bottom of the display and the last row would otherwise sit under the
-    // Liquid Glass.
-    centerContent: rowScrollContent,
+    // Liquid Glass. The centre's page is a list of its dives, so it takes the column with no gap.
+    centerContent: rowListContent,
+    centersContent: rowScrollContent,
     // The centre's name, and the directory's own title. `screenHeading` plus the row inset —
     // the composition `certificationHeading` and `settingsHeading` all make, and two keys rather than one shared across two screens on
     // `detailBack`/`formBack`'s precedent: the placement is per screen, the type is not.
@@ -6813,10 +6817,7 @@ function build(scheme: ColorScheme) {
     allRowLabel: settingsRowInk,
     // The page of every dive at a place (`SiteDivesScreen`): the title and the name line on the
     // column, then the rows edge to edge, each on its own hairline, with no gap between.
-    siteDivesContent: {
-      ...pageColumn,
-      paddingTop: SCREEN_HEADING_TOP,
-    },
+    siteDivesContent: rowListContent,
     siteDivesHead: {
       gap: 6,
       paddingBottom: 12,
