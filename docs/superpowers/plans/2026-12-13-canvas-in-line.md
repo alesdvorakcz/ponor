@@ -4,7 +4,7 @@
 
 **Goal:** Every stale reference strip on the design canvas shows its screen as built on `main`, with a line saying why it differs from the designer's drawing.
 
-**Architecture:** Python generators draw phone frames as HTML on the app's own metrics. A splice script swaps one strip's element in a freshly read canvas page, runs the checks and writes the page to publish. The repo itself changes only in DESIGN.md and CLAUDE.md, in one PR at the end.
+**Architecture:** A Jest harness renders the app's real screens with invented data, and a converter turns each rendered tree into HTML phone frames on the app's own styles. A splice script swaps one strip's element in a freshly read canvas page, runs the checks and writes the page to publish. The repo itself changes only in DESIGN.md and CLAUDE.md, in one PR at the end.
 
 **Tech Stack:** Python 3 standard library, headless Chrome for checking, the artifact tools for reading and publishing.
 
@@ -31,9 +31,11 @@
 
 All drawing tools live in the main checkout's git-ignored `.superpowers/kept/issue-37/canvas/`:
 
-- `kit58.py`, `gen5.py`, `cat8_extra.json`, `gear58.json`: the existing kit, unchanged.
-- `kit37.py`: what the redraws share. It exports `strip37(sid, title, paras, changed, boards, frames)`, and the frame parts the kit lacks.
+- `tools/strips-<page>.test.tsx` and `tools/render.sh`: render a page's screens from a checkout into `trees/`, in both themes and languages.
+- `tree2html.py`: a rendered tree as the canvas's inline HTML.
+- `kit37.py`: the strip round the frames: its note, *Changed on purpose*, and the boards behind it.
 - `gen_a.py` … `gen_g.py`, `gen_flows.py`: one per page. Each writes `out/<id>.html` per strip.
+- `kit58.py`, `gen5.py`: the boards' hand-drawn kit, for what the app cannot render yet (the dashed targets).
 - `splice37.py <live page> <out page> <id>…`: replaces each `div#<id>` with `out/<id>.html`, then checks.
 - `render.py <page> <id>…`: renders one strip to `png/<id>.png`.
 - `KEPT.md`: how to redraw one strip when a board settles.
@@ -51,10 +53,10 @@ All drawing tools live in the main checkout's git-ignored `.superpowers/kept/iss
 
 ### Task 1: Tools, and page A (strips 03 and 04)
 
-- [ ] Write `kit37.py`, `splice37.py` and `KEPT.md`. Check the splice by replacing `s03` with itself: the output is byte-identical to the input.
-- [ ] 03: the whole detail in dark English and light Czech, one tall frame each, and the ⋯ sheet in both themes for a dive without a profile.
-- [ ] 04: the whole form in dark English and light Czech, with carried values, a focused field and a cleared Buddy.
-- [ ] The round.
+- [x] Write the harness, the converter, `kit37.py`, `splice37.py` and `KEPT.md`. Check the splice by replacing `s03` with itself: the output is byte-identical to the input.
+- [x] 03: the whole detail in dark English and light Czech, one tall frame each, and the ⋯ sheet in both themes for a dive without a profile.
+- [x] 04: the whole form in dark English and light Czech, with carried values, a focused field and a cleared Buddy.
+- [ ] The round: published 13 Dec, waiting for the owner's look.
 
 ### Task 2: Page B (strips 05 and 06)
 

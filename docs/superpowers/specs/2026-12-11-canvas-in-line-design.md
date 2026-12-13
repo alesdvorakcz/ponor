@@ -162,7 +162,8 @@ The tab bar note covers every phone frame. The canvas draws the inverted pill, a
 ## How it is drawn
 
 - **Source of truth.** The app on `main` when each page is drawn. The builder reads `src/screens`, `src/components`, `src/theme/styles.ts` and `src/i18n/en.ts` / `cs.ts`, and measures layouts from simulator screenshots taken with invented demo data.
-- **Kit.** The kit-drawn style of the recent boards: `kit58.py` (kept copies in the main checkout's `.superpowers/kept/issue-*/canvas/`), extended as needed. Icons come from `src/components/icons/conditionIconData.ts`.
+- **Frames.** Rendered from the app's real screens with invented data, then turned into HTML (found while building page A, 13 Dec): exact, editable, and one command to redo.
+- **Kit.** For what the app cannot render, the kit-drawn style of the recent boards: `kit58.py` (kept copies in the main checkout's `.superpowers/kept/issue-*/canvas/`), extended as needed. Icons come from `src/components/icons/conditionIconData.ts`.
 - **Map frames** are composites over a simulator map capture, as in #30 and #113.
 - **Ids stay.** Each strip keeps its id (`s03` …) and its place on the page, before its settled boards.
 - **Frames.** Dark and light, keeping each frame's language and the strip's own example data: Vrak Teti, #128, 28.4 m, Nautica Vis. This keeps strips, flows and the designer's notes comparable.
