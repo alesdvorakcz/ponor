@@ -1,5 +1,5 @@
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform, Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
 
 import { type Suggestion } from '../domain/suggest';
 import { t } from '../i18n';
@@ -8,7 +8,7 @@ import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
 import { ClearFieldControl } from './ClearFieldControl';
-import { caretMeasureText, useKeepInView } from './FormReveal';
+import { caretLine, COPY_END, useKeepInView, type LaidLine } from './FormReveal';
 import { FieldLabel } from './FieldLabel';
 import { type FieldInfoKey } from './InfoSheet';
 
@@ -384,18 +384,21 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
     const timer = setTimeout(() => setCaret(leftAt.current ?? valueLength), CARET_REPORT_MS);
     return () => clearTimeout(timer);
   }, [awaitingCaret, valueLength]);
-  const caretText = multiline === true && focused && caret !== null ? caretMeasureText(value, caret) : null;
+  // The lines of the unseen copy below, as the platform laid them out. Not in a browser: it scrolls a
+  // block inside itself, so the block always fits, and React Native for the web reports no lines.
+  const [lines, setLines] = useState<readonly LaidLine[]>([]);
+  const copied = multiline === true && focused && caret !== null && Platform.OS !== 'web';
+  const line = useMemo(() => (copied && caret !== null ? caretLine(lines, value, caret) : null), [copied, lines, value, caret]);
   const hold = (holding: boolean) => {
     if (fieldRef.current === null) return;
     if (holding) keepInView(fieldRef.current, true, multiline === true ? caretRef.current : undefined);
     else keepInView(fieldRef.current, false);
   };
-  // Asked after the measuring copy below has been laid out with the new text, so the line measured is
-  // the one the caret moved to.
+  // Asked once the caret's line stands where the caret moved to.
   useLayoutEffect(() => {
-    if (caretText !== null) hold(true);
+    if (line !== null) hold(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the caret's line is the one thing to follow
-  }, [caretText]);
+  }, [line]);
 
   // **The tag is drawn only over a row that is actually empty**, and that guard belongs here
   // rather than only in the caller. `cleared` is a claim about a gesture; the tag is a
@@ -442,6 +445,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       onBlur={() => {
         setFocused(false);
         setCaret(null);
+        setLines([]);
         hold(false);
         onBlur?.();
       }}
@@ -610,22 +614,19 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
           <View>
             {input}
             {wordNode}
-            {/* The text up to the caret, drawn unseen over the block's own in the same face and width;
-                the box at its foot is one line tall and stands on the caret's line. Cut to the block:
-                in a browser the block scrolls inside itself, and a longer copy would stretch the page. */}
-            {caretText !== null && (
+            {/* The block's text again, unseen over its own in the same face and width, for the platform to
+                say where its lines are; the box stands on the caret's. */}
+            {copied && (
               <View
                 style={styles.formFieldCaretMeasure}
                 pointerEvents="none"
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
               >
-                <View>
-                  <Text style={styles.formFieldCaretMeasureText}>{caretText}</Text>
-                  <View ref={caretRef} style={styles.formFieldCaretMeasureLine}>
-                    <Text style={styles.formFieldCaretMeasureText}>{'\u200b'}</Text>
-                  </View>
-                </View>
+                <Text style={styles.formFieldCaretMeasureText} onTextLayout={({ nativeEvent }) => setLines(nativeEvent.lines)}>
+                  {`${value}${COPY_END}`}
+                </Text>
+                {line !== null && <View ref={caretRef} style={[styles.formFieldCaretMeasureLine, line]} />}
               </View>
             )}
           </View>

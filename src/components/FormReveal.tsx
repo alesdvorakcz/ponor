@@ -36,16 +36,34 @@ export function useKeepInView(): KeepInView {
  * that the card's rounded edge never sits flush against the save button or the screen top. */
 export const REVEAL_MARGIN = 12;
 
+/** One line of a text as the platform laid it out (`onTextLayout`). */
+export interface LaidLine {
+  text: string;
+  y: number;
+  height: number;
+}
+
+/** Ends the unseen copy of a block's text (`caretLine`), so an empty last line is a line and a press of
+ * return counts at once. */
+export const COPY_END = '\u200b';
+
 /**
- * **The text whose last line is the line the caret stands on** — drawn unseen over a block, its last
- * line is where the caret is, which React Native itself only tells as an index into the text.
+ * **Where the line the caret stands on is**, from the lines of an unseen copy of the block's text
+ * (`COPY_END` after it). React Native tells only the caret's index. The platform's own lines are asked
+ * rather than worked out: a word is not what decides them, since a Japanese paragraph or a pasted
+ * address runs over many lines without a space.
  *
- * The word the caret stands in is finished, because the whole word decides where the line wraps. The
- * zero-width space makes an empty last line a line, so a press of return counts at once.
+ * The lines arrive a moment after the text, so `null` while they are another text's: they do not add
+ * up to this one.
  */
-export function caretMeasureText(value: string, caret: number): string {
-  const rest = /^\S*/.exec(value.slice(caret))?.[0] ?? '';
-  return `${value.slice(0, caret)}${rest}\u200b`;
+export function caretLine(lines: readonly LaidLine[], text: string, caret: number): { top: number; height: number } | null {
+  let end = 0;
+  let found: { top: number; height: number } | null = null;
+  for (const line of lines) {
+    end += line.text.length;
+    if (found === null && caret < end) found = { top: line.y, height: line.height };
+  }
+  return end === text.length + COPY_END.length ? found : null;
 }
 
 /**

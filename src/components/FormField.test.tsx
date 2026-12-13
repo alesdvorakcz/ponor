@@ -1242,107 +1242,142 @@ it('draws nothing outside its own treatment while it reads Not set (§0.4/§0.1)
 });
 
 // Issue #136: a block hands the form the place of its caret as well, so a long note is kept by the
-// line being typed. The measuring copy of the text exists only while the diver is in the field.
-it('hands the form the line its caret stands on, for a block of text only', async () => {
-  const asked: { holding: boolean; caret: unknown }[] = [];
-  const keep = (_node: unknown, holding: boolean, caret?: unknown) => asked.push({ holding, caret });
-  const note = 'first line\nsecond line';
-  const t = await render(
-    <FormRevealContext.Provider value={keep}>
-      <View>
-        <FormField label="Notes" value={note} onChange={() => {}} scheme="light" multiline />
-        <FormField label="Title" value="Wall" onChange={() => {}} scheme="light" />
-      </View>
-    </FormRevealContext.Provider>,
-  );
-  const [block, line] = inputsOf(t);
-  if (!block || !line) throw new Error('both fields expected');
-  expect(textIn(t)).not.toContain(`${note}\u200b`);
-
-  // Focused, and the caret's place not told yet: `null`, not "this field has no caret".
-  await fireEvent(block, 'focus');
-  expect(asked.at(-1)).toEqual({ holding: true, caret: null });
-
-  await fireEvent(block, 'selectionChange', { nativeEvent: { selection: { start: note.length, end: note.length } } });
-  expect(textIn(t)).toContain(`${note}\u200b`);
-  expect(asked.at(-1)?.holding).toBe(true);
-  expect(asked.at(-1)?.caret).toBeTruthy();
-
-  // A selection being dragged is not followed: its far end may be off the screen on purpose.
-  const before = asked.length;
-  await fireEvent(block, 'selectionChange', { nativeEvent: { selection: { start: 0, end: note.length } } });
-  expect(asked).toHaveLength(before);
-
-  await fireEvent(block, 'blur');
-  expect(textIn(t)).not.toContain(`${note}\u200b`);
-
-  // A word picked by a long press as the field is entered says where the diver is all the same.
-  await fireEvent(block, 'focus');
-  await fireEvent(block, 'selectionChange', { nativeEvent: { selection: { start: 6, end: 10 } } });
-  expect(textIn(t)).toContain('first line\u200b');
-  await fireEvent(block, 'blur');
-
-  await fireEvent(line, 'focus');
-  expect(asked.at(-1)).toEqual({ holding: true, caret: undefined });
-});
-
-it('asks again when the caret moves to another line, or the line being typed grows', async () => {
-  const keep = jest.fn();
-  function Note() {
-    const [value, setValue] = useState('one');
-    return <FormField label="Notes" value={value} onChange={setValue} scheme="light" multiline />;
+// line being typed. The copy of the text that tells it exists only while the diver is in the field.
+describe('the caret of a block of text', () => {
+  const END = '\u200b';
+  const caretAt = (input: Parameters<typeof fireEvent>[0], start: number, end = start) =>
+    fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start, end } } });
+  /** The unseen copy, and the platform's answer for where its lines are: one for each of `texts`. */
+  const copyOf = (t: RenderResult) => t.container.queryAll((n) => n.type === 'Text' && n.children.join('').endsWith(END))[0];
+  async function layOut(t: RenderResult) {
+    const copy = copyOf(t);
+    if (!copy) throw new Error('no copy of the text to lay out');
+    const lines = copy.children.join('').split(/(?<=\n)/).map((text, i) => ({ text, x: 0, y: i * 22, width: 300, height: 22 }));
+    await fireEvent(copy, 'textLayout', { nativeEvent: { lines } });
   }
-  const t = await render(
-    <FormRevealContext.Provider value={keep}>
-      <Note />
-    </FormRevealContext.Provider>,
-  );
-  const block = () => {
-    const input = inputsOf(t)[0];
+  const blockOf = (t: RenderResult) => {
+    const input = t.container.queryAll((n) => n.type === 'TextInput')[0];
     if (!input) throw new Error('no TextInput found');
     return input;
   };
-  const caretAt = (at: number) =>
-    fireEvent(block(), 'selectionChange', { nativeEvent: { selection: { start: at, end: at } } });
-  await fireEvent(block(), 'focus');
-  await caretAt(3);
-  const asked = keep.mock.calls.length;
-  await fireEvent.changeText(block(), 'one\n');
-  await caretAt(4);
-  expect(keep.mock.calls.length).toBeGreaterThan(asked);
-  expect(textIn(t)).toContain('one\n\u200b');
-});
+  /** Where the box the form is handed stands: the last call's caret, or `null` / `undefined`. */
+  const handed = (keep: jest.Mock) => {
+    const caret = keep.mock.calls.at(-1)?.[2] as { props: { style: unknown } } | null | undefined;
+    return caret == null ? caret : (StyleSheet.flatten(caret.props.style as never) as { top?: number }).top;
+  };
 
-// iOS reports the caret when it MOVES, so pressing the very place it was left at says nothing at all,
-// and the line stayed under the keyboard (found on the simulator, issue #136). A field never edited
-// has its caret at the end of its text.
-it('takes the caret to be where it was left when the platform reports nothing after the focus', async () => {
-  jest.useFakeTimers();
-  try {
+  it('is handed to the form as the line it stands on, for a block only', async () => {
     const keep = jest.fn();
-    const note = 'one\ntwo\nthree';
+    const note = 'first line\nsecond line';
     const t = await render(
       <FormRevealContext.Provider value={keep}>
-        <FormField label="Notes" value={note} onChange={() => {}} scheme="light" multiline />
+        <View>
+          <FormField label="Notes" value={note} onChange={() => {}} scheme="light" multiline />
+          <FormField label="Title" value="Wall" onChange={() => {}} scheme="light" />
+        </View>
       </FormRevealContext.Provider>,
     );
-    const block = inputsOf(t)[0];
-    if (!block) throw new Error('no TextInput found');
-    const wait = () => act(async () => jest.advanceTimersByTime(CARET_REPORT_MS));
+    const block = blockOf(t);
+    expect(copyOf(t)).toBeUndefined();
 
+    // Focused, and the caret's place not told yet: `null`, not "this field has no caret".
     await fireEvent(block, 'focus');
-    expect(textIn(t)).not.toContain(`${note}\u200b`);
-    await wait();
-    expect(textIn(t)).toContain(`${note}\u200b`);
+    expect(keep.mock.calls.at(-1)?.[1]).toBe(true);
+    expect(handed(keep)).toBeNull();
 
-    await fireEvent(block, 'selectionChange', { nativeEvent: { selection: { start: 3, end: 3 } } });
+    await caretAt(block, note.length);
+    expect(handed(keep)).toBeNull();
+    await layOut(t);
+    expect(handed(keep)).toBe(22);
+    await caretAt(block, 3);
+    expect(handed(keep)).toBe(0);
+
+    // A selection being dragged is not followed: its far end may be off the screen on purpose.
+    const before = keep.mock.calls.length;
+    await caretAt(block, 0, note.length);
+    expect(keep.mock.calls).toHaveLength(before);
+
     await fireEvent(block, 'blur');
+    expect(copyOf(t)).toBeUndefined();
+
+    // A word picked by a long press as the field is entered says where the diver is all the same.
     await fireEvent(block, 'focus');
-    expect(keep.mock.calls.at(-1)?.[2]).toBeNull();
-    await wait();
-    expect(textIn(t)).toContain('one\u200b');
-    expect(keep.mock.calls.at(-1)?.[2]).toBeTruthy();
-  } finally {
-    jest.useRealTimers();
-  }
+    await caretAt(block, 14, 18);
+    await layOut(t);
+    expect(handed(keep)).toBe(22);
+    await fireEvent(block, 'blur');
+
+    const title = t.container.queryAll((n) => n.type === 'TextInput')[1];
+    if (!title) throw new Error('no Title');
+    await fireEvent(title, 'focus');
+    expect(handed(keep)).toBeUndefined();
+  });
+
+  it('is asked about again as the text grows, and not by the old text’s lines', async () => {
+    const keep = jest.fn();
+    function Note() {
+      const [value, setValue] = useState('one');
+      return <FormField label="Notes" value={value} onChange={setValue} scheme="light" multiline />;
+    }
+    const t = await render(
+      <FormRevealContext.Provider value={keep}>
+        <Note />
+      </FormRevealContext.Provider>,
+    );
+    await fireEvent(blockOf(t), 'focus');
+    await caretAt(blockOf(t), 3);
+    await layOut(t);
+    expect(handed(keep)).toBe(0);
+    const asked = keep.mock.calls.length;
+    await fireEvent.changeText(blockOf(t), 'one\n');
+    await caretAt(blockOf(t), 4);
+    expect(keep.mock.calls).toHaveLength(asked);
+    await layOut(t);
+    expect(handed(keep)).toBe(22);
+  });
+
+  // iOS reports the caret when it MOVES, so pressing the very place it was left at says nothing at all,
+  // and the line stayed under the keyboard (found on the simulator). A field never edited has its caret
+  // at the end of its text.
+  it('is where it was left when the platform reports nothing after the focus', async () => {
+    jest.useFakeTimers();
+    try {
+      const keep = jest.fn();
+      const t = await render(
+        <FormRevealContext.Provider value={keep}>
+          <FormField label="Notes" value={'one\ntwo\nthree'} onChange={() => {}} scheme="light" multiline />
+        </FormRevealContext.Provider>,
+      );
+      const block = blockOf(t);
+      const wait = () => act(async () => jest.advanceTimersByTime(CARET_REPORT_MS));
+
+      await fireEvent(block, 'focus');
+      expect(copyOf(t)).toBeUndefined();
+      await wait();
+      await layOut(t);
+      expect(handed(keep)).toBe(44);
+
+      await caretAt(block, 5);
+      await fireEvent(block, 'blur');
+      await fireEvent(block, 'focus');
+      expect(handed(keep)).toBeNull();
+      await wait();
+      await layOut(t);
+      expect(handed(keep)).toBe(22);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // A browser scrolls a block inside itself and tells no lines, so the copy would only be a second text
+  // for a screen reader to find.
+  it('draws no copy of the text in a browser', async () => {
+    const os = Platform.OS;
+    Platform.OS = 'web';
+    const t = await render(<FormField label="Notes" value="one" onChange={() => {}} scheme="light" multiline />);
+    await fireEvent(blockOf(t), 'focus');
+    await caretAt(blockOf(t), 3);
+    expect(copyOf(t)).toBeUndefined();
+    Platform.OS = os;
+  });
 });

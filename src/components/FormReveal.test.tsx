@@ -1,9 +1,9 @@
-import { render } from '@testing-library/react-native';
-import { useContext } from 'react';
-import { Text } from 'react-native';
+import { fireEvent, render } from '@testing-library/react-native';
+import { useContext, useEffect } from 'react';
+import { ScrollView, Text, type ViewInstance } from 'react-native';
 
 import { makeStyles } from '../theme/styles';
-import { caretMeasureText, FormRevealContext, RevealingScrollView, REVEAL_MARGIN, revealOffset } from './FormReveal';
+import { caretLine, FormRevealContext, RevealingScrollView, REVEAL_MARGIN, revealOffset, type KeepInView } from './FormReveal';
 
 // The arithmetic `RevealingScrollView` scrolls by, in content coordinates: `field` is where the
 // focused field (card and list together) sits in the form, `view` is the part of the form the
@@ -66,13 +66,39 @@ it('stays put in a block too tall to fit until it knows where the caret is', () 
   expect(revealOffset(field(300, 900), view(480, 400), null)).toBeNull();
 });
 
-it('measures the caret\'s line by the text up to it, finishing the word it stands in', () => {
-  // The word decides where the line wraps, so a caret inside it must not cut it short.
-  expect(caretMeasureText('a wall and a cave', 9)).toBe('a wall and\u200b');
-  expect(caretMeasureText('a wall and a cave', 17)).toBe('a wall and a cave\u200b');
-  // The zero-width space is what makes an empty last line count.
-  expect(caretMeasureText('a wall\n', 7)).toBe('a wall\n\u200b');
-  expect(caretMeasureText('', 0)).toBe('\u200b');
+// The platform lays the block's text out and says where each line is; the caret is an index into it.
+describe('the line the caret stands on', () => {
+  const END = '\u200b';
+  const lines = (...texts: string[]) => texts.map((text, i) => ({ text, y: i * 22, height: 22 }));
+
+  it('is the line that holds the caret’s index', () => {
+    const laid = lines('a wall and ', 'a cave', END);
+    laid[1]!.text += END;
+    laid.pop();
+    expect(caretLine(laid, 'a wall and a cave', 3)).toEqual({ top: 0, height: 22 });
+    // A wrapped line's end is the next one's start, which is where iOS draws the caret.
+    expect(caretLine(laid, 'a wall and a cave', 11)).toEqual({ top: 22, height: 22 });
+    expect(caretLine(laid, 'a wall and a cave', 17)).toEqual({ top: 22, height: 22 });
+  });
+
+  it('is the empty last line after a press of return', () => {
+    expect(caretLine(lines('a wall\n', END), 'a wall\n', 7)).toEqual({ top: 22, height: 22 });
+    expect(caretLine(lines(END), '', 0)).toEqual({ top: 0, height: 22 });
+  });
+
+  // Japanese, or a pasted address: a run with no spaces goes over many lines, and the caret is on one.
+  it('is found inside a run without spaces', () => {
+    const run = 'x'.repeat(280);
+    const laid = lines(...Array.from({ length: 7 }, (_, i) => run.slice(i * 40, i * 40 + 40)), END);
+    expect(caretLine(laid, run, 5)).toEqual({ top: 0, height: 22 });
+    expect(caretLine(laid, run, 95)).toEqual({ top: 44, height: 22 });
+  });
+
+  // The lines come a moment after the text, so for that moment they are another text's.
+  it('is not told by the lines of another text', () => {
+    expect(caretLine(lines(`a wall${END}`), 'a wall!', 7)).toBeNull();
+    expect(caretLine([], 'a wall', 2)).toBeNull();
+  });
 });
 
 // React Native for iOS cuts a scroll off at the end of the content as the scroll's CURRENT height
@@ -109,4 +135,52 @@ it('hands the fields inside it a real request, where outside one they get the in
   );
   expect(seen).toHaveLength(2);
   expect(seen[1]).not.toBe(seen[0]);
+});
+
+// From a field's request to the scroll, with nodes of known places for the platform's: what the two
+// causes of #136 broke was this road, not the sums on it.
+describe('what the scroll does with a request', () => {
+  const at = (top: number, height: number) =>
+    ({ measureLayout: (_to: unknown, done: (x: number, y: number, w: number, h: number) => void) => done(0, top, 300, height) }) as unknown as ViewInstance;
+  const scrollMethods = () => (ScrollView as unknown as { prototype: Record<'getInnerViewRef' | 'scrollTo', jest.Mock> }).prototype;
+
+  async function asked(caret?: ViewInstance | null): Promise<unknown[]> {
+    const { getInnerViewRef, scrollTo } = scrollMethods();
+    getInnerViewRef.mockReturnValue({});
+    scrollTo.mockClear();
+    const seen: KeepInView[] = [];
+    function Probe() {
+      const keep = useContext(FormRevealContext);
+      useEffect(() => {
+        seen.push(keep);
+      });
+      return null;
+    }
+    const t = await render(
+      <RevealingScrollView>
+        <Probe />
+      </RevealingScrollView>,
+    );
+    const scroll = t.container.queryAll((n) => n.props.scrollToOverflowEnabled === true)[0];
+    if (!scroll || !seen[0]) throw new Error('no scroll, or no request to make');
+    await fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 400 } } });
+    await fireEvent(scroll, 'scroll', { nativeEvent: { contentOffset: { x: 0, y: 480 } } });
+    // A block from 300 to 1000: taller than the 400 in view.
+    if (caret === undefined) seen[0](at(300, 700), true);
+    else seen[0](at(300, 700), true, caret);
+    getInnerViewRef.mockReset();
+    return scrollTo.mock.calls.map(([to]) => to);
+  }
+
+  it('follows the caret it was handed', async () => {
+    expect(await asked(at(940, 22))).toEqual([{ y: 962 - 400 + REVEAL_MARGIN, animated: true }]);
+  });
+
+  it('stays put while the caret’s place is not known', async () => {
+    expect(await asked(null)).toEqual([]);
+  });
+
+  it('shows the top of a field that has no caret to follow', async () => {
+    expect(await asked()).toEqual([{ y: 300 - REVEAL_MARGIN, animated: true }]);
+  });
 });
