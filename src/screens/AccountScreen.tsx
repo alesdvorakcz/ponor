@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
-import { AccountHead, ActLabel, ReadRow } from '../components/AccountParts';
+import { AccountHead, ReadRow } from '../components/AccountParts';
+import { ActLabel } from '../components/ActLabel';
 import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';

@@ -24,7 +24,7 @@ import { t, useT, type TranslationKey } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminMap } from './AdminMap';
@@ -250,17 +250,17 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
         <View style={styles.adminActionBar}>
           {live && (
             <>
-              <AdminButton
+              <ActionButton
                 kind="primary"
                 label={t('admin.suggestion.apply')}
                 onPress={() => void decide('apply')}
                 busy={act.busy}
                 running={act.running === 'apply'}
               />
-              <AdminButton kind="secondary" label={t('admin.suggestion.changeApply')} onPress={() => setChanging(true)} busy={act.busy} running={false} />
+              <ActionButton kind="secondary" label={t('admin.suggestion.changeApply')} onPress={() => setChanging(true)} busy={act.busy} running={false} />
             </>
           )}
-          <AdminButton
+          <ActionButton
             kind="secondary"
             label={t('admin.suggestion.reject')}
             onPress={() => void decide('reject')}

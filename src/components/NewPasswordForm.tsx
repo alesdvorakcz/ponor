@@ -10,7 +10,8 @@ import { holdNewPassword, newPasswordSaved } from '../platform/newPasswordOwed';
 import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
-import { AccountHead, ActLabel, ReadRow } from './AccountParts';
+import { AccountHead, ReadRow } from './AccountParts';
+import { ActLabel } from './ActLabel';
 import { FieldNote } from './FieldNote';
 import { FormField } from './FormField';
 

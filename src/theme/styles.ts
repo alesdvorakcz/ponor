@@ -922,6 +922,14 @@ function build(scheme: ColorScheme) {
     fontSize: 11.5,
     color: theme.fgMuted,
   };
+  // The ring and a control's word, side by side (`ActLabel`, #153); a pill takes a closer gap.
+  const actLabelRow: ViewStyle = {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  };
   /**
    * **A 36 tall outlined pill inside §0.5's 48 dp box** — `mapAction`'s "small visible control,
    * generous hidden target", which the pill sweep in styles.test.ts holds every `XPill` to. Two
@@ -1770,13 +1778,17 @@ function build(scheme: ColorScheme) {
     startMark: largeTitle,
     startRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     startText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
-    // **A control that waits for another act** (#151, frame 6 of strip 9): the account screen's
-    // other controls while one act is on its way, at the 0.35 the admin area's buttons wait at
-    // (`adminButtonWaiting`). The pressed one keeps its word and gains the ring (`busyLabelRow`).
-    controlWaiting: { opacity: 0.35 },
-    // A button's word with the ring before it while its act is on its way: the admin area's
-    // buttons (`AdminButton`) and the account screen's.
-    busyLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+    // **A control that cannot be pressed now** (#56, #151, #153): the screen's other buttons while
+    // one act is on its way, and a button whose act is not possible yet (no name to save). Dimmed
+    // rather than given a second colour for "not now" (§0.1). It is a control's style, so it carries
+    // the 48 floor the control it dims has (§0.5) rather than leaving it to the base beside it.
+    controlWaiting: { minHeight: 48, opacity: 0.35 },
+    // **A control's word with the ring before it** while its own act is on its way (`ActLabel`): 10
+    // apart in a button, 8 in a 36 pt pill. The row and the word may both shrink, so a long word at
+    // a large text size wraps beside the ring instead of running out of the control.
+    actLabelRow,
+    actLabelRowInPill: { ...actLabelRow, gap: 8 },
+    actLabelWord: { flexShrink: 1 },
     // A read on its way (`AdminWaiting`): fills the pane or list, the ring and the pane's own
     // words a row in the middle, its top at a share of the height (the `top` prop).
     adminWaiting: { flex: 1 },
@@ -1792,9 +1804,6 @@ function build(scheme: ColorScheme) {
     adminWaitingText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
     // A search on its way inside a list: a small ring and the words, not a pane-filling wait.
     adminSearching: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    // A button that waits for another act: dimmed and not pressable. It is a control's style, so it
-    // carries the 48 floor the control it dims has (§0.5) rather than leaving it to the base beside it.
-    adminButtonWaiting: { minHeight: 48, opacity: 0.35 },
     adminNearName: { flex: 1, fontFamily: fonts['sans-medium'], fontSize: 15, color: theme.fg },
     adminNearMeta: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
     adminNearDistance: { width: 56, textAlign: 'right', fontFamily: fonts.mono, fontSize: 12, color: theme.fgMuted },

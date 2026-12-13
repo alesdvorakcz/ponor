@@ -19,7 +19,7 @@ import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminMap } from './AdminMap';
@@ -75,7 +75,7 @@ function ActButton({
   busy: boolean;
   running?: boolean;
 }) {
-  return <AdminButton kind={primary ? 'primary' : 'secondary'} label={label} onPress={onPress} busy={busy} running={running} />;
+  return <ActionButton kind={primary ? 'primary' : 'secondary'} label={label} onPress={onPress} busy={busy} running={running} />;
 }
 
 /**

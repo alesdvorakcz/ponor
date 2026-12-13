@@ -25,7 +25,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { DiverContributions } from './DiverContributions';
@@ -317,7 +317,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
         <View style={styles.adminActionBar}>
           {suspended ? (
             <>
-              <AdminButton
+              <ActionButton
                 kind="secondary"
                 label={t('admin.divers.reinstate')}
                 onPress={() => void reinstate()}
@@ -327,7 +327,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
               <Text style={styles.adminHeadLine}>{t('admin.divers.reinstateLine')}</Text>
             </>
           ) : (
-            <AdminButton
+            <ActionButton
               kind="secondary"
               label={t('admin.divers.suspendDots')}
               onPress={() => {

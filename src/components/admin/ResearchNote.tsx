@@ -22,7 +22,7 @@ import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { DepthValue } from '../DepthValue';
 import { AdminDialog } from './AdminDialog';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminMap, neighbourMarks } from './AdminMap';
@@ -157,7 +157,7 @@ function ActButton({
   busy: boolean;
   running?: boolean;
 }) {
-  return <AdminButton kind={tone} label={label} onPress={onPress} busy={busy} running={running} />;
+  return <ActionButton kind={tone} label={label} onPress={onPress} busy={busy} running={running} />;
 }
 
 /**
@@ -365,7 +365,7 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
                 <View key={entry.id} style={styles.adminFieldRow}>
                   <Text style={styles.adminFieldValue}>{entry.note ?? '—'}</Text>
                   {canAct && (
-                    <AdminButton
+                    <ActionButton
                       kind="text"
                       label={t('admin.research.close')}
                       accessibilityLabel={t('admin.research.closeSpoken', { kind: word })}

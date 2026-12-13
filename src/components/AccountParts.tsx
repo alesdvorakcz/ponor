@@ -1,9 +1,8 @@
-import { Image, Text, View, type ImageSourcePropType, type TextStyle } from 'react-native';
+import { Image, Text, View, type ImageSourcePropType } from 'react-native';
 
 import { type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { AccountPerks } from './AccountPerks';
-import { BusyRing } from './BusyRing';
 
 // What the account screen (`screens/AccountScreen.tsx`) and the page a mail's link opens beside it
 // in a browser (`MailLinkPage.tsx`, #173) are both made of.
@@ -59,33 +58,6 @@ export function ReadRow({ styles, label, value }: { styles: Styles; label: strin
     <View style={styles.accountReadRow}>
       <Text style={styles.accountReadLabel}>{label}</Text>
       <Text style={styles.accountEmail}>{value}</Text>
-    </View>
-  );
-}
-
-/**
- * **A button's word, with the ring before it while its own act is on its way** (#151, frame 6 of
- * the canvas's strip 9), as the admin area's buttons show it (`AdminButton`): the word stays, so
- * the button still says what it is doing. `onAction` on the inverted primary, whose ring takes the
- * label's colour.
- */
-export function ActLabel({
-  styles,
-  running,
-  onAction = false,
-  labelStyle,
-  label,
-}: {
-  styles: Styles;
-  running: boolean;
-  onAction?: boolean;
-  labelStyle: TextStyle;
-  label: string;
-}) {
-  return (
-    <View style={styles.busyLabelRow}>
-      {running && <BusyRing size={18} onAction={onAction} />}
-      <Text style={labelStyle}>{label}</Text>
     </View>
   );
 }

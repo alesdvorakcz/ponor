@@ -12,7 +12,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminLine, refusalText } from './AdminLine';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminWaiting } from './AdminWaiting';
 
 /** How many notes one page of the list asks for; *Show more* asks for the next so many. */
@@ -249,7 +249,7 @@ export function ResearchListView({ ctx }: { ctx: AdminSlotContext }) {
         )}
         {more && query.state !== 'failed' && (
           <View style={styles.adminListHead}>
-            <AdminButton
+            <ActionButton
               kind="secondary"
               label={t('admin.research.showMore')}
               onPress={() => setRequest({ offset: rows.length, limit: RESEARCH_PAGE, append: true })}

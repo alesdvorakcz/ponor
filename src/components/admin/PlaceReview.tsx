@@ -25,7 +25,7 @@ import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminMap } from './AdminMap';
@@ -292,15 +292,15 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
       </ScrollView>
       {canAct && (
         <View style={styles.adminActionBar}>
-          <AdminButton
+          <ActionButton
             kind="primary"
             label={t('admin.place.approve')}
             onPress={() => void approve()}
             busy={act.busy}
             running={act.running === 'approve'}
           />
-          <AdminButton kind="secondary" label={t('admin.place.mergeInto')} onPress={() => setMode('merge')} busy={act.busy} running={false} />
-          <AdminButton
+          <ActionButton kind="secondary" label={t('admin.place.mergeInto')} onPress={() => setMode('merge')} busy={act.busy} running={false} />
+          <ActionButton
             kind="secondary"
             label={t('admin.place.rejectDots')}
             onPress={() => {
@@ -312,7 +312,7 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
           />
           <View style={{ flex: 1 }} />
           {item.placeKind === 'site' && (
-            <AdminButton
+            <ActionButton
               kind="text"
               label={t(mine ? 'admin.place.unmark' : 'admin.place.researchFirst')}
               onPress={() => void research(!mine)}

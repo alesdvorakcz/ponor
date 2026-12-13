@@ -19,7 +19,7 @@ import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { BusyRing } from '../BusyRing';
 import { AdminDialog } from './AdminDialog';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { ClusterLabel } from './AdminRows';
 import { attempt } from './attempt';
@@ -245,7 +245,7 @@ export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, 
         )}
       </ScrollView>
       <View style={styles.adminActionBar}>
-        <AdminButton
+        <ActionButton
           kind="primary"
           label={pick === null ? t('admin.place.mergeInto') : t('admin.merge.intoButton', { name: nameOf(pick.name) })}
           onPress={() => setConfirming(true)}
@@ -253,7 +253,7 @@ export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, 
           running={false}
           disabled={pick === null}
         />
-        <AdminButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={act.busy} running={false} />
+        <ActionButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={act.busy} running={false} />
       </View>
       {confirming && pick !== null && (
         <AdminDialog

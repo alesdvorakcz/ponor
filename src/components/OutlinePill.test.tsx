@@ -122,3 +122,32 @@ it('carries a line-size › when it opens a page', async () => {
     ).width,
   ).toBe(7);
 });
+
+// #153: an act on its way. The pressed pill keeps its word at full ink and gains the ring inside it.
+describe('while its own act runs', () => {
+  type Host = { parent: Host; children: Host[]; props: { testID?: string; style?: unknown } };
+
+  it('holds the ring before its word, undimmed, and says it is busy', async () => {
+    const onPress = jest.fn();
+    await render(<OutlinePill label="Export as CSV" running disabled onPress={onPress} scheme="dark" />);
+    const row = (screen.getByText('Export as CSV') as unknown as Host).parent;
+    expect(row.children[0]!.props.testID).toBe('busy-ring');
+    expect(flat(row.props.style)).toMatchObject({ gap: 8, flexShrink: 1 });
+    expect(flat(row.parent.props.style)).toMatchObject({ borderWidth: 1, minHeight: 36 });
+    expect(flat(row.parent.props.style).opacity).toBeUndefined();
+    const button = screen.getByRole('button', { name: 'Export as CSV' });
+    expect(button.props.accessibilityState).toEqual({ disabled: true, busy: true });
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('is shut by its own act alone, and is not busy for another’s', async () => {
+    const onPress = jest.fn();
+    await render(<OutlinePill label="Import dives" running onPress={onPress} scheme="dark" />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Import dives' }));
+    expect(onPress).not.toHaveBeenCalled();
+    await screen.rerender(<OutlinePill label="Import dives" disabled onPress={onPress} scheme="dark" />);
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Import dives' }).props.accessibilityState).toEqual({ disabled: true, busy: false });
+  });
+});

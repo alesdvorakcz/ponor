@@ -14,13 +14,13 @@ const ARC = 0.28;
 /**
  * **The turning ring**: an arc of ink over a hairline track, one turn in 0.9 s, linear, for the
  * moment something is on its way — a read in the middle of a pane (`AdminWaiting`), an act before its
- * button's word (`AdminButton`). It is ink on the ground (`fg` over the `border` hairline); on an
+ * control's word (`ActLabel`). It is ink on the ground (`fg` over the `border` hairline); on an
  * inverted button (`onAction`) the arc takes the button's label colour and the track the same
  * colour at reduced opacity. Still under *Reduce motion* — the arc stays where it starts, at
  * twelve o'clock — and it carries no words of its own: the caller says what is happening.
  *
  * Cross-platform on purpose (react-native-svg and `Animated`, native-driven only where the
- * platform has a native driver, not on the web), so the web app's start page and the sign-in
+ * platform has a native driver, not on the web), so the web app's start page and every
  * button can use it as it is.
  */
 export function BusyRing({ size = 22, onAction = false }: { size?: 22 | 18; onAction?: boolean }) {
