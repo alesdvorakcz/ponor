@@ -4,6 +4,8 @@ import { SymbolView } from 'expo-symbols';
 import { KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '../components/ActionButton';
+import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
 import { SHOW_ON_MAP_GLYPH } from '../components/MapCard';
 import { FormField } from '../components/FormField';
@@ -869,7 +871,6 @@ function PlaceForm({
 
   const unavailable =
     !resolved || (suggesting ? nothingToSave : !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null }));
-  const shut = saving || locating || unavailable;
   const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, hasPosition: position !== null, suspended });
   // The chips at the foot: the create page's *Who sees it*, or the Suggest page's *Who sees your
   // changes* for a signed-in diver (#55) — one look, each with its own label and line.
@@ -880,15 +881,13 @@ function PlaceForm({
       : suggesting && diver
         ? { label: t('suggest.whoSees'), line: t(suggestNote.key, { address: SUPPORT_EMAIL }), ink: suggestNote.ink }
         : null;
-  const saveLabel = saving
-    ? t('newPlace.saving')
-    : suggesting
-      ? t(everyone ? 'suggest.send' : 'suggest.saveMine')
-      : editing
+  const saveLabel = suggesting
+    ? t(everyone ? 'suggest.send' : 'suggest.saveMine')
+    : editing
       ? t('newPlace.saveChanges')
       : matches.length > 0
-      ? t('newPlace.saveAnyway')
-      : t(kind === 'site' ? 'newPlace.saveSite' : 'newPlace.saveCenter');
+        ? t('newPlace.saveAnyway')
+        : t(kind === 'site' ? 'newPlace.saveSite' : 'newPlace.saveCenter');
 
   return (
     // The dive form's arrangement: `padding` on iOS and `height` on Android lift the footer with the
@@ -1001,7 +1000,8 @@ function PlaceForm({
               ? t('newPlace.dropAPin')
               : (formatCoordinates(position.latitude, position.longitude) ?? NO_FIGURE)
           }
-          busy={locating || saving}
+          locating={locating}
+          shut={locating || saving}
           onLocate={() => void locate()}
           onChooseOnMap={chooseOnMap}
         />
@@ -1361,16 +1361,16 @@ function PlaceForm({
             <Text style={styles.newPlaceNoteText}>{t(everyone ? 'suggest.nothing' : 'suggest.nothingMine')}</Text>
           </View>
         )}
-        <Pressable
-          style={pressedStyle(styles, 'dim', [styles.action, unavailable && styles.newPlaceSaveUnavailable])}
+        <ActionButton
+          kind="primary"
+          label={saveLabel}
           onPress={() => void (suggesting ? send() : save())}
-          disabled={shut}
-          accessibilityRole="button"
-          accessibilityLabel={saveLabel}
-          accessibilityState={{ disabled: shut, busy: saving }}
-        >
-          <Text style={styles.actionLabel}>{saveLabel}</Text>
-        </Pressable>
+          // The server is asked whether the site is there already, for up to four seconds (#153).
+          running={saving}
+          // Shut while the phone finds the position (`save` says why), so it says so.
+          busy={locating}
+          unavailable={unavailable}
+        />
       </View>
     </KeyboardAvoidingView>
   );
@@ -1391,8 +1391,8 @@ const NO_OWN_STATES: ReadonlyMap<OwnField, OwnFieldState> = new Map();
 /**
  * *Use current position* — drawn as the *Show on map* card (`MapCard`, on the dive detail, site and
  * centre pages) is, one `placeCard` style, and pressed to ask the device where it is. Under the
- * words: what a press does, *Locating…* while it asks, or the coordinates once the page holds a
- * position, whoever's it is.
+ * words: what a press does, *Locating…* while it asks (the ring turns in the glyph's place then,
+ * #153), or the coordinates once the page holds a position, whoever's it is.
  */
 function PositionCard({
   styles,
@@ -1400,7 +1400,8 @@ function PositionCard({
   deviceMeta,
   pinned,
   mapMeta,
-  busy,
+  locating,
+  shut,
   onLocate,
   onChooseOnMap,
 }: {
@@ -1410,7 +1411,10 @@ function PositionCard({
   /** Whether the position on the page was set on a map — the second row then names it. */
   pinned: boolean;
   mapMeta: string;
-  busy: boolean;
+  /** The phone is finding the diver, for up to 20 seconds: the first row turns the ring. */
+  locating: boolean;
+  /** Neither row takes a press: the phone is asked, or the page is saving. */
+  shut: boolean;
   onLocate: () => void;
   /** *Choose on map* (#30), in the browser too since its map is a real one (#26). */
   onChooseOnMap: () => void;
@@ -1425,7 +1429,8 @@ function PositionCard({
         glyph={CURRENT_POSITION_GLYPH}
         title={t('newPlace.useCurrentPosition')}
         meta={deviceMeta}
-        busy={busy}
+        running={locating}
+        shut={shut}
         onPress={onLocate}
       />
       <View style={styles.newPlacePositionDivider} />
@@ -1436,7 +1441,8 @@ function PositionCard({
         glyph={SHOW_ON_MAP_GLYPH}
         title={mapTitle}
         meta={mapMeta}
-        busy={busy}
+        running={false}
+        shut={shut}
         onPress={onChooseOnMap}
         mark="page"
       />
@@ -1453,7 +1459,8 @@ function PositionRow({
   glyph,
   title,
   meta,
-  busy,
+  running,
+  shut,
   onPress,
   mark,
 }: {
@@ -1462,7 +1469,9 @@ function PositionRow({
   glyph: PlatformSymbol;
   title: string;
   meta: string;
-  busy: boolean;
+  /** This row's own act is on its way: the ring stands in for the glyph (#153). */
+  running: boolean;
+  shut: boolean;
   onPress: () => void;
   mark?: 'page' | 'out';
 }) {
@@ -1470,13 +1479,19 @@ function PositionRow({
     <Pressable
       style={pressedStyle(styles, 'card', styles.newPlacePositionRow)}
       onPress={onPress}
-      disabled={busy}
+      disabled={shut}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityHint={meta}
-      accessibilityState={{ disabled: busy, busy }}
+      accessibilityState={{ disabled: shut, busy: running }}
     >
-      <SymbolView name={symbolName(glyph)} size={20} tintColor={styles.newPlaceGlyph.color} />
+      {running ? (
+        <View style={styles.newPlacePositionRing}>
+          <BusyRing size={18} />
+        </View>
+      ) : (
+        <SymbolView name={symbolName(glyph)} size={20} tintColor={styles.newPlaceGlyph.color} />
+      )}
       <View style={styles.newPlacePositionText}>
         <Text style={styles.newPlacePositionTitle}>{title}</Text>
         <Text style={styles.newPlacePositionMeta}>{meta}</Text>

@@ -193,8 +193,8 @@ function PlacingMap({
     onPlace({ latitude: shown.latitude, longitude: shown.longitude });
   };
 
-  // While the phone answers, the ground and a word on it (review of PR #88), as the picker's pill
-  // says *Locating…* for the same wait: an empty map could otherwise stand for the whole timeout.
+  // While the phone answers, the ground and a word on it (review of PR #88), the word *Use current
+  // position* says for the same wait: an empty map could otherwise stand for the whole timeout.
   if (opening.state !== 'open') {
     return (
       <View style={styles.placePositionMap}>

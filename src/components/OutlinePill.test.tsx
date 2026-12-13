@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { processColor, StyleSheet } from 'react-native';
 
 import { themeFor } from '../theme/resolve';
-import { OutlinePill } from './OutlinePill';
+import { makeStyles } from '../theme/styles';
+import { OutlinePill, PillRow } from './OutlinePill';
 
 const flat = (style: unknown) => StyleSheet.flatten(style as never) ?? {};
 const theme = themeFor('dark');
@@ -121,4 +122,73 @@ it('carries a line-size › when it opens a page', async () => {
         .style,
     ).width,
   ).toBe(7);
+});
+
+// #153: an act on its way. The pressed pill keeps its word at full ink and gains the ring inside it.
+describe('while its own act runs', () => {
+  type Host = { parent: Host; children: Host[]; props: { testID?: string; style?: unknown } };
+
+  it('holds the ring before its word, undimmed, and says it is busy', async () => {
+    const onPress = jest.fn();
+    await render(<OutlinePill label="Export as CSV" running disabled onPress={onPress} scheme="dark" />);
+    const row = (screen.getByText('Export as CSV') as unknown as Host).parent;
+    expect(row.children[0]!.props.testID).toBe('busy-ring');
+    expect(flat(row.props.style)).toMatchObject({ gap: 8, flexShrink: 1 });
+    expect(flat(row.parent.props.style)).toMatchObject({ borderWidth: 1, minHeight: 36 });
+    expect(flat(row.parent.props.style).opacity).toBeUndefined();
+    const button = screen.getByRole('button', { name: 'Export as CSV' });
+    expect(button.props.accessibilityState).toEqual({ disabled: true, busy: true });
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  // The pill is drawn in the theme it is handed, and the ring in it with it, not in the phone's own.
+  it('turns its ring in the pill’s theme', async () => {
+    const strokes = async (scheme: 'dark' | 'light') => {
+      await render(<OutlinePill label="Export as CSV" running onPress={() => {}} scheme={scheme} />);
+      const ring = screen.getByTestId('busy-ring') as unknown as { queryAll(p: (n: { type: string }) => boolean): { props: { stroke: { payload: unknown } } }[] };
+      const drawn = ring.queryAll((n) => n.type === 'RNSVGCircle').map((n) => n.props.stroke.payload);
+      await screen.unmount();
+      return drawn;
+    };
+    for (const scheme of ['dark', 'light'] as const) {
+      const { border, fg } = themeFor(scheme);
+      expect(await strokes(scheme)).toEqual([processColor(border), processColor(fg)]);
+    }
+  });
+
+  it('is shut by its own act alone, and is not busy for another’s', async () => {
+    const onPress = jest.fn();
+    await render(<OutlinePill label="Import dives" running onPress={onPress} scheme="dark" />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Import dives' }));
+    expect(onPress).not.toHaveBeenCalled();
+    await screen.rerender(<OutlinePill label="Import dives" disabled onPress={onPress} scheme="dark" />);
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Import dives' }).props.accessibilityState).toEqual({ disabled: true, busy: false });
+  });
+});
+
+// The ring makes its pill wider, and a wrapping row would then break where it did not at rest: in
+// Czech the second export pill dropped to a line of its own on a 375 pt phone, and everything under it
+// moved down 56 pt and back. The row keeps the ring's width free while nothing turns, so it breaks in
+// the same place before the press and after it.
+it('keeps the ring’s room free in a row whose pills can turn one, and gives it up to the ring', async () => {
+  const styles = makeStyles('dark');
+  const ring = 18 + flat(styles.actLabelRowInPill).gap;
+  const room = async (running?: boolean) => {
+    await render(
+      <PillRow scheme="dark" turning={running}>
+        <OutlinePill label="Export as CSV" running={running} onPress={() => {}} scheme="dark" />
+      </PillRow>,
+    );
+    const row = screen.getByRole('button', { name: 'Export as CSV' }).parent as unknown as { props: { style: unknown } };
+    const { paddingHorizontal, paddingLeft = paddingHorizontal, paddingRight = paddingHorizontal } = flat(row.props.style);
+    const size = flat((screen.queryByTestId('busy-ring') as unknown as { props: { style: unknown } } | null)?.props.style).width;
+    await screen.unmount();
+    return { left: paddingLeft, right: paddingRight, size };
+  };
+  expect(await room(false)).toEqual({ left: 16, right: 16 + ring, size: undefined });
+  expect(await room(true)).toEqual({ left: 16, right: 16, size: 18 });
+  // A row of pills that open something or write at once holds nothing back.
+  expect(await room(undefined)).toEqual({ left: 16, right: 16, size: undefined });
 });

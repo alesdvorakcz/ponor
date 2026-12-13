@@ -13,7 +13,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminLine, refusalText } from './AdminLine';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminPill } from './AdminRows';
 import { attempt } from './attempt';
@@ -313,7 +313,7 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
         )}
         {more && query.state !== 'failed' && (
           <View style={styles.adminListHead}>
-            <AdminButton
+            <ActionButton
               kind="secondary"
               label={t('admin.divers.showMore')}
               onPress={() => setRequest({ offset: rows.length, limit: DIVERS_PAGE, append: true })}

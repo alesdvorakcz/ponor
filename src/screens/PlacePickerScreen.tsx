@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActLabel } from '../components/ActLabel';
 import { ClearFieldControl } from '../components/ClearFieldControl';
 import { PickerMap } from '../components/PickerMap';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
@@ -563,9 +564,14 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
           {/* Held (#5): the bordered pill fills `surface`; switched on, it is inverted and dims. */}
           {(state) => (
             <View style={pressedStyle(styles, on ? 'dim' : 'pill', [styles.pickerNearMePill, on && styles.pickerNearMePillOn])(state)}>
-              <Text style={[styles.pickerNearMeLabel, on && styles.pickerNearMeLabelOn]}>
-                {busy ? t('picker.locating') : t('picker.nearMe')}
-              </Text>
+              {/* While the phone answers, its word stays and the ring turns before it (#153). */}
+              <ActLabel
+                styles={styles}
+                running={busy}
+                inPill
+                labelStyle={[styles.pickerNearMeLabel, on && styles.pickerNearMeLabelOn]}
+                label={t('picker.nearMe')}
+              />
             </View>
           )}
         </Pressable>
@@ -579,9 +585,16 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
             <View
               style={pressedStyle(styles, mapOn ? 'dim' : 'pill', [styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn])(state)}
             >
-              <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>
-                {mapAsking ? t('picker.locating') : t('picker.map')}
-              </Text>
+              {/* Inverted from the press on, so the ring takes the inverted label's colour; a second
+                  press closes the map while the phone is still looking, so the pill is not shut. */}
+              <ActLabel
+                styles={styles}
+                running={mapAsking}
+                onAction={mapOn}
+                inPill
+                labelStyle={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}
+                label={t('picker.map')}
+              />
             </View>
           )}
         </Pressable>

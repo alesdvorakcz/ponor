@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View, useColorScheme, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '../components/ActionButton';
 import { ConditionIcon, gearIcon } from '../components/ConditionIcon';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
@@ -340,16 +341,14 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
       )}
 
       <View style={[styles.formFooter, { paddingBottom: insets.bottom + 24 }]}>
-        <Pressable
-          style={pressedStyle(styles, 'dim', styles.action)}
+        <ActionButton
+          kind="primary"
+          label={t(item === null ? 'gear.add' : 'gear.save')}
           onPress={() => void save()}
+          // Written to the phone: nothing to wait for, so no ring (#153).
+          running={false}
           disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={t(item === null ? 'gear.add' : 'gear.save')}
-          accessibilityState={{ disabled: busy }}
-        >
-          <Text style={styles.actionLabel}>{t(item === null ? 'gear.add' : 'gear.save')}</Text>
-        </Pressable>
+        />
       </View>
     </View>
   );

@@ -1,10 +1,11 @@
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, Text, View, useColorScheme } from 'react-native';
+import { Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isAdmin, type AdminRefusal } from '../cloud/admin';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { ActionButton } from '../components/ActionButton';
 import { AdminOverlayContext, AdminOverlayHost, createOverlayStore } from '../components/admin/AdminOverlay';
 import { AdminLine } from '../components/admin/AdminLine';
 import { AdminWaiting } from '../components/admin/AdminWaiting';
@@ -15,7 +16,6 @@ import { useAdminQuery } from '../hooks/useAdminQuery';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
 import { goToLogbook } from '../navigation/rail';
-import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenTopInset } from '../theme/styles';
 
@@ -302,26 +302,11 @@ function GatePage({ title, children }: { title: string; children?: ReactNode }) 
 }
 
 function SignInPage({ onTryAgain }: { onTryAgain?: () => void }) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
   return (
     <GatePage title={t('admin.gate.signedOut')}>
-      <Pressable
-        style={pressedStyle(styles, 'pill', styles.action)}
-        onPress={() => router.push('/account')}
-        accessibilityRole="button"
-        accessibilityLabel={t('admin.gate.signIn')}
-      >
-        <Text style={styles.actionLabel}>{t('admin.gate.signIn')}</Text>
-      </Pressable>
+      <ActionButton kind="primary" label={t('admin.gate.signIn')} onPress={() => router.push('/account')} running={false} />
       {onTryAgain !== undefined && (
-        <Pressable
-          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-          onPress={onTryAgain}
-          accessibilityRole="button"
-          accessibilityLabel={t('admin.refusal.tryAgain')}
-        >
-          <Text style={styles.secondaryActionLabel}>{t('admin.refusal.tryAgain')}</Text>
-        </Pressable>
+        <ActionButton kind="secondary" label={t('admin.refusal.tryAgain')} onPress={onTryAgain} running={false} />
       )}
     </GatePage>
   );
@@ -332,14 +317,7 @@ function NotAdminPage() {
   return (
     <GatePage title={t('admin.gate.notAdmin')}>
       <Text style={styles.messageText}>{t('admin.gate.notAdminText')}</Text>
-      <Pressable
-        style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-        onPress={goToLogbook}
-        accessibilityRole="button"
-        accessibilityLabel={t('admin.gate.back')}
-      >
-        <Text style={styles.secondaryActionLabel}>{t('admin.gate.back')}</Text>
-      </Pressable>
+      <ActionButton kind="secondary" label={t('admin.gate.back')} onPress={goToLogbook} running={false} />
     </GatePage>
   );
 }

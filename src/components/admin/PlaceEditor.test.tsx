@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 
 import type { MapRegion } from '../../domain/mapSites';
 import { setActiveLanguage } from '../../i18n';
+import { makeStyles } from '../../theme/styles';
 import { DiveMap } from '../DiveMap';
 import { PlaceEditor } from './PlaceEditor';
 
@@ -64,11 +65,15 @@ describe('PlaceEditor', () => {
 
   it('keeps Save shut while nothing differs, and while it is busy', async () => {
     const { onSave } = await render_();
+    // Nothing changed yet, so it looks it (#153): dimmed until something differs.
+    const dims = () => [screen.getByRole('button', { name: 'Save' }).props.style].flat(5).includes(makeStyles('light').controlWaiting);
     expect(screen.getByRole('button', { name: 'Save' }).props.accessibilityState).toMatchObject({ disabled: true });
+    expect(dims()).toBe(true);
     await save();
     expect(onSave).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByLabelText('Description'), 'x');
     expect(screen.getByRole('button', { name: 'Save' }).props.accessibilityState).toMatchObject({ disabled: false });
+    expect(dims()).toBe(false);
   });
 
   it('shuts Save while busy', async () => {

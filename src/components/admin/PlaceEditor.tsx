@@ -37,7 +37,7 @@ import { FormField } from '../FormField';
 import { OptionChips } from '../OptionChips';
 import { TokenChips } from '../TokenChips';
 import { type CompareCell, nowCell } from '../../format/adminFormat';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminMap, neighbourMarks } from './AdminMap';
 import { CompareCellView } from './AdminRows';
 import { PlacingPane } from './PlacingPane';
@@ -347,15 +347,15 @@ export function PlaceEditor({
 
   const buttons = (
     <View style={styles.adminPlacingActions}>
-      <AdminButton
+      <ActionButton
         kind="primary"
         label={saveLabel}
         onPress={() => onSave(changed)}
         busy={busy}
         running={running}
-        disabled={!canSave}
+        unavailable={!canSave}
       />
-      <AdminButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
+      <ActionButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
       <View style={{ flex: 1 }} />
       {line !== undefined && <Text style={styles.adminHeadLine}>{line}</Text>}
     </View>

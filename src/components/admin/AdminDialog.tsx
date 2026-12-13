@@ -4,7 +4,7 @@ import { Text, View, useColorScheme } from 'react-native';
 import { t, useT } from '../../i18n';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminOverlayContext } from './AdminOverlay';
 
 export interface AdminDialogProps {
@@ -52,8 +52,8 @@ function DialogBody({ title, text, children, confirm, onConfirm, onCancel, busy 
         <Text style={styles.adminDialogText}>{text}</Text>
         {children}
         <View style={styles.adminDialogActions}>
-          <AdminButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
-          <AdminButton kind="primary" label={confirm} onPress={onConfirm} busy={busy} running={busy} />
+          <ActionButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
+          <ActionButton kind="primary" label={confirm} onPress={onConfirm} busy={busy} running={busy} />
         </View>
       </View>
     </View>

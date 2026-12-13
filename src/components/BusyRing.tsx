@@ -5,6 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { resolveScheme, themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 
 /** One turn of the ring, in milliseconds. */
 const TURN_MS = 900;
@@ -14,18 +15,20 @@ const ARC = 0.28;
 /**
  * **The turning ring**: an arc of ink over a hairline track, one turn in 0.9 s, linear, for the
  * moment something is on its way — a read in the middle of a pane (`AdminWaiting`), an act before its
- * button's word (`AdminButton`). It is ink on the ground (`fg` over the `border` hairline); on an
+ * control's word (`ActLabel`). It is ink on the ground (`fg` over the `border` hairline); on an
  * inverted button (`onAction`) the arc takes the button's label colour and the track the same
  * colour at reduced opacity. Still under *Reduce motion* — the arc stays where it starts, at
  * twelve o'clock — and it carries no words of its own: the caller says what is happening.
  *
  * Cross-platform on purpose (react-native-svg and `Animated`, native-driven only where the
- * platform has a native driver, not on the web), so the web app's start page and the sign-in
- * button can use it as it is.
+ * platform has a native driver, not on the web), so the web app's start page and every
+ * button can use it as it is. `scheme` is for a control that is handed its theme, whose ring is
+ * drawn in the same one; the phone's own otherwise.
  */
-export function BusyRing({ size = 22, onAction = false }: { size?: 22 | 18; onAction?: boolean }) {
+export function BusyRing({ size = 22, onAction = false, scheme: given }: { size?: 22 | 18; onAction?: boolean; scheme?: ColorScheme }) {
   const reduce = useReduceMotion();
-  const scheme = resolveScheme(useColorScheme());
+  const own = resolveScheme(useColorScheme());
+  const scheme = given ?? own;
   const theme = themeFor(scheme);
   const styles = makeStyles(scheme);
   const [turn] = useState(() => new Animated.Value(0));

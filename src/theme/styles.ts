@@ -922,6 +922,15 @@ function build(scheme: ColorScheme) {
     fontSize: 11.5,
     color: theme.fgMuted,
   };
+  // The ring and a control's word, side by side (`ActLabel`, #153); a pill takes a closer gap.
+  const PILL_RING_GAP = 8;
+  const actLabelRow: ViewStyle = {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  };
   /**
    * **A 36 tall outlined pill inside §0.5's 48 dp box** — `mapAction`'s "small visible control,
    * generous hidden target", which the pill sweep in styles.test.ts holds every `XPill` to. Two
@@ -1770,13 +1779,17 @@ function build(scheme: ColorScheme) {
     startMark: largeTitle,
     startRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     startText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
-    // **A control that waits for another act** (#151, frame 6 of strip 9): the account screen's
-    // other controls while one act is on its way, at the 0.35 the admin area's buttons wait at
-    // (`adminButtonWaiting`). The pressed one keeps its word and gains the ring (`busyLabelRow`).
-    controlWaiting: { opacity: 0.35 },
-    // A button's word with the ring before it while its act is on its way: the admin area's
-    // buttons (`AdminButton`) and the account screen's.
-    busyLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+    // **A control that cannot be pressed now** (#56, #151, #153): the screen's other buttons while
+    // one act is on its way, and a button whose act is not possible yet (no name to save). Dimmed
+    // rather than given a second colour for "not now" (§0.1). It is a control's style, so it carries
+    // the 48 floor the control it dims has (§0.5) rather than leaving it to the base beside it.
+    controlWaiting: { minHeight: 48, opacity: 0.35 },
+    // **A control's word with the ring before it** while its own act is on its way (`ActLabel`): 10
+    // apart in a button, 8 in a 36 pt pill. The row and the word may both shrink, so a long word at
+    // a large text size wraps beside the ring instead of running out of the control.
+    actLabelRow,
+    actLabelRowInPill: { ...actLabelRow, gap: PILL_RING_GAP },
+    actLabelWord: { flexShrink: 1 },
     // A read on its way (`AdminWaiting`): fills the pane or list, the ring and the pane's own
     // words a row in the middle, its top at a share of the height (the `top` prop).
     adminWaiting: { flex: 1 },
@@ -1792,9 +1805,6 @@ function build(scheme: ColorScheme) {
     adminWaitingText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
     // A search on its way inside a list: a small ring and the words, not a pane-filling wait.
     adminSearching: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    // A button that waits for another act: dimmed and not pressable. It is a control's style, so it
-    // carries the 48 floor the control it dims has (§0.5) rather than leaving it to the base beside it.
-    adminButtonWaiting: { minHeight: 48, opacity: 0.35 },
     adminNearName: { flex: 1, fontFamily: fonts['sans-medium'], fontSize: 15, color: theme.fg },
     adminNearMeta: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
     adminNearDistance: { width: 56, textAlign: 'right', fontFamily: fonts.mono, fontSize: 12, color: theme.fgMuted },
@@ -5581,6 +5591,9 @@ function build(scheme: ColorScheme) {
       gap: 8,
       paddingHorizontal: CONTENT_INSET,
     },
+    // The width a turning ring adds to its pill (the ring's 18 and `actLabelRowInPill`'s gap), kept
+    // free at the row's end while no pill of it turns, so the row breaks in the same place (#153).
+    pillRowRingRoom: { paddingRight: CONTENT_INSET + 18 + PILL_RING_GAP },
     outlinePillBoxed: outlinePillBox,
     outlinePillShape: { ...outlinePill, flexDirection: 'row' },
     outlinePillLabelBoxed: outlinePillLabel,
@@ -6070,22 +6083,12 @@ function build(scheme: ColorScheme) {
     // data export any time — CSV for spreadsheets, JSON for portability (GDPR Art. 20)". Since #5
     // its two acts are pills (`OutlinePill`), as are *Import dives* and §7.4's two destructive acts,
     // whose words are muted (pick 5 B; §10's M1d, now inside a pill).
-    //
-    // The word after the pressed pill while the file is being prepared — "Preparing…", muted, and
-    // the SAME definition the location row's own unread state takes (`rowValueSansMuted` above).
-    // One definition, two keys, which is this file's rule for a shared treatment
-    // (`detailBack`/`formBack`, `certificationHeading`/`settingsHeading`): both say there is no
-    // answer yet, and they must not drift apart.
-    settingsExportBusy: rowValueSansMuted,
     // Settings' Help row (#57): *Contact us* is a row that *does* something — it leaves Ponor for
     // the mail app, and since #5 ends in ↗ — so its label takes `settingsRowInk` like *Account &
     // sync*; the address trailing it is a value the row shows, in `rowValueMono` — §0.6's "figures
     // in mono, names in sans", and an address is neither a name nor a word of the app's.
     settingsHelpLabel: settingsRowInk,
     settingsHelpAddress: rowValueMono,
-    // The word after the pressed pill while *Start over* or *Delete account* runs — the export's
-    // own busy word, from the one definition, for that key's stated reason.
-    settingsDestructiveBusy: rowValueSansMuted,
     // ------------------------------------------------------------------------------------
     // The account screen (DESIGN.md §5's auth bullet and §7.4, M2e) — `AccountScreen`
     // ------------------------------------------------------------------------------------
@@ -6565,11 +6568,11 @@ function build(scheme: ColorScheme) {
       marginTop: 10,
     },
     placeStateCardButtonLabel: outlinedActionLabel,
-    // An option that cannot be pressed (#57: *Everyone* for a suspended diver), at the app's quiet 0.35 like `newPlaceSaveUnavailable`.
+    // An option that cannot be pressed (#57: *Everyone* for a suspended diver), at the app's quiet 0.35 like `controlWaiting`.
     optionChipQuiet: {
       opacity: 0.35,
     },
-    // While there is no position to share with: the opacity `newPlaceSaveUnavailable` uses.
+    // While there is no position to share with: the opacity `controlWaiting` uses.
     placeStateCardButtonQuiet: {
       opacity: 0.35,
     },
@@ -7233,6 +7236,12 @@ function build(scheme: ColorScheme) {
     newPlaceGlyph: {
       color: theme.fg,
     },
+    // The ring (18) in the glyph's place while the phone is finding the diver (#153): the glyph's
+    // own 20, so the words beside it do not move.
+    newPlacePositionRing: {
+      width: 20,
+      alignItems: 'center',
+    },
     // *Country*: the stored ISO code is a figure, so mono; `—` muted while there is no position to
     // derive one from — the row's value slot while it is not yet an answer.
     newPlaceCountry: rowValueMono,
@@ -7257,11 +7266,6 @@ function build(scheme: ColorScheme) {
     newPlaceNoteInk: { ...captionText, color: theme.fg },
     // The chips and their line, in the footer above Save: the caption sits close under the chips.
     newPlaceSharing: { paddingBottom: 8 },
-    // The save while there is no name to save: the same inverted button, dimmed — the opacity
-    // `reorderButtonDisabled` uses, rather than a second colour for "not now" (§0.1).
-    newPlaceSaveUnavailable: {
-      opacity: 0.35,
-    },
     // **The picker's map** (issue #30): it takes the list's place under the pills and runs to the
     // bottom of the display; the hint floats over its top until something is chosen on it.
     pickerMap: {
@@ -7352,9 +7356,6 @@ function build(scheme: ColorScheme) {
     // *Close*: §0.5's 48 dp target, the back control's face.
     mapPickCardClose: backControl,
     mapPickCardCloseLabel: backControlLabel,
-    mapPickCardWaiting: {
-      opacity: 0.35,
-    },
     // *+ Add a name*, under a site's *Other names* rows (issue #31): the picker's *Near me* pill
     // (`outlinePill`), as the canvas draws it, on a row of its own on the column.
     newPlaceAddNames: {

@@ -13,7 +13,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
-import { AccountHead, ActLabel, ReadRow } from '../components/AccountParts';
+import { AccountHead, ReadRow } from '../components/AccountParts';
+import { ActionButton } from '../components/ActionButton';
+import { ActLabel } from '../components/ActLabel';
 import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
@@ -977,29 +979,21 @@ export default function AccountScreen() {
         style={[styles.formFooter, styles.accountFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}
       >
         {!closed && (
-          <Pressable
-            style={pressedStyle(styles, 'dim', waitingIf(styles, styles.action, busy && running !== 'action'))}
+          <ActionButton
+            kind="primary"
+            label={t(ACTION_LABEL[mode])}
             onPress={() => void submit()}
-            // Disabled only while a request is in flight, never for validity: §1's "never block"
+            // Shut only while a request is in flight, never for validity: §1's "never block"
             // binds the control itself, and a refusal here is a sentence next to the rows it is
             // about rather than a control that does nothing.
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={t(ACTION_LABEL[mode])}
-            accessibilityState={{ disabled: busy, busy: running === 'action' }}
-          >
-            <ActLabel
-              styles={styles}
-              running={running === 'action'}
-              onAction
-              labelStyle={styles.actionLabel}
-              label={t(ACTION_LABEL[mode])}
-            />
-          </Pressable>
+            running={running === 'action'}
+            busy={busy}
+          />
         )}
 
-        <Pressable
-          style={pressedStyle(styles, 'pill', waitingIf(styles, styles.secondaryAction, busy))}
+        <ActionButton
+          kind="secondary"
+          label={t(SWITCH_TO[mode])}
           onPress={() => {
             setMode(otherMode(mode));
             setTypedHere(false);
@@ -1011,13 +1005,9 @@ export default function AccountScreen() {
             setNote(null);
             setRefusedPending(null);
           }}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={t(SWITCH_TO[mode])}
-          accessibilityState={{ disabled: busy, busy: false }}
-        >
-          <Text style={styles.secondaryActionLabel}>{t(SWITCH_TO[mode])}</Text>
-        </Pressable>
+          running={false}
+          busy={busy}
+        />
       </View>
     </KeyboardAvoidingView>
   );
@@ -1137,14 +1127,7 @@ function MailSent({
         </View>
       </ScrollView>
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
-        <Pressable
-          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={t('account.backToSignIn')}
-        >
-          <Text style={styles.secondaryActionLabel}>{t('account.backToSignIn')}</Text>
-        </Pressable>
+        <ActionButton kind="secondary" label={t('account.backToSignIn')} onPress={onBack} running={false} />
       </View>
     </View>
   );

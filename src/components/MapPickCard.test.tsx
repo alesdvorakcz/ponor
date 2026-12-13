@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, type RenderResult } from '@testing-library/
 import { StyleSheet } from 'react-native';
 
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { makeStyles } from '../theme/styles';
 import { MapPickCard } from './MapPickCard';
 
 function textIn(t: RenderResult): string[] {
@@ -40,7 +41,9 @@ it('ignores a press while disabled, and says it is disabled', async () => {
   const onAction = jest.fn();
   const t = await render(<MapPickCard {...base} disabled onAction={onAction} />);
   const button = t.getByRole('button', { name: 'Use this site' });
-  expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+  // Not possible yet, so it looks it: dimmed, with no ring, since nothing is on its way (#153).
+  expect(button.props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+  expect([button.props.style].flat(5)).toContainEqual(makeStyles('light').controlWaiting);
   await fireEvent.press(button);
   expect(onAction).not.toHaveBeenCalled();
 });

@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '../components/ActionButton';
 import { conditionIconFor } from '../components/ConditionIcon';
 import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles';
 import { DiveRow } from '../components/DiveRow';
@@ -728,14 +729,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       </ScrollView>
       {picking && (
         <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
-          <Pressable
-            style={pressedStyle(styles, 'dim', styles.action)}
-            onPress={pickThisSite}
-            accessibilityRole="button"
-            accessibilityLabel={t('site.useThisSite')}
-          >
-            <Text style={styles.actionLabel}>{t('site.useThisSite')}</Text>
-          </Pressable>
+          <ActionButton kind="primary" label={t('site.useThisSite')} onPress={pickThisSite} running={false} />
         </View>
       )}
     </View>

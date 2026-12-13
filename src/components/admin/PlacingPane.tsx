@@ -9,7 +9,7 @@ import { makeStyles } from '../../theme/styles';
 import { DiveMap } from '../DiveMap';
 import { DroppedPinDrawing } from '../DroppedPin';
 import type { MapMark } from '../mapMarks';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 
 /** How much of the map the placing pane opens on: about a kilometre and a half, enough to see the shore. */
 const OPENING_SPAN = 0.015;
@@ -74,14 +74,14 @@ export function PlacingPane({
         )}
       </View>
       <View style={styles.adminPlacingActions}>
-        <AdminButton
+        <ActionButton
           kind="primary"
           label={t('admin.editor.usePosition')}
           onPress={() => onUse({ latitude: round(centre.latitude), longitude: round(centre.longitude) })}
           busy={busy}
           running={running}
         />
-        <AdminButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
+        <ActionButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
       </View>
     </View>
   );

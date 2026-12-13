@@ -22,7 +22,7 @@ import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminMap } from './AdminMap';
@@ -222,8 +222,8 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
         <View style={styles.adminActionBar}>
           {live ? (
             <>
-              <AdminButton kind="primary" label={t('admin.report.clean')} onPress={() => setMode('clean')} busy={act.busy} running={false} />
-              <AdminButton
+              <ActionButton kind="primary" label={t('admin.report.clean')} onPress={() => setMode('clean')} busy={act.busy} running={false} />
+              <ActionButton
                 kind="secondary"
                 label={t(item.placeKind === 'center' ? 'admin.report.hideCentre' : 'admin.report.hideSite')}
                 onPress={() => setMode('hide')}
@@ -231,7 +231,7 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
                 running={false}
               />
               <View style={{ flex: 1 }} />
-              <AdminButton
+              <ActionButton
                 kind="text"
                 label={t('admin.report.dismiss')}
                 onPress={() => void close('dismissed')}
@@ -240,7 +240,7 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
               />
             </>
           ) : (
-            <AdminButton
+            <ActionButton
               kind="primary"
               label={t('admin.report.closeDone')}
               onPress={() => void close('acted')}

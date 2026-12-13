@@ -214,8 +214,8 @@ it('asks for the rough location when the page holds no pin and nothing is dived'
   expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.5 });
 });
 
-// **It says it is locating while the phone answers** (review of PR #88), as the picker's pill does
-// for the same wait — an empty map with no word on it could last the whole timeout.
+// **It says it is locating while the phone answers** (review of PR #88), the word *Use current
+// position* says for the same wait — an empty map with no word on it could last the whole timeout.
 it('says Locating… while it waits for the rough location', async () => {
   mockRequest.mockReturnValue(request({ start: null }));
   let answer: (outcome: Awaited<ReturnType<typeof roughPosition>>) => void = () => {};

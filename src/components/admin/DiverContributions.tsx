@@ -12,7 +12,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { RowMark } from '../RowMark';
-import { AdminButton } from './AdminButton';
+import { ActionButton } from '../ActionButton';
 import { ClusterLabel } from './AdminRows';
 import { countryDivesLine, placeKicker } from './PlacesList';
 
@@ -106,7 +106,7 @@ function Section<T>({
       <View>{(all ? items : items.slice(0, SHOWN)).map(render)}</View>
       {more && (
         <View style={styles.adminShowAll}>
-          <AdminButton kind="secondary" label={
+          <ActionButton kind="secondary" label={
               total > items.length
                 ? t('admin.divers.showNewest', { shown: items.length, count: total })
                 : t('admin.divers.showAll', { count: total })

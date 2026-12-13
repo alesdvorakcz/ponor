@@ -1521,6 +1521,26 @@ describe('a link from one of the mails', () => {
       expect(() => findField(t, 'New password')).toThrow();
     });
 
+    // #153: it asks the server, so it says so, and it can be pressed again once it was refused.
+    it('turns the ring in Save password while the server is asked', async () => {
+      let answer: (outcome: { ok: false; message: string }) => void = () => {};
+      mockSetNewPassword.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+      const t = await render(<AccountScreen />);
+      const button = () => findControl(t, 'Save password')!;
+      const rings = () => button().queryAll((n) => n.props?.testID === 'busy-ring').length;
+      await fireEvent.changeText(findField(t, 'New password'), 'abc');
+      expect(rings()).toBe(0);
+
+      await pressControl(t, 'Save password');
+      expect(rings()).toBe(1);
+      expect(textIn(t)).toContain('Save password');
+      expect(button().props.accessibilityState).toEqual({ disabled: true, busy: true });
+
+      await act(async () => answer({ ok: false, message: 'That password is too weak — try a longer one.' }));
+      expect(rings()).toBe(0);
+      expect(button().props.accessibilityState).toEqual({ disabled: false, busy: false });
+    });
+
     it('puts a refusal under the field and keeps it', async () => {
       mockSetNewPassword.mockImplementation(async () => ({ ok: false, message: 'That password is too weak — try a longer one.' }));
       const t = await render(<AccountScreen />);

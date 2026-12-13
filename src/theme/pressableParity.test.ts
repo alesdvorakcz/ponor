@@ -270,6 +270,15 @@ describe('every Pressable says what a press does (#5)', () => {
     expect(naming).toEqual([]);
   });
 
+  // #153: a button that waits says so because the one button does. `ActionButton` asks every caller
+  // whether its act can keep the diver waiting; a screen with an inverted button of its own is asked
+  // nothing, which is how a button came to wait in silence. The rail's *New dive* is drawn apart:
+  // its word and its plus are animated, and it only opens the form.
+  it('draws every primary button through ActionButton', () => {
+    const naming = FILES.filter((file) => /\bstyles\.action\b/.test(withoutComments(sourceOf(file))));
+    expect(naming.sort()).toEqual(['src/components/ActionButton.tsx', 'src/components/AppRail.tsx']);
+  });
+
   /**
    * **Every file that sends a press to a page or out of Ponor draws the mark that says so** —
    * `RowMark`, or an `OutlinePill` with a `mark` — unless it is one of the places #5 leaves

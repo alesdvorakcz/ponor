@@ -14,6 +14,7 @@ import { useDiscardGuard, type DiscardGuard } from '../hooks/useDiscardGuard';
 import { setActiveLanguage } from '../i18n';
 import { doubleTap } from '../testing/doubleTap';
 import { heldStyleOf } from '../testing/pressableStyleOf';
+import { makeStyles } from '../theme/styles';
 import ReportScreen from './ReportScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -63,6 +64,8 @@ const NEEDS_NOTE = 'Say what it is in the note to send it.';
 /** A pressable's own disabled flag, read from its accessibility state. */
 const sendButton = () => screen.getByRole('button', { name: SEND });
 const quiet = () => sendButton().props.accessibilityState?.disabled === true;
+/** Whether it looks it, too: the app's 0.35 for what is not possible yet. */
+const dimmed = () => [sendButton().props.style].flat(5).includes(makeStyles('light').controlWaiting);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -105,9 +108,11 @@ it('Send report is quiet with report.nothing until a reason is chosen', async ()
   await render(<ReportScreen kind="site" id="s1" />);
   expect(screen.getByText(NOTHING)).toBeTruthy();
   expect(quiet()).toBe(true);
+  expect(dimmed()).toBe(true);
   await fireEvent.press(screen.getByText('Spam or ads'));
   expect(screen.queryByText(NOTHING)).toBeNull();
   expect(quiet()).toBe(false);
+  expect(dimmed()).toBe(false);
 });
 
 it('Something else needs a note (report.needsNote)', async () => {
@@ -155,6 +160,22 @@ it('sends once and goes back once for a double tap', async () => {
   });
   expect(mockQueue).toHaveBeenCalledTimes(1);
   expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+// #153: the report is written to the phone and the next sync sends it, so nobody is kept waiting and
+// no ring turns. The button is shut while the write is out, and drawn as it is: it is over at once.
+it('shows no ring while the report is written to the phone', async () => {
+  let resolve = () => {};
+  mockQueue.mockImplementation(() => new Promise<string>((r) => { resolve = () => { r('q1'); }; }));
+  await render(<ReportScreen kind="site" id="s1" />);
+  await fireEvent.press(screen.getByText('Spam or ads'));
+  await fireEvent.press(sendButton());
+  expect(sendButton().props.accessibilityState).toEqual({ disabled: true, busy: false });
+  expect(screen.queryByTestId('busy-ring')).toBeNull();
+  expect(dimmed()).toBe(false);
+  await act(async () => {
+    resolve();
+  });
 });
 
 it('a write that fails keeps the page, and Send can be pressed again', async () => {

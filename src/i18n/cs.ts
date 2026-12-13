@@ -563,7 +563,6 @@ export const cs = {
         'Vaše ponory, certifikace, výbava a lokality a centra, která jste přidali.',
       exportFiles:
         'CSV má jeden řádek na ponor, ve vašich jednotkách, pro tabulkový editor. JSON obsahuje všechno přesně tak, jak je to uložené.',
-      exportBusy: 'Připravuji…',
       exportFailed: 'Export se nepodařilo připravit, takže se nic nezapsalo. Zkuste to znovu.',
       exportUnavailable: 'Toto zařízení neumí sdílet soubor, takže není kam ho poslat.',
 
@@ -572,7 +571,6 @@ export const cs = {
       /** `Aplikace`, not `Ponor` — `locationGrantedNote`'s reason, applied here because this
        * section's own row label already says *ponory*. */
       importFormats: 'Aplikace umí přečíst: {{formats}}.',
-      importing: 'Importuji…',
       /** Not "…už v deníku bylo": "bylo" agrees only with 0 or 5+, and a partial re-import (a
        * few dives already logged) is the mainline case, seen constantly with 1 ("byl") or 2–4
        * ("byly") already there. The fix drops the finite verb rather than reaching for
@@ -622,7 +620,6 @@ export const cs = {
         'V komunitním katalogu zůstává {{count, figure}} centra, která jste přidali.',
       accountDeletedCentres_other:
         'V komunitním katalogu zůstává {{count, figure}} center, která jste přidali.',
-      destructiveBusy: 'Mažu…',
     },
 
     common: {
@@ -1416,7 +1413,6 @@ export const cs = {
       saveSite: 'Uložit lokalitu',
       saveCenter: 'Uložit centrum',
       saveAnyway: 'Přesto uložit jako novou lokalitu',
-      saving: 'Ukládám…',
       saveFailed: 'Teď se to nepodařilo uložit. Na ponoru se nic nezměnilo.',
       sameName: 'Lokalita „{{name}}“ už existuje.',
       otherName: '„{{alias}}“ je jiný název pro {{name}}.',

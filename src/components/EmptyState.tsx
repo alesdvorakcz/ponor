@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   Image,
-  Pressable,
   ScrollView,
   Text,
   View,
@@ -16,10 +15,10 @@ import { useWideLayout } from '../hooks/useWideLayout';
 import { t } from '../i18n';
 import { type UnitSystem } from '../format/units';
 import { deepestBandStartM, shallowestBandEndM } from '../theme/depth';
-import { pressedStyle } from '../theme/pressed';
 import { makeStyles, screenBottomInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { AccountOfferCard, OrRule } from './AccountOfferCard';
+import { ActionButton } from './ActionButton';
 import { DepthLegend } from './DepthLegend';
 
 /**
@@ -236,9 +235,7 @@ export function EmptyState({ scheme, system, onPress, onAccount }: EmptyStatePro
    */
   const footer = (
     <View style={[styles.emptyStateFooter, trims && styles.emptyStateFooterInScroll]} onLayout={onFooter}>
-      <Pressable style={pressedStyle(styles, 'dim', styles.action)} onPress={onPress} accessibilityRole="button" onLayout={onButton}>
-        <Text style={styles.actionLabel}>{t('empty.action')}</Text>
-      </Pressable>
+      <ActionButton kind="primary" label={t('empty.action')} onPress={onPress} running={false} scheme={scheme} onLayout={onButton} />
       {onAccount !== undefined && (
         <>
           <OrRule scheme={scheme} />

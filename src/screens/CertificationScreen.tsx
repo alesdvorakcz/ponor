@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '../components/ActionButton';
 import { DateTimeField } from '../components/DateTimeField';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
@@ -408,21 +409,19 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
       {/* §0.5: the primary action sits in the bottom third — a fixed footer outside the
           scroll, the dive form's own arrangement. */}
       <View style={[styles.formFooter, { paddingBottom: insets.bottom + 24 }]}>
-        <Pressable
-          style={pressedStyle(styles, 'dim', styles.action)}
+        <ActionButton
+          kind="primary"
+          // Verb plus noun, naming what it writes — the shape `Save dive`
+          // already uses, and the same words in both modes because it is the same act.
+          label={t('certification.save')}
           onPress={() => void save()}
+          // Written to the phone: nothing to wait for, so no ring (#153).
+          running={false}
           // Disabled only while a write is in flight, never for validity: §1's "never block a
           // save" binds the control itself, and a refusal here is a sentence next to the rows
           // it is about rather than a control that does nothing.
           disabled={busy}
-          accessibilityRole="button"
-          // Verb plus noun, naming what it writes — the shape `Save dive`
-          // already uses, and the same words in both modes because it is the same act.
-          accessibilityLabel={t('certification.save')}
-          accessibilityState={{ disabled: busy }}
-        >
-          <Text style={styles.actionLabel}>{t('certification.save')}</Text>
-        </Pressable>
+        />
       </View>
     </View>
   );

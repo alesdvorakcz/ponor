@@ -252,6 +252,10 @@ async function press(t: RenderResult, label: string) {
   await fireEvent.press(labelled(t, label));
 }
 
+/** The turning rings inside a control (#153): an act on its way shows on the control that was pressed. */
+const ringsIn = (node: Node): number => node.queryAll((n) => n.props?.testID === 'busy-ring').length;
+const ringsOn = (t: RenderResult): number => allNodes(t).filter((n) => n.props?.testID === 'busy-ring').length;
+
 /** Puts a position on the page the one way there is since #39 — *Use current position*, with the
  * phone answering `at`. (A dive handed its own pin over until then.) */
 async function locateAt(t: RenderResult, at: { latitude: number; longitude: number } = pin) {
@@ -545,9 +549,12 @@ it('Save waits while the session resolves, so a signed-in diver is never saved O
 it('Only me saves with the name alone', async () => {
   signIn();
   const t = await showSite();
+  // Everyone needs a position, so Save is shut and dims until *Only me* makes it possible.
+  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: true, busy: false });
+  expect(stylesOf(saveButton(t))).toContainEqual(styles.controlWaiting);
   await press(t, 'Who sees it: Only me');
   expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
-  expect(stylesOf(saveButton(t))).not.toContainEqual(styles.newPlaceSaveUnavailable);
+  expect(stylesOf(saveButton(t))).not.toContainEqual(styles.controlWaiting);
 });
 
 it('saving writes pending for Everyone and private for Only me', async () => {
@@ -912,6 +919,77 @@ it('a failed write shows the failed line and does not complete', async () => {
   expect(textIn(t)).not.toContain(failedLine);
 });
 
+// --- Waiting (#153) -----------------------------------------------------------------------------
+// Save asks the server whether the site is there already, for up to four seconds. The word stays and
+// the ring turns before it; until this issue the word became *Saving…* and nothing moved.
+
+it('Save keeps its word and turns the ring while the server is asked', async () => {
+  const checked = deferred<SiteTwin[]>();
+  mockTwins.mockReturnValue(checked.promise);
+  const t = await showSite();
+  expect(ringsOn(t)).toBe(0);
+  await press(t, 'Save site');
+  expect(textIn(t)).toContain('Save site');
+  expect(ringsIn(saveButton(t))).toBe(1);
+  expect(ringsOn(t)).toBe(1);
+  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: true, busy: true });
+  expect(stylesOf(saveButton(t))).not.toContainEqual(styles.controlWaiting);
+
+  // Answered with a question: the ring goes and the button waits for the diver again.
+  await act(async () => checked.resolve([twin('Lom Leština', 's-twin')]));
+  expect(ringsOn(t)).toBe(0);
+  expect(saveButton(t, 'Save as a new site anyway').props.accessibilityState).toEqual({ disabled: false, busy: false });
+});
+
+it('the answer *anyway* keeps its own word under the ring', async () => {
+  const written = deferred<string>();
+  mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin')]);
+  mockAddSite.mockReturnValue(written.promise);
+  const t = await showSite();
+  await press(t, 'Save site');
+  await press(t, 'Save as a new site anyway');
+  expect(textIn(t)).toContain('Save as a new site anyway');
+  expect(ringsIn(saveButton(t, 'Save as a new site anyway'))).toBe(1);
+  await act(async () => written.resolve('new-id'));
+});
+
+it('a save that fails takes the ring away and can be pressed again', async () => {
+  const written = deferred<string>();
+  mockAddSite.mockReturnValue(written.promise);
+  const t = await showSite();
+  await press(t, 'Save site');
+  expect(ringsIn(saveButton(t))).toBe(1);
+  await act(async () => written.reject(new Error('disk full')));
+  expect(ringsOn(t)).toBe(0);
+  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: false, busy: false });
+});
+
+it('Use current position turns the ring in its glyph’s place, and Save dims until the phone answers', async () => {
+  const located = deferred<PositionOutcome>();
+  mockPosition.mockReturnValue(located.promise);
+  const t = await showSite();
+  const row = () => labelled(t, 'Use current position');
+  const glyphs = symbolsIn(row()).length;
+  expect(glyphs).toBe(1);
+
+  await press(t, 'Use current position');
+  expect(ringsIn(row())).toBe(1);
+  expect(symbolsIn(row())).toHaveLength(0);
+  expect(textIn(t)).toContain('Locating…');
+  expect(row().props.accessibilityState).toEqual({ disabled: true, busy: true });
+  // The other way to set it is shut, and not busy: nothing of its own is on its way.
+  expect(labelled(t, 'Choose on map').props.accessibilityState).toEqual({ disabled: true, busy: false });
+  // Save is shut while the phone looks, and says so; the one ring is the row's.
+  expect(stylesOf(saveButton(t))).toContainEqual(styles.controlWaiting);
+  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: true, busy: false });
+  expect(ringsOn(t)).toBe(1);
+
+  await act(async () => located.resolve({ found: false, reason: 'timedOut' }));
+  expect(ringsOn(t)).toBe(0);
+  expect(symbolsIn(row())).toHaveLength(1);
+  expect(stylesOf(saveButton(t))).not.toContainEqual(styles.controlWaiting);
+});
+
 // Review Focus 1: both presses land before the page re-renders, so `disabled` cannot be what stops
 // the second — they are delivered from the same render, as a real double tap can be.
 it('Save pressed twice while saving creates one row', async () => {
@@ -926,15 +1004,15 @@ it('Save pressed twice while saving creates one row', async () => {
     save();
   });
   expect(mockTwins).toHaveBeenCalledTimes(1);
-  expect(labelled(t, 'Saving…').props.accessibilityState).toMatchObject({ disabled: true });
+  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: true, busy: true });
 
   await act(async () => checked.resolve([]));
-  await act(async () => onPressOf(labelled(t, 'Saving…'))());
+  await act(async () => onPressOf(saveButton(t))());
   expect(mockAddSite).toHaveBeenCalledTimes(1);
 
   await act(async () => written.resolve('new-id'));
   // And once it has gone through, the page is on its way out: nothing makes a second row.
-  await act(async () => onPressOf(labelled(t, 'Saving…'))());
+  await act(async () => onPressOf(saveButton(t))());
   expect(mockTwins).toHaveBeenCalledTimes(1);
   expect(mockAddSite).toHaveBeenCalledTimes(1);
   expect(mockComplete).toHaveBeenCalledTimes(1);
@@ -1872,7 +1950,7 @@ it('offers another name until there are ten', async () => {
 
 // The *Country* row asked the geocoder about the position on screen; Save hands that answer on with
 // the point it is for, rather than `addSite` asking the same question again (up to four seconds more
-// of *Saving…* offline).
+// of waiting offline).
 it('Save hands on the country the page shows for the position it saves', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   mockCountry.mockResolvedValue('HR');
@@ -2659,6 +2737,26 @@ const ONLY_ME_CENTRE = 'Only you see them. Nothing is sent, and the centre stays
 const NOTHING = 'Change something or write a note to send it.';
 const NOTHING_MINE = 'Change something to save it.';
 
+// The same button on the two pages that change a place (#153): its word stays, whichever it is.
+it('Save changes and Send suggestion turn the ring before their own words', async () => {
+  signIn();
+  const edited = deferred<void>();
+  mockEditSite.mockReturnValue(edited.promise);
+  const edit = await showEdit(siteRow());
+  await press(edit, 'Save changes');
+  expect(ringsIn(saveButton(edit, 'Save changes'))).toBe(1);
+  await act(async () => edited.resolve());
+  await cleanup();
+
+  const own = deferred<void>();
+  mockSaveOwn.mockReturnValue(own.promise);
+  const suggest = await showSuggest(publicSite());
+  await type(suggest, 'Name', 'Blue Hole, Dahab');
+  await press(suggest, 'Send suggestion');
+  expect(ringsIn(saveButton(suggest, 'Send suggestion'))).toBe(1);
+  await act(async () => own.resolve());
+});
+
 describe('suggest a correction', () => {
   beforeEach(() => {
     mockQueue.mockResolvedValue('q1');
@@ -3269,7 +3367,7 @@ describe('leaving it', () => {
     const t = await showSite();
     await type(t, 'Name', 'Lom');
     await press(t, 'Save site');
-    expect(has(t, 'Saving…')).toBe(true);
+    expect(ringsIn(saveButton(t))).toBe(1);
     await act(async () => guard().onAsk!());
     await act(async () => checked.resolve([]));
     expect(mockAddSite).not.toHaveBeenCalled();
@@ -3286,7 +3384,7 @@ describe('leaving it', () => {
     await type(t, 'Name', 'Lom');
     await press(t, 'Save site');
     await act(async () => guard().onAsk!());
-    await act(async () => onPressOf(labelled(t, 'Saving…'))());
+    await act(async () => onPressOf(saveButton(t))());
     await act(async () => written.resolve('new-id'));
     expect(mockAddSite).toHaveBeenCalledTimes(1);
     expect(mockComplete).toHaveBeenCalledTimes(1);
@@ -3330,7 +3428,7 @@ describe('leaving it', () => {
 });
 
 // #177: reloaded in the browser, or opened by its address, the page has nothing under it. A bare
-// `router.back()` did nothing there: *‹ Back* was dead, and a saved page stood on *Saving…* for good.
+// `router.back()` did nothing there: *‹ Back* was dead, and a saved page stood there saving for good.
 describe('with nothing under the page', () => {
   beforeEach(() => {
     (router.canGoBack as jest.Mock).mockReturnValue(false);
