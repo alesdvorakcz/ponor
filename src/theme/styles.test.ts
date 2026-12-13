@@ -1438,11 +1438,13 @@ describe('the app content column', () => {
     'centerSectionTitle',
     'centerEmpty',
     'centersHeading',
+    'centerRow',
     'siteHeading',
     'siteSummary',
     'siteSectionTitle',
     'siteEmpty',
     'sitesHeading',
+    'siteRow',
     'siteFactsNote',
     // The site and centre picker (issue #19): a pushed page of rows over the dive form, on the
     // form's own column — its way out, its title, the *Selected* line, the pill row, its notes,

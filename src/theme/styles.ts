@@ -1063,8 +1063,8 @@ function build(scheme: ColorScheme) {
   const FOCUS_CARD_INSET = 8;
 
   // The suggestion row's name — Archivo Medium 16 in full ink, the canvas's own treatment and
-  // the weight a dive row gives a site. One definition, because the picker's rows and the form's
-  // Site and Centre rows wear it too.
+  // the weight a dive row gives a site. One definition, because the picker's rows, the form's
+  // Site and Centre rows and the two directories' rows (#182) wear it too.
   const suggestionName: TextStyle = {
     fontFamily: fonts['sans-medium'],
     fontSize: 16,
@@ -1074,8 +1074,8 @@ function build(scheme: ColorScheme) {
   // The muted line under such a name — what the diver has done there, or where the place lives
   // ("4 dives · last 18 kvě 2026", "community · HR", "on this phone only"). Mono 11.5 muted, a
   // dive row's own metadata treatment (§0.6's type table). One definition for the form's
-  // suggestion rows, the picker's rows and the form's Site and Centre caption, so three lines of
-  // one kind cannot drift into three sizes.
+  // suggestion rows, the picker's rows, the two directories' rows (#182) and the form's Site and
+  // Centre caption, so lines of one kind cannot drift into several sizes.
   const nameMeta: TextStyle = {
     fontFamily: fonts.mono,
     fontSize: 11.5,
@@ -1178,7 +1178,7 @@ function build(scheme: ColorScheme) {
     paddingTop: SCREEN_HEADING_TOP,
     gap: 20,
   };
-  // **The same column for a `FlatList` of dives, with no `gap`** (#169). Each row is a child of a
+  // **The same column for a `FlatList` of rows, with no `gap`** (#169, #182). Each row is a child of a
   // list's content, so a gap there falls between every row and lifts its hairline off the row above.
   const rowListContent: ViewStyle = { ...pageColumn, paddingTop: SCREEN_HEADING_TOP };
 
@@ -1232,6 +1232,11 @@ function build(scheme: ColorScheme) {
     paddingTop: 12,
     paddingBottom: 8,
   };
+
+  // **One place in either directory** (#182): the board's row for #93's strip 8, at least 56 with
+  // the second line 3 under the name. The picker's row (`pickerRow`) is the taller 64, because it
+  // carries a figure or a glyph beside the name.
+  const directoryRow: ViewStyle = { ...hairlineRow, minHeight: 56, gap: 3, paddingVertical: 10 };
 
   return StyleSheet.create({
     // Every screen's root: the app's ground, and the flex that lets its content fill.
@@ -6285,11 +6290,10 @@ function build(scheme: ColorScheme) {
     // and `dive_centers`) — `DiveCenterScreen` (`/center/[id]`) and `DiveCentersScreen`
     // (`/centers`), M3c; `DiveSiteScreen` (`/site/[id]`) and `DiveSitesScreen` (`/sites`), M3f
     // ------------------------------------------------------------------------------------
-    // **Not one new shape**, which is now the fifth screen pair in a row to be able to say so
-    // (the certification editor and the account screen before it). A catalogue
-    // row's page is a title, a muted summary line and a column of §0.6 rows over a list of
-    // `DiveRow`s — every one of which already has a definition — and a directory is Settings' own
-    // list shape with the search screen's dock under it. The keys below are placements, not types.
+    // **One shape of their own**: a catalogue row's page is a title, a muted summary line and a
+    // column of §0.6 rows over a list of `DiveRow`s — every one of which already has a definition —
+    // and a directory is a list of `directoryRow`s (#182) with the search screen's dock under it. The
+    // keys below are placements, not types.
     //
     // **Four screens, one set of definitions, four sets of keys** (M3f). The two `catalogue*`
     // consts above the return are where the two real definitions live, and every key here is one
@@ -6302,9 +6306,9 @@ function build(scheme: ColorScheme) {
     // `paddingBottom` composed at the call site from `screenBottomInset`, exactly as
     // `settingsContent` leaves it: both of these screens are pushed OVER the tab bar, so their
     // scrolls run to the bottom of the display and the last row would otherwise sit under the
-    // Liquid Glass. The centre's page is a list of its dives, so it takes the column with no gap.
+    // Liquid Glass. Both are lists of rows, so they take the column with no gap.
     centerContent: rowListContent,
-    centersContent: rowScrollContent,
+    centersContent: rowListContent,
     // The centre's name, and the directory's own title. `screenHeading` plus the row inset —
     // the composition `certificationHeading` and `settingsHeading` all make, and two keys rather than one shared across two screens on
     // `detailBack`/`formBack`'s precedent: the placement is per screen, the type is not.
@@ -6336,14 +6340,13 @@ function build(scheme: ColorScheme) {
     // it air; here the first heading lands directly under the muted summary line, and at 4 pt
     // apart the two read as one block rather than as a figure and the structure beneath it.
     centerSectionTitle: catalogueSectionTitle,
-    // A centre's name leading its row in the directory. `settingsRowInk` — full ink, for the
-    // two reasons that key already carries and both of which apply here at once: it is the
-    // thing a diver scans the list for, and the row is a **destination**. §0.1 rules out a hue
-    // and §0.6 spends the chevron on in-place disclosure alone, "never on navigation".
-    centerRowName: settingsRowInk,
-    // The second line under it — `formatCenterRow`'s "Croatia · 3 dives". Row metadata in the
-    // §0.6 sense, and the same definition `settingsCertificationSummary` takes, under a name that says which list it is on.
-    centerRowSummary: settingsRowMeta,
+    centerRow: directoryRow,
+    // A centre's name leading its row in the directory: the picker's and the suggestion row's own
+    // (`suggestionName`), in full ink because it is what a diver scans the list for.
+    centerRowName: suggestionName,
+    // The second line under it — `formatCenterRow`'s "Croatia · 3 dives": what the picker says about
+    // the same place, in the same face (`nameMeta`).
+    centerRowSummary: nameMeta,
     // The sentence that stands where the rows would be: "you have no centres yet", "they could
     // not be read", "nothing matches". `settingsCertificationEmpty`'s own definition, and the reason
     // is that key's: those are different sentences and must never be confused.
@@ -6392,12 +6395,15 @@ function build(scheme: ColorScheme) {
     descriptionHidden: { ...catalogueDescription, color: theme.fgMuted },
     centerDescription: catalogueDescription,
     // --- the same four keys again, for the sites pair (M3f) --------------------------------
-    // Every one of them is the definition its centres twin above takes, under a name that says
-    // which screen it is placed on. What a site's page has that a centre's does not is content:
+    // Every one of them but `siteContent` is the definition its centres twin above takes, under a
+    // name that says which screen it is placed on. What a site's page has that a centre's does not is content:
     // §6 gives it `entry`, `salinity`, `water_body` and its own `max_depth_m`, three of which are
     // §2.1's site defaults, and the note that says which is `siteFactsNote` below.
     siteScroll: rowScroll,
+    // A site's page is one scroll of one child, so the column's `gap` never shows on it, where a
+    // centre's page is a list of its dives (#169) and takes the column without, as both directories do.
     siteContent: rowScrollContent,
+    sitesContent: rowListContent,
     siteHeading: {
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
@@ -6408,8 +6414,9 @@ function build(scheme: ColorScheme) {
     },
     siteSummary: catalogueSummary,
     siteSectionTitle: catalogueSectionTitle,
-    siteRowName: settingsRowInk,
-    siteRowSummary: settingsRowMeta,
+    siteRow: directoryRow,
+    siteRowName: suggestionName,
+    siteRowSummary: nameMeta,
     siteEmpty: settingsSectionNote,
     siteFactValue: { ...rowValueSans, ...factValueFill },
     siteDescription: catalogueDescription,

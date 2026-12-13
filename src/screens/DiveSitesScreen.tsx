@@ -202,7 +202,7 @@ export default function DiveSitesScreen() {
             styles={styles}
           />
         )}
-        contentContainerStyle={[styles.siteContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
+        contentContainerStyle={[styles.sitesContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
         // The keyboard is up for the life of this screen and a diver scrolling a directory is
         // reading rather than typing; a TAP must still open the site rather than be spent
         // dismissing the keyboard. Both are `SearchScreen`'s own pair, for its stated reasons.
@@ -301,11 +301,11 @@ function RegionPill({
  * all). A site the search found by another name it goes by says which first — *also called Stone
  * Gate · …* — through `withAlsoCalled`, the picker's own words for it (#31).
  *
- * `formField`/`formFieldRow` is the row, exactly as Settings' certification rows and
- * the centres directory's own rows are: §0.6's row grammar, not a fifth vocabulary for a name over
- * a summary. The announcement says what pressing it does rather than merely what the row is
- * called — Settings' own rule for every row that opens something. A list carries no mark (#5,
- * pick 2 B): every row opens its site, and the row answers the finger with `surface`.
+ * `siteRow` is the row, one definition with the centres directory's (`directoryRow`,
+ * theme/styles.ts): the name over its summary on §0.6's hairline. The announcement says what
+ * pressing it does rather than merely what the row is called — Settings' own rule for every row
+ * that opens something. A list carries no mark (#5, pick 2 B): every row opens its site, and the
+ * row answers the finger with `surface`.
  */
 function SiteRow({
   site,
@@ -327,7 +327,7 @@ function SiteRow({
   const summary = withAlsoCalled(foundBy, formatSiteRow(site, dives, units, viewer));
   return (
     <Pressable
-      style={pressedStyle(styles, 'row', styles.formField)}
+      style={pressedStyle(styles, 'row', styles.siteRow)}
       // Absolute and interpolated, for the reason every other `[id]` link in this app records:
       // expo-router's typed routes check an absolute path against the routes that exist on disk,
       // where a relative one is resolved at runtime and checked against nothing at all.
@@ -335,9 +335,7 @@ function SiteRow({
       accessibilityRole="button"
       accessibilityLabel={t('common.open', { name })}
     >
-      <View style={styles.formFieldRow}>
-        <Text style={styles.siteRowName}>{name}</Text>
-      </View>
+      <Text style={styles.siteRowName}>{name}</Text>
       {summary !== null && <Text style={styles.siteRowSummary}>{summary}</Text>}
     </Pressable>
   );
