@@ -768,12 +768,14 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   // **No dives is said only when nothing else is** (#158): a diver with none is here for the places, and
   // `0 dives` before them is a reproach.
   const saysDives = shown.has('mine') && (allDives > 0 || shown.size === 1);
+  // Nor `0 centres` while they are on their way: the sites come down first.
+  const landing = (rows: readonly unknown[]) => filling && rows.length === 0;
   const counts = formatMapSummary(
     saysDives && resolved && error === undefined && sitesAnswered ? { onMap: divesOnMap, known: allDives } : null,
     // **A site you have dived is a site** (#158): your own mark stands for it, but `3730 of 3733 sites`
     // over a map that shows all of them would be three sites missing.
-    shown.has('community') && sitesAnswered ? { onMap: held.sites.length, known: catalogue.sites.length } : null,
-    shown.has('centers') && centres.resolved && centres.error === undefined
+    shown.has('community') && sitesAnswered && !landing(catalogue.sites) ? { onMap: held.sites.length, known: catalogue.sites.length } : null,
+    shown.has('centers') && centres.resolved && centres.error === undefined && !landing(centres.centers)
       ? { onMap: placedCentres.length, known: centres.centers.length }
       : null,
   );

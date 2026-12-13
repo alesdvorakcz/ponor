@@ -2458,7 +2458,8 @@ describe('the first look', () => {
       const opened = cameraOf(t);
       mockUseDiveSites.mockReturnValue(catalogueState(places().slice(0, 2)));
       await t.rerender(<MapScreen />);
-      expect(summaryLine(t)).toBe('2 sites · 0 centres · downloading…');
+      // The sites come down before the centres: a kind with none yet is not `0 centres`.
+      expect(summaryLine(t)).toBe('2 sites · downloading…');
       expect(markers(t).length).toBeGreaterThan(0);
       expect(cameraOf(t)).toBe(opened);
     });
