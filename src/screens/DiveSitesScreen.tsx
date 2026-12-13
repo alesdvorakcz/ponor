@@ -15,11 +15,12 @@ import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { searchSites } from '../cloud/searchSites';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { divesOfRow } from '../domain/catalogueDives';
 import { type PlaceViewer } from '../domain/placeState';
 import { catalogueUnreadable } from '../domain/logbook';
 import { foldedRegionNames as foldedRegionNamesOf, regionNames as regionNamesOf } from '../domain/regions';
 import { alsoCalled, browseCatalogue } from '../domain/search';
-import { isDiveAtSite } from '../domain/siteDives';
+import { siteDiveLookup } from '../domain/siteDives';
 import { type DiveSite } from '../domain/types';
 import { formatSiteCount, formatSiteRow, unnamedSite, withAlsoCalled } from '../format/display';
 import { type UnitSystem } from '../format/units';
@@ -129,6 +130,10 @@ export default function DiveSitesScreen() {
     ? []
     : browseCatalogue(inRegion, query, (site) => (site.regionId === null ? null : (folds.get(site.regionId) ?? null)));
 
+  // Each row's dives from one pass over the logbook (#184), kept while the diver types: asking every
+  // dive of every row drawn was most of what a keystroke cost with a large logbook.
+  const diveLookup = useMemo(() => siteDiveLookup(dives), [dives]);
+
   const close: readonly CapsuleAction[] = [
     { key: 'close-sites', symbol: CLOSE_SITES_GLYPH, label: t('site.close'), onPress: backToMap },
   ];
@@ -195,7 +200,7 @@ export default function DiveSitesScreen() {
         renderItem={({ item }) => (
           <SiteRow
             site={item}
-            dives={dives.reduce((count, dive) => count + (isDiveAtSite(dive, item) ? 1 : 0), 0)}
+            dives={divesOfRow(diveLookup, item).length}
             foundBy={alsoCalled(item, query)}
             units={units}
             viewer={viewer}

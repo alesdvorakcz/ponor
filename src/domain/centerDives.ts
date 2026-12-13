@@ -13,7 +13,7 @@ import { type Dive, type DiveCenter } from './types';
  * ── What is here, and what moved (M3f) ────────────────────────────────────────────────────
  *
  * The two-tier rule itself — an id decides on its own, an unpaired dive belongs by its folded
- * name, a plan is not a visit — is `diveBelongsToCatalogueRow` (domain/catalogueDives.ts), which
+ * name — is `diveBelongsToCatalogueRow` (domain/catalogueDives.ts), which
  * carries the whole of it and the argument for why it is not `siteIdentityOf`. **It moved when a
  * second catalogue table asked the same question**: a dive site's page (M3f) asks it of
  * `site_id`/`site_name` exactly as this asks it of `center_id`/`center_name`, and two copies of
@@ -55,9 +55,9 @@ export type DiveCenterPair = Pick<Dive, 'centerId' | 'centerName'>;
 /**
  * Whether one dive was with one centre — `diveBelongsToCatalogueRow` asked of §6's centre pair.
  *
- * Exported because "how many of my dives were with them" is asked of a whole catalogue at once
- * by the centres directory, where calling `divesWithCenter` per centre would walk the logbook
- * once per shop.
+ * Exported for its suite, which asks the rule of one pair at a time. No screen calls it. A centre's
+ * own page asks `divesWithCenter`, and a caller with many centres in front of it asks
+ * `centerDiveLookup`, since this asked per row would walk the logbook once per shop.
  */
 export function isDiveWithCenter(dive: DiveCenterPair | null | undefined, center: CenterIdentity): boolean {
   return diveBelongsToCatalogueRow(dive ? centerPairingOf(dive) : null, center);
@@ -70,8 +70,9 @@ function centerPairingOf(dive: DiveCenterPair): DiveCataloguePairing {
 
 /**
  * The logbook sorted once by its centre pair (`catalogueDiveLookup`, #36), for a caller that asks
- * of many centres at once which dives are each one's — the centre picker, per keystroke. A
- * centre's dives are then `divesOfRow(lookup, centre)`: `divesWithCenter`'s answer, in its order.
+ * of many centres at once which dives are each one's — the centre picker and the centres directory
+ * (#184), per keystroke. A centre's dives are then `divesOfRow(lookup, centre)`:
+ * `divesWithCenter`'s answer, in its order.
  */
 export function centerDiveLookup<T extends DiveCenterPair>(dives: readonly T[]): CatalogueDiveLookup<T> {
   return catalogueDiveLookup(dives, centerPairingOf);

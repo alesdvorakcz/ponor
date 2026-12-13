@@ -16,6 +16,7 @@ import { type Dive, type DiveCenter } from '../domain/types';
 import { setActiveLanguage } from '../i18n';
 import { unnamedCenter } from '../format/display';
 import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
+import { countedLogbook } from '../testing/countedLogbook';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import DiveCentersScreen from './DiveCentersScreen';
 
@@ -159,6 +160,38 @@ it('says what the catalogue knows and how many dives the diver has there', async
     ]),
   );
   expect(textIn(await show())).toContain('CZ · 2 dives');
+});
+
+/**
+ * **The logbook is read once, however many rows are drawn and whatever is typed** (#184). Each row
+ * used to walk the whole logbook, again on every keystroke: with 500 dives paired by name that was
+ * most of the time the list took to answer a letter.
+ */
+it('reads the logbook once for all its rows, and not again as the diver types', async () => {
+  mockUseDiveCenters.mockReturnValue(catalogueState(Array.from({ length: 8 }, (_, i) => centre({ name: `Reef Divers ${i}` }))));
+  const { dives, reads } = countedLogbook('center', 20);
+  mockUseDives.mockReturnValue(divesState(dives));
+  const t = await show();
+  expect(rowNames(t)).toHaveLength(8);
+  expect(reads()).toBe(20);
+
+  await type(t, 'r');
+  await type(t, 're');
+  expect(rowNames(t)).toHaveLength(8);
+  expect(reads()).toBe(20);
+});
+
+// A changed logbook arrives as a new array, and the counts must be that one's.
+it('counts a dive logged or synced while the directory is open', async () => {
+  mockUseDiveCenters.mockReturnValue(catalogueState([centre({ id: 'c-p', name: 'Ponorka', country: 'CZ' })]));
+  const first = dive({ centerId: 'c-p' });
+  mockUseDives.mockReturnValue(divesState([first]));
+  const t = await show();
+  expect(textIn(t)).toContain('CZ · 1 dive');
+
+  mockUseDives.mockReturnValue(divesState([dive({ centerName: 'ponorka' }), first]));
+  await t.rerender(<DiveCentersScreen />);
+  expect(textIn(t)).toContain('CZ · 2 dives');
 });
 
 it('says in review or only yours for the signed-in diver\u2019s own centres, before the country', async () => {

@@ -134,12 +134,13 @@ export function diveBelongsToCatalogueRow(
  * The picker asks "which dives are this row's?" of every catalogue row it can show, on every
  * keystroke. Asked through `diveBelongsToCatalogueRow` that is catalogue × logbook — and a dive
  * paired by name folds both names on every comparison — which measured seconds per keystroke on a
- * simulator holding 5,000 sites and 1,000 dives.
+ * simulator holding 5,000 sites and 1,000 dives. The two directories ask it of every row they draw
+ * (#184), which is fewer rows and the same waste.
  *
  * **It is a second reading of the rule above, never a second rule.** The tiers are that
  * function's, in its words: a dive that carries a non-empty id is filed under that id alone, so it
  * can never also be found by name; one without is filed under its folded snapshot when that is
- * not blank; a plan, an unreadable dive and an unreadable pairing are filed nowhere. A row with no
+ * not blank; an unreadable dive and an unreadable pairing are filed nowhere. A row with no
  * readable id gets nothing, and a row's name is folded the way the rule folds it. `divesOfRow`
  * hands the dives back in the order they were given — what filtering through the rule returns —
  * and `catalogueDives.test.ts` asks every row both ways on a logbook built to reach each tier.
