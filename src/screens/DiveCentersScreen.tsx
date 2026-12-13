@@ -146,7 +146,7 @@ export default function DiveCentersScreen() {
             styles={styles}
           />
         )}
-        contentContainerStyle={[styles.centerContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
+        contentContainerStyle={[styles.centersContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
         // The keyboard is up for the life of this screen and a diver scrolling a directory is
         // reading rather than typing; a TAP must still open the centre rather than be spent
         // dismissing the keyboard. Both are `SearchScreen`'s own pair, for its stated reasons.

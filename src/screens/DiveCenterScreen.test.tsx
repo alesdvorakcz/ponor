@@ -342,6 +342,22 @@ it('opens a dive from its row', async () => {
   expect(String((router.push as jest.Mock).mock.calls[0]?.[0])).toBe(`/dive/${one.id}`);
 });
 
+/**
+ * **The dives stand against each other, each on its own hairline** (#169), as they do on a site's page
+ * and the Dives list. The page is a `FlatList`, so a `gap` in its content falls between every dive:
+ * the 20 that parts the groups of Settings and the form stood between these rows until #169.
+ */
+it('puts no gap between the dives', async () => {
+  mockUseDives.mockReturnValue(divesState([withPonorka(), withPonorka({ date: '2026-08-02' })]));
+  const t = await show();
+  const [list] = allNodes(t).filter((n) => n.props?.contentContainerStyle !== undefined);
+  const content = StyleSheet.flatten(list?.props.contentContainerStyle as never) as Record<string, unknown>;
+  expect(content.gap).toBeUndefined();
+  expect(content.rowGap).toBeUndefined();
+  // The centre's name keeps the line every other screen's title lands on.
+  expect(content.paddingTop).toBe(StyleSheet.flatten(makeStyles('light').siteContent)?.paddingTop);
+});
+
 // --- The three states of a centre that is not here ------------------------------------------
 
 /**
