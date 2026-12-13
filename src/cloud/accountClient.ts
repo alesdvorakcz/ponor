@@ -1,20 +1,25 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@supabase/supabase-js';
 
-/** What the sync asks the server through: supabase-js's own `rpc`, or an account's (below). */
-export interface RpcClient {
+/**
+ * A client held to one account, or to nobody (#186). The functions that push a logbook or pull one take
+ * this and not the app's client, so a caller has to say whose it is before it compiles.
+ */
+export interface AccountClient {
   readonly rpc: (
     fn: string,
     args: Record<string, unknown>,
   ) => PromiseLike<{ readonly data: unknown; readonly error: unknown }>;
+  /** Whether a request found the session changed. It stays so: that sync is over. */
+  readonly lost: () => boolean;
 }
 
 /**
- * A client whose every request is one account's (#186). The functions that send a logbook or write one
- * take this and not the app's client, so a caller has to say whose it is before it compiles.
+ * Whether `getSession` answered none only because there was no signal to renew it. The session is still
+ * there, so nobody has left. supabase-js gives any other failed renewal as none too, with another error,
+ * and by then the session is gone: the server refused it, or another tab signed out.
  */
-export interface AccountClient extends RpcClient {
-  /** Whether a request found the session gone, or another account's. It stays so: that sync is over. */
-  readonly lost: () => boolean;
+export function couldNotRenew(session: Session | null, error: unknown): boolean {
+  return session === null && isAuthRetryableFetchError(error);
 }
 
 /**
@@ -34,8 +39,8 @@ export interface AccountClient extends RpcClient {
  * - **Another account, or nobody**: the request is not sent, it throws, and so does every later one,
  *   even if the first account is back by then. What was on its way was this account's, so its answer
  *   is still written; what had not gone up keeps its flags.
- * - **A session that could not be renewed** (no signal, and the token has run out) comes back as none
- *   *and an error*. Nobody has left, so it is an ordinary failure, which the engine tries again.
+ * - **No signal to renew the session** (`couldNotRenew`): an ordinary failure, which the engine tries
+ *   again.
  */
 export function accountClient(client: SupabaseClient, accountId: string): AccountClient {
   let lost = false;
@@ -45,12 +50,38 @@ export function accountClient(client: SupabaseClient, accountId: string): Accoun
       if (lost) throw new Error(`${fn}: this sync has lost its account`);
       const { data, error } = await client.auth.getSession();
       const { session } = data;
-      if (session === null && error) throw new Error(`${fn}: the session could not be renewed`, { cause: error });
+      if (couldNotRenew(session, error)) throw new Error(`${fn}: the session could not be renewed`, { cause: error });
       if (session?.user.id !== accountId) {
         lost = true;
         throw new Error(`${fn}: this sync has lost its account`);
       }
       return client.rpc(fn, args).setHeader('Authorization', `Bearer ${session.access_token}`);
+    },
+  };
+}
+
+/**
+ * **Holds a guest's download to nobody.** `pull_catalogue` needs no session, but it runs as its caller:
+ * to somebody signed in it also gives the places only they may see. The logbook here may be one an
+ * account left behind (#115), whose claim then refuses whoever has signed in, and nothing would take
+ * those places out of it again.
+ *
+ * There is no token to send for nobody, so this looks **after** the answer, where `accountClient` looks
+ * before the request: an answer that comes back to a session may have gone out with its token, and is not
+ * handed over. The page is asked for again by whichever cycle comes next.
+ */
+export function guestClient(client: SupabaseClient): AccountClient {
+  let lost = false;
+  return {
+    lost: () => lost,
+    rpc: async (fn, args) => {
+      const answer = await client.rpc(fn, args);
+      const { data } = await client.auth.getSession();
+      if (data.session !== null) {
+        lost = true;
+        throw new Error(`${fn}: somebody has signed in`);
+      }
+      return answer;
     },
   };
 }

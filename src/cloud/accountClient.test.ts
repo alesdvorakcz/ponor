@@ -69,14 +69,84 @@ describe('a client for one account (#186)', () => {
     expect(sent).toEqual([]);
   });
 
-  it('does not take a session that could not be renewed for one that ended', async () => {
-    const { client, sent } = clientReading(signedIn(null, new Error('fetch failed')), signedIn(sessionOf(JANA)));
-    const own = accountClient(client, JANA);
+  // The token has run out, and supabase-js asks the server for a new one before it answers.
+  describe('when the session has to be renewed', () => {
+    let warned: jest.SpyInstance;
+    beforeEach(() => {
+      jest.useFakeTimers();
+      // supabase-js says in the console what its answer says too.
+      warned = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      warned.mockRestore();
+      jest.useRealTimers();
+    });
 
-    await expect(own.rpc('push_changes', {})).rejects.toThrow(/could not be renewed/);
-    expect(own.lost()).toBe(false);
+    /** supabase-js whole, over a stored session that has run out and a server that answers `renewal`. */
+    function clientRenewing(renewal: () => Promise<Response>) {
+      const key = 'sb-example-auth-token';
+      const past = Math.floor(Date.now() / 1000) - 60;
+      const stored = new Map([[key, JSON.stringify({ ...sessionOf(JANA), refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: past })]]);
+      const requests: string[] = [];
+      const client = createClient('https://example.supabase.co', 'sb_publishable_test', {
+        auth: {
+          autoRefreshToken: false,
+          storage: {
+            getItem: (name: string) => stored.get(name) ?? null,
+            setItem: (name: string, value: string) => void stored.set(name, value),
+            removeItem: (name: string) => void stored.delete(name),
+          },
+        },
+        global: {
+          fetch: async (input) => {
+            const { pathname } = new URL(String(input));
+            requests.push(pathname);
+            return pathname === '/auth/v1/token' ? renewal() : new Response('{}', { status: 200 });
+          },
+        },
+      });
+      return { client, requests };
+    }
 
-    await own.rpc('push_changes', {});
-    expect(sent).toHaveLength(1);
+    /** It tries for half a minute before it gives up. */
+    async function failing(request: PromiseLike<unknown>): Promise<string> {
+      const outcome = Promise.resolve(request).then(
+        () => 'sent',
+        (error: Error) => error.message,
+      );
+      await jest.advanceTimersByTimeAsync(40_000);
+      return outcome;
+    }
+
+    it('fails without a signal, and the account is not lost', async () => {
+      const { client, requests } = clientRenewing(async () => {
+        throw new TypeError('Network request failed');
+      });
+      const own = accountClient(client, JANA);
+
+      expect(await failing(own.rpc('push_changes', {}))).toMatch(/could not be renewed/);
+      expect(own.lost()).toBe(false);
+      expect(requests.every((path) => path === '/auth/v1/token')).toBe(true);
+
+      // The answer it keeps for a minute, without asking again.
+      const asked = requests.length;
+      expect(await failing(own.rpc('push_changes', {}))).toMatch(/could not be renewed/);
+      expect(requests).toHaveLength(asked);
+    });
+
+    it('is over when the server refuses the renewal', async () => {
+      const { client, requests } = clientRenewing(
+        async () =>
+          new Response(JSON.stringify({ error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      );
+      const own = accountClient(client, JANA);
+
+      expect(await failing(own.rpc('push_changes', {}))).toMatch(/lost its account/);
+      expect(own.lost()).toBe(true);
+      expect(requests).toEqual(['/auth/v1/token']);
+    });
   });
 });

@@ -75,7 +75,7 @@ import {
   recordPullPosition,
 } from '../db/syncState';
 import type { Db } from '../db/types';
-import type { AccountClient, RpcClient } from './accountClient';
+import type { AccountClient } from './accountClient';
 import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
 import type { DiveRegion } from '../domain/types';
@@ -505,7 +505,7 @@ function readEnvelope(data: unknown, rpc: string): Record<string, unknown> {
  * string cannot.
  */
 async function call(
-  client: RpcClient,
+  client: AccountClient,
   rpc: string,
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
@@ -857,7 +857,7 @@ interface PagedPull {
  */
 async function pullPages(
   db: Db,
-  client: RpcClient,
+  client: AccountClient,
   pull: PagedPull,
   stop: StopDownload,
   landed: PageLanded,
@@ -1011,8 +1011,8 @@ const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveR
  *  · **The catalogue tables alone.** An answer that carried anything else — dives, a profile —
  *    is not something a guest download may write, so it is dropped before it is read: a guest's
  *    phone holds the community's rows and its own, and nothing of any account.
- *  · **No account to hold it to** (#186), so it takes the app's own client. Somebody who signs in while
- *    it runs gets the places only they may see a page early, on a phone their sign-in is about to claim.
+ *  · **It is nobody's** (#186, `guestClient`). An answer that comes back once somebody has signed in may
+ *    hold places only they may see, so it is not written, and the download is over.
  *  · **No push**, because there is nobody to push as. A guest's own places stay dirty on the phone
  *    until the first sign-in sends them (§7.4).
  *
@@ -1023,7 +1023,7 @@ const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveR
  */
 export async function pullCatalogue(
   db: Db,
-  client: RpcClient,
+  client: AccountClient,
   stop: StopDownload = NEVER_STOP,
   landed: PageLanded = TELL_NOBODY,
 ): Promise<number> {

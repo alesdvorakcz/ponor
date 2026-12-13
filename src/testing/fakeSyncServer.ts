@@ -375,7 +375,13 @@ export class FakeSyncServer {
     }
   }
 
-  private answer(rpc: string, sent: Record<string, unknown>): RpcResult {
+  /** The same call with nobody signed in: file 3's policies for `anon` read the catalogue (#54). Only
+   * `pull_catalogue` is a guest's to ask, so it is the only one that differs. */
+  async callAsGuest(rpc: string, sent: Record<string, unknown> = {}): Promise<RpcResult> {
+    return this.answer(rpc, sent, null);
+  }
+
+  private answer(rpc: string, sent: Record<string, unknown>, reader: string | null = this.uid): RpcResult {
     const args = JSON.parse(JSON.stringify(sent)) as Record<string, unknown>;
     this.calls.push({ rpc, args });
     if (this.refusal !== null) {
@@ -395,10 +401,11 @@ export class FakeSyncServer {
       }
       return { data: this.push(args.changes), error: null };
     }
-    if (rpc === 'pull_changes') return this.pull(args, SERVER_TABLES, this.uid);
+    if (rpc === 'pull_changes') return this.pull(args, SERVER_TABLES, this.uid, this.uid);
     // #28: a guest's download — the catalogue tables alone, under the same watermark rule. The real
-    // function asks for no session, so neither does this, and a position of its belongs to nobody.
-    if (rpc === 'pull_catalogue') return this.pull(args, CATALOGUE_TABLES, null);
+    // function asks for no session, so neither does this, and a position of its belongs to nobody. It
+    // runs as its caller, though, so somebody signed in gets the places only they may see too (#186).
+    if (rpc === 'pull_catalogue') return this.pull(args, CATALOGUE_TABLES, null, reader);
     if (rpc === 'delete_account') return this.deleteAccount(args);
     // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
     if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
@@ -783,9 +790,14 @@ export class FakeSyncServer {
     this.table(table).set(id, { ...this.blank(table), ...kept, updated_at: now, deleted_at: now });
   }
 
-  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account. It
-   * says whose download a position belongs to, and who is reading (`readableBy`). */
-  private pull(args: Record<string, unknown>, tables: readonly ServerTable[], uid: string | null): RpcResult {
+  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account, and says
+   * whose download a position belongs to; `reader` is who is asking (`readableBy`). */
+  private pull(
+    args: Record<string, unknown>,
+    tables: readonly ServerTable[],
+    uid: string | null,
+    reader: string | null,
+  ): RpcResult {
     const refused = (message: string): RpcResult => ({ data: null, error: { message, code: '22023' } });
     const size = typeof args.page_size === 'number' ? args.page_size : null;
     if (size !== null && size < 1) return refused('page_size must be at least 1');
@@ -814,7 +826,7 @@ export class FakeSyncServer {
       // spelling, and nothing filtering `deleted_at`. File 3's SELECT policies first, as RLS
       // narrows a table before the page is counted.
       const rows = this.rows(table)
-        .filter((row) => readableBy(table, row, uid) && isAfter(row, after))
+        .filter((row) => readableBy(table, row, reader) && isAfter(row, after))
         .sort((one, other) => (isAfter(one, keyOf(other)) ? 1 : -1))
         .slice(0, left);
       out[table] = rows.map((row) => onWire(table, row));
@@ -937,7 +949,8 @@ export function fakeSupabaseClient(
     rpc: (rpc: string, args?: Record<string, unknown>) =>
       fakeRequest(async (authorization) => {
         if (session === 'unreadable') throw new Error('fakeSyncServer: the keychain refused');
-        return authorization === null ? server.call(rpc, args) : server.callAs(authorization, rpc, args);
+        if (authorization !== null) return server.callAs(authorization, rpc, args);
+        return session === null ? server.callAsGuest(rpc, args) : server.call(rpc, args);
       }),
     auth: {
       getSession: async () => {

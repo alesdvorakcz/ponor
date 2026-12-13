@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { AuthApiError, AuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
 
 import { createDiveSite, listDiveSites } from '../db/catalogue';
 import { createDive, listDives } from '../db/dives';
@@ -1081,28 +1081,115 @@ describe('a session that changes while a sync runs (#186)', () => {
     expect(await countUnsyncedRows(db)).toBe(70);
   });
 
-  // supabase-js answers so when the token has run out and the phone has no signal to renew it.
-  it('fails, and tries again, when the session could not be renewed', async () => {
-    await threePartsWaiting();
-    let offline = false;
+  /** What supabase-js answers when the token has run out: none, and why. No signal leaves the session
+   * where it is; a refusal from the server removes it. */
+  const noSignal = new AuthRetryableFetchError('fetch failed', 0);
+  const refusal = new AuthApiError('Invalid Refresh Token', 400, 'refresh_token_not_found');
+
+  /** The app's client, whose session cannot be read while `renewal.error` says why. */
+  function renewing(renewal: { error: Error | null }) {
     const inner = fakeSupabaseClient(server);
-    const { backend } = after(PUSH_RPC, 1, () => {
-      offline = true;
-    }, {
+    return {
       ...inner,
       auth: {
         ...inner.auth,
         getSession: async () =>
-          offline ? ({ data: { session: null }, error: new Error('fetch failed') } as never) : inner.auth.getSession(),
+          renewal.error === null
+            ? inner.auth.getSession()
+            : ({ data: { session: null }, error: renewal.error } as never),
       },
-    });
+    };
+  }
+
+  // supabase-js keeps a failed renewal's answer for a minute, so the first retry gets it again, signal
+  // or no signal (review of PR #190). Taken for nobody, that retry was a guest's download, and the last.
+  it('fails, and tries again until the session is renewed, when there was no signal to renew it', async () => {
+    await threePartsWaiting();
+    const renewal: { error: Error | null } = { error: null };
+    const { backend } = after(PUSH_RPC, 1, () => {
+      renewal.error = noSignal;
+    }, renewing(renewal));
 
     expect(await engineOver(backend).request()).toEqual({ kind: 'failed' });
     expect(calls()).toEqual([PUSH_RPC]);
 
-    offline = false;
     await advance(RETRY_FIRST_MS);
-    expect(calls().filter((rpc) => rpc === PUSH_RPC)).toHaveLength(3);
+    expect(calls()).toEqual([PUSH_RPC]);
+
+    renewal.error = null;
+    await advance(2 * RETRY_FIRST_MS);
+    expect(calls()).toEqual([PUSH_RPC, PUSH_RPC, PUSH_RPC, 'pull_changes']);
+    expect(await countUnsyncedRows(db)).toBe(0);
+  });
+
+  it('is over when the server refuses to renew the session, and the next cycle is a guest’s', async () => {
+    await threePartsWaiting();
+    const renewal: { error: Error | null } = { error: null };
+    const { backend } = after(PUSH_RPC, 1, () => {
+      renewal.error = refusal;
+    }, renewing(renewal));
+    const engine = engineOver(backend);
+
+    expect(await engine.request()).toEqual({ kind: 'stopped' });
+    expect(await countUnsyncedRows(db)).toBe(70);
+
+    expect((await engine.request()).kind).toBe('downloaded');
+  });
+
+  /**
+   * A phone that keeps Jana's logbook with nobody signed in downloads as a guest (#28). Petr signs in,
+   * and the server answers the catalogue's reader with the places only he may see. The claim refuses him
+   * (#115), so nothing would ever take them out of her logbook again (review of PR #190).
+   */
+  it.each([
+    ['between two pages', 1, 'answered'],
+    ['as a page is asked for', 2, 'asked'],
+  ] as const)('writes nothing of somebody’s who signs in during a guest’s download, %s', async (_when, nth, moment) => {
+    await recordLogbookOwner(db, JANA);
+    await createDive(db, { date: '2026-08-16' });
+    for (let n = 0; n < PULL_PAGE_SIZE; n += 1) {
+      server.seed('dive_sites', { id: `s-${n}`, name: `Site ${n}`, updated_at: STAMP });
+    }
+    server.seed('dive_sites', { id: 'petrs-own', name: 'Petr’s own', status: 'private', created_by: PETR, updated_at: '2026-09-01T00:00:01.000Z' });
+    let signedIn = false;
+    let asked = 0;
+    const backend = {
+      rpc: (name: string, args: Record<string, unknown>) =>
+        fakeRequest(async (authorization) => {
+          const here = name === 'pull_catalogue' && ++asked === nth;
+          const signIn = () => {
+            petrSignsIn();
+            signedIn = true;
+          };
+          if (here && moment === 'asked') signIn();
+          const answer =
+            authorization !== null
+              ? server.callAs(authorization, name, args)
+              : signedIn
+                ? server.call(name, args)
+                : server.callAsGuest(name, args);
+          await answer;
+          if (here && moment === 'answered') signIn();
+          return answer;
+        }),
+      auth: {
+        getSession: async () => ({ data: { session: signedIn ? fakeSession(server) : null }, error: null }),
+        signOut: async () => {
+          signedIn = false;
+          return { error: null };
+        },
+      },
+    } as unknown as SupabaseClient;
+    const engine = engineOver(backend);
+
+    expect(await engine.request()).toEqual({ kind: 'stopped' });
+    expect((await engine.request()).kind).toBe('refused');
+    // And with nobody signed in again the download carries on, as a guest's.
+    expect((await engine.request()).kind).toBe('downloaded');
+
+    const here = (await listDiveSites(db)).map((site) => site.id);
+    expect(here).not.toContain('petrs-own');
+    expect(here).toHaveLength(PULL_PAGE_SIZE);
   });
 
   it('goes on with a renewed token of the same account', async () => {
