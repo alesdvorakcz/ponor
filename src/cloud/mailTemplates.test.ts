@@ -3,8 +3,11 @@ import { join } from 'node:path';
 
 import { setActiveLanguage } from '../i18n';
 import { tokens } from '../theme/tokens';
+// Two files, the phone's and the browser's: the linter resolves the first to the second.
+/* eslint-disable import/no-duplicates */
 import { confirmationRedirect } from './authRedirect';
 import { confirmationRedirect as redirectInTheBrowser } from './authRedirect.web';
+/* eslint-enable import/no-duplicates */
 
 /**
  * **The two mails the auth server sends, held to the app they come from** (#14).
