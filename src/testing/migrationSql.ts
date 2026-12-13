@@ -96,6 +96,13 @@ export const UNSYNCED_TABLES: Record<string, string> = {
     "#56: who the admin is, one row per admin account, written in Studio by the owner and read only " +
     'by `require_admin` and `caller_is_admin` (file 13) as their owner. Server-only: a phone never ' +
     'learns who the admin is. No `deleted_at`: an admin is removed by deleting the row.',
+  mail_settings:
+    "#14: how many mails the provider sends in a day, one row the owner writes in Studio when the plan " +
+    'changes. Server-only: a phone learns yes or no through `mail_limit_reached`, never the number.',
+  mail_days:
+    '#14: how many auth mails went out on each day, counted by the trigger on `auth.users` and read by ' +
+    "the same question and the admin's mails. Server-only, with no address and no account in it. No " +
+    '`deleted_at`: a day is never taken back.',
 };
 
 /**
@@ -631,6 +638,9 @@ const IGNORED_FUNCTION_FILE_HEADS = [
   'alter table',
   // #54: file 10's `review_queue`, kept as a statement for reviewParity to pin.
   'create or replace view',
+  // #14: file 14's schedule. Its body is read by nobody here; reviewParity pins every `do` block of
+  // every file whole, so one more, or anything added to one, fails there.
+  'do',
 ];
 
 export interface ParsedFunctionSql {

@@ -24,11 +24,12 @@ begin
 end $$;
 grant execute on all functions in schema test to anon, authenticated;
 
--- What a guest may call (§5: #28's catalogue reads and their helpers, #91's site_details), and
+-- What a guest may call (§5: #28's catalogue reads and their helpers, #91's site_details, #14's
+-- question whether a mail can still go today), and
 -- what only a signed-in diver may. Every other function in `public` is no client's.
 create function test.guest_calls() returns text[] language sql as $$
   select array['alt_name_similarity', 'alt_names_fold', 'best_alt_name', 'folded_names', 'iso_z',
-               'name_fold', 'name_match_floor', 'pull_catalogue', 'search_centers', 'search_sites',
+               'mail_limit_reached', 'name_fold', 'name_match_floor', 'pull_catalogue', 'search_centers', 'search_sites',
                'similar_sites', 'site_details', 'sync_row', 'sync_site']
 $$;
 create function test.diver_calls() returns text[] language sql as $$
@@ -67,9 +68,9 @@ do $$ declare f record; begin
     assert has_function_privilege('authenticated', f.oid, 'execute') = (f.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())),
       format('authenticated on %s', f.oid::regprocedure);
   end loop;
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 82,
-    format('%s functions in public, not the 82 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 55,
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 87,
+    format('%s functions in public, not the 87 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 56,
     'a name on the two lists is not a function in public';
 end $$;
 

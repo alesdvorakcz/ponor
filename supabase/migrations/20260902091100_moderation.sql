@@ -23,8 +23,11 @@
 --                          the admin's six new actions, run in Studio and, since #56, through file 13's wrappers — granted to nobody;
 --                          `edit_place` is also the write file 10's `apply_place_edit` goes through
 --   admin_summary()        what waits in the queue, as a mail's subject and text — null when nothing does
---   send_admin_summary()   mails it to the admin through Resend, with pg_net and three Vault secrets;
---                          scheduled every morning at 06:00 UTC where `pg_cron` and `pg_net` are on
+--   send_admin_mail(subject, text)
+--                          one mail to the admin through Resend, with pg_net and three Vault secrets —
+--                          the summary's here, and file 14's warning (#14); false when it sent nothing
+--   send_admin_summary()   mails the summary; scheduled every morning at 06:00 UTC where `pg_cron` and
+--                          `pg_net` are on
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY A SCHEMA OF ITS OWN
@@ -770,8 +773,8 @@ revoke all on function public.reinstate_diver(uuid) from public, anon, authentic
 --
 -- Nothing tells the admin that something waits, so every morning the database mails him how much
 -- does. No server code: `pg_cron` runs `send_admin_summary`, which posts the mail through `pg_net` to
--- the provider's HTTP API, with the addresses and the key in Vault. Both functions are the owner's,
--- like the admin's actions above: granted to nobody.
+-- the provider's HTTP API, with the addresses and the key in Vault. All three functions are the
+-- owner's, like the admin's actions above: granted to nobody.
 
 -- What waits, counted as `review_queue` lists it, so the mail and the queue never disagree: open
 -- reports, places in review and open suggestions, how many of each the word filter flagged, and how
@@ -847,36 +850,33 @@ begin
 end;
 $$;
 
--- The summary, mailed. Nothing to say (null), no Vault, no `pg_net`, or a secret missing or blank:
--- nothing is sent and nothing raises — a project without the provider's key yet runs the job every
--- morning and sends nothing. Otherwise one `net.http_post` to Resend's API, in its shape (from, to,
--- subject, text; the key as a bearer token); another provider changes this function alone. `pg_net`
--- sends after the transaction commits and keeps the answer in `net._http_response` for a while.
+-- One plain mail to the admin, through Resend: the summary below, and file 14's warning. No Vault, no
+-- `pg_net`, or a secret missing or blank: nothing is sent, nothing raises, and the answer is false — a
+-- project without the provider's key yet runs its jobs and sends nothing. Otherwise one
+-- `net.http_post` to Resend's API, in its shape (from, to, subject, text; the key as a bearer token),
+-- and true: handed over, which is not delivered. `pg_net` sends after the transaction commits and keeps
+-- the answer in `net._http_response` for a while. Another provider changes this function alone.
 -- `plpgsql`, so it is created on a project without Vault or `pg_net`: a body finds `vault` and `net`
 -- only when it runs, and it looks for both before it names them. The secrets' names are fixed here:
---   ponor_summary_to      the address the summary goes to
+--   ponor_summary_to      the address the admin's mails go to
 --   ponor_summary_from    the sender, on a domain the provider has verified (`Ponor <…>`)
 --   ponor_mail_api_key    the provider's API key
-create or replace function public.send_admin_summary()
-  returns void
+create or replace function public.send_admin_mail(p_subject text, p_text text)
+  returns boolean
   language plpgsql
   volatile
   security definer
   set search_path = ''
 as $$
 declare
-  v_summary jsonb := public.admin_summary();
   v_to text;
   v_from text;
   v_key text;
 begin
-  if v_summary is null then
-    return;
-  end if;
   if pg_catalog.to_regclass('vault.decrypted_secrets') is null
      or not exists (select 1 from pg_catalog.pg_proc as p join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
                      where n.nspname = 'net' and p.proname = 'http_post') then
-    return;
+    return false;
   end if;
 
   select nullif(btrim(max(s.decrypted_secret) filter (where s.name = 'ponor_summary_to')), ''),
@@ -886,17 +886,36 @@ begin
     from vault.decrypted_secrets as s
    where s.name in ('ponor_summary_to', 'ponor_summary_from', 'ponor_mail_api_key');
   if v_to is null or v_from is null or v_key is null then
-    return;
+    return false;
   end if;
 
   perform net.http_post(
     url := 'https://api.resend.com/emails',
-    body := jsonb_build_object('from', v_from, 'to', v_to, 'subject', v_summary ->> 'subject', 'text', v_summary ->> 'text'),
+    body := jsonb_build_object('from', v_from, 'to', v_to, 'subject', p_subject, 'text', p_text),
     headers := jsonb_build_object('Authorization', 'Bearer ' || v_key, 'Content-Type', 'application/json'));
+  return true;
+end;
+$$;
+
+-- The summary, mailed, when there is one to say.
+create or replace function public.send_admin_summary()
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_summary jsonb := public.admin_summary();
+begin
+  if v_summary is not null then
+    perform public.send_admin_mail(v_summary ->> 'subject', v_summary ->> 'text');
+  end if;
 end;
 $$;
 
 revoke all on function public.admin_summary() from public, anon, authenticated;
+revoke all on function public.send_admin_mail(text, text) from public, anon, authenticated;
 revoke all on function public.send_admin_summary() from public, anon, authenticated;
 
 -- Every morning at 06:00 UTC (07:00 in Prague in winter, 08:00 in summer), only where `pg_cron` and

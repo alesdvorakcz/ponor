@@ -579,13 +579,17 @@ describe('the review queue (#54)', () => {
 });
 
 describe('the daily summary (#57)', () => {
-  it('is scheduled by the one do block in the files, and only where pg_cron and pg_net are both on', () => {
-    // The parsers skip a `do` body (src/testing/migrationSql.ts), so the block is pinned whole here:
-    // a second one, or anything more in this one, fails until somebody reads it.
+  it('is scheduled, like the mail warning (#14), only where pg_cron and pg_net are both on, and no other do block is', () => {
+    // The parsers skip a `do` body (src/testing/migrationSql.ts), so the two blocks are pinned whole
+    // here: a third one, or anything more in either, fails until somebody reads it.
     expect(everywhere.filter((statement) => /^do\b/.test(statement))).toEqual([
       "do $$ begin if exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron') " +
         "and exists (select 1 from pg_catalog.pg_extension where extname = 'pg_net') then " +
         "perform cron.schedule('ponor-admin-summary', '0 6 * * *', 'select public.send_admin_summary()'); " +
+        'end if; end $$',
+      "do $$ begin if exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron') " +
+        "and exists (select 1 from pg_catalog.pg_extension where extname = 'pg_net') then " +
+        "perform cron.schedule('ponor-mail-warning', '*/15 * * * *', 'select public.send_mail_warning()'); " +
         'end if; end $$',
     ]);
   });
@@ -604,8 +608,11 @@ describe('the daily summary (#57)', () => {
     expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('summary'))).toEqual([]);
   });
 
-  it('looks for Vault and pg_net before it names them, and posts once, to Resend, with the three secrets', () => {
-    const body = moderationFn('public.send_admin_summary').body;
+  it('hands what it says to send_admin_mail, which looks for Vault and pg_net before it names them, and posts once, to Resend, with the three secrets', () => {
+    expect(moderationFn('public.send_admin_summary').body).toContain(
+      "public.send_admin_mail(v_summary ->> 'subject', v_summary ->> 'text')",
+    );
+    const body = moderationFn('public.send_admin_mail').body;
     const lookedUp = body.indexOf("pg_catalog.to_regclass('vault.decrypted_secrets') is null");
     const netLookedUp = body.indexOf("where n.nspname = 'net' and p.proname = 'http_post'");
     expect(lookedUp).toBeGreaterThan(-1);
