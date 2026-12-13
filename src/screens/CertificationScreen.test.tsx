@@ -18,6 +18,7 @@ import { useCertifications } from '../db/useCertifications';
 import { confirmDestructive, type DestructiveConfirmation } from '../platform/confirmDestructive';
 import { emptyCertificationNote } from '../domain/certifications';
 import { type Certification } from '../domain/types';
+import { useDiscardGuard, type DiscardGuard } from '../hooks/useDiscardGuard';
 import { setActiveLanguage } from '../i18n';
 import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
@@ -27,6 +28,10 @@ import { themeFor } from '../theme/resolve';
 import CertificationScreen from './CertificationScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+// The question before something half-written is left, at its own seam: `useDiscardGuard.test.tsx` runs it
+// against the real router. What is this screen's is what counts as written, and when it may go freely.
+const mockLeaveFreely = jest.fn();
+jest.mock('../hooks/useDiscardGuard', () => ({ useDiscardGuard: jest.fn(() => mockLeaveFreely) }));
 // The one live read, mocked per module exactly as every other screen test mocks its own: it is
 // a database read, and this screen must be renderable against any wallet without one.
 jest.mock('../db/useCertifications', () => ({ useCertifications: jest.fn() }));
@@ -54,6 +59,8 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(() => ({})),
 }));
 
+/** What the screen last told the guard. */
+const guard = () => (useDiscardGuard as jest.Mock).mock.lastCall![0] as DiscardGuard;
 const mockUseCertifications = useCertifications as jest.Mock;
 const mockCreate = createCertification as jest.Mock;
 const mockUpdate = updateCertification as jest.Mock;
@@ -670,5 +677,40 @@ describe('the page’s acts (#5)', () => {
     for (const word of words) expect([word.props.style].flat(5)).toContain(styles.formFieldNotSet);
     const expires = texts.find((n) => n.children[0] === 'Doesn’t expire')!;
     expect(expires.props.style).toBe(styles.formFieldNotSet);
+  });
+});
+
+// #143: the rail is on this page, so it is one press from any tab.
+describe('leaving it half-written', () => {
+  it('has something to lose once anything is typed, and not before', async () => {
+    const t = await openNew();
+    expect(guard()).toMatchObject({ dirty: false, subject: 'certification', editing: false });
+    await typeInto(t, 'Agency', 'PADI');
+    expect(guard().dirty).toBe(true);
+    await typeInto(t, 'Agency', '');
+    expect(guard().dirty).toBe(false);
+  });
+
+  it('measures a card being edited against the card', async () => {
+    const t = await open(card({ agency: 'PADI', course: 'Rescue Diver' }));
+    expect(guard()).toMatchObject({ dirty: false, editing: true });
+    await typeInto(t, 'Course', 'Divemaster');
+    expect(guard().dirty).toBe(true);
+    await typeInto(t, 'Course', 'Rescue Diver');
+    expect(guard().dirty).toBe(false);
+  });
+
+  it('goes freely once it is written or deleted, and only then', async () => {
+    const t = await openNew();
+    await typeInto(t, 'Agency', 'PADI');
+    mockCreate.mockRejectedValueOnce(new Error('disk'));
+    await press(t, 'Save certification');
+    expect(mockLeaveFreely).not.toHaveBeenCalled();
+    mockLeaveFreely.mockImplementationOnce(() => expect(mockBack).not.toHaveBeenCalled());
+    await press(t, 'Save certification');
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+    mockBack.mockClear();
+    await confirmDelete(await open(card()));
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(2);
   });
 });

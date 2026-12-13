@@ -20,6 +20,7 @@ import {
 import { type Certification } from '../domain/types';
 import { t, useT } from '../i18n';
 import { backToSettings } from '../navigation/leaveScreen';
+import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -107,6 +108,8 @@ function draftFor(certification: Certification | null): CertificationDraft {
   };
 }
 
+const CERTIFICATION_FIELDS: readonly (keyof CertificationFields)[] = ['agency', 'course', 'cardNumber', 'issuedOn', 'expiresOn'];
+
 export interface CertificationScreenProps {
   /**
    * `'create'` writes a new card, `'edit'` writes the one `certificationId` names.
@@ -171,6 +174,14 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
   if (draft.sourceId !== (certification?.id ?? null)) {
     setDraft(draftFor(certification));
   }
+
+  const kept = draftFor(certification);
+  const leaveFreely = useDiscardGuard({
+    // An emptied box holds what an untouched one does.
+    dirty: CERTIFICATION_FIELDS.some((field) => (draft[field] ?? '') !== (kept[field] ?? '')),
+    subject: 'certification',
+    editing: mode === 'edit',
+  });
 
   // The one refusal this screen can state (`certificationRefusal`), under the row it is about
   // — §0.6: "a field error is text, not a field. Muted, trailing, under the row it belongs
@@ -244,6 +255,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
         // Save is a no-op there rather than a write that advances §7's clock over nothing.
         await updateCertification(db, certification.id, refusal.stored);
       }
+      leaveFreely();
       backToSettings();
     } catch {
       setSaveError(saveErrorMessage());
@@ -265,6 +277,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
       // deletion to the diver's other devices. Every read already filters on it, so the card
       // leaves the wallet at once.
       await softDeleteCertification(db, certification.id);
+      leaveFreely();
       backToSettings();
     } catch {
       setDeleteError(deleteErrorMessage());

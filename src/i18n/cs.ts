@@ -957,6 +957,33 @@ export const cs = {
       profile: 'Hloubkový profil',
     },
 
+    /** M3m. *Zahodit* rather than *Smazat*: nothing is being removed from the logbook — what is
+     * half-written was never in it — and the delete dialogs say *Smazat* about rows that really are.
+     * The cancel slot says *Pokračovat v úpravách* rather than *Zrušit*, for the reason the English
+     * pair records: this dialog is reached by pressing something already called *Zrušit*. */
+    discard: {
+      title: {
+        dive: 'Zahodit tento ponor?',
+        site: 'Zahodit tuto lokalitu?',
+        center: 'Zahodit toto centrum?',
+        gear: 'Zahodit tento kus výbavy?',
+        certification: 'Zahodit tuto certifikaci?',
+        report: 'Zahodit toto hlášení?',
+      },
+      body: 'Co jste vyplnili, se neuloží.',
+      editTitle: 'Zahodit změny?',
+      editBody: {
+        dive: 'Ponor zůstane tak, jak byl.',
+        site: 'Lokalita zůstane tak, jak byla.',
+        center: 'Centrum zůstane tak, jak bylo.',
+        gear: 'Kus výbavy zůstane tak, jak byl.',
+        certification: 'Certifikace zůstane tak, jak byla.',
+        report: 'Hlášení zůstane tak, jak bylo.',
+      },
+      confirm: 'Zahodit',
+      keep: 'Pokračovat v úpravách',
+    },
+
     /**
      * Popisky nad odečtem z křivky (`DepthProfile`). *Hloubka* je hloubka v jednom okamžiku
      * křivky, ne maximum ani průměr ponoru — ty mají svoje názvy o jmenný prostor vedle.
@@ -973,17 +1000,6 @@ export const cs = {
       headingNewDive: 'Nový ponor',
       headingEditDive: 'Upravit ponor',
       saveDive: 'Uložit ponor',
-      /** M3m. *Zahodit* rather than *Smazat*: nothing is being removed from the logbook — this
-       * dive was never in it — and the delete dialogs one namespace over say *Smazat* about
-       * rows that really are. The cancel slot says *Pokračovat v úpravách* rather than
-       * *Zrušit*, for the reason the English pair records: this dialog is reached by pressing
-       * something already called *Zrušit*. */
-      discardTitle: 'Zahodit tento ponor?',
-      discardBody: 'Co jste vyplnili, se neuloží.',
-      discardEditTitle: 'Zahodit změny?',
-      discardEditBody: 'Ponor zůstane tak, jak byl.',
-      discardConfirm: 'Zahodit',
-      discardCancel: 'Pokračovat v úpravách',
       /** `{{from}}` is either `#6` or `form.lastDive` below, and both stand in the genitive
        * after *z* — which is why the fallback is written *posledního ponoru* rather than as a
        * nominative phrase this sentence would then govern wrongly. */

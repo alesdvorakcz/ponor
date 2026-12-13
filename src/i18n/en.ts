@@ -1163,6 +1163,44 @@ export const en = {
       gas: 'Gas',
     },
 
+    /**
+     * Leaving something half-written (`useDiscardGuard`: M3m on the dive form, every form since #143),
+     * in the shape every other destructive dialog in this app uses (`detail.deleteTitle`/`deleteBody`,
+     * `certification.*`): the question in the title, what is about to happen underneath.
+     *
+     * **Two pairs, because the true sentence is not the same one.** Leaving a new thing loses
+     * something that has never existed anywhere; leaving an edit loses the changes and the thing stays
+     * as it was. One pair covering both would have to be vague enough to be true of each, and a diver
+     * deciding whether to lose work is exactly who cannot afford a vague sentence.
+     *
+     * *Keep editing* rather than *Cancel* for the cancel slot: this dialog is itself reached by
+     * pressing something called Cancel, and two Cancels in one gesture is a question a diver has to
+     * re-read to answer.
+     */
+    discard: {
+      title: {
+        dive: 'Discard this dive?',
+        site: 'Discard this site?',
+        center: 'Discard this centre?',
+        gear: 'Discard this item?',
+        certification: 'Discard this certification?',
+        report: 'Discard this report?',
+      },
+      body: "What you've filled in won't be saved.",
+      editTitle: 'Discard your changes?',
+      editBody: {
+        dive: 'This dive will stay as it was.',
+        site: 'This site will stay as it was.',
+        center: 'This centre will stay as it was.',
+        gear: 'This item will stay as it was.',
+        certification: 'This certification will stay as it was.',
+        /** Never drawn: a report is sent or it is not, and none is ever edited. */
+        report: 'Your report will stay as it was.',
+      },
+      confirm: 'Discard',
+      keep: 'Keep editing',
+    },
+
     /** §2.2's dive form — its own chrome, its refusals, and what its Site and Centre rows read.
      * Every field label it draws is `field.*` above, shared with the detail it will be read back
      * on. */
@@ -1170,27 +1208,6 @@ export const en = {
       headingNewDive: 'New dive',
       headingEditDive: 'Edit dive',
       saveDive: 'Save dive',
-      /**
-       * M3m's discard confirmation, in the shape every other destructive dialog in this app
-       * uses (`detail.deleteTitle`/`deleteBody`, `certification.*`): the question
-       * in the title, what is about to happen underneath.
-       *
-       * **Two pairs, because the true sentence is not the same one.** Leaving a new dive
-       * loses a dive that has never existed anywhere; leaving an edit loses the changes and
-       * the dive stays as it was. One pair covering both would have to be vague enough to be
-       * true of each, and a diver deciding whether to lose work is exactly who cannot afford
-       * a vague sentence.
-       *
-       * *Keep editing* rather than *Cancel* for the cancel slot: this dialog is itself
-       * reached by pressing something called Cancel, and two Cancels in one gesture is a
-       * question a diver has to re-read to answer.
-       */
-      discardTitle: 'Discard this dive?',
-      discardBody: "What you've filled in won't be saved.",
-      discardEditTitle: 'Discard your changes?',
-      discardEditBody: 'This dive will stay as it was.',
-      discardConfirm: 'Discard',
-      discardCancel: 'Keep editing',
       carriedFrom: 'Carried from {{from}} — clear any of them',
       lastDive: 'your last dive',
       notSet: 'Not set',

@@ -10,12 +10,17 @@ import { usePlaceRow } from '../db/usePlaceRow';
 import { useSuspended } from '../db/useSuspended';
 import { SUPPORT_EMAIL } from '../domain/support';
 import { takeSuggestionSent } from '../domain/suggestion';
+import { useDiscardGuard, type DiscardGuard } from '../hooks/useDiscardGuard';
 import { setActiveLanguage } from '../i18n';
 import { doubleTap } from '../testing/doubleTap';
 import { heldStyleOf } from '../testing/pressableStyleOf';
 import ReportScreen from './ReportScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+// The question before something half-written is left, at its own seam: `useDiscardGuard.test.tsx` runs it
+// against the real router. What is this screen's is what counts as written, and when it may go freely.
+const mockLeaveFreely = jest.fn();
+jest.mock('../hooks/useDiscardGuard', () => ({ useDiscardGuard: jest.fn(() => mockLeaveFreely) }));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
@@ -27,6 +32,8 @@ jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn() }));
 jest.mock('../db/reportQueue', () => ({ queueReport: jest.fn() }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 
+/** What the screen last told the guard. */
+const guard = () => (useDiscardGuard as jest.Mock).mock.lastCall![0] as DiscardGuard;
 const mockAuth = useAuthSession as jest.MockedFunction<typeof useAuthSession>;
 const mockRow = usePlaceRow as jest.MockedFunction<typeof usePlaceRow>;
 const mockRegions = useDiveRegions as jest.MockedFunction<typeof useDiveRegions>;
@@ -236,4 +243,20 @@ it('dims a held Cancel and a held Send report', async () => {
   await fireEvent.press(screen.getByText('Spam or ads'));
   expect(heldStyleOf(screen.getByRole('button', { name: 'Leave without saving' })).opacity).toBe(0.7);
   expect(heldStyleOf(sendButton()).opacity).toBe(0.7);
+});
+
+// #143: the rail is on this page, so it is one press from any tab.
+it('asks before a report with anything in it is left, and not once it is sent', async () => {
+  await render(<ReportScreen kind="site" id="s1" />);
+  expect(guard()).toMatchObject({ dirty: false, subject: 'report' });
+  await fireEvent.changeText(screen.getByLabelText('Note'), 'The pin is in a field.');
+  expect(guard().dirty).toBe(true);
+  await fireEvent.changeText(screen.getByLabelText('Note'), '  ');
+  expect(guard().dirty).toBe(false);
+  await fireEvent.press(screen.getByText('Spam or ads'));
+  expect(guard().dirty).toBe(true);
+  mockLeaveFreely.mockImplementationOnce(() => expect(router.back).not.toHaveBeenCalled());
+  await fireEvent.press(sendButton());
+  expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+  expect(router.back).toHaveBeenCalledTimes(1);
 });

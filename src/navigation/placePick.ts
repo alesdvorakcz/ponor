@@ -124,3 +124,12 @@ export function forgetPlacePick(token: string): void {
   requests.delete(token);
   settled.add(token);
 }
+
+/**
+ * Whether the request behind a token has been answered or dropped. *New dive site* asks it when
+ * something would close it: *Use this site* on a near-match's page closes the half-written page under
+ * it, and the site that was chosen is the diver's answer about what they had typed (#143).
+ */
+export function placePickSettled(token: string): boolean {
+  return settled.has(token);
+}
