@@ -49,8 +49,12 @@ it('imports a dive and its profile together', async () => {
 it('asks for room before it writes each dive (#151)', async () => {
   // A whole logbook can land in one import; in Safari each dive waits for the room it may need.
   const makeRoom = jest.spyOn(room, 'makeRoom');
-  await importFiles(db, [file('a.json', fixtureBytes('suunto-d5')), file('b.json', fixtureBytes('suunto-d5-no-transmitter'))]);
-  expect(makeRoom).toHaveBeenCalledTimes(2);
+  try {
+    await importFiles(db, [file('a.json', fixtureBytes('suunto-d5')), file('b.json', fixtureBytes('suunto-d5-no-transmitter'))]);
+    expect(makeRoom).toHaveBeenCalledTimes(2);
+  } finally {
+    makeRoom.mockRestore();
+  }
 });
 
 it('skips a dive it already has, and never overwrites the diver’s edits', async () => {

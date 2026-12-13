@@ -9,3 +9,11 @@
 export function makeRoom(): Promise<void> {
   return Promise.resolve();
 }
+
+/**
+ * Whether room is being made right now (#151), which a read in the browser waits on (`readAll.web.ts`).
+ * Never on a phone.
+ */
+export function roomBeingMade(): Promise<void> | null {
+  return null;
+}

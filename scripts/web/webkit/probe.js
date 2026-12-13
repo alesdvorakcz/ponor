@@ -2,7 +2,10 @@
 // measures; it changes nothing the app does. It keeps `window.__probe`:
 //   · gaps     — the main thread late by over 50 ms for a 50 ms timer, and when
 //   · sync     — every synchronous expo-sqlite call (posted to the worker, answer decoded), by
-//                statement; `lost` is a call that never answered (expo-sqlite throws after 15 s)
+//                statement; `lost` is a call that never answered (expo-sqlite throws after 15 s).
+//                A call's own answer is the first text decoded within 15 s of the post: while it
+//                waits the main thread runs nothing else, so nothing else can decode first. A call
+//                still open at 15 s was given up, whatever is decoded after (a fetch body, say).
 //   · rpc      — each call to the backend's RPCs and auth, when it left and when it was answered
 //   · storage  — navigator.storage.estimate() every 2 s; WebKit counts granted capacity in it
 //   · appText  — when the app's root first held text; errors — console errors and warnings
@@ -69,6 +72,8 @@
   Object.defineProperty(ProbeSAB, Symbol.hasInstance, { value: (x) => x instanceof RealSAB });
   globalThis.SharedArrayBuffer = ProbeSAB;
 
+  // expo-sqlite's SYNC_OPERATION_TIMEOUT_MS: a call not answered by then has thrown.
+  const GIVEN_UP_MS = 15000;
   let pending = null;
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (msg, ...rest) {
@@ -92,6 +97,11 @@
   const decode = TextDecoder.prototype.decode;
   TextDecoder.prototype.decode = function (...args) {
     const out = decode.apply(this, args);
+    if (pending && now() - pending.t >= GIVEN_UP_MS) {
+      // Not this call's answer: it was given up at its deadline, and this decode is someone else's.
+      P.sync.lost.push([Math.round(pending.t), Math.round(now() - pending.t), pending.key]);
+      pending = null;
+    }
     if (pending) {
       const d = now() - pending.t;
       const s = P.sync;

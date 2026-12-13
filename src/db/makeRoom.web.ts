@@ -1,5 +1,5 @@
 import { databaseWhenOpen } from './client.web';
-import type { makeRoom as nativeMakeRoom } from './makeRoom';
+import type { makeRoom as nativeMakeRoom, roomBeingMade as nativeRoomBeingMade } from './makeRoom';
 
 /**
  * **The browser's room for the writes that follow** (#151).
@@ -27,7 +27,15 @@ import type { makeRoom as nativeMakeRoom } from './makeRoom';
  * follows still runs and reports its own failure if it has one. Failing here would turn the one into
  * the other, and stop an import or a pull over a call that wrote nothing.
  */
-export async function makeRoom(): Promise<void> {
+export function makeRoom(): Promise<void> {
+  const asked = askForRoom();
+  // Registered first, so it runs before anything waiting on `roomBeingMade` hears the answer.
+  inFlight.add(asked);
+  void asked.then(() => inFlight.delete(asked));
+  return asked;
+}
+
+async function askForRoom(): Promise<void> {
   try {
     const database = await databaseWhenOpen();
     await database.execAsync('SELECT 1');
@@ -36,7 +44,28 @@ export async function makeRoom(): Promise<void> {
   }
 }
 
+/** The calls that are out, each settled only once the worker has answered it (never rejected). */
+const inFlight = new Set<Promise<void>>();
+
+/**
+ * **Whether room is being made right now, and when it will be done** (the review of PR #164). While
+ * the worker takes room it needs the main thread, so the main thread must not start a synchronous
+ * call meanwhile: that call would wait on the worker, the worker on the main thread, and Safari would
+ * sit for 15 s again. Every whole-table read waits on this (`readAll.web.ts`), and so every live read
+ * does, which is what runs on its own during a pull, on a change or a timer. A synchronous call made
+ * some other way in that moment, a save pressed while room is being made, is not held (DESIGN.md §9).
+ *
+ * `null` when nothing is out. Otherwise a promise that settles, never rejects, once every call out
+ * now has been answered; ask again then, since another may have started.
+ */
+export function roomBeingMade(): Promise<void> | null {
+  if (inFlight.size === 0) return null;
+  return Promise.all(inFlight).then(() => undefined);
+}
+
 type Assert<T extends true> = T;
 
-/** The browser's call is the phone's, as `WebReadAllMatchesNative` proves for `readAll`. */
-export type WebMakeRoomMatchesNative = Assert<typeof makeRoom extends typeof nativeMakeRoom ? true : false>;
+/** The browser's calls are the phone's, as `WebReadAllMatchesNative` proves for `readAll`. */
+export type WebMakeRoomMatchesNative = Assert<
+  [typeof makeRoom, typeof roomBeingMade] extends [typeof nativeMakeRoom, typeof nativeRoomBeingMade] ? true : false
+>;
