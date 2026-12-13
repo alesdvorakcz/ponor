@@ -235,3 +235,40 @@ describe('the browser tab’s icon', () => {
     expect(inks).toContain(hex(tokens.dark.fg).join(','));
   });
 });
+
+// **The picture and the fonts the two mails load** (#14). A mail program fetches them from the web
+// app, which serves `public/` as it stands, so they are committed copies, and nothing would fail if
+// one fell behind its source.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- a CommonJS build helper
+const { renderMailIconPng } = require('../../scripts/renderMailIcon.cjs') as {
+  renderMailIconPng: (markSvg: string) => Promise<Buffer>;
+};
+
+describe('what the mails load from ponor.app/mail/', () => {
+  const root = path.join(__dirname, '..', '..');
+  const mail = path.join(root, 'public', 'mail');
+
+  it('is the app icon’s mark as it renders now, on its own rounded tile', async () => {
+    const committed = await sharp(path.join(mail, 'icon.png')).raw().toBuffer({ resolveWithObject: true });
+    const rendered = await sharp(await renderMailIconPng(fs.readFileSync(path.join(root, 'assets', 'mark.svg'), 'utf8')))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(committed.info).toEqual(rendered.info);
+    // Three times the 44 points the mails draw it at.
+    expect([committed.info.width, committed.info.height]).toEqual([132, 132]);
+    const diffs = Array.from(committed.data, (value, i) => Math.abs(value - (rendered.data[i] ?? 0)));
+    expect(Math.max(...new Set(diffs))).toBeLessThanOrEqual(48);
+    expect(diffs.reduce((sum, d) => sum + d, 0) / diffs.length).toBeLessThan(1);
+    const pixel = (x: number, y: number) => [...committed.data.subarray((y * 132 + x) * 4, (y * 132 + x) * 4 + 4)];
+    expect(pixel(0, 0)[3]).toBe(0);
+    expect(pixel(66, 2)).toEqual([...[1, 3, 5].map((at) => parseInt(tokens.dark.bg.slice(at, at + 2), 16)), 255]);
+  });
+
+  it.each([
+    ['Archivo-Regular.ttf', '400Regular/Archivo_400Regular.ttf'],
+    ['Archivo-SemiBold.ttf', '600SemiBold/Archivo_600SemiBold.ttf'],
+  ])('%s is the face the app ships', (copy, source) => {
+    const shipped = fs.readFileSync(path.join(root, 'node_modules', '@expo-google-fonts', 'archivo', source));
+    expect(fs.readFileSync(path.join(mail, copy)).equals(shipped)).toBe(true);
+  });
+});

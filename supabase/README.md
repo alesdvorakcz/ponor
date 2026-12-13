@@ -1855,8 +1855,8 @@ section twice (the second paste changed nothing), and the queries answered as ab
 since the throwaway has no `pg_cron`. On a project with the section pasted without file 12 the first answered
 `false, true`. The schema afterwards is the one a fresh install of the files gives, and `supabase/tests/mail.sql`
 then passed on it. **The trigger and the mails' language were tried on Supabase's own auth server too**, in a
-container (`supabase/gotrue` v2.199.0, with a mail catcher in Resend's place), with the trigger created by a role
-that, like the SQL editor's, does not own `auth.users`: each mail was counted once and a repeat again, the
+container (`supabase/gotrue` v2.199.0, with a mail catcher in Resend's place and this directory's two mails and
+subjects as its templates), with file 14 pasted by a role that, like the SQL editor's, does not own `auth.users`: each mail was counted once and a repeat again, the
 subject and the text followed the redirect, both links came back and signed in, a refused mail left no account
 and no count, and with the count broken or locked a sign-up still went through. What neither can settle is
 whether the hosted auth server reports a refused mail or sends in the background, where a refused one reads as

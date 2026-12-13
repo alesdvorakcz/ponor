@@ -5,27 +5,14 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const require = createRequire(import.meta.url);
-const { tokens, depthScale } = require('../src/theme/tokens.js');
+const { tokens } = require('../src/theme/tokens.js');
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const svgTemplate = fs.readFileSync(path.join(root, 'assets', 'mark.svg'), 'utf8');
 
-// mark.svg's gradient stops are {{depth-N}} placeholders standing in for
-// depthScale.dark[N - 1] (N = 1-based band number, matching the band
-// numbering documented in tokens.js), so tokens.js stays the one source of
-// colour. Fail loudly on a bad placeholder rather than let "{{...}}" reach
-// an icon as a literal, silently-broken paint value.
-const svgText = svgTemplate.replace(/\{\{depth-(\d+)\}\}/g, (placeholder, band) => {
-  const value = depthScale.dark[Number(band) - 1];
-  if (value === undefined) {
-    throw new Error(`${placeholder} in assets/mark.svg has no matching depthScale.dark token`);
-  }
-  return value;
-});
-const stray = svgText.match(/\{\{[^}]*\}\}/);
-if (stray) {
-  throw new Error(`assets/mark.svg has an unresolved placeholder: ${stray[0]}`);
-}
+// Its colours go in from tokens.js, and a bad placeholder stops the build (`paintMark.cjs`).
+const { paintMark } = require('./paintMark.cjs');
+const svgText = paintMark(svgTemplate);
 const svg = Buffer.from(svgText);
 
 /**
@@ -210,6 +197,17 @@ const { renderFaviconPng } = require('./renderFavicon.cjs');
 const favicon = await renderFaviconPng(fs.readFileSync(path.join(root, 'assets', 'tab-mark.svg'), 'utf8'));
 fs.writeFileSync(path.join(out, 'favicon.png'), favicon);
 console.log(`wrote assets/images/favicon.png (${(await sharp(favicon).metadata()).width}px)`);
+
+// What the two auth mails load from the web app (#14): the icon on its own tile, and the two faces of
+// Archivo they are set in, copied so that a mail program finds them at an address that never moves.
+const { renderMailIconPng } = require('./renderMailIcon.cjs');
+const mail = path.join(root, 'public', 'mail');
+fs.mkdirSync(mail, { recursive: true });
+fs.writeFileSync(path.join(mail, 'icon.png'), await renderMailIconPng(svgTemplate));
+const archivo = path.join(root, 'node_modules', '@expo-google-fonts', 'archivo');
+fs.copyFileSync(path.join(archivo, '400Regular', 'Archivo_400Regular.ttf'), path.join(mail, 'Archivo-Regular.ttf'));
+fs.copyFileSync(path.join(archivo, '600SemiBold', 'Archivo_600SemiBold.ttf'), path.join(mail, 'Archivo-SemiBold.ttf'));
+console.log('wrote public/mail/icon.png, Archivo-Regular.ttf and Archivo-SemiBold.ttf');
 
 const targets = [
   // Full-bleed store and home-screen icon.
