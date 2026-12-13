@@ -1776,6 +1776,25 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     expect(mockSyncRequest).toHaveBeenCalledTimes(1);
   });
 
+  // Seen in a browser (#173): the reset was asked for here, its link signed another tab in, and this
+  // tab's cycle turned the account away. The screen went on saying *Check your email*, and the way out
+  // the other tab sends the diver here for was nowhere.
+  it('says a refusal in place of *Check your email*, which the link has already answered', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'petr@example.com');
+    await pressControl(t, 'Forgot password?');
+    expect(screenText(t)).toContain('Check your email');
+
+    await act(async () => setAuthLinkState({ kind: 'refused', previous: JANA, pending: 1, email: 'petr@example.com', recovery: false }));
+    expect(screenText(t)).not.toContain('Check your email');
+    expect(screenText(t)).toContain('Not signed in: 1 change in the logbook of jana@example.com hasn’t been sent.');
+    expect(buttonLabels(t)).toContain('Remove it from this phone');
+    // And not again once the refusal is dropped, which typing in the form does.
+    await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
+    expect(screenText(t)).not.toContain('Check your email');
+  });
+
   /**
    * A sync cycle that refuses a session tells this screen the way a link does (`onRefused`,
    * cloud/syncEngine.ts) — a sign-in whose own claim never answered, a sign-in the app was closed

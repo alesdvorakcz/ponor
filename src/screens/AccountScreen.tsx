@@ -376,6 +376,12 @@ export default function AccountScreen() {
   // The address a reset mail went to — the reset's own "check your email" state, the
   // confirmation's twin.
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
+  // A refusal (#115) is the answer to the mail this screen was waiting for, so it is done waiting: the
+  // sentence and the way out stand over the form, which *Check your email* would hide (#173).
+  if (link.kind === 'refused' && (confirmationSentTo !== null || resetSentTo !== null)) {
+    setConfirmationSentTo(null);
+    setResetSentTo(null);
+  }
   // True while New account has a card in place of its form (#14): today's mails are used up, so no
   // account could be confirmed. When it turns, and why a form in use is never taken, is the hook's;
   // what it needs told is whether this form has been typed in since the switch to its mode.
