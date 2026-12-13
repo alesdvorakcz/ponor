@@ -31,7 +31,7 @@ import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
-import { makeStyles } from '../theme/styles';
+import { makeStyles, screenBottomInset } from '../theme/styles';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { useWindowLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
@@ -1262,6 +1262,14 @@ describe('the sheet of a place you have not dived', () => {
     const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
     const words = sheet?.queryAll((n) => n.type === 'Text').map((n) => n.children.join('')) ?? [];
     expect(words).toEqual([unnamedSite(), 'Close', 'Site page']);
+  });
+
+  // Found on the simulator: the line and the way to the page lay under the tab bar.
+  it('ends above the tab bar, whose room is the screen’s bottom inset', async () => {
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
+    expect(StyleSheet.flatten(sheet?.props.style).paddingBottom).toBe(screenBottomInset(0));
   });
 
   it('gives its place to the next mark pressed, whatever its kind', async () => {

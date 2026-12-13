@@ -52,7 +52,8 @@ export function PlaceSheet({
   children?: ReactNode;
 }) {
   const styles = makeStyles(scheme);
-  const listed = children !== undefined && children !== null;
+  // A caller's `cond && <List />` hands in `false` for no list.
+  const listed = Boolean(children);
   return (
     <View style={[styles.mapSheetPlace, card && styles.mapCardPlace]} pointerEvents="box-none">
       <View style={[styles.mapSheet, card && styles.mapCard, !listed && { paddingBottom: footInset }]} onLayout={onLayout}>
