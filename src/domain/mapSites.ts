@@ -1,4 +1,5 @@
 import { diveSiteLabel } from '../format/display';
+import { distanceKm } from './geo';
 import { catalogueSiteIdentity } from './siteIdentity';
 import { type Dive } from './types';
 
@@ -458,6 +459,10 @@ export function regionContains(region: MapRegion, point: MapPoint): boolean {
   return Math.abs(normaliseLongitude(point.longitude - region.longitude)) <= halfLongitude;
 }
 
+/** How many of the nearest marks a map reaches for, around a diver (`aroundRegion`) and for a kind
+ * switched on (`refitRegion`): enough to choose from, few enough to stay near. */
+export const NEAREST_MARKS = 10;
+
 /**
  * **Where the camera must go when a filter has just been switched ON, or `null` to leave it
  * exactly where it is** (M3l, DESIGN.md §3).
@@ -494,25 +499,24 @@ export function regionContains(region: MapRegion, point: MapPoint): boolean {
  *
  * ── Where it moves to ─────────────────────────────────────────────────────────────────────
  *
- * **`regionFor` over everything drawn**, the rule that frames the diver's own places when the map
- * opens, and not a frame around the arriving kind alone. Framing only the arrival would carry the
- * diver away from their own dives to somewhere they did not ask to be; framing the lot is the one
- * answer under which *nothing that is drawn is off-frame*, which is the property the defect broke.
- * The cost is stated rather than hidden: a catalogue row on the other side of the world zooms the
- * map out until every mark is a speck. That is still strictly more than the screen said before,
- * and the alternative is a header counting rows the map refuses to show.
+ * **As far as the ten nearest of what arrived, with the middle of the map kept in view.** The map
+ * opens out from where the diver is reading it, and no further than it must. It used to frame
+ * everything drawn, so that nothing on the map was off it; since #158 the whole catalogue is among what
+ * is drawn, and that frame was the world at every such switch, whatever had been pressed (review of PR
+ * #187).
  *
  * `camera` may be `null` — a map that has not reported a region yet, which includes the frame
  * where one is drawn for the first time. Nothing is refitted then, and nothing needs to be: a map
  * that has just mounted stands where it was told to open.
  */
-export function refitRegion(
-  camera: MapRegion | null,
-  arriving: readonly MapPoint[],
-  drawn: readonly MapPoint[],
-): MapRegion | null {
+export function refitRegion(camera: MapRegion | null, arriving: readonly MapPoint[]): MapRegion | null {
   if (camera === null) return null;
   if (arriving.length === 0) return null;
   if (arriving.some((point) => regionContains(camera, point))) return null;
-  return regionFor(drawn);
+  const nearest = arriving
+    .map((point) => ({ point, away: distanceKm(camera, point) }))
+    .sort((a, b) => a.away - b.away)
+    .slice(0, NEAREST_MARKS)
+    .map(({ point }) => point);
+  return regionFor([camera, ...nearest]);
 }

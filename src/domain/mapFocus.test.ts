@@ -1,6 +1,5 @@
 import { dive } from './diveFixture';
-import { cameraRise, clearOf, focusRegion, focusTarget, riseFor, type FocusSources } from './mapFocus';
-import { projectPoint } from './mapLabels';
+import { focusRegion, focusTarget, riseFor, type FocusSources } from './mapFocus';
 import { groupDivesByPlace, regionContains, sitesWithoutYourMark } from './mapSites';
 import { type DiveCenter, type DiveSite } from './types';
 
@@ -260,78 +259,8 @@ describe('focusRegion', () => {
   });
 });
 
-/**
- * **A pressed mark comes out from under the sheet it opened** (#158). Every claim is read through
- * `projectPoint`, the same projection the names are placed with: where the mark stands on the map
- * afterwards, not which numbers the region holds.
- */
-describe('clearOf', () => {
-  const SIZE = { width: 393, height: 691 };
-  const CAMERA = { latitude: 43, longitude: 16, latitudeDelta: 0.25, longitudeDelta: 0.2 };
-  /** The phone's sheet: the whole width, 300 up from the map's bottom edge. */
-  const SHEET = { height: 300, left: 0, right: 393 };
-  const LOW = { latitude: 42.9, longitude: 16.03 };
-
-  it('moves nothing for a mark that already stands clear', () => {
-    expect(projectPoint({ latitude: 43.02, longitude: 16 }, CAMERA, SIZE).y).toBeLessThan(345);
-    expect(clearOf({ latitude: 43.02, longitude: 16 }, CAMERA, SIZE, SHEET)).toBeNull();
-  });
-
-  it('brings a covered mark just clear, and moves the map straight up', () => {
-    const before = projectPoint(LOW, CAMERA, SIZE);
-    expect(before.y).toBeGreaterThan(691 - 300);
-    const moved = clearOf(LOW, CAMERA, SIZE, SHEET);
-    if (moved === null) throw new Error('clearOf moved nothing');
-    const after = projectPoint(LOW, moved, SIZE);
-    expect(after.y).toBeCloseTo(691 - 300 - 44, 0);
-    expect(after.x).toBeCloseTo(before.x, 6);
-    expect(moved.longitudeDelta).toBe(CAMERA.longitudeDelta);
-  });
-
-  it('counts a mark whose halo is under the sheet as covered', () => {
-    const edge = { latitude: 42.991, longitude: 16 };
-    const y = projectPoint(edge, CAMERA, SIZE).y;
-    expect(y).toBeLessThan(391);
-    expect(y).toBeGreaterThan(391 - 44);
-    expect(clearOf(edge, CAMERA, SIZE, SHEET)).not.toBeNull();
-  });
-
-  it('leaves a mark beside a card alone, and frees one behind it', () => {
-    const wide = { width: 1060, height: 690 };
-    const camera = { latitude: 43, longitude: 16, latitudeDelta: 0.3, longitudeDelta: 0.6 };
-    const card = { height: 324, left: 24, right: 396 };
-    expect(clearOf({ latitude: 42.9, longitude: 16.1 }, camera, wide, card)).toBeNull();
-    const behind = { latitude: 42.9, longitude: 15.85 };
-    const moved = clearOf(behind, camera, wide, card);
-    if (moved === null) throw new Error('clearOf moved nothing');
-    expect(projectPoint(behind, moved, wide).y).toBeLessThan(690 - 324 - 40);
-  });
-
-  it('finds a mark on the other side of 180°', () => {
-    const camera = { latitude: -16.8, longitude: 179.95, latitudeDelta: 0.5, longitudeDelta: 0.4 };
-    const taveuni = { latitude: -16.95, longitude: -179.98 };
-    const moved = clearOf(taveuni, camera, SIZE, SHEET);
-    if (moved === null) throw new Error('clearOf moved nothing');
-    expect(moved.latitude).toBeLessThan(camera.latitude);
-    expect(moved.longitude).toBe(camera.longitude);
-  });
-
-  it('says nothing about a map that has not been laid out', () => {
-    expect(clearOf(LOW, CAMERA, { width: 0, height: 0 }, SHEET)).toBeNull();
-  });
-});
-
-// Measured on the simulator: under the tab bar (83) a mark came out 42 pt further than it had to.
-describe('cameraRise', () => {
-  it('is half the bottom inset on Apple Maps, and nothing elsewhere', () => {
-    expect(cameraRise('ios', 83)).toBe(41.5);
-    expect(cameraRise('android', 24)).toBe(0);
-    expect(cameraRise('web', 0)).toBe(0);
-  });
-});
-
-/** The arithmetic both maps share: the browser's is asked in its own pixels (review of #158), because
- * the region it reports has the middle of its latitudes in it and not the latitude of its middle. */
+/** **A pressed mark comes out from under the sheet it opened** (#158): the arithmetic both maps share.
+ * Each is asked for the mark's point in its own pixels, so nothing here is about a camera. */
 describe('riseFor', () => {
   const SIZE = { width: 390, height: 560 };
   const SHEET = { height: 210, left: 0, right: 390 };
@@ -339,6 +268,19 @@ describe('riseFor', () => {
   it('is how far up a covered mark has to go to stand 44 clear', () => {
     expect(riseFor({ x: 200, y: 364 }, SIZE, SHEET)).toBe(364 - (560 - 210 - 44));
     expect(riseFor({ x: 200, y: 310 }, SIZE, SHEET)).toBe(4);
+  });
+
+  it('counts a mark whose halo is under the sheet as covered', () => {
+    expect(riseFor({ x: 200, y: 340 }, SIZE, SHEET)).toBe(34);
+  });
+
+  // Review of PR #187: a mark the diver had left a country behind brought the map back with it.
+  it('is nothing for a mark that is not on the map, past any of its edges', () => {
+    expect(riseFor({ x: 200, y: 580 }, SIZE, SHEET)).toBeGreaterThan(0);
+    expect(riseFor({ x: 200, y: 583 }, SIZE, SHEET)).toBe(0);
+    expect(riseFor({ x: 200, y: 4000 }, SIZE, SHEET)).toBe(0);
+    expect(riseFor({ x: -23, y: 500 }, SIZE, SHEET)).toBe(0);
+    expect(riseFor({ x: 413, y: 500 }, SIZE, SHEET)).toBe(0);
   });
 
   it('is nothing for a mark that is clear, beside a card, or on a map with no size', () => {

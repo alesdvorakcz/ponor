@@ -1,5 +1,5 @@
-import { type ReactNode } from 'react';
-import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useRef, type ReactNode } from 'react';
+import { Pressable, Text, View, type LayoutRectangle } from 'react-native';
 
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
@@ -23,8 +23,10 @@ import { type ColorScheme } from '../theme/tokens';
  *  · `children`: that list. It brings its own foot, so `footInset` is only for a sheet without one.
  *
  * It stands over the bottom of the map and never takes more than half of it (`mapSheet`); in a wide
- * window it is a card in the corner (`card`, #143). `onLayout` is how the screen learns how much of
- * the map it covers. Give it a `key` of its place, or the next place's sheet would not report.
+ * window it is a card in the corner (`card`, #143). `onStand` is how the screen learns how much of the
+ * map it covers: **once, when the sheet first stands** (review of PR #187). A window turned on its side or
+ * a dive arriving by a sync lays it out again, and by then the map may be where the diver put it. Give it
+ * a `key` of its place, or the next place's sheet would not report.
  */
 export function PlaceSheet({
   scheme,
@@ -36,7 +38,7 @@ export function PlaceSheet({
   action,
   footInset,
   onClose,
-  onLayout,
+  onStand,
   children,
 }: {
   scheme: ColorScheme;
@@ -48,15 +50,23 @@ export function PlaceSheet({
   action: ReactNode;
   footInset: number;
   onClose: () => void;
-  onLayout: (event: LayoutChangeEvent) => void;
+  onStand: (layout: LayoutRectangle) => void;
   children?: ReactNode;
 }) {
   const styles = makeStyles(scheme);
   // A caller's `cond && <List />` hands in `false` for no list.
   const listed = Boolean(children);
+  const stood = useRef(false);
   return (
     <View style={[styles.mapSheetPlace, card && styles.mapCardPlace]} pointerEvents="box-none">
-      <View style={[styles.mapSheet, card && styles.mapCard, !listed && { paddingBottom: footInset }]} onLayout={onLayout}>
+      <View
+        style={[styles.mapSheet, card && styles.mapCard, !listed && { paddingBottom: footInset }]}
+        onLayout={(event) => {
+          if (stood.current) return;
+          stood.current = true;
+          onStand(event.nativeEvent.layout);
+        }}
+      >
         <View style={styles.mapSheetHeader}>
           <Text style={styles.mapSheetTitle}>{name}</Text>
           {/* §0.6's one treatment for leaving, shared with the dive detail's back control and the form's

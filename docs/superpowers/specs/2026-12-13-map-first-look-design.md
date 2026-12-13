@@ -66,7 +66,8 @@ while the rule applies.
 Decided once per mount, when the dives, the sites and the stored layers have been read. In order:
 
 1. a focus, as today, always with room for its sheet, since every mark opens one now;
-2. the diver's own places, framed as today (`regionFor`), whichever layers are on;
+2. the diver's own places, framed as today (`regionFor`), whichever layers are on, opened out as far as the ten nearest marks
+   when none of those drawn is there;
 3. around the diver, if the position is known within two seconds;
 4. the opening view.
 
@@ -117,7 +118,8 @@ A centre's line is the country by name and the address.
 
 **A mark under its sheet is brought out.** When the sheet has been laid out, the screen hands the map the area it covers
 (`DiveMapHandle.reveal`), and the map moves up just enough for the mark and its halo to stand clear. A mark already clear
-moves nothing. `clearOf`, a pure function in `domain/mapFocus.ts`, works it out, and both platforms' maps use it.
+moves nothing. `riseFor`, a pure function in `domain/mapFocus.ts`, works out how far, and both platforms' maps hand it the
+mark's point in their own pixels. Once for each sheet, as it opens.
 
 In a wide window the sheet is the card in the corner, as the diver's own is now (#143).
 
@@ -129,7 +131,7 @@ In a wide window the sheet is the card in the corner, as the diver's own is now 
 
 ## Checks
 
-- Unit tests for each pure function: `aroundRegion`, the opening order, the centres' step, `clearOf`, `formatSiteGlance`, the
+- Unit tests for each pure function: `aroundRegion`, the opening order, the centres' step, `riseFor`, `formatSiteGlance`, the
   stored layers, the download's three answers. Screen tests for each row of the issue's *Done when*.
 - **On the iPhone simulator**, dark and light, English and Czech: no dives without and with the location allowed (Prague,
   Hurghada), with dives, a first download from an erased app, one with the network off, every kind of sheet, a mark low on the

@@ -175,7 +175,7 @@ export interface DiveMapHandle {
   moveTo: (region: MapRegion) => void;
   /**
    * Move just enough that a place stands clear of what covers the map's bottom, and not at all when it
-   * does (#158, `clearOf`). A verb of its own rather than a region from the screen, because only the
+   * does (#158, `riseFor`). A verb of its own rather than a region from the screen, because only the
    * map knows how big it is and where the camera rests this moment.
    */
   reveal: (point: MapPoint, covered: Covered) => void;

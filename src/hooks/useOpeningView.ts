@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 
 import { aroundRegion, openingView } from '../domain/mapOpening';
-import { regionFor, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { refitRegion, regionFor, type MapPoint, type MapRegion } from '../domain/mapSites';
 import { grantedPosition } from '../platform/location';
 
 /**
@@ -51,4 +51,14 @@ export function useOpeningView({
   }, [looking]);
 
   return view;
+}
+
+/**
+ * **That view opened out as far as the nearest marks, when not one of them is in it** (review of PR #187):
+ * centres alone, over a bay without one. The map leaves the screen with the last kind switched off, so
+ * the press that brings it back has no map to move (M3l), and this is what reaches what was pressed.
+ * `settled` is false while the marks are still landing.
+ */
+export function useReachingView(view: MapRegion | null, marks: readonly { point: MapPoint }[], settled: boolean): MapRegion | null {
+  return useMemo(() => (settled ? (refitRegion(view, marks.map((mark) => mark.point)) ?? view) : view), [view, marks, settled]);
 }

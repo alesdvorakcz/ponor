@@ -44,6 +44,13 @@ const { View } = require('react-native');
 // "is this mark visible" remains a question only the simulator can answer. `MapScreen` does not
 // lean on the callback a real map would send after its own move — it records the destination when
 // it issues the command — which is why leaving that out costs nothing here.
+// **Pixels are refused unless a test supplies them** (#158). A map can be asked where a coordinate is on
+// it (`pointForCoordinate`) and what lies under a point, and the app moves a mark out of its sheet by
+// the answers. This stand-in has none, so it says so; a test about that move sets `__pixels.map` to a
+// projection of its own, `{ point(coordinate, camera), coordinate(point, camera) }`, and clears it after.
+const pixels = { map: null };
+const ask = (answer) => (pixels.map === null ? Promise.reject(new Error('This map has no pixels.')) : Promise.resolve(answer(pixels.map)));
+
 const MapView = React.forwardRef(function MapView(props, ref) {
   // **`initialRegion` is read once and every later value of it is ignored** — the real prop's
   // whole nature, and the fact the M3l defect was made of, so a stand-in that re-read it on every
@@ -53,7 +60,18 @@ const MapView = React.forwardRef(function MapView(props, ref) {
   // The duration is dropped rather than forwarded to `setCamera`: nothing here animates, and a
   // React setter reads a second argument as nothing at all — so passing it on would be a line
   // that looks like it does something.
-  React.useImperativeHandle(ref, () => ({ animateToRegion: (region) => setCamera(region) }), []);
+  const now = camera ?? opened.current;
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      animateToRegion: (region) => setCamera(region),
+      animateCamera: ({ center, altitude }) => setCamera({ ...now, ...center, altitude }),
+      getCamera: () => Promise.resolve({ center: { latitude: now.latitude, longitude: now.longitude }, altitude: 1000, heading: 0, pitch: 0 }),
+      pointForCoordinate: (coordinate) => ask((map) => map.point(coordinate, now)),
+      coordinateForPoint: (point) => ask((map) => map.coordinate(point, now)),
+    }),
+    [now],
+  );
   const settled = (region, details) => {
     setCamera(region);
     if (props.onRegionChangeComplete) props.onRegionChangeComplete(region, details);
@@ -61,7 +79,7 @@ const MapView = React.forwardRef(function MapView(props, ref) {
   return React.createElement(View, {
     ...props,
     onRegionChangeComplete: settled,
-    __camera: camera ?? opened.current,
+    __camera: now,
   });
 });
 
@@ -77,4 +95,5 @@ module.exports = {
   MapMarker: Marker,
   PROVIDER_DEFAULT: undefined,
   PROVIDER_GOOGLE: 'google',
+  __pixels: pixels,
 };

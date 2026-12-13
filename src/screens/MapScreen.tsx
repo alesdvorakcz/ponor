@@ -2,12 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, type Href } from 'expo-router';
 import {
   FlatList,
-  Platform,
   Pressable,
   Text,
   View,
   useColorScheme,
-  type LayoutChangeEvent,
+  type LayoutRectangle,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -48,7 +47,6 @@ import {
   type MapSite,
 } from '../domain/mapSites';
 import {
-  cameraRise,
   focusRegion,
   focusTarget,
   type FocusMarkKind,
@@ -76,7 +74,7 @@ import {
   unnamedSite,
 } from '../format/display';
 import { useForegroundReturn } from '../hooks/useForegroundReturn';
-import { useOpeningView } from '../hooks/useOpeningView';
+import { useOpeningView, useReachingView } from '../hooks/useOpeningView';
 import { leaveTo } from '../navigation/leaveScreen';
 import { mapFocusOrigin } from '../navigation/mapFocusLink';
 import { locationPermission } from '../platform/locationPermission';
@@ -620,7 +618,10 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   // deciding again would take the map off the screen and put it back somewhere else.
   const [drawnOn, setDrawnOn] = useState<MapRegion | null>(null);
   if (drawnOn === null && opensOn !== null) setDrawnOn(opensOn);
-  const region = marks.length > 0 || filling ? (opensOn ?? drawnOn) : null;
+  const start = opensOn ?? drawnOn;
+  // Not while the catalogue is on its way: its first places are not the nearest ones.
+  const reaching = useReachingView(start, marks, !filling);
+  const region = marks.length > 0 || filling ? reaching : null;
 
   /**
    * ── Switching a kind on must not leave it off-frame (M3l) ──────────────────────────────────
@@ -658,8 +659,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     camera.current = settled;
   }, []);
   const refit = (kind: MapMarkKind, next: ReadonlySet<MapMarkKind>) => {
-    // **Not for the centres while they wait** (#158): the frame around everything is the whole world,
-    // where no centre is drawn. The sheet's row says *when you zoom in*, and the map stays.
+    // **Not for the centres while they wait** (#158): the nearest may be too far out for a centre to be
+    // drawn at all. The sheet's row says *when you zoom in*, and the map stays.
     if (kind === 'centers' && next.has('community')) return;
     const drawn = drawnFor(next, dives, catalogue.sites, centres.centers).marks;
     // **What has just arrived, and there is deliberately no branch on which way the switch went.**
@@ -668,15 +669,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     // `switchedOn ? … : []` was written here first and taken out again: it is a second statement of
     // a rule the line above already enforces, and the mutation pass confirmed nothing could ever
     // catch it being wrong (§10 declines a guard that cannot fail).
-    //
-    // The whole of what is drawn goes with it either way, because a refit frames everything on the
-    // map rather than only the kind that asked for one.
     const arriving = drawn.filter((mark) => mark.kind === kind);
-    const target = refitRegion(
-      camera.current,
-      arriving.map((mark) => mark.point),
-      drawn.map((mark) => mark.point),
-    );
+    const target = refitRegion(camera.current, arriving.map((mark) => mark.point));
     if (target === null) return;
     map.current?.moveTo(target);
   };
@@ -924,14 +918,13 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    */
   const pressMark = (mark: MapMark) => setChosen({ kind: mark.kind, key: mark.key });
 
-  /** The map moves out from under a sheet that would hide the mark it is about, once the sheet is as
-   * tall as it is going to be. A wide window's card covers a corner, and a mark beside it stays put. */
-  const clearSheet = (event: LayoutChangeEvent) => {
+  /** The map moves out from under a sheet that would hide the mark it is about, once, as the sheet comes
+   * to stand. A wide window's card covers a corner, and a mark beside it stays put. */
+  const clearSheet = ({ height, width }: LayoutRectangle) => {
     if (chosenMark === undefined) return;
-    const { height, width } = event.nativeEvent.layout;
     const inset = card ? MAP_CARD_INSET : 0;
     map.current?.reveal(chosenMark.point, {
-      height: height + inset - cameraRise(Platform.OS, insets.bottom),
+      height: height + inset,
       left: inset,
       right: inset + width,
     });
@@ -987,7 +980,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         }
         footInset={card ? 4 : sheetBottomInset(insets.bottom, 4)}
         onClose={() => setChosen(null)}
-        onLayout={clearSheet}
+        onStand={clearSheet}
       >
         {/* **And here is where the depth palette lives on this screen** — one `DiveRow` per dive, each
             with its own depth in its own band, beside its own number, exactly as on the logbook. Nothing

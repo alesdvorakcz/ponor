@@ -63,6 +63,13 @@ describe('placeLabels', () => {
     expect(place([mark('a', 43, 16)])).toEqual(new Map([['a', 'right']]));
   });
 
+  it('names a mark on the far side of 180°, and keeps the name off one on the near side', () => {
+    const fiji = { latitude: -16.8, longitude: 179.95, latitudeDelta: 1, longitudeDelta: 1 };
+    expect(place([mark('a', -16.8, -179.98)], fiji).get('a')).toBe('right');
+    const crowd = [mark('a', -16.8, 179.97), mark('b', -16.8, -179.9, { labelWidth: 10, priority: -1 })];
+    expect(place(crowd, fiji).get('a')).toBe('left');
+  });
+
   it('moves a label to the left when the right would run off the map', () => {
     // 16.45 is about 332 pt across: a label to the right would end near 426 pt.
     expect(place([mark('a', 43, 16.45)]).get('a')).toBe('left');
@@ -204,6 +211,17 @@ describe('markAtPress', () => {
     const high = mark('high', 43, lonAt(204), { layer: 2 });
     expect(press(202, [low, high])).toBe('high');
     expect(press(202, [low, { ...high, chosen: false }, { ...low, id: 'chosen', chosen: true }])).toBe('chosen');
+  });
+
+  // Review of PR #187: Taveuni and Rainbow Reef lie there. A map over 180° holds marks named from both
+  // sides of it, and a press comes back named from either.
+  it('finds a mark across 180° from the press', () => {
+    const fiji = { latitude: -16.8, longitude: 179.95, latitudeDelta: 0.4, longitudeDelta: 0.4 };
+    const reef = mark('reef', -16.8, 179.997);
+    const away = mark('away', -16.8, -179.9);
+    const pressed = { latitude: -16.8, longitude: -179.998 };
+    expect(markAtPress(pressed, [away, reef], new Map(), fiji, size, METRICS)).toBe('reef');
+    expect(markMeant({ latitude: -16.8, longitude: -179.99 }, [away, reef], new Map(), fiji, size, METRICS)).toBe('reef');
   });
 
   it('finds nothing on a map not laid out yet', () => {

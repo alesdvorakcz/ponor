@@ -5,6 +5,7 @@ import { act, render, type RenderResult } from '@testing-library/react-native';
 import { type MapRegion } from '../domain/mapSites';
 import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
 import { CENTERS_GLYPH, DiveMap, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
+import { mockPixels } from '../testing/mapPixels';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
 import { MAP_LABEL_GAP, MAP_PIN_HEAD, MAP_PIN_HEIGHT, makeStyles } from '../theme/styles';
@@ -949,22 +950,76 @@ it('draws a chosen centre at any zoom', async () => {
   expect(markers(t)).toHaveLength(2);
 });
 
-/** **A pressed mark comes out from under its sheet** (#158): the rule is `clearOf`'s
- * (domain/mapFocus.ts); this pins that the map asks it about where it is and how big it is. */
-it('moves only for a mark its sheet covers', async () => {
-  const handle = createRef<DiveMapHandle>();
-  const t = await render(
-    <DiveMap ref={handle} scheme="light" region={REGION} onRegionSettled={() => {}} marks={MARKS} selected={null} onSelect={() => {}} showsUserLocation={false} />,
-  );
-  await act(async () => {
-    (mapView(t).props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 400, height: 700 } } });
+/**
+ * **A pressed mark comes out from under its sheet** (#158): how far is `riseFor`'s (domain/mapFocus.ts);
+ * this pins that the phone's map is asked where the mark is and where its own middle is, in its own
+ * pixels, and goes up by just that much. Read off a region instead, both were wrong on a map zoomed out
+ * to a continent (review of PR #187), because neither platform's region holds the latitude of the middle.
+ */
+describe('a mark under its sheet', () => {
+  const SIZE = { width: 400, height: 700 };
+  const SHEET = { height: 300, left: 0, right: 400 };
+  /** A thousand points to a degree, about a middle that stands 40 above the view's: Apple Maps centres
+   * on what the safe area leaves (#30). */
+  const MIDDLE = { x: 200, y: 310 };
+  const point = (c: { latitude: number; longitude: number }, camera: MapRegion) => ({
+    x: MIDDLE.x + (c.longitude - camera.longitude) * 1000,
+    y: MIDDLE.y - (c.latitude - camera.latitude) * 1000,
   });
-  const sheet = { height: 300, left: 0, right: 400 };
-  await act(async () => handle.current?.reveal({ latitude: 43.6, longitude: 16.4 }, sheet));
-  expect(cameraOf(t)).toBe(REGION);
-  await act(async () => handle.current?.reveal({ latitude: 43.3, longitude: 16.4 }, sheet));
-  expect(cameraOf(t).latitude).toBeLessThan(REGION.latitude);
-  expect(cameraOf(t).longitude).toBe(REGION.longitude);
+  const standing = async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await render(
+      <DiveMap ref={handle} scheme="light" region={REGION} onRegionSettled={() => {}} marks={MARKS} selected={null} onSelect={() => {}} showsUserLocation={false} />,
+    );
+    await act(async () => {
+      (mapView(t).props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: SIZE } });
+    });
+    return { handle, t };
+  };
+  const at = (x: number, y: number) => ({ latitude: REGION.latitude - (y - MIDDLE.y) / 1000, longitude: REGION.longitude + (x - MIDDLE.x) / 1000 });
+  beforeEach(() => {
+    mockPixels.map = { point, coordinate: (p: { x: number; y: number }, camera: MapRegion) => ({ latitude: camera.latitude - (p.y - MIDDLE.y) / 1000, longitude: camera.longitude + (p.x - MIDDLE.x) / 1000 }) };
+  });
+  afterEach(() => {
+    mockPixels.map = null;
+  });
+
+  it('goes straight up until it stands 44 clear', async () => {
+    const { handle, t } = await standing();
+    await settle(t, REGION);
+    const low = at(250, 600);
+    await act(async () => handle.current?.reveal(low, SHEET));
+    expect(point(low, cameraOf(t)).y).toBeCloseTo(700 - 300 - 44, 6);
+    expect(cameraOf(t).longitude).toBeCloseTo(REGION.longitude, 9);
+  });
+
+  // Apple's camera is a height in metres, and a map at one height is drawn larger nearer a pole.
+  it('keeps its zoom, though the camera came to another latitude', async () => {
+    const { handle, t } = await standing();
+    await settle(t, REGION);
+    await act(async () => handle.current?.reveal(at(250, 600), SHEET));
+    const cosine = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
+    const { altitude, latitude } = cameraOf(t) as MapRegion & { altitude: number };
+    expect(altitude).toBeCloseTo((1000 * cosine(latitude)) / cosine(REGION.latitude), 6);
+  });
+
+  it('stays for a mark that is clear, for one that is off the map, and before the map has said where it is', async () => {
+    const { handle, t } = await standing();
+    await act(async () => handle.current?.reveal(at(250, 600), SHEET));
+    expect(cameraOf(t)).toBe(REGION);
+    await settle(t, REGION);
+    await act(async () => handle.current?.reveal(at(250, 300), SHEET));
+    await act(async () => handle.current?.reveal(at(250, 3000), SHEET));
+    expect(cameraOf(t)).toBe(REGION);
+  });
+
+  it('stays, and says nothing, on a map that has no answer', async () => {
+    const { handle, t } = await standing();
+    await settle(t, REGION);
+    mockPixels.map = null;
+    await act(async () => handle.current?.reveal(at(250, 600), SHEET));
+    expect(cameraOf(t)).toBe(REGION);
+  });
 });
 
 it('draws your own places at every zoom, however crowded', async () => {

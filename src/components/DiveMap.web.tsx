@@ -128,6 +128,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * **What the map's own listeners read**, kept current every render. MapLibre's listeners are
    * attached once, when the map is made, and would otherwise read the props of the first render.
    */
+  const stopWaiting = useRef<() => void>(() => {});
   const latest = useRef({ onRegionSettled, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size });
   useLayoutEffect(() => {
     latest.current = { onRegionSettled, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size };
@@ -144,9 +145,9 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       };
       return {
         moveTo,
-        // **In the map's own pixels, unlike the phone's** (`clearOf`): a browser's map says where a
-        // point is on it, while the region it reports has the middle of its latitudes in it, not the
-        // latitude of its middle, and zoomed out to a continent the two are a hundred pixels apart.
+        // **In the map's own pixels**, as the phone's: the region it reports has the middle of its
+        // latitudes in it, not the latitude of its middle, and zoomed out to a continent the two are a
+        // hundred pixels apart.
         reveal: (point, covered) => {
           if (map === null) return;
           const at = map.project([nearestLongitude(point.longitude, map.getCenter().lng), point.latitude]);
@@ -232,6 +233,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       }, DOUBLE_CLICK_MS);
     });
     made.on('dblclick', cancelPress);
+    stopWaiting.current = cancelPress;
     setMap(made);
     return () => {
       cancelPress();
@@ -264,6 +266,9 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   // The browser gives a press to the square on top, so two marks close together are told apart here.
   // A press with no place of its own, from a keyboard or a screen reader, is for the mark it named.
   const pressMark = (mark: MapMark, at: MapPoint | null) => {
+    // A press on the map just before this one is still waiting out a double click, and would close the
+    // sheet this one opens.
+    stopWaiting.current();
     const meant = at === null ? null : markMeant(at, candidates, sides, camera, size, MAP_LABEL_METRICS);
     onSelect(drawn.find((m) => `${m.kind}:${m.key}` === meant) ?? mark);
   };

@@ -1,5 +1,5 @@
-import { latitudeOf, mercatorY, projectPoint, type MapSize } from './mapLabels';
-import { groupDivesByPlace, nearestLongitude, pointOf, regionFor, type MapPoint, type MapRegion } from './mapSites';
+import { type MapSize } from './mapLabels';
+import { groupDivesByPlace, pointOf, regionFor, type MapPoint, type MapRegion } from './mapSites';
 import { catalogueSiteIdentity } from './siteIdentity';
 import { type Dive, type DiveCenter, type DiveSite } from './types';
 
@@ -184,45 +184,22 @@ export interface Covered {
   right: number;
 }
 
-/**
- * **How far above the middle of its view a map's camera really points**, in points. Apple Maps centres
- * on what the safe area leaves (#30), so over a tab bar or a home indicator every mark stands half the
- * inset higher than `projectPoint` says. Taken off what a sheet covers, it keeps `clearOf` from moving
- * the map further than it must. Google's map and the browser's fill their whole view.
- */
-export function cameraRise(os: string, bottomInset: number): number {
-  return os === 'ios' ? bottomInset / 2 : 0;
-}
-
 /** How far above the cover a mark's middle is put, in points: its halo, and air. */
 const CLEARANCE = 44;
 
 /**
- * **How far up a mark has to go to stand clear of what covers it**, in points; 0 for one that does, for
- * one beside a card, and on a map that has not been laid out. The one piece of arithmetic both maps
- * share (#158): the phone's knows where its camera is (`clearOf`), and the browser's knows where a
- * point is on it, to the pixel.
+ * **How far up a mark has to go to stand clear of what covers it**, in points (#158): no further than it
+ * must, because the diver pressed a mark they could see and the map around it should stay the one they
+ * were reading. 0 for a mark that stands clear, for one beside a card, and on a map that has not been
+ * laid out. `at` is where the map itself says the mark is, on both platforms.
+ *
+ * **And 0 for a mark that is not on the map**, give or take its own halo: a sheet hides nothing there, and
+ * a map is never flown somewhere else by one (review of PR #187).
  */
 export function riseFor(at: { x: number; y: number }, size: MapSize, covered: Covered): number {
   if (size.width <= 0 || size.height <= 0) return 0;
-  if (at.x < covered.left - CLEARANCE / 2 || at.x > covered.right + CLEARANCE / 2) return 0;
+  const halo = CLEARANCE / 2;
+  if (at.x < -halo || at.x > size.width + halo || at.y > size.height + halo) return 0;
+  if (at.x < covered.left - halo || at.x > covered.right + halo) return 0;
   return Math.max(0, at.y - (size.height - covered.height - CLEARANCE));
-}
-
-/**
- * **Where the camera goes so that a place stands clear of the sheet it opened** (#158), or null when it
- * already does. The map moves straight up and no further than it must: the diver pressed a mark they
- * could see, so the map around it should stay the map they were reading.
- */
-export function clearOf(point: MapPoint, camera: MapRegion, size: MapSize, covered: Covered): MapRegion | null {
-  // The short way round: a mark just across 180° is beside the camera, not a world away.
-  const near = { latitude: point.latitude, longitude: nearestLongitude(point.longitude, camera.longitude) };
-  const up = riseFor(projectPoint(near, camera, size), size, covered);
-  if (up === 0) return null;
-  // One scale serves both axes (`projectPoint`), so a degree of longitude measures it.
-  const degree = projectPoint({ latitude: camera.latitude, longitude: camera.longitude + 1 }, camera, size).x - size.width / 2;
-  const latitude = latitudeOf(mercatorY(camera.latitude) - (up / degree) * (Math.PI / 180));
-  // The same stretch of map is fewer degrees of latitude nearer a pole.
-  const cosine = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
-  return { ...camera, latitude, latitudeDelta: camera.latitudeDelta * (cosine(latitude) / cosine(camera.latitude)) };
 }

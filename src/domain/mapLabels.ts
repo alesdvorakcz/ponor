@@ -1,4 +1,4 @@
-import { type MapPoint, type MapRegion } from './mapSites';
+import { nearestLongitude, type MapPoint, type MapRegion } from './mapSites';
 
 /**
  * ── Which marks on the map carry their name, and on which side (issue #84) ─────────────────
@@ -106,11 +106,6 @@ export function mercatorY(latitude: number): number {
   return Math.log(Math.tan(Math.PI / 4 + radians / 2));
 }
 
-/** The latitude a Web Mercator y stands for: `mercatorY` the other way. */
-export function latitudeOf(y: number): number {
-  return ((2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180) / Math.PI;
-}
-
 /**
  * **Where a coordinate lands on the map, in points from its top-left corner**, for a camera
  * settled on `region`.
@@ -122,13 +117,16 @@ export function latitudeOf(y: number): number {
  * region onto the map's whole height spread the marks apart vertically, and a name was placed over
  * a mark it judged to be clear of. A region the map itself reported already has the view's shape,
  * so both scales agree and the fit changes nothing.
+ *
+ * **The short way round the world**: −179.98 is just across 180° from a camera at 179.95, not a world
+ * away from it, and a map draws it there (review of PR #187).
  */
 export function projectPoint(point: MapPoint, region: MapRegion, size: MapSize): { x: number; y: number } {
   const toX = (longitude: number) => (longitude * Math.PI) / 180;
   const ySpan = mercatorY(region.latitude + region.latitudeDelta / 2) - mercatorY(region.latitude - region.latitudeDelta / 2);
   const scale = Math.min(size.width / toX(region.longitudeDelta), size.height / ySpan);
   return {
-    x: size.width / 2 + (toX(point.longitude) - toX(region.longitude)) * scale,
+    x: size.width / 2 + (toX(nearestLongitude(point.longitude, region.longitude)) - toX(region.longitude)) * scale,
     y: size.height / 2 - (mercatorY(point.latitude) - mercatorY(region.latitude)) * scale,
   };
 }

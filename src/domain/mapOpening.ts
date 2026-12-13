@@ -1,5 +1,5 @@
 import { distanceKm } from './geo';
-import { type MapPoint, type MapRegion } from './mapSites';
+import { NEAREST_MARKS, type MapPoint, type MapRegion } from './mapSites';
 
 /**
  * **Where the Map tab opens for a diver with no dives of their own to open on** (issue #158, the
@@ -21,9 +21,6 @@ export function openingView(window: { width: number; height: number }): MapRegio
   return window.width > window.height ? WORLD : EUROPE_AFRICA;
 }
 
-/** How many sites the view around a diver holds. */
-export const NEAREST_SITES = 10;
-
 /** The nearest it looks, each way, in kilometres: ten reefs in one bay would otherwise open the map on the bay. */
 export const NEAREST_KM = 25;
 
@@ -44,7 +41,7 @@ const KM_PER_DEGREE = 111.32;
  * Both spans are held to what a map accepts: near a pole the middle would otherwise put an edge past 90°.
  */
 export function aroundRegion(at: MapPoint, sites: readonly MapPoint[]): MapRegion {
-  const tenth = sites.map((site) => distanceKm(at, site)).sort((a, b) => a - b)[NEAREST_SITES - 1];
+  const tenth = sites.map((site) => distanceKm(at, site)).sort((a, b) => a - b)[NEAREST_MARKS - 1];
   const reach = (tenth === undefined ? UNKNOWN_KM : Math.max(tenth, NEAREST_KM)) * PADDING;
   const halfLatitude = Math.min(reach / KM_PER_DEGREE, 90 - Math.abs(at.latitude));
   const narrowing = Math.max(Math.cos((at.latitude * Math.PI) / 180), 1e-6);

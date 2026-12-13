@@ -28,6 +28,7 @@ import { grantedPosition } from '../platform/location';
 import { locationPermission, requestLocationPermission } from '../platform/locationPermission';
 import { regionContains, type MapRegion } from '../domain/mapSites';
 import { type MapFocus } from '../domain/mapFocus';
+import { mockPixels } from '../testing/mapPixels';
 import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor } from '../theme/depth';
@@ -1348,9 +1349,13 @@ describe('the sheet of a place you have not dived', () => {
     }
   });
 
-  /** The rule is `clearOf`'s (domain/mapFocus.ts) and the map's; this is the screen telling the map how
+  /** How far is `riseFor`'s (domain/mapFocus.ts) and the map's; this is the screen telling the map how
    * much of it the sheet covers, once the sheet is as tall as it is. */
   it('brings the mark out from under the sheet once it stands', async () => {
+    mockPixels.map = {
+      point: (c, camera) => ({ x: 196 + (c.longitude - camera.longitude) * 2000, y: 345 - (c.latitude - camera.latitude) * 2000 }),
+      coordinate: (p, camera) => ({ latitude: camera.latitude - (p.y - 345) / 2000, longitude: camera.longitude + (p.x - 196) / 2000 }),
+    };
     const t = await bay();
     const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
     await act(async () => {
@@ -1361,8 +1366,21 @@ describe('the sheet of a place you have not dived', () => {
     const before = cameraOf(t);
     const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
     await fireEvent(sheet!, 'layout', { nativeEvent: { layout: { x: 0, y: 391, width: 393, height: 300 } } });
-    expect(cameraOf(t).latitude).toBeLessThan(before.latitude);
-    expect(cameraOf(t).longitude).toBe(before.longitude);
+    // Zenobia, at 34.897, stands 44 above the sheet's 391.
+    expect(345 - (34.897 - cameraOf(t).latitude) * 2000).toBeCloseTo(691 - 300 - 44, 3);
+    expect(cameraOf(t).longitude).toBeCloseTo(before.longitude, 9);
+    // Once for each sheet (review of PR #187): a window turned on its side lays the sheet out again, and
+    // where the diver has put the map since is theirs.
+    const theirs = { latitude: 34.95, longitude: 33.65, latitudeDelta: 0.2, longitudeDelta: 0.2 };
+    await pan(t, theirs);
+    await fireEvent(sheet!, 'layout', { nativeEvent: { layout: { x: 0, y: 391, width: 560, height: 300 } } });
+    expect(cameraOf(t)).toBe(theirs);
+    await press(t, 'Close Zenobia');
+    await tapMark(t, 'Zenobia, dive site');
+    const again = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
+    await fireEvent(again!, 'layout', { nativeEvent: { layout: { x: 0, y: 391, width: 393, height: 300 } } });
+    expect(345 - (34.897 - cameraOf(t).latitude) * 2000).toBeCloseTo(691 - 300 - 44, 3);
+    mockPixels.map = null;
   });
 });
 
@@ -1536,8 +1554,8 @@ it('brings a switched-on kind into frame instead of counting it off-screen', asy
   await press(t, 'Show community sites');
   // Three sites, one of them under the diver's own mark.
   expect(summaryLine(t)).toBe('1 dive · 3 sites');
-  // ...and the map now shows what that line is counting — every mark of both kinds, the diver's
-  // own included, because a refit that abandoned their dives would be a different defect.
+  // ...and the map now shows what that line is counting, the diver's own place included, because it
+  // opens out from where they were looking and leaves nothing of that behind.
   for (const point of [HERE, VIS, HVAR]) {
     expect(regionContains(cameraOf(t), point)).toBe(true);
   }
@@ -1554,7 +1572,8 @@ it('brings a second switched-on kind into frame after the first has moved the ca
 
   await press(t, 'Show community sites');
   expect(summaryLine(t)).toBe('1 dive · 3 sites · 1 centre');
-  for (const point of [HERE, VIS, HVAR, DUBROVNIK]) {
+  // Both of the sites that arrived, and where the map was. The third is under the diver's own mark.
+  for (const point of [VIS, HVAR, DUBROVNIK]) {
     expect(regionContains(cameraOf(t), point)).toBe(true);
   }
 });
@@ -1612,9 +1631,8 @@ it.each([
 });
 
 /**
- * **A map that has just been drawn opened on `regionFor` already**, so it is framing everything
- * there is and must not then fly somewhere on the strength of a refit worked out for a map that no
- * longer exists. The whole map is torn down whenever the last mark goes away, which is one press
+ * **A map that has just been drawn stands where it opened**, and must not then fly somewhere on the
+ * strength of a refit worked out for a map that no longer exists. The whole map is torn down whenever the last mark goes away, which is one press
  * from every state this screen has.
  */
 it('opens a rebuilt map on its own frame rather than on a refit from before it', async () => {
@@ -1630,6 +1648,27 @@ it('opens a rebuilt map on its own frame rather than on a refit from before it',
   await press(t, 'Show your dives');
   expect(regionContains(cameraOf(t), HERE)).toBe(true);
   expect(regionContains(cameraOf(t), HVAR)).toBe(false);
+});
+
+/**
+ * **...but never on a frame with none of its marks in it** (review of PR #187). The last kind switched
+ * off takes the map off the screen, so the refit of the next press has no map to move, and the new one
+ * opened where the first had: `1 centre` over an empty bay.
+ */
+it('reaches what is switched on when the press is what brings the map back', async () => {
+  acrossTheAdriatic();
+  const t = await show();
+  await press(t, 'Hide your dives');
+  expect(hasMap(t)).toBe(false);
+  await press(t, 'Show dive centres');
+  expect(regionContains(cameraOf(t), DUBROVNIK)).toBe(true);
+  expect(regionContains(cameraOf(t), HERE)).toBe(true);
+});
+
+it('opens as far out as the kinds the diver left on, when none of them is where they dive', async () => {
+  acrossTheAdriatic();
+  mockUseMapLayers.mockReturnValue({ stored: ['centers'], resolved: true });
+  expect(regionContains(cameraOf(await show()), DUBROVNIK)).toBe(true);
 });
 
 // --- Location (§5 of the brief: a map needs no permission, and must not ask for one) ---
@@ -2429,8 +2468,10 @@ describe('the first look', () => {
 
   it('opens around the diver when Ponor may already know where they are', async () => {
     mockGrantedPosition.mockResolvedValue(PRAGUE);
+    const quarry = { latitude: 50.6, longitude: 14.1 };
+    mockUseDiveSites.mockReturnValue(catalogueState([...places(), site({ id: 'quarry', name: 'Quarry', ...quarry })]));
     const t = await show();
-    expect(cameraOf(t)).toEqual(aroundRegion(PRAGUE, [{ latitude: 43.05, longitude: 16.28 }, RED_SEA]));
+    expect(cameraOf(t)).toEqual(aroundRegion(PRAGUE, [{ latitude: 43.05, longitude: 16.28 }, RED_SEA, quarry]));
   });
 
   it('opens on the diver’s own places however far the catalogue reaches', async () => {
@@ -2485,6 +2526,26 @@ describe('the first look', () => {
       await press(t, 'Hide dive centres');
       expect(mockSaveMapLayers).not.toHaveBeenCalled();
     });
+  });
+
+  // Review of PR #187: the catalogue is always on now, so *everything drawn* was the whole world.
+  it('reaches your dives again from a bay without one, and not the world', async () => {
+    mockUseDives.mockReturnValue(divesState([pinned()]));
+    mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ id: 'male', name: 'Malé', latitude: 4.2, longitude: 73.5 })]));
+    const t = await show();
+    await pan(t, { latitude: 42.65, longitude: 18.09, latitudeDelta: 0.1, longitudeDelta: 0.1 });
+    await press(t, 'Hide your dives');
+    await press(t, 'Show your dives');
+    expect(regionContains(cameraOf(t), HERE)).toBe(true);
+    expect(cameraOf(t).longitudeDelta).toBeLessThan(5);
+  });
+
+  it('opens where it would have while the first places land, though none of them is there', async () => {
+    mockGrantedPosition.mockResolvedValue(PRAGUE);
+    mockDownload.mockReturnValue('running');
+    const t = await show();
+    expect(markLabels(t)).toEqual([]);
+    expect(cameraOf(t)).toEqual(aroundRegion(PRAGUE, []));
   });
 
   // Review of #158: the flight to everything drawn ended on the whole world, where centres wait.
