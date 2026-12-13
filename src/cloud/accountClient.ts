@@ -2,12 +2,13 @@ import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@s
 
 /**
  * A client held to one account, or to nobody (#186). The functions that push a logbook or pull one take
- * this and not the app's client, so a caller has to say whose it is before it compiles.
+ * this and not the app's client, so a caller has to say whose it is before it compiles. Deleting an
+ * account goes through it too (#189, `deleteAccount` in `cloud/auth.ts`).
  */
 export interface AccountClient {
   readonly rpc: (
     fn: string,
-    args: Record<string, unknown>,
+    args?: Record<string, unknown>,
   ) => PromiseLike<{ readonly data: unknown; readonly error: unknown }>;
   /** Whether a request found the session changed. It stays so: that sync is over. */
   readonly lost: () => boolean;

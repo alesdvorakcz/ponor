@@ -151,16 +151,19 @@ export type LocalLogbook =
       /**
        * §7.4's **start over**: tombstones this diver's own rows, sends the tombstones, checks
        * that they arrived, and only then erases the device. Refuses in exactly the same shape
-       * the wipe does, and for a reason of its own — see the implementation.
+       * the wipe does, and for a reason of its own — see the implementation. **`accountId` is the
+       * account the diver was asked about**: a logbook that is another's by now is not touched, and
+       * the answer is `'anotherAccount'`.
        */
-      readonly startOver: () => Promise<WipeOutcome>;
+      readonly startOver: (accountId: string) => Promise<WipeOutcome | 'anotherAccount'>;
       /**
        * The erase with no gate on it, for the caller whose rows are already gone from the server —
        * `deleteAccount` (cloud/auth.ts) — and, since #115, for the account screen's way out of a
-       * refused sign-in, whose diver has been told what it loses. Rejects if the erase could not
-       * run.
+       * refused sign-in, whose diver has been told what it loses. **The first names the account**, and
+       * then a logbook that is another's stays: its rows are not the ones that went. Rejects if the
+       * erase could not run.
        */
-      readonly erase: () => Promise<void>;
+      readonly erase: (accountId?: string) => Promise<void>;
     }
   | { readonly wired: false };
 
@@ -207,6 +210,12 @@ export interface LocalLogbookDeps {
 export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
   /** §7.4's erase, `cloud/claim.ts`'s since #115 — every table it names, with no decision in it. */
   const eraseEverything = (): Promise<void> => eraseLocalLogbook(deps.db);
+
+  /** Whether the logbook here is somebody's other than `accountId`'s (#115's owner). Nobody's yet is not. */
+  const isAnothers = async (accountId: string): Promise<boolean> => {
+    const owner = await getLogbookOwner(deps.db);
+    return owner !== null && owner.id !== accountId;
+  };
 
   /**
    * Whose account the push before an erase is for (#186): the one the logbook belongs to, and not
@@ -343,12 +352,16 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * have gone stale against it. If a profile ever joins the protocol, this act joins the list
      * of things that has to have an opinion about it.
      */
-    startOver: () =>
+    startOver: (accountId) =>
       // The same lock, for the same reasons, and one more: a cycle landing between the
       // tombstones and the push would push them itself and clear their flags against a clock
       // this call is about to compare — the gate would then read zero for work it did not
       // watch happen.
       deps.exclusive(async () => {
+        // Asked under the lock, where no claim can change the answer. The platform's question does not
+        // stop the app on a phone, so a mail's link can have signed somebody else in below it, and the
+        // sweep would mark their whole logbook and send the deletions up.
+        if (await isAnothers(accountId)) return 'anotherAccount';
         await tombstonePersonalRows(deps.db);
         return pushAndEraseIfNothingIsOwed();
       }),
@@ -375,7 +388,11 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * rather than as a flag on `wipe`, so a caller cannot reach the ungated erase by passing an
      * argument and no caller can acquire it by accident.
      */
-    erase: () => deps.exclusive(eraseEverything),
+    erase: (accountId) =>
+      deps.exclusive(async () => {
+        if (accountId !== undefined && (await isAnothers(accountId))) return;
+        await eraseEverything();
+      }),
   };
 }
 

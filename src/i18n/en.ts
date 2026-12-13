@@ -2508,6 +2508,7 @@ export const en = {
         'This build can’t clear the device, so your account wasn’t deleted either.',
       deleteAccountFailed:
         'Couldn’t reach your account, so nothing was deleted. Try again later.',
+      accountChanged: 'The signed-in account has changed, so nothing was deleted.',
       accountDeletedDeviceKept:
         'Your account is deleted, but this device’s logbook couldn’t be cleared. Deleting the app removes it.',
     },

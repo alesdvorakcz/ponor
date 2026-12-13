@@ -4,6 +4,7 @@ import type { LogbookOwner } from '../db/syncState';
 import { t } from '../i18n';
 import { forgetTurnedAway, markLinkUsed, tellLinkFailed, type LinkFailure } from '../platform/linkTab';
 import { forgetNewPassword, oweNewPassword } from '../platform/newPasswordOwed';
+import { accountClient } from './accountClient';
 import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
@@ -422,6 +423,14 @@ export function deleteAccountUnavailable(): string {
  */
 export function deleteAccountFailed(): string {
   return t('auth.deleteAccountFailed');
+}
+/**
+ * The act was for an account that is not the one signed in any more, or whose logbook is not the one
+ * here: somebody else signed in between the question and the answer. Nothing was touched, on the server
+ * or here, for either of them.
+ */
+export function accountChanged(): string {
+  return t('auth.accountChanged');
 }
 /**
  * **The account is gone and this device's copy is not** — the one state in this file that
@@ -1037,7 +1046,8 @@ export async function endSession(
  * lives — tombstone, push, confirm nothing is still owed, erase. This function is the session's
  * side of the same act, and the session's side is *nothing*: no sign-out, no token, no call.
  * That is the whole distinction between this and the two acts either side of it, and it is why
- * this takes no client.
+ * this takes no client. **`accountId` is the account the diver was asked about**, as for
+ * `deleteAccount` below: a logbook that is somebody else's by the time they answer is not touched.
  *
  * **It is here, beside them, rather than called straight from the screen.** Two reasons, and
  * neither is tidiness. The refusal has to be turned into one of a fixed set of sentences, and
@@ -1046,15 +1056,16 @@ export async function endSession(
  * `WipeOutcome` means — which is exactly how sign-out's own refusal would come to be worded two
  * ways.
  */
-export async function startOver(logbook: LocalLogbook): Promise<StartOverOutcome> {
+export async function startOver(logbook: LocalLogbook, accountId: string): Promise<StartOverOutcome> {
   if (!logbook.wired) return { ok: false, message: startOverUnavailable() };
 
-  let outcome: WipeOutcome;
+  let outcome: WipeOutcome | 'anotherAccount';
   try {
-    outcome = await logbook.startOver();
+    outcome = await logbook.startOver(accountId);
   } catch {
     return { ok: false, message: startOverFailed() };
   }
+  if (outcome === 'anotherAccount') return { ok: false, message: accountChanged() };
   // Told apart by the value rather than by a thrown class, for `endSession`'s stated reason:
   // a refusal is the correct answer for a diver at sea and reads differently from an erase
   // that was attempted and could not be done.
@@ -1078,6 +1089,16 @@ function keptCount(payload: unknown, key: string): number {
 /**
  * **§8's in-app account deletion — "a hard App Store requirement" — and the only act in this
  * app with no way back at all.**
+ *
+ * ── Whose account, from the question to the end (#189) ────────────────────────────────────
+ *
+ * `delete_account` deletes whoever's token the call carries, and supabase-js reads the session for
+ * it as the call goes out. Between the question and the answer somebody else can have signed in: a
+ * mail's link does it below a phone's dialog, which does not stop the app, and in a browser another
+ * tab does (#173). So the caller passes `accountId`, the account that was signed in **when the diver
+ * was asked**, and every step is held to it: the call goes out with that account's own token or not
+ * at all (`accountClient`, #186), a logbook here that is another account's stays, and a session that
+ * is another account's by the end is not ended.
  *
  * ── The order, which is the whole of it ───────────────────────────────────────────────────
  *
@@ -1121,47 +1142,51 @@ function keptCount(payload: unknown, key: string): number {
 export async function deleteAccount(
   client: SupabaseClient,
   logbook: LocalLogbook,
+  accountId: string,
 ): Promise<DeleteAccountOutcome> {
   // Checked before the call, not after: this is the one refusal that can still be made while
   // the account exists, and making it later would mean an account deleted by a build that
   // cannot then clear the phone it was deleted from.
   if (!logbook.wired) return { kind: 'failed', message: deleteAccountUnavailable() };
 
+  const own = accountClient(client, accountId);
   let payload: unknown;
   try {
-    const { data, error } = await client.rpc(DELETE_ACCOUNT_RPC);
+    const { data, error } = await own.rpc(DELETE_ACCOUNT_RPC);
     if (error !== null && error !== undefined) {
       return { kind: 'failed', message: deleteAccountFailed() };
     }
     payload = data;
   } catch {
-    return { kind: 'failed', message: deleteAccountFailed() };
+    return { kind: 'failed', message: own.lost() ? accountChanged() : deleteAccountFailed() };
   }
 
   const sitesKept = keptCount(payload, 'dive_sites_kept');
   const centresKept = keptCount(payload, 'dive_centers_kept');
 
   try {
-    await logbook.erase();
+    await logbook.erase(accountId);
   } catch {
     // The account is gone; this is the one failure here that cannot be retried into success,
     // so it is named rather than folded into the general refusal. The session is deliberately
     // still ended below — leaving a dead session in place would add a device that goes on
     // trying to sync to a logbook nobody can reach.
-    await endDeadSession(client);
+    await endDeadSession(client, accountId);
     return { kind: 'failed', message: accountDeletedDeviceKept() };
   }
 
-  await endDeadSession(client);
+  await endDeadSession(client, accountId);
   return { kind: 'deleted', sitesKept, centresKept };
 }
 
 /** Drops the session for an account that no longer exists. Never reports: see `deleteAccount`'s
  * third decision. `scope: 'local'` for `endSession`'s stated reason, which survives the account
  * — a global sign-out is a request about other devices, and there is no account left to make
- * it about. */
-async function endDeadSession(client: SupabaseClient): Promise<void> {
+ * it about. Somebody who has signed in meanwhile stays signed in. */
+async function endDeadSession(client: SupabaseClient, accountId: string): Promise<void> {
   try {
+    const { data } = await client.auth.getSession();
+    if (data.session !== null && data.session.user.id !== accountId) return;
     await client.auth.signOut({ scope: 'local' });
   } catch {
     // Deliberately silent, and deliberately not `console` — this module's docblock says why

@@ -804,15 +804,15 @@ export default function SettingsScreen() {
     })();
   };
 
-  const runStartOver = () =>
+  const runStartOver = (accountId: string) =>
     runDestructive('startOver', async () => {
-      const outcome: StartOverOutcome = await startOver(localLogbook);
+      const outcome: StartOverOutcome = await startOver(localLogbook, accountId);
       return [outcome.ok ? t('settings.startOverDone') : outcome.message];
     });
 
-  const runDeleteAccount = (client: NonNullable<typeof destructiveClient>) =>
+  const runDeleteAccount = (client: NonNullable<typeof destructiveClient>, accountId: string) =>
     runDestructive('deleteAccount', async () => {
-      const outcome: DeleteAccountOutcome = await deleteAccount(client, localLogbook);
+      const outcome: DeleteAccountOutcome = await deleteAccount(client, localLogbook, accountId);
       return outcome.kind === 'deleted'
         ? accountDeletedSentences(outcome.sitesKept, outcome.centresKept)
         : [outcome.message];
@@ -824,24 +824,27 @@ export default function SettingsScreen() {
    * depth, so there is nothing here to make a destructive control look destructive — the weight
    * goes into a dialog this app does not draw, and `platform/confirmDestructive.ts` owns which
    * one, native and browser alike.
+   *
+   * **Each takes the account as it is pressed**, and the act is for that one: somebody else can sign in
+   * before the question is answered (`deleteAccount`, cloud/auth.ts).
    */
-  const confirmStartOver = () => {
+  const confirmStartOver = (accountId: string) => {
     confirmDestructive({
       title: startOverTitle(),
       body: startOverBody(),
       confirmLabel: t('settings.startOver'),
       cancelLabel: t('common.cancel'),
-      onConfirm: runStartOver,
+      onConfirm: () => runStartOver(accountId),
     });
   };
 
-  const confirmDeleteAccount = (client: NonNullable<typeof destructiveClient>) => {
+  const confirmDeleteAccount = (client: NonNullable<typeof destructiveClient>, accountId: string) => {
     confirmDestructive({
       title: deleteAccountTitle(),
       body: deleteAccountBody(),
       confirmLabel: t('settings.deleteAccount'),
       cancelLabel: t('common.cancel'),
-      onConfirm: () => runDeleteAccount(client),
+      onConfirm: () => runDeleteAccount(client, accountId),
     });
   };
 
@@ -1423,7 +1426,7 @@ export default function SettingsScreen() {
                 <PillRow scheme={scheme} turning={destructiveAct !== null}>
                   <OutlinePill
                     label={t('settings.startOver')}
-                    onPress={confirmStartOver}
+                    onPress={() => confirmStartOver(session.user.id)}
                     scheme={scheme}
                     destroys
                     disabled={acting}
@@ -1431,7 +1434,7 @@ export default function SettingsScreen() {
                   />
                   <OutlinePill
                     label={t('settings.deleteAccount')}
-                    onPress={() => confirmDeleteAccount(destructiveClient)}
+                    onPress={() => confirmDeleteAccount(destructiveClient, session.user.id)}
                     scheme={scheme}
                     destroys
                     disabled={acting}

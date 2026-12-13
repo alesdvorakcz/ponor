@@ -2232,6 +2232,7 @@ export const cs = {
         'Tento build neumí vyčistit zařízení, takže se nesmazal ani váš účet.',
       deleteAccountFailed:
         'Váš účet se nepodařilo kontaktovat, takže se nic nesmazalo. Zkuste to znovu později.',
+      accountChanged: 'Přihlášený účet se mezitím změnil, takže se nic nesmazalo.',
       accountDeletedDeviceKept:
         'Váš účet je smazaný, ale deník v tomto zařízení se nepodařilo vymazat. Odstraněním aplikace ho smažete.',
     },
