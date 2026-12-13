@@ -235,35 +235,26 @@ describe('focusTarget — a centre', () => {
 });
 
 describe('focusRegion', () => {
-  it('frames the place at the zoom a single mark gets, centred on it, when no sheet will open', () => {
-    // To ten places rather than exactly: `regionFor` carries a longitude through the antimeridian
-    // arithmetic, which hands 16.1489 back as 16.148900000000026.
-    const region = focusRegion(BLUE_HOLE, false);
-    expect(region.latitude).toBeCloseTo(43.0378, 10);
-    expect(region.longitude).toBeCloseTo(16.1489, 10);
-    expect(region.latitudeDelta).toBe(0.02);
-    expect(region.longitudeDelta).toBe(0.02);
-  });
-
   // The sheet covers up to the bottom half of the map, so the place goes to the middle of the top
   // half: the camera sits a quarter of the span (0.005°) south of it.
-  it('moves the place into the top half when its sheet will open', () => {
-    const region = focusRegion(BLUE_HOLE, true);
+  // To ten places rather than exactly: `regionFor` carries a longitude through the antimeridian
+  // arithmetic, which hands 16.1489 back as 16.148900000000026.
+  it('frames the place at the zoom a single mark gets, in the top half, above its sheet', () => {
+    const region = focusRegion(BLUE_HOLE);
     expect(region.latitude).toBeCloseTo(43.0328, 10);
     expect(region.longitude).toBeCloseTo(16.1489, 10);
     expect(region.latitudeDelta).toBe(0.02);
     expect(region.longitudeDelta).toBe(0.02);
   });
 
-  it('keeps the place on the map either way', () => {
-    expect(regionContains(focusRegion(BLUE_HOLE, true), BLUE_HOLE)).toBe(true);
-    expect(regionContains(focusRegion(BLUE_HOLE, false), BLUE_HOLE)).toBe(true);
+  it('keeps the place on the map', () => {
+    expect(regionContains(focusRegion(BLUE_HOLE), BLUE_HOLE)).toBe(true);
   });
 
   // A quarter-span south of a place this close to the South Pole is below −90°, which MapKit
   // rejects as an invalid region — a crash rather than a bad frame (#27's review).
   it('never moves the camera south of the South Pole', () => {
-    const region = focusRegion({ latitude: -89.999, longitude: 0 }, true);
+    const region = focusRegion({ latitude: -89.999, longitude: 0 });
     expect(region.latitude).toBeGreaterThanOrEqual(-90);
     expect(region.latitude).toBe(-90);
   });

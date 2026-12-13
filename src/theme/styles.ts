@@ -350,6 +350,9 @@ export const MAP_COUNT = 21;
 /** A dive centre: a small square carrying the shop glyph. */
 export const MAP_SQUARE = 20;
 
+/** How far a wide window's card stands from the map's corner (#143); the map is told what the card covers (#158). */
+export const MAP_CARD_INSET = 24;
+
 /** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
  * wave step's drawing beside its sentence is this size. */
 export const INFO_SHEET_MAX_SHARE = 0.7;
@@ -2746,9 +2749,9 @@ function build(scheme: ColorScheme) {
     // The same sheet beside the rail (#143): a card in the corner, as wide as the list of dives it
     // holds, with the map in sight on every side of it.
     mapCardPlace: {
-      left: 24,
+      left: MAP_CARD_INSET,
       right: 'auto',
-      bottom: 24,
+      bottom: MAP_CARD_INSET,
       width: LIST_WIDTH,
       // Under the map's own head, its title and its count: in a low window the card gives way to them.
       top: 72,
@@ -2797,15 +2800,29 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 8,
     },
-    // What the catalogue knows about a community site — `formatSiteFacts`. Archivo rather than
-    // mono: §0.2 splits the two faces on content, and "Croatia · shore · salt" is a list of
-    // names with one figure in it rather than a line of figures.
+    // What the catalogue knows about the place, under the figures of the diver's own dives there —
+    // `formatSiteGlance`. Archivo rather than mono: §0.2 splits the two faces on content, and
+    // "Croatia · 34 m · Boat" is a list of names with one figure in it rather than a line of figures.
+    // With no figures above it the line takes their place and their face (#158, the board's).
     mapSheetFacts: {
       fontFamily: fonts.sans,
       fontSize: 14,
       color: theme.fgMuted,
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 12,
+    },
+    // The first lines of what a place is (#158), in the description's own measure
+    // (`catalogueDescription`). Margins rather than padding: text cut at three lines shows a sliver of
+    // the fourth in its own padding. It gives way before the way to the page does, at large text sizes.
+    mapSheetText: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 21,
+      color: theme.fg,
+      flexShrink: 1,
+      marginHorizontal: CONTENT_INSET,
+      marginTop: 2,
+      marginBottom: 6,
     },
     // **What the Map tab says when a filter the diver switched on could not be read, and there
     // is still a map to draw** (M3e). `noticeBanner`'s shape, the same card the reorder, the

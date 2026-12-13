@@ -158,20 +158,18 @@ const SHEET_CLEARANCE = 0.25;
 
 /**
  * **Where a focused map opens**: the place at the zoom the map already gives a single mark, and
- * clear of the sheet when one will open.
+ * clear of its sheet.
  *
  * The zoom is `regionFor`'s for one point rather than a constant of its own — about 2.2 km, "a
  * dive site with its shoreline" (`MIN_REGION_DELTA`). A second number for "a sensible zoom on one
  * place" would be the same judgement written twice, and the Map tab opening on a logbook of one
  * dive already makes it.
  *
- * `opensSheet` is the screen's answer rather than this module's, because which marks open a sheet
- * is `MapScreen`'s rule (a catalogue row goes to its page; your own dives open a sheet).
+ * Every mark opens a sheet since #158, so the room for one is always kept.
  */
-export function focusRegion(point: MapPoint, opensSheet: boolean): MapRegion {
+export function focusRegion(point: MapPoint): MapRegion {
   // One point always frames: `regionFor` returns null only for none.
   const framed = regionFor([point]) as MapRegion;
-  if (!opensSheet) return framed;
   // **Never south of the pole** (#27's review): a place within a quarter-span of it would put the
   // centre below −90°, which MapKit rejects as an invalid region rather than clamping. At the pole
   // itself the region is `regionFor`'s own for that point, as on the Map tab.
