@@ -22,7 +22,8 @@
 --   hide_place, unhide_place, edit_place, close_report, suspend_diver, reinstate_diver
 --                          the admin's six new actions, run in Studio and, since #56, through file 13's wrappers — granted to nobody;
 --                          `edit_place` is also the write file 10's `apply_place_edit` goes through
---   admin_summary()        what waits in the queue, as a mail's subject and text — null when nothing does
+--   admin_summary()        what waits in the queue and yesterday's mails (#14), as a mail's subject and
+--                          text — null on a quiet day
 --   send_admin_mail(subject, text)
 --                          one mail to the admin through Resend, with pg_net and three Vault secrets —
 --                          the summary's here, and file 14's warning (#14); false when it sent nothing
@@ -778,8 +779,10 @@ revoke all on function public.reinstate_diver(uuid) from public, anon, authentic
 
 -- What waits, counted as `review_queue` lists it, so the mail and the queue never disagree: open
 -- reports, places in review and open suggestions, how many of each the word filter flagged, and how
--- long the oldest has waited. `{ "subject": …, "text": … }`, plain English text; null when nothing
--- waits, so no mail goes out on a quiet day.
+-- long the oldest has waited. Before the last line, how many of the day's mails went out yesterday
+-- (#14, file 14's `mail_days`), while there is a daily limit at all. `{ "subject": …, "text": … }`,
+-- plain English text. Null when nothing waits, so no mail goes out on a quiet day — unless yesterday
+-- reached sixty of the hundred: then the count is worth a mail of its own.
 create or replace function public.admin_summary()
   returns jsonb
   language plpgsql
@@ -798,7 +801,19 @@ declare
   v_oldest_at timestamptz;
   v_hours integer;
   v_wait text;
+  v_limit integer := public.mail_day_limit();
+  v_sent integer;
+  v_mails text;
 begin
+  if v_limit is not null then
+    v_sent := coalesce((select d.sent from public.mail_days as d
+                         where d.day = to_char((now() at time zone 'utc')::date - 1, 'YYYY-MM-DD')), 0);
+    v_mails := format('Yesterday %s of %s mails went out', v_sent, v_limit)
+      || case when v_sent >= v_limit - 10
+              then ', so New account was closed for the rest of the day. The app told divers to try today.'
+              else '.' end;
+  end if;
+
   select count(*) filter (where q.item = 'report'),
          count(*) filter (where q.item = 'report' and q.flagged),
          count(*) filter (where q.item = 'place'),
@@ -808,6 +823,11 @@ begin
     into v_reports, v_reports_flagged, v_places, v_places_flagged, v_suggestions, v_suggestions_flagged
     from public.review_queue as q;
   if v_reports + v_places + v_suggestions = 0 then
+    if v_sent >= ceil(v_limit * 0.6) then
+      return jsonb_build_object(
+        'subject', format('Ponor: %s of %s mails sent yesterday', v_sent, v_limit),
+        'text', concat_ws(chr(10), 'Nothing waits in Ponor''s review queue.', '', v_mails));
+    end if;
     return null;
   end if;
 
@@ -845,6 +865,7 @@ begin
       -- concat_ws skips a null: the line is there only when something is flagged.
       case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
            then 'Flagged: a word from the list is in its text.' end,
+      case when v_mails is not null then concat(chr(10), v_mails) end,
       '',
       'Open them at https://ponor.app/admin'));
 end;

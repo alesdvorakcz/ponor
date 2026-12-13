@@ -239,3 +239,77 @@ do $$ begin
   assert (select body ->> 'subject' from test.posts) = 'Ponor: 71 of today''s 100 mails sent', 'the second try sent no warning';
   delete from test.posts;
 end $$;
+
+-- File 12's morning summary, and yesterday's count in it. One open report is what waits.
+create function test.waits(something boolean) returns void language plpgsql as $$
+begin
+  delete from public.reports;
+  if something then
+    insert into public.reports (id, kind, target_id, reported_by, reason, created_at) values
+      ('00000000-0000-0000-0014-0000000000a1', 'site', '00000000-0000-0000-0014-0000000000b1',
+       '00000000-0000-0000-0000-000000001402', 'spam', now() - interval '3 hours 5 minutes');
+  end if;
+end $$;
+
+\echo 'case: while something waits, the summary says yesterday''s mails'
+do $$ declare v jsonb; begin
+  delete from public.mail_days;
+  perform test.waits(true);
+  perform test.put(0, 80);  -- today's, which is not yesterday's
+  perform test.put(1, 63);
+  v := public.admin_summary();
+  assert v = jsonb_build_object(
+    'subject', 'Ponor: 1 waiting for review',
+    'text', E'Waiting in Ponor''s review queue:\n\n'
+            '- 1 open report\n'
+            '- no places in review\n'
+            '- no open suggestions\n\n'
+            'The oldest, a report, has waited 3 hours.\n\n'
+            'Yesterday 63 of 100 mails went out.\n\n'
+            'Open them at https://ponor.app/admin'), format('the summary reads %s', v);
+  perform test.put(1, null);
+  assert public.admin_summary() ->> 'text' like E'%\n\nYesterday 0 of 100 mails went out.\n\n%', public.admin_summary() ->> 'text';
+end $$;
+
+\echo case: a day that closed New account is said so, from ninety on
+do $$ begin
+  perform test.put(1, 89);
+  assert public.admin_summary() ->> 'text' like E'%\n\nYesterday 89 of 100 mails went out.\n\n%', public.admin_summary() ->> 'text';
+  perform test.put(1, 93);
+  assert public.admin_summary() ->> 'text' like
+    E'%\n\nYesterday 93 of 100 mails went out, so New account was closed for the rest of the day. The app told divers to try today.\n\n%',
+    public.admin_summary() ->> 'text';
+end $$;
+
+\echo case: when nothing waits, a mail goes only after a day that reached sixty
+do $$ begin
+  perform test.waits(false);
+  perform test.put(1, null);
+  assert public.admin_summary() is null, 'a summary of nothing';
+  perform test.put(1, 59);
+  assert public.admin_summary() is null, 'a summary of fifty-nine';
+  perform test.put(1, 60);
+  assert public.admin_summary() = jsonb_build_object(
+    'subject', 'Ponor: 60 of 100 mails sent yesterday',
+    'text', E'Nothing waits in Ponor''s review queue.\n\nYesterday 60 of 100 mails went out.'), public.admin_summary()::text;
+  perform test.put(1, 93);
+  assert public.admin_summary() = jsonb_build_object(
+    'subject', 'Ponor: 93 of 100 mails sent yesterday',
+    'text', E'Nothing waits in Ponor''s review queue.\n\nYesterday 93 of 100 mails went out, so New account was closed for the rest of the day. The app told divers to try today.'),
+    public.admin_summary()::text;
+  perform public.send_admin_summary();
+  assert (select body ->> 'subject' from test.posts) = 'Ponor: 93 of 100 mails sent yesterday', 'the quiet day''s mail was not sent';
+  delete from test.posts;
+end $$;
+
+\echo case: with no daily limit the summary says nothing about mails
+do $$ begin
+  insert into public.mail_settings (day_limit) values (null);
+  perform test.put(1, 5000);
+  assert public.admin_summary() is null, 'a summary of a day without a limit';
+  perform test.waits(true);
+  assert public.admin_summary() ->> 'text' not like '%mails%', public.admin_summary() ->> 'text';
+  assert public.admin_summary() ->> 'text' like E'%has waited 3 hours.\n\nOpen them at https://ponor.app/admin', public.admin_summary() ->> 'text';
+  delete from public.mail_settings;
+  perform test.waits(false);
+end $$;
