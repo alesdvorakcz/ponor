@@ -134,7 +134,9 @@ triggers (`schemaParity`), `UNSYNCED_TABLES` (`testing/migrationSql.ts`), the on
   - *New account* with the answer `true`: the card (strip 4, B) in place of the field card and the note about the mail; the
     footer keeps *I already have an account* alone. The head, the perks and a kept logbook's line (#115) stay.
   - **A form is never taken away once typed in here**: an answer that arrives while *New account* is open replaces the form
-    only while both rows are empty. What was typed on *Sign in* is kept in its rows for the way back.
+    only while nothing has been typed in it since it was opened. What was typed on *Sign in* is kept in its rows for the way
+    back, and does not count (changed while building: with *both rows empty* as the rule, an address typed on *Sign in* kept
+    a form that could not work).
   - Only a real `false` brings the form back; `null` leaves what is on screen, so a diver who returns without a signal does
     not meet a form that cannot work.
 - **The press asks first, both times.** *Create account* (after its two rows are checked) asks for `'confirm'`, *Forgot

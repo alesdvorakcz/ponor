@@ -1221,13 +1221,20 @@ describe('when no new account can be made today', () => {
     expect(findField(t, 'Password').props.value).toBe('hunter2');
   });
 
-  it('tells the hook what it goes by: the backend, a guest, the mode and whether the rows are empty', async () => {
+  it('tells the hook what it goes by: the backend, a guest, the mode, and whether this form has been typed in', async () => {
     const t = await render(<AccountScreen />);
     const last = () => mockClosed.mock.calls[mockClosed.mock.calls.length - 1]?.[0];
-    expect(last()).toEqual({ client: CLIENT, guest: true, mode: 'signIn', rowsEmpty: true });
+    expect(last()).toEqual({ client: CLIENT, guest: true, mode: 'signIn', typedHere: false });
+    // An address typed on Sign in waits in its row, and is nobody's work on a new account: a late
+    // answer may still put the card there (found in the browser, 2026-12-13).
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
     await pressControl(t, 'Create an account');
+    expect(last()).toEqual({ client: CLIENT, guest: true, mode: 'signUp', typedHere: false });
     await fireEvent.changeText(findField(t, 'Password'), 'h');
-    expect(last()).toEqual({ client: CLIENT, guest: true, mode: 'signUp', rowsEmpty: false });
+    expect(last()).toEqual({ client: CLIENT, guest: true, mode: 'signUp', typedHere: true });
+    await pressControl(t, 'I already have an account');
+    await pressControl(t, 'Create an account');
+    expect(last()).toEqual({ client: CLIENT, guest: true, mode: 'signUp', typedHere: false });
   });
 
   it('makes a guest of nobody before the session has been read, or while somebody is signed in', async () => {

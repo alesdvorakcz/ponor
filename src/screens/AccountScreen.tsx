@@ -389,12 +389,14 @@ export default function AccountScreen() {
   const [freshPassword, setFreshPassword] = useState('');
   const [freshNote, setFreshNote] = useState<string | null>(null);
   // True while New account has a card in place of its form (#14): today's mails are used up, so no
-  // account could be confirmed. When it turns, and why a form in use is never taken, is the hook's.
+  // account could be confirmed. When it turns, and why a form in use is never taken, is the hook's;
+  // what it needs told is whether this form has been typed in since the switch to its mode.
+  const [typedHere, setTypedHere] = useState(false);
   const closed = useNewAccountsClosed({
     client: cloud.configured ? cloud.client : null,
     guest: resolved && session === null,
     mode,
-    rowsEmpty: email === '' && password === '',
+    typedHere,
   });
 
   if (!cloud.configured) {
@@ -921,6 +923,7 @@ export default function AccountScreen() {
                   setNote(null);
                   setRefusedPending(null);
                   forgetFailedLink();
+                  setTypedHere(true);
                   setEmail(text);
                 }}
                 scheme={scheme}
@@ -951,6 +954,7 @@ export default function AccountScreen() {
                   setNote(null);
                   setRefusedPending(null);
                   forgetFailedLink();
+                  setTypedHere(true);
                   setPassword(text);
                 }}
                 scheme={scheme}
@@ -1053,6 +1057,7 @@ export default function AccountScreen() {
           style={pressedStyle(styles, 'pill', waitingIf(styles, styles.secondaryAction, busy))}
           onPress={() => {
             setMode(otherMode(mode));
+            setTypedHere(false);
             forgetFailedLink();
             // The note described an attempt in the other mode — "that email already has an
             // account" is advice to switch, and it must not still be on screen after the

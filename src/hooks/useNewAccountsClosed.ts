@@ -14,10 +14,10 @@ import { useForegroundReturn } from './useForegroundReturn';
  * *Create an account* is pressed; again at that press; and again whenever a guest comes back to the
  * app, since the card says *try again tomorrow* and the screen may still be open then.
  *
- * - **A form is never taken away once something is typed in it here.** An answer that arrives late
- *   replaces the form only while both its rows are empty; otherwise the form stays, until it is left
+ * - **A form is never taken away once something is typed in it.** An answer that arrives late
+ *   replaces the form only while nobody has typed in it; otherwise the form stays, until it is left
  *   and opened again, and the press says what there is to say (`authenticate`). What was typed on
- *   *Sign in* does not count: it waits in its rows for the way back.
+ *   *Sign in* before the switch does not count: it waits in its rows for the way back.
  * - **Only a real *no* brings the form back.** Not known changes nothing on screen, in either
  *   direction, so a diver who comes back without a signal does not meet a form that cannot work.
  * - **The last question asked is the one believed.** Answers may cross; an older one is dropped.
@@ -26,15 +26,15 @@ export function useNewAccountsClosed({
   client,
   guest,
   mode,
-  rowsEmpty,
+  typedHere,
 }: {
   /** The account's backend, or null in a build that has none. */
   readonly client: SupabaseClient | null;
   /** Nobody is signed in, and the app has looked. */
   readonly guest: boolean;
   readonly mode: AuthMode;
-  /** Nothing in either of the form's rows. */
-  readonly rowsEmpty: boolean;
+  /** Something has been typed in the form since it was opened in this mode. */
+  readonly typedHere: boolean;
 }): boolean {
   const signingUp = mode === 'signUp';
   /** The last real answer. */
@@ -49,17 +49,17 @@ export function useNewAccountsClosed({
   const closed = signingUp && usedUp && !formHeld;
 
   // What is on screen when an answer arrives, which may be several renders after it was asked for.
-  const onScreen = useRef({ openForm: false, rowsEmpty });
+  const onScreen = useRef({ openForm: false, typedHere });
   const asked = useRef(0);
   const ask = useRef(() => {});
   useEffect(() => {
-    onScreen.current = { openForm: signingUp && !closed, rowsEmpty };
+    onScreen.current = { openForm: signingUp && !closed, typedHere };
     ask.current = () => {
       if (client === null || !guest) return;
       const question = ++asked.current;
       void mailLimitReached(client, 'confirm').then((answer) => {
         if (question !== asked.current || answer === null) return;
-        if (answer && onScreen.current.openForm) setFormHeld(!onScreen.current.rowsEmpty);
+        if (answer && onScreen.current.openForm) setFormHeld(onScreen.current.typedHere);
         setUsedUp(answer);
       });
     };

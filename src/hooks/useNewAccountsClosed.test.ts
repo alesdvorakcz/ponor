@@ -30,9 +30,9 @@ interface Props {
   client: SupabaseClient | null;
   guest: boolean;
   mode: AuthMode;
-  rowsEmpty: boolean;
+  typedHere: boolean;
 }
-const OPENED: Props = { client: CLIENT, guest: true, mode: 'signIn', rowsEmpty: true };
+const OPENED: Props = { client: CLIENT, guest: true, mode: 'signIn', typedHere: false };
 
 async function open(props: Partial<Props> = {}) {
   let current = { ...OPENED, ...props };
@@ -72,7 +72,7 @@ it('asks again on every switch to New account, and not on the way back', async (
   expect(ask).toHaveBeenCalledTimes(3);
 });
 
-it('puts the card in place of an empty form when the answer comes late', async () => {
+it('puts the card in place of a form nobody has typed in when the answer comes late', async () => {
   const screen = await open();
   await screen.set({ mode: 'signUp' });
   expect(screen.closed()).toBe(false);
@@ -90,24 +90,19 @@ it('keeps the form when the answer is not known', async () => {
 it('never takes a form with something typed in it', async () => {
   const screen = await open();
   await screen.set({ mode: 'signUp' });
-  await screen.set({ rowsEmpty: false });
+  await screen.set({ typedHere: true });
   await screen.answer(1, true);
   expect(screen.closed()).toBe(false);
-  // Nor once it has been emptied again: the answer that would close it has been and gone.
-  await screen.set({ rowsEmpty: true });
-  expect(screen.closed()).toBe(false);
-  // Left and opened again, it is a form nobody has typed in here.
+  // Left and opened again, it is a form nobody has typed in.
   await screen.set({ mode: 'signIn' });
-  await screen.set({ mode: 'signUp' });
+  await screen.set({ mode: 'signUp', typedHere: false });
   expect(screen.closed()).toBe(true);
 });
 
-it('shows the card over an address that was typed on Sign in', async () => {
-  const screen = await open({ rowsEmpty: false });
+it('keeps the card when the switch’s own question answers yes too', async () => {
+  const screen = await open();
   await screen.answer(0, true);
   await screen.set({ mode: 'signUp' });
-  expect(screen.closed()).toBe(true);
-  // The switch asked once more; the same answer, with the card already up, takes nothing away.
   await screen.answer(1, true);
   expect(screen.closed()).toBe(true);
 });
