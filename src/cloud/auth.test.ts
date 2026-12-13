@@ -59,7 +59,8 @@ import { FakeSyncServer } from '../testing/fakeSyncServer';
 // and `linkTab.web.test.ts`'s; here it is when each is asked for.
 jest.mock('../platform/newPasswordOwed', () => ({ oweNewPassword: jest.fn(), newPasswordSaved: jest.fn(), forgetNewPassword: jest.fn() }));
 const mockPutBack = jest.fn();
-jest.mock('../platform/linkTab', () => ({ keepLinkKeys: () => mockPutBack }));
+const mockMarkUsed = jest.fn();
+jest.mock('../platform/linkTab', () => ({ keepLinkKeys: () => mockPutBack, markLinkUsed: (url: string) => mockMarkUsed(url) }));
 beforeEach(() => jest.clearAllMocks());
 
 /**
@@ -1285,6 +1286,7 @@ describe('openAuthLink', () => {
     });
     expect(await openAuthLink(client, 'https://ponor.app/?code=x')).toEqual({ kind: 'failed', message: serverUnreachable(), used: false });
     expect(mockPutBack).toHaveBeenCalledTimes(1);
+    expect(mockMarkUsed).not.toHaveBeenCalled();
   });
 
   it('says a link is used up when the server refused it', async () => {
@@ -1296,6 +1298,8 @@ describe('openAuthLink', () => {
     expect(await openAuthLink(client, 'https://ponor.app/?code=x')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
     expect(await openAuthLink(client, 'https://ponor.app/?error_code=otp_expired')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
     expect(mockPutBack).not.toHaveBeenCalled();
+    await openAuthLink(client, 'https://ponor.app/?code=good');
+    expect(mockMarkUsed.mock.calls.map(([url]) => url)).toEqual(['https://ponor.app/?code=x', 'https://ponor.app/?error_code=otp_expired', 'https://ponor.app/?code=good']);
   });
 });
 

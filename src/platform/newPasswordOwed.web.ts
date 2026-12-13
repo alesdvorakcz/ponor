@@ -23,6 +23,22 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const listeners = new Set<() => void>();
 
+interface Kept {
+  readonly user: string;
+  readonly state: 'owed' | 'saved';
+}
+
+/** The record, or null when there is none, it is over an hour old, or this file did not write it. */
+function kept(): Kept | null {
+  try {
+    const { user, state, at } = (JSON.parse(window.localStorage.getItem(KEY) ?? 'null') ?? {}) as Record<string, unknown>;
+    if (typeof user !== 'string' || typeof at !== 'number' || Date.now() - at > HOUR_MS) return null;
+    return state === 'owed' || state === 'saved' ? { user, state } : null;
+  } catch {
+    return null;
+  }
+}
+
 function keep(user: string, state: 'owed' | 'saved'): void {
   window.localStorage.setItem(KEY, JSON.stringify({ user, state, at: Date.now() }));
   for (const listener of listeners) listener();
@@ -36,20 +52,16 @@ export function newPasswordSaved(userId: string): void {
   keep(userId, 'saved');
 }
 
-export function forgetNewPassword(): void {
+export function forgetNewPassword(): boolean {
+  const wasOwed = kept()?.state === 'owed';
   window.localStorage.removeItem(KEY);
   for (const listener of listeners) listener();
+  return wasOwed;
 }
 
 function read(userId: string | null): NewPasswordOwed {
-  if (userId === null) return 'none';
-  try {
-    const { user, state, at } = (JSON.parse(window.localStorage.getItem(KEY) ?? 'null') ?? {}) as Record<string, unknown>;
-    if (user !== userId || typeof at !== 'number' || Date.now() - at > HOUR_MS) return 'none';
-    return state === 'owed' || state === 'saved' ? state : 'none';
-  } catch {
-    return 'none';
-  }
+  const record = kept();
+  return record !== null && record.user === userId ? record.state : 'none';
 }
 
 /** Another tab's write arrives as `storage`. A tab that an iPhone had put to sleep is told nothing,

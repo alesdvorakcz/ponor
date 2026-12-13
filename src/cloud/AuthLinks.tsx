@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 
+import { linkUsedHere } from '../platform/linkTab';
 import { completeAuthLink, isAuthLink } from './auth';
 import { setAuthLinkState } from './authLinkState';
 import { linkPage } from './linkPage';
@@ -16,10 +17,12 @@ import { cloud } from './supabase';
  *
  * **In a browser the mails come back to the page's own address** (`authRedirect.web.ts`, #26), and
  * the same reading serves: the link the page was opened with is the page's address, code and all,
- * and the move to the account screen takes the code out of the address bar, so a reload does not
- * spend it twice. A link that opened a second tab, while another holds the logbook, is used by that
- * tab without this component (`components/OpenElsewhere.tsx`, #173). If the logbook comes to it
- * later, this mounts there with nothing left to use, and only takes the diver to the account screen.
+ * and the move to the account screen takes the code out of the address bar. The router writes it back
+ * when the tabs first mount, so after a reload it is what this tab has already used that tells
+ * (`platform/linkTab.web.ts`). A link that opened a second tab, while another holds the logbook, is
+ * used by that tab without this component (`components/OpenElsewhere.tsx`, #173). If the logbook comes
+ * to it later, this mounts there with nothing left to use, and only takes the diver to the account
+ * screen.
  *
  * Mounted once at the root (app/_layout.tsx), beside `SyncTriggers`, and draws nothing. It reads
  * the link the app was opened with and every link that arrives while it runs, ignores all but
@@ -37,7 +40,7 @@ export function AuthLinks() {
     let live = true;
 
     const take = (url: string | null) => {
-      if (url === null || !isAuthLink(url) || used.has(url)) return;
+      if (url === null || !isAuthLink(url) || used.has(url) || linkUsedHere(url)) return;
       used.add(url);
       setAuthLinkState({ kind: 'working' });
       router.navigate('/account');
@@ -53,8 +56,8 @@ export function AuthLinks() {
     };
 
     void Linking.getInitialURL().then((url) => {
-      if (live && linkPage().showing) router.navigate('/account');
-      take(url);
+      if (!linkPage().showing) take(url);
+      else if (live) router.navigate('/account');
     });
     const subscription = Linking.addEventListener('url', ({ url }) => take(url));
     return () => {

@@ -1,8 +1,13 @@
+import { useSyncExternalStore } from 'react';
+
 import type {
   dropLinkFromAddress as nativeDrop,
   keepLinkKeys as nativeKeep,
-  onTurnedAway as nativeOn,
+  linkUsedHere as nativeUsedHere,
+  markLinkUsed as nativeMarkUsed,
+  onLookedAt as nativeLookedAt,
   tellTurnedAway as nativeTell,
+  useTurnedAwayAt as nativeTurnedAwayAt,
 } from './linkTab';
 
 /**
@@ -17,7 +22,7 @@ import type {
 
 /**
  * **The verifier outlives a failed exchange.** auth-js deletes it after every one, also after a
- * request that never reached the server (2.112.4, `_exchangeCodeForSession`), and without it the link
+ * request that never reached the server (2.119.2, `_exchangeCodeForSession`), and without it the link
  * can never sign in: *Try again* would fail for good. So it is kept before the exchange and put back
  * when there was no answer. By the name's ending, which auth-js gives every key of the kind.
  */
@@ -41,24 +46,65 @@ export function dropLinkFromAddress(): void {
 }
 
 /**
- * The one thing said between tabs: the tab with the logbook ended a session, because the logbook is
- * another account's and holds changes that were never sent (#115). The session's end reaches every
- * tab by itself, but not the reason, and the mail's tab has to give one.
+ * **The address is not enough to say a link is used.** expo-router keeps the path the page was launched
+ * with and writes it back when the tabs first mount, so the code is in the address again on Dives, and
+ * a reload there would try it, be refused, and move the diver to the account screen. `sessionStorage`
+ * lasts through a reload and ends with the tab. What it holds is worth nothing: the code is spent.
  */
-const CHANNEL = 'ponor-turned-away';
+const USED_KEY = 'ponor-used-link';
 
-export function tellTurnedAway(): void {
-  if (typeof BroadcastChannel === 'undefined') return;
-  const channel = new BroadcastChannel(CHANNEL);
-  channel.postMessage('turned away');
-  channel.close();
+export function markLinkUsed(url: string): void {
+  window.sessionStorage.setItem(USED_KEY, url);
 }
 
-export function onTurnedAway(listener: () => void): () => void {
-  if (typeof BroadcastChannel === 'undefined') return () => {};
-  const channel = new BroadcastChannel(CHANNEL);
-  channel.onmessage = () => listener();
-  return () => channel.close();
+export function linkUsedHere(url: string): boolean {
+  return window.sessionStorage.getItem(USED_KEY) === url;
+}
+
+/**
+ * **Why a session ended, for the tab that made it**: the tab with the logbook turned the account away,
+ * because the logbook is another account's and holds changes that were never sent (#115). The
+ * session's end reaches every tab by itself, but not the reason, and the mail's tab has to give one.
+ *
+ * A record in `localStorage` and not a message, because the mail's tab may be asleep when it is
+ * written: an iPhone puts every tab but the one in front to sleep. It names the account and the time,
+ * so nobody takes another sign-in's refusal, or an old one, for their own.
+ */
+const TURNED_AWAY_KEY = 'ponor-turned-away';
+
+export function tellTurnedAway(userId: string): void {
+  window.localStorage.setItem(TURNED_AWAY_KEY, JSON.stringify({ user: userId, at: Date.now() }));
+}
+
+function turnedAwayAt(userId: string | null): number {
+  if (userId === null) return 0;
+  try {
+    const { user, at } = (JSON.parse(window.localStorage.getItem(TURNED_AWAY_KEY) ?? 'null') ?? {}) as Record<string, unknown>;
+    return user === userId && typeof at === 'number' ? at : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function onRecord(listener: () => void): () => void {
+  window.addEventListener('storage', listener);
+  document.addEventListener('visibilitychange', listener);
+  return () => {
+    window.removeEventListener('storage', listener);
+    document.removeEventListener('visibilitychange', listener);
+  };
+}
+
+export function useTurnedAwayAt(userId: string | null): number {
+  return useSyncExternalStore(onRecord, () => turnedAwayAt(userId));
+}
+
+export function onLookedAt(listener: () => void): () => void {
+  const changed = () => {
+    if (document.visibilityState === 'visible') listener();
+  };
+  document.addEventListener('visibilitychange', changed);
+  return () => document.removeEventListener('visibilitychange', changed);
 }
 
 type Assert<T extends true> = T;
@@ -67,6 +113,9 @@ type Assert<T extends true> = T;
 export type WebLinkTabMatchesNative = Assert<
   (typeof keepLinkKeys extends typeof nativeKeep ? true : false) &
     (typeof dropLinkFromAddress extends typeof nativeDrop ? true : false) &
+    (typeof markLinkUsed extends typeof nativeMarkUsed ? true : false) &
+    (typeof linkUsedHere extends typeof nativeUsedHere ? true : false) &
     (typeof tellTurnedAway extends typeof nativeTell ? true : false) &
-    (typeof onTurnedAway extends typeof nativeOn ? true : false)
+    (typeof useTurnedAwayAt extends typeof nativeTurnedAwayAt ? true : false) &
+    (typeof onLookedAt extends typeof nativeLookedAt ? true : false)
 >;

@@ -650,7 +650,7 @@ export default function AccountScreen() {
     // A sign-in made by a mail link reports its own count (cloud/authLinkState.ts); one made by
     // the form reports `adopted`. Never both: a link that signs in replaces whatever the form did.
     const adoption = adoptionSentence(link.kind === 'signedIn' ? link.adopted : adopted);
-    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : replaced);
+    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : link.kind === 'replaced' ? link.previous : replaced);
     // What a mail link just did, said once on arrival: the address is confirmed, or the new
     // password is saved. Statements, like §7.4's — nothing to dismiss.
     const linkNews =

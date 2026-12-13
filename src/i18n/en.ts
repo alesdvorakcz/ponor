@@ -458,6 +458,8 @@ export const en = {
       signedIn: 'You’re signed in, and your dives back up to this account.',
       logbookElsewhere: 'Your logbook is open in another tab. Carry on there, or close it and it opens here.',
       failed: 'That link doesn’t work',
+      /** Pressed again in the mail, or too late, by a diver who is signed in. */
+      usedSignedIn: 'It works once, and it has been used or has run out. You’re signed in all the same.',
       unreachable: 'No answer from the server',
       unreachableSub: 'The link hasn’t been used yet. Check your connection and try again.',
       again: 'Try again',

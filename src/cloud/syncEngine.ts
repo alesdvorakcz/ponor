@@ -5,7 +5,7 @@ import type { LogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
 import { tellTurnedAway } from '../platform/linkTab';
 import { forgetNewPassword } from '../platform/newPasswordOwed';
-import { setAuthLinkState } from './authLinkState';
+import { authLinkState, setAuthLinkState } from './authLinkState';
 import { claimLogbook, sessionAccount } from './claim';
 import { pullCatalogue, syncNow, type SyncReport } from './sync';
 import { cloud } from './supabase';
@@ -170,7 +170,11 @@ export interface SyncEngineDeps {
     readonly previous: LogbookOwner;
     readonly pending: number;
     readonly email: string | null;
+    readonly userId: string;
   }) => void;
+  /** Told when a cycle erased another account's logbook, all of it sent, for the session it runs for
+   * (#115): whose it was. A sign-in that claims the logbook itself says so itself. */
+  readonly onReplaced?: (previous: LogbookOwner) => void;
 }
 
 /**
@@ -281,9 +285,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           } catch {
             // Nothing ran either way; the next cycle asks again.
           }
-          deps.onRefused?.({ previous: claimed.previous, pending: claimed.pending, email: account.email });
+          deps.onRefused?.({ previous: claimed.previous, pending: claimed.pending, email: account.email, userId: account.id });
           return { kind: 'refused', previous: claimed.previous, pending: claimed.pending };
         }
+        if (claimed.kind === 'replaced') deps.onReplaced?.(claimed.previous);
       }
       const outcome: SyncOutcome = signedIn
         ? { kind: 'synced', report: await syncNow(deps.db, client, stop) }
@@ -365,16 +370,21 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
 /**
  * **A cycle's refusal goes where a mail link's does** (#115): the account screen reads it and says it
- * over the form, with the way out. Never a reset link's — a cycle did not consume one.
+ * over the form, with the way out.
  *
  * In a browser the session may be another tab's work: the one a mail's link opened signs in without
- * the logbook (#173), and this cycle is the first to compare the two. So that tab is told as well, and
- * a new password asked for there is asked for no longer.
+ * the logbook (#173), and this cycle is the first to compare the two. So word is left for that tab,
+ * and if the link was a reset's the refusal has used it up, which the screen says after the way out.
  */
-export function sayRefused(refusal: { previous: LogbookOwner; pending: number; email: string | null }): void {
-  setAuthLinkState({ kind: 'refused', ...refusal, recovery: false });
-  forgetNewPassword();
-  tellTurnedAway();
+export function sayRefused(refusal: { previous: LogbookOwner; pending: number; email: string | null; userId: string }): void {
+  const { previous, pending, email, userId } = refusal;
+  setAuthLinkState({ kind: 'refused', previous, pending, email, recovery: forgetNewPassword() });
+  tellTurnedAway(userId);
+}
+
+/** A cycle's erase is said as a sign-in's is (#115), unless a link of this copy's own has the word. */
+export function sayReplaced(previous: LogbookOwner): void {
+  if (authLinkState().kind === 'idle') setAuthLinkState({ kind: 'replaced', previous });
 }
 
 /**
@@ -390,4 +400,5 @@ export const syncEngine: SyncEngine = createSyncEngine({
   db,
   client: () => (cloud.configured ? cloud.client : null),
   onRefused: sayRefused,
+  onReplaced: sayReplaced,
 });

@@ -24,6 +24,9 @@ import type { LogbookOwner } from '../db/syncState';
  *   form after the way out; `recovery` says the link was a reset's, which the refusal used up. A
  *   sync cycle that refuses a session lands here too (`cloud/syncEngine.ts`): the screen that has to
  *   say it is the same, and so is what it has to say.
+ * - `replaced` — a sync cycle erased another account's logbook, all of it sent, to make room for a
+ *   session that reached it without a sign-in's claim (#115): in a browser, one a mail's link made in
+ *   another tab (#173). `previous` is whose.
  *
  * Module state rather than a context because the writer is a root effect and the reader is a
  * screen, and nothing between them has any business carrying it. It lives for the app's run and
@@ -36,6 +39,7 @@ export type AuthLinkState =
   | { readonly kind: 'recovery'; readonly adopted: number; readonly replaced: LogbookOwner | null }
   | { readonly kind: 'passwordChanged' }
   | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'replaced'; readonly previous: LogbookOwner }
   | {
       readonly kind: 'refused';
       readonly previous: LogbookOwner;

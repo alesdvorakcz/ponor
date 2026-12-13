@@ -413,6 +413,7 @@ export const cs = {
       signedIn: 'Jste přihlášeni a ponory se zálohují do tohoto účtu.',
       logbookElsewhere: 'Deník máte otevřený v jiné záložce. Pokračujte tam, nebo ji zavřete a deník se otevře tady.',
       failed: 'Odkaz nefunguje',
+      usedSignedIn: 'Funguje jen jednou a už byl použitý, nebo vypršel. Přihlášeni jste i tak.',
       unreachable: 'Server neodpovídá',
       unreachableSub: 'Odkaz zatím zůstal nepoužitý. Zkontrolujte připojení a zkuste to znovu.',
       again: 'Zkusit znovu',

@@ -1776,6 +1776,16 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     expect(mockSyncRequest).toHaveBeenCalledTimes(1);
   });
 
+  // A browser (#173): the sign-in was made by the tab a mail's link opened, and this tab's cycle
+  // erased the other account's logbook to make room.
+  it('says whose logbook a sync erased for a sign-in made in another tab', async () => {
+    stubSession({ session: SESSION });
+    setAuthLinkState({ kind: 'replaced', previous: JANA });
+    const t = await render(<AccountScreen />);
+    expect(screenText(t)).toContain('The logbook of jana@example.com was removed from this phone. It stays in that account.');
+    expect(screenText(t)).not.toContain('Your email is confirmed');
+  });
+
   // Seen in a browser (#173): the reset was asked for here, its link signed another tab in, and this
   // tab's cycle turned the account away. The screen went on saying *Check your email*, and the way out
   // the other tab sends the diver here for was nowhere.

@@ -15,10 +15,23 @@ export function keepLinkKeys(): () => void {
 /** Takes a link that has been used out of the page's address. */
 export function dropLinkFromAddress(): void {}
 
-/** Says, from the copy with the logbook, that it turned an account away (#115). */
-export function tellTurnedAway(): void {}
+/** Remembers, for as long as this tab lasts, that the link has had its answer. */
+export function markLinkUsed(_url: string): void {}
 
-/** Hears that another copy turned the account away. Answers the way to stop. */
-export function onTurnedAway(_listener: () => void): () => void {
+/** Whether this tab has already used the link, before a reload. */
+export function linkUsedHere(_url: string): boolean {
+  return false;
+}
+
+/** Leaves word, from the copy with the logbook, that it turned this account away (#115). */
+export function tellTurnedAway(_userId: string): void {}
+
+/** When another copy turned this account away, in milliseconds; 0 for never. Live. */
+export function useTurnedAwayAt(_userId: string | null): number {
+  return 0;
+}
+
+/** Hears that the diver is looking at this copy again. Answers the way to stop. */
+export function onLookedAt(_listener: () => void): () => void {
   return () => {};
 }

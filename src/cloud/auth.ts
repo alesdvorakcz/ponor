@@ -2,7 +2,7 @@ import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@s
 
 import type { LogbookOwner } from '../db/syncState';
 import { t } from '../i18n';
-import { keepLinkKeys } from '../platform/linkTab';
+import { keepLinkKeys, markLinkUsed } from '../platform/linkTab';
 import { forgetNewPassword, newPasswordSaved, oweNewPassword } from '../platform/newPasswordOwed';
 import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
@@ -799,6 +799,7 @@ export async function openAuthLink(client: SupabaseClient, url: string): Promise
   const errorCode = params.get('error_code') ?? params.get('error');
   const code = params.get('code');
   if (errorCode !== undefined) {
+    markLinkUsed(url);
     return { kind: 'failed', message: errorCode === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
   }
   if (code === undefined || code === '') return { kind: 'notAuthLink' };
@@ -809,6 +810,7 @@ export async function openAuthLink(client: SupabaseClient, url: string): Promise
       putBack();
       return { kind: 'failed', message: serverUnreachable(), used: false };
     }
+    markLinkUsed(url);
     const why = codeOf(error);
     return { kind: 'failed', message: why === 'flow_state_expired' || why === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
   };
@@ -816,6 +818,7 @@ export async function openAuthLink(client: SupabaseClient, url: string): Promise
   try {
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error) return failed(error);
+    markLinkUsed(url);
     if (data.session === null) return { kind: 'failed', message: linkFailed(), used: true };
     // `redirectType` is on the object at runtime (auth-js 2.112.4's `_exchangeCodeForSession`
     // spreads it in, and its own docs name it) but not in the method's declared return type —

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -10,7 +10,8 @@ import { cloud } from '../cloud/supabase';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useNewPassword } from '../cloud/useNewPassword';
 import { t } from '../i18n';
-import { dropLinkFromAddress, onTurnedAway } from '../platform/linkTab';
+import { dropLinkFromAddress, linkUsedHere, onLookedAt, useTurnedAwayAt } from '../platform/linkTab';
+import { forgetNewPassword } from '../platform/newPasswordOwed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { themeFor } from '../theme/resolve';
@@ -27,7 +28,11 @@ import { NewPasswordForm } from './NewPasswordForm';
  * with the logbook, which used it out of sight, and which an iPhone puts to sleep, so there nobody
  * used it. Now that tab only learns that somebody has signed in, as it would from any other tab, and
  * claims its logbook for the account at its next cycle (`cloud/syncEngine.ts`). If it turns the
- * account away (#115) it says so, and this page passes that on.
+ * account away (#115) it leaves word, and this page passes that on.
+ *
+ * **Everything said here is about the account the link signed in.** The other tab can sign out, or
+ * sign somebody else in, while this page stands; then it is the plain sentence again, and nothing of
+ * the first account is left for the second, its form for a new password least of all.
  *
  * A link is used once and its result is always on screen: the address loses the link when the server
  * has answered, and keeps it when there was no answer, for *Try again* and for the app, should the
@@ -41,18 +46,22 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
   const styles = makeStyles(scheme);
   const client = cloud.configured ? cloud.client : null;
   const link = useAuthLinkState();
-  const { session } = useAuthSession();
+  const { session: heard } = useAuthSession();
+  // A session this tab still holds and the browser's store no longer does: whatever ended it was said
+  // while the tab slept.
+  const [ended, setEnded] = useState<Session | null>(null);
+  const session = heard === ended ? null : heard;
   const newPassword = useNewPassword(session?.user.id ?? null);
+  /** Whose the link turned out to be, and when it was used. */
+  const [account, setAccount] = useState<{ id: string; since: number } | null>(null);
+  const turnedAwayAt = useTurnedAwayAt(account?.id ?? null);
+  const turnedAway = account !== null && turnedAwayAt >= account.since;
   /** The link nobody has answered about yet, to try again. */
   const [unanswered, setUnanswered] = useState<string | null>(null);
-  const [turnedAway, setTurnedAway] = useState(false);
   const [typing, setTyping] = useState(false);
-  // Whether this tab has used a link: only its own sign-in can be turned away in front of the diver.
-  const used = useRef(false);
-  const away = useRef(false);
 
   const use = useCallback(async (by: SupabaseClient, url: string) => {
-    used.current = true;
+    const since = Date.now();
     setUnanswered(null);
     setAuthLinkState({ kind: 'working' });
     const opened = await openAuthLink(by, url);
@@ -62,39 +71,63 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
       return;
     }
     dropLinkFromAddress();
-    if (away.current || opened.kind === 'notAuthLink') setAuthLinkState({ kind: 'idle' });
-    else if (opened.kind === 'failed') setAuthLinkState({ kind: 'failed', message: opened.message });
-    else setAuthLinkState({ kind: opened.recovery ? 'recovery' : 'signedIn', adopted: 0, replaced: null });
+    if (opened.kind === 'opened') {
+      setAccount({ id: opened.session.user.id, since });
+      setAuthLinkState({ kind: opened.recovery ? 'recovery' : 'signedIn', adopted: 0, replaced: null });
+    } else setAuthLinkState(opened.kind === 'failed' ? { kind: 'failed', message: opened.message } : { kind: 'idle' });
   }, []);
 
   useEffect(() => {
     if (client === null) return undefined;
     let live = true;
     void Linking.getInitialURL().then((url) => {
-      if (live && url !== null && isAuthLink(url)) void use(client, url);
-    });
-    const stopListening = onTurnedAway(() => {
-      if (!used.current) return;
-      away.current = true;
-      setTurnedAway(true);
-      setAuthLinkState({ kind: 'idle' });
+      if (live && url !== null && isAuthLink(url) && !linkUsedHere(url)) void use(client, url);
     });
     return () => {
       live = false;
-      stopListening();
     };
   }, [client, use]);
 
-  const signedIn = session !== null;
-  const asking = !turnedAway && link.kind !== 'working' && newPassword === 'ask';
-  const result =
-    turnedAway || link.kind === 'working' || link.kind === 'failed' || asking || newPassword === 'changed' || (signedIn && link.kind === 'signedIn');
-  const holding = !turnedAway && (link.kind === 'working' || (asking && typing));
-  useEffect(() => setLinkPage({ showing: result, holding }), [result, holding]);
+  useEffect(() => {
+    if (client === null || heard === null) return undefined;
+    return onLookedAt(() => {
+      void client.auth.getSession().then(({ data }) => {
+        if (data.session === null) setEnded(heard);
+      });
+    });
+  }, [client, heard]);
+
+  // The sign-in did not hold, so nothing of it may wait for whoever signs in next.
+  useEffect(() => {
+    if (!turnedAway) return;
+    setAuthLinkState({ kind: 'idle' });
+    forgetNewPassword();
+  }, [turnedAway]);
+
+  // The link's word reaches this page a render before the session and the account do (a store's update
+  // is drawn at once, a state's when React gets to it), and until they are here it is still working.
+  const arriving = account === null && (link.kind === 'signedIn' || link.kind === 'recovery');
+  const working = !turnedAway && (link.kind === 'working' || arriving);
+  const asking = !turnedAway && !working && newPassword === 'ask';
+  const confirmed = link.kind === 'signedIn' && session !== null && session.user.id === account?.id;
+  const showing = turnedAway || working || asking || link.kind === 'failed' || newPassword === 'changed' || confirmed;
+  const holding = working || (asking && typing);
+  // When the app opens here it repeats what this page said last, and only that.
+  const said = useRef(showing);
+  useEffect(() => {
+    said.current = showing;
+    setLinkPage({ showing, holding });
+  }, [showing, holding]);
+  useEffect(
+    () => () => {
+      if (!said.current) setAuthLinkState({ kind: 'idle' });
+    },
+    [],
+  );
 
   const email = session?.user.email;
   if (turnedAway) return <MailLinkPage scheme={scheme} title={t('linkPage.turnedAway')} sub={t('linkPage.turnedAwaySub')} />;
-  if (link.kind === 'working') return <MailLinkPage scheme={scheme} title={t('account.heading')} sub={t('account.signingIn')} />;
+  if (working) return <MailLinkPage scheme={scheme} title={t('account.heading')} sub={t('account.signingIn')} />;
   if (unanswered !== null && client !== null) {
     return (
       <MailLinkPage
@@ -105,7 +138,6 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
       />
     );
   }
-  if (link.kind === 'failed') return <MailLinkPage scheme={scheme} title={t('linkPage.failed')} sub={link.message} elsewhere />;
   if (asking && client !== null) {
     return (
       <NewPasswordForm
@@ -118,10 +150,21 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
       />
     );
   }
+  if (link.kind === 'failed') {
+    return (
+      <MailLinkPage
+        scheme={scheme}
+        title={t('linkPage.failed')}
+        sub={session === null ? link.message : t('linkPage.usedSignedIn')}
+        email={email}
+        elsewhere
+      />
+    );
+  }
   if (newPassword === 'changed') {
     return <MailLinkPage scheme={scheme} title={t('linkPage.passwordChanged')} sub={t('linkPage.signedIn')} email={email} elsewhere />;
   }
-  if (signedIn && link.kind === 'signedIn') {
+  if (confirmed) {
     return <MailLinkPage scheme={scheme} title={t('linkPage.confirmed')} sub={t('linkPage.signedIn')} email={email} elsewhere />;
   }
   return (

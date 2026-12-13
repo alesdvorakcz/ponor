@@ -6,18 +6,20 @@ import { openAuthLink, setNewPassword, type OpenedLink } from '../cloud/auth';
 import { authLinkState, setAuthLinkState } from '../cloud/authLinkState';
 import { linkPage, setLinkPage } from '../cloud/linkPage';
 import { useAuthSession } from '../cloud/useAuthSession';
-import { dropLinkFromAddress, onTurnedAway } from '../platform/linkTab';
-import { useNewPasswordOwed } from '../platform/newPasswordOwed';
+import { dropLinkFromAddress, linkUsedHere, onLookedAt, useTurnedAwayAt } from '../platform/linkTab';
+import { forgetNewPassword, useNewPasswordOwed } from '../platform/newPasswordOwed';
 import { OpenElsewhere } from './OpenElsewhere';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('expo-linking', () => ({ getInitialURL: jest.fn() }));
-jest.mock('../platform/linkTab', () => ({ dropLinkFromAddress: jest.fn(), onTurnedAway: jest.fn() }));
-jest.mock('../platform/newPasswordOwed', () => ({ useNewPasswordOwed: jest.fn() }));
+jest.mock('../platform/linkTab', () => ({ dropLinkFromAddress: jest.fn(), linkUsedHere: jest.fn(() => false), useTurnedAwayAt: jest.fn(), onLookedAt: jest.fn() }));
+jest.mock('../platform/newPasswordOwed', () => ({ useNewPasswordOwed: jest.fn(), forgetNewPassword: jest.fn() }));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 jest.mock('../cloud/auth', () => ({ ...jest.requireActual('../cloud/auth'), openAuthLink: jest.fn(), setNewPassword: jest.fn() }));
 
-const CLIENT = { itIsTheFakeClient: true };
+/** What the browser's store holds, which the tab reads again when it is looked at. */
+let mockStored: unknown = null;
+const CLIENT = { auth: { getSession: async () => ({ data: { session: mockStored } }) } };
 let mockCloud: unknown = { configured: true, client: CLIENT };
 jest.mock('../cloud/supabase', () => ({
   get cloud() {
@@ -28,7 +30,8 @@ jest.mock('../cloud/supabase', () => ({
 const getInitialURL = Linking.getInitialURL as jest.Mock;
 const open = openAuthLink as unknown as jest.Mock;
 const owed = useNewPasswordOwed as jest.Mock;
-const onAway = onTurnedAway as jest.Mock;
+const awayAt = useTurnedAwayAt as jest.Mock;
+const looked = onLookedAt as jest.Mock;
 const stopListening = jest.fn();
 
 const ELSEWHERE = 'Ponor is open in another tab. Close it, and your logbook opens here.';
@@ -38,7 +41,14 @@ const SESSION = { access_token: 'fake', user: { id: 'jana', email: 'jana@example
 const OPENED = { kind: 'opened', session: SESSION, recovery: false } as unknown as OpenedLink;
 const RECOVERY = { ...OPENED, recovery: true } as OpenedLink;
 
-const signedInAs = (session: typeof SESSION | null) => (useAuthSession as jest.Mock).mockReturnValue({ session, resolved: true });
+const PETR = { access_token: 'fake', user: { id: 'petr', email: 'petr@example.com' } };
+function signedInAs(session: typeof SESSION | null) {
+  (useAuthSession as jest.Mock).mockReturnValue({ session, resolved: true });
+  mockStored = session;
+}
+/** The browser's record, as `newPasswordOwed.web.ts` keeps it: an account's, and nobody else's. */
+const owes = (user: string | null, state: 'owed' | 'saved' = 'owed') => owed.mockImplementation((id: string | null) => (id !== null && id === user ? state : 'none'));
+const again = (t: RenderResult) => t.rerender(<OpenElsewhere scheme="dark" />);
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
 
 /** The tab opened at `url`; the session is there as soon as a link has made it. */
@@ -56,8 +66,9 @@ beforeEach(() => {
   mockCloud = { configured: true, client: CLIENT };
   setAuthLinkState({ kind: 'idle' });
   setLinkPage({ showing: false, holding: false });
-  owed.mockReturnValue('none');
-  onAway.mockReturnValue(stopListening);
+  owes(null);
+  awayAt.mockReturnValue(0);
+  looked.mockReturnValue(stopListening);
   signedInAs(null);
   open.mockImplementation(async () => {
     signedInAs(SESSION);
@@ -82,6 +93,12 @@ describe('a second tab, while another holds the logbook', () => {
 });
 
 describe('opened by a mail’s link (#173)', () => {
+  it('leaves alone a link this tab used before a reload', async () => {
+    (linkUsedHere as jest.Mock).mockReturnValueOnce(true);
+    says(await show(LINK), ELSEWHERE);
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('uses the link itself, and says the address is confirmed and where the logbook is', async () => {
     const t = await show(LINK);
     expect(open).toHaveBeenCalledTimes(1);
@@ -138,8 +155,39 @@ describe('opened by a mail’s link (#173)', () => {
   it('goes back to the plain sentence when the diver signs out in the other tab', async () => {
     const t = await show(LINK);
     signedInAs(null);
-    await t.rerender(<OpenElsewhere scheme="dark" />);
+    await again(t);
     says(t, ELSEWHERE);
+    expect(linkPage().showing).toBe(false);
+  });
+
+  // Found in review: the page is about the account its link signed in, not whoever signs in next.
+  it('does not tell the next account to sign in that its address is confirmed', async () => {
+    const t = await show(LINK);
+    signedInAs(PETR);
+    await again(t);
+    says(t, ELSEWHERE);
+    // And leaves nothing behind for the app to say when it opens here.
+    await t.unmount();
+    expect(authLinkState()).toEqual({ kind: 'idle' });
+  });
+
+  // The broadcast that tells every tab of a sign-out may never reach one that was asleep.
+  it('reads again whether anybody is signed in when the diver comes back to it', async () => {
+    const t = await show(LINK);
+    mockStored = null;
+    await act(async () => (looked.mock.calls[0]?.[0] as () => void)());
+    says(t, ELSEWHERE);
+    await t.unmount();
+    expect(stopListening).toHaveBeenCalled();
+  });
+
+  // A link works once. Pressed again in the mail, it is refused, and the diver is signed in all along.
+  it('says a link has been used, not to sign in, when the diver already is', async () => {
+    open.mockResolvedValue({ kind: 'failed', message: 'That link has expired. Ask for a new one.', used: true });
+    signedInAs(SESSION);
+    const t = await show(LINK);
+    says(t, 'That link doesn’t work', 'It works once, and it has been used or has run out. You’re signed in all the same.', 'jana@example.com', WHERE);
+    expect(t.queryByText('That link has expired. Ask for a new one.')).toBeNull();
   });
 });
 
@@ -147,6 +195,7 @@ describe('after a reset link (#173)', () => {
   beforeEach(() => {
     open.mockImplementation(async () => {
       signedInAs(SESSION);
+      owes('jana');
       return RECOVERY;
     });
   });
@@ -168,7 +217,10 @@ describe('after a reset link (#173)', () => {
   });
 
   it('saves it, and says so and where the logbook is', async () => {
-    (setNewPassword as jest.Mock).mockResolvedValue({ ok: true });
+    (setNewPassword as jest.Mock).mockImplementation(async () => {
+      owes('jana', 'saved');
+      return { ok: true };
+    });
     const t = await show(LINK);
     await fireEvent.changeText(field(t), 'correct horse');
     await fireEvent.press(t.getByLabelText('Save password'));
@@ -181,7 +233,7 @@ describe('after a reset link (#173)', () => {
 
   it('still asks after a reload, when the link is gone from the address', async () => {
     signedInAs(SESSION);
-    owed.mockReturnValue('owed');
+    owes('jana');
     const t = await show('https://ponor.app/');
     expect(field(t)).toBeTruthy();
     expect(open).not.toHaveBeenCalled();
@@ -190,25 +242,50 @@ describe('after a reset link (#173)', () => {
 
   it('stops asking once the other tab has saved it', async () => {
     const t = await show(LINK);
-    owed.mockReturnValue('saved');
-    await t.rerender(<OpenElsewhere scheme="dark" />);
+    owes('jana', 'saved');
+    await again(t);
     says(t, 'Password changed', WHERE);
+  });
+
+  // Found in review: the form would have changed the next account's password.
+  it('never asks the next account to sign in for a new password', async () => {
+    const t = await show(LINK);
+    owes(null);
+    signedInAs(PETR);
+    await again(t);
+    says(t, ELSEWHERE);
+    expect(t.queryByLabelText('New password')).toBeNull();
+    expect(linkPage()).toEqual({ showing: false, holding: false });
+  });
+
+  // Found in review: the page was closed before the password was saved, and the mail's button pressed
+  // again. The link is used up; the form is not.
+  it('still asks when the link is pressed again and refused', async () => {
+    open.mockResolvedValue({ kind: 'failed', message: 'That link has expired. Ask for a new one.', used: true });
+    signedInAs(SESSION);
+    owes('jana');
+    const t = await show(LINK);
+    expect(field(t)).toBeTruthy();
+    expect(t.queryByText('That link doesn’t work')).toBeNull();
   });
 });
 
 describe('turned away by the tab with the logbook (#115, #173)', () => {
   const REASON =
     'The logbook in the other tab belongs to another account, and changes in it were never sent. Go to that tab to decide what happens to it.';
-  const turnAway = () => act(async () => (onAway.mock.calls[0]?.[0] as () => void)());
+  /** The other tab's word: which account, and when. */
+  const turnAway = (userId: string, at = Date.now()) => awayAt.mockImplementation((id: string | null) => (id === userId ? at : 0));
 
   it('says the sign-in did not hold, and which tab decides', async () => {
     const t = await show(LINK);
     signedInAs(null);
-    await turnAway();
+    turnAway('jana');
+    await again(t);
     says(t, 'Not signed in', REASON);
     expect(t.queryByText(WHERE)).toBeNull();
     // Nothing of the ended sign-in waits for whoever signs in here next.
     expect(authLinkState()).toEqual({ kind: 'idle' });
+    expect(forgetNewPassword).toHaveBeenCalled();
   });
 
   // The session reaches the other tab before this one has its answer, so its word may come first.
@@ -216,17 +293,23 @@ describe('turned away by the tab with the logbook (#115, #173)', () => {
     let answer: (opened: OpenedLink) => void = () => {};
     open.mockReturnValue(new Promise<OpenedLink>((resolve) => (answer = resolve)));
     const t = await show(LINK);
-    await turnAway();
+    turnAway('jana');
     await act(async () => answer(OPENED));
     says(t, 'Not signed in', REASON);
     expect(authLinkState()).toEqual({ kind: 'idle' });
   });
 
-  it('does not concern a tab that was opened plainly, and is listened for no longer than the page lasts', async () => {
-    const t = await show('https://ponor.app/');
-    await turnAway();
-    says(t, ELSEWHERE);
+  it('is not about an earlier sign-in, another account, or a tab that used no link', async () => {
+    turnAway('jana', Date.now() - 60_000);
+    const t = await show(LINK);
+    says(t, 'Email confirmed');
+    turnAway('petr');
+    await again(t);
+    says(t, 'Email confirmed');
     await t.unmount();
-    expect(stopListening).toHaveBeenCalled();
+    setAuthLinkState({ kind: 'idle' });
+    turnAway('jana');
+    signedInAs(null);
+    says(await show('https://ponor.app/'), ELSEWHERE);
   });
 });

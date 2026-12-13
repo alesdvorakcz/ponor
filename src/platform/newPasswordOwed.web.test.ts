@@ -52,6 +52,16 @@ describe('a new password asked for and not saved yet (#173)', () => {
     expect(await read('jana')).toBe('none');
   });
 
+  // Whoever ends a sign-in has to know whether a reset went with it (`sayRefused`, cloud/syncEngine.ts).
+  it('says, as it is forgotten, whether it was still owed', () => {
+    expect(forgetNewPassword()).toBe(false);
+    oweNewPassword('jana');
+    expect(forgetNewPassword()).toBe(true);
+    expect(forgetNewPassword()).toBe(false);
+    newPasswordSaved('jana');
+    expect(forgetNewPassword()).toBe(false);
+  });
+
   it('stops being asked for after an hour', async () => {
     const start = Date.now();
     const now = jest.spyOn(Date, 'now').mockReturnValue(start);
