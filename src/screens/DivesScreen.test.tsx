@@ -262,7 +262,7 @@ function stickyIndices(t: RenderResult): unknown {
  * time, over a list whose headers no longer stick. */
 function findCapsule(t: RenderResult) {
   const [node] = t.root
-    ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleFloat))
+    ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleColumn))
     : [];
   if (!node) throw new Error('DivesScreen did not render its floating capsule');
   return node;
@@ -644,9 +644,11 @@ it('floats the capsule over the list, inside the region the title heads', async 
   expect(area.queryAll((n) => typeof n.props?.onScroll === 'function').length).toBeGreaterThan(0);
   const float = findCapsule(t);
   const siblings = area.children;
-  expect(siblings).toContain(float);
+  // The float stands in the layer that is as wide as the list (#143), and the layer is the sibling.
+  const layer = float.parent!;
+  expect(siblings).toContain(layer);
   // Last, so nothing the list draws paints over it: on iOS the later sibling wins.
-  expect(siblings.indexOf(float)).toBe(siblings.length - 1);
+  expect(siblings.indexOf(layer)).toBe(siblings.length - 1);
   expect(siblings.length).toBeGreaterThan(1);
   // ...and the list is genuinely one of the earlier siblings rather than something nested
   // inside the float (which would make "last child" true and meaningless).
@@ -906,7 +908,7 @@ it('spends the device bottom inset on the list, so the last dive clears the tab 
 // inset moves both with it rather than silently splitting them.
 it('aligns the capsule and the title to the same column the list rows use', async () => {
   const styles = makeStyles('dark');
-  const inset = (styles.capsuleFloat as Record<string, unknown>).right;
+  const inset = (styles.capsuleColumn as Record<string, unknown>).paddingHorizontal;
   expect(inset).toBe((styles.divesTitle as Record<string, unknown>).paddingHorizontal);
   expect(inset).toBe((styles.tripHeader as Record<string, unknown>).paddingHorizontal);
   expect(inset).toBe((styles.diveRow as Record<string, unknown>).paddingHorizontal);
@@ -938,7 +940,7 @@ it('caps the header wide enough for every glyph the capsule actually renders', a
     (styles.actionCapsulePlain?.paddingHorizontal as number) * 2 +
     glyphs * (styles.capsuleGlyph?.width as number) +
     (glyphs - 1) * (styles.capsuleDivider?.width as number);
-  const leadingEdge = (styles.capsuleFloat?.right as number) + capsuleWidth;
+  const leadingEdge = (styles.capsuleColumn?.paddingHorizontal as number) + capsuleWidth;
 
   expect(styles.divesTitle?.paddingRight).toBeGreaterThanOrEqual(leadingEdge);
   expect(styles.divesSummary?.paddingRight).toBeGreaterThanOrEqual(leadingEdge);
@@ -965,7 +967,9 @@ it('keeps the capsule reachable however far the list is scrolled', async () => {
   const float = findCapsule(t);
   const style = [float.props.style].flat(5).filter(Boolean) as Record<string, unknown>[];
   expect(style.some((s) => s.opacity !== undefined)).toBe(false);
-  expect(float.props.pointerEvents ?? 'auto').toBe('auto');
+  // The capsule takes presses, and the layer it stands in takes none: it is as wide as the list
+  // (#143), so anything but `box-none` would swallow a press on the rows scrolled under it.
+  expect([float.parent?.props.pointerEvents, float.props.pointerEvents]).toEqual(['box-none', 'box-none']);
   expect(float.props.accessibilityElementsHidden ?? false).toBe(false);
   expect(findSearchToggle(t)).toBeTruthy();
   expect(findLogDive(t)).toBeTruthy();
@@ -996,7 +1000,7 @@ it('names the screen on an empty logbook, with no capsule beside it', async () =
   expect(t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Search dives') : []).toHaveLength(0);
   // Nothing floats here, so nothing may be laid out to make room for it either: the title is
   // the root's first child, exactly as it is the list's first content on the branch next door.
-  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleFloat)) : []).toHaveLength(0);
+  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleColumn)) : []).toHaveLength(0);
   const root = findRoot(t);
   const [firstText] = root.queryAll((n) => n.type === 'Text');
   expect(firstText?.children).toContain('Dives');
@@ -1263,7 +1267,7 @@ it('names the screen on a failed read, with no capsule beside it', async () => {
   expect(textIn(t)).toContain('Dives');
   expect(textIn(t).join(' ')).toContain(logbookUnreadable());
   expect(t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Log a dive') : []).toHaveLength(0);
-  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleFloat)) : []).toHaveLength(0);
+  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleColumn)) : []).toHaveLength(0);
   expect(findRoot(t)).toBeTruthy();
 });
 
@@ -1793,13 +1797,13 @@ it('keeps the title inside the list column on a wide layout, not across the wind
 
   const [column] = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.wideListColumn)) : [];
   if (!column) throw new Error('the wide layout rendered no list column');
-  expect(column.queryAll((n) => [n.props?.style].flat(5).includes(styles.capsuleFloat))).toHaveLength(1);
+  expect(column.queryAll((n) => [n.props?.style].flat(5).includes(styles.capsuleColumn))).toHaveLength(1);
   // The title itself, in the column's own list — so it is the list it names on a wide layout,
   // not the dive beside it.
   expect(column.queryAll((n) => n.type === 'Text' && n.children.includes('Dives'))).toHaveLength(1);
   // ...and each is the only one on screen, so the detail pane did not grow a second capsule or
   // a second title of its own out of the shared fragment.
-  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.capsuleFloat)) : []).toHaveLength(1);
+  expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.capsuleColumn)) : []).toHaveLength(1);
   expect(findTitles(t)).toHaveLength(1);
   // **The column composes the top inset itself** (M1k). The pinned bar it used to begin with
   // spent that clearance; without it the column would start its title at the very top of the

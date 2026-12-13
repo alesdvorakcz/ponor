@@ -675,52 +675,54 @@ export default function DivesScreen() {
   // measured the title against.
   const listPane = (
     <>
-      {reorderMessage !== null && (
-        <Pressable
-          style={pressedStyle(styles, 'card', styles.reorderNotice)}
-          onPress={() => setReorderMessage(null)}
-          accessibilityRole="button"
-          accessibilityLabel={t('dives.dismiss')}
-        >
-          <Text style={styles.reorderNoticeText}>{reorderMessage}</Text>
-        </Pressable>
-      )}
-      {settingsError !== undefined && (
-        // Not a Pressable, unlike reorderMessage above: this tracks useDives()'s live
-        // settingsError, not a one-off action outcome, so there is no single attempt to
-        // dismiss. See this file's own top docblock (Important #3) for why a failed settings
-        // read must not blank the dives below, and must not fail silently either.
-        //
-        // **It does clear itself once the settings read recovers, and that took a mechanism**
-        // (M1g). `useLiveQuery` calls `setError` only in its two failure paths and never clears
-        // it (db/useLiveQuery.ts), so this banner used to stand for the life of
-        // the component: a later successful re-run set `data` and `updatedAt` and left the
-        // notice over numbers that were correct again. That is the same plausible lie the
-        // banner exists to prevent, told from the other end — the numbers are right and the
-        // screen says they may not be. `useCurrentError` (db/liveQuery.ts) is where the rule
-        // lives now, and `useDives` applies it to both of its error fields; nothing on this
-        // screen decides it, which is why there is no timer, no dismiss and no comparison here.
-        <View style={styles.settingsNotice}>
-          <Text style={styles.settingsNoticeText}>{t('dives.settingsUnreadable')}</Text>
-        </View>
-      )}
-      {/* The one thing this screen says about sync in words, and only ever about a pull the
-          diver made themselves (`refresh` above). Pressable and dismissible like
-          `reorderMessage` and unlike `settingsNotice`, because it reports one attempt rather
-          than a standing condition — and pinned above the list with the other two, because a
-          diver who has just pulled the list down is looking at the top of it. */}
-      {syncMessage !== null && (
-        <Pressable
-          style={pressedStyle(styles, 'card', styles.syncNotice)}
-          onPress={() => setSyncMessage(null)}
-          accessibilityRole="button"
-          accessibilityLabel={t('dives.dismiss')}
-        >
-          <Text style={styles.syncNoticeText}>{syncMessage}</Text>
-        </Pressable>
-      )}
+      <View style={styles.pageColumn}>
+        {reorderMessage !== null && (
+          <Pressable
+            style={pressedStyle(styles, 'card', styles.reorderNotice)}
+            onPress={() => setReorderMessage(null)}
+            accessibilityRole="button"
+            accessibilityLabel={t('dives.dismiss')}
+          >
+            <Text style={styles.reorderNoticeText}>{reorderMessage}</Text>
+          </Pressable>
+        )}
+        {settingsError !== undefined && (
+          // Not a Pressable, unlike reorderMessage above: this tracks useDives()'s live
+          // settingsError, not a one-off action outcome, so there is no single attempt to
+          // dismiss. See this file's own top docblock (Important #3) for why a failed settings
+          // read must not blank the dives below, and must not fail silently either.
+          //
+          // **It does clear itself once the settings read recovers, and that took a mechanism**
+          // (M1g). `useLiveQuery` calls `setError` only in its two failure paths and never clears
+          // it (db/useLiveQuery.ts), so this banner used to stand for the life of
+          // the component: a later successful re-run set `data` and `updatedAt` and left the
+          // notice over numbers that were correct again. That is the same plausible lie the
+          // banner exists to prevent, told from the other end — the numbers are right and the
+          // screen says they may not be. `useCurrentError` (db/liveQuery.ts) is where the rule
+          // lives now, and `useDives` applies it to both of its error fields; nothing on this
+          // screen decides it, which is why there is no timer, no dismiss and no comparison here.
+          <View style={styles.settingsNotice}>
+            <Text style={styles.settingsNoticeText}>{t('dives.settingsUnreadable')}</Text>
+          </View>
+        )}
+        {/* The one thing this screen says about sync in words, and only ever about a pull the
+            diver made themselves (`refresh` above). Pressable and dismissible like
+            `reorderMessage` and unlike `settingsNotice`, because it reports one attempt rather
+            than a standing condition — and pinned above the list with the other two, because a
+            diver who has just pulled the list down is looking at the top of it. */}
+        {syncMessage !== null && (
+          <Pressable
+            style={pressedStyle(styles, 'card', styles.syncNotice)}
+            onPress={() => setSyncMessage(null)}
+            accessibilityRole="button"
+            accessibilityLabel={t('dives.dismiss')}
+          >
+            <Text style={styles.syncNoticeText}>{syncMessage}</Text>
+          </Pressable>
+        )}
+      </View>
       {/* **The region the capsule floats in**, and it is a wrapper with one job: its top edge
-          is the title's top edge, so `capsuleFloat` can position against it and land
+          is the title's top edge, so `capsuleLayer` can position against it and land
           beside the title rather than at a measured distance from the display. Both branches
           below are inside it, because both draw the title. See theme/styles.ts. */}
       <View style={styles.divesListArea}>
@@ -804,10 +806,14 @@ export default function DivesScreen() {
         {/* **The capsule, floating at the title's trailing side** (§0.6, §10 — the owner's
             call, M1k). Rendered AFTER the list so it paints over it, and last inside this
             region so nothing it overlaps can cover it back.
-            `styles.capsuleFloat` is the whole of its position; there is no inset
-            arithmetic here, because the region's own top edge is where it belongs. */}
-        <View style={styles.capsuleFloat}>
-          <ActionCapsule scheme={scheme} actions={capsuleActions} />
+            `styles.capsuleLayer` is the whole of its position; there is no inset
+            arithmetic here, because the region's own top edge is where it belongs. The layer is
+            the list's whole width and lets every touch through, and the capsule stands at the
+            edge of the list's COLUMN in it (#143), which on a phone is the same edge. */}
+        <View style={styles.capsuleLayer} pointerEvents="box-none">
+          <View style={styles.capsuleColumn} pointerEvents="box-none">
+            <ActionCapsule scheme={scheme} actions={capsuleActions} />
+          </View>
         </View>
       </View>
     </>

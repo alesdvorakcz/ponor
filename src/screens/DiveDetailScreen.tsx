@@ -1025,7 +1025,11 @@ function DiveDetailScreenBody({
   if (dive === undefined) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-        {showBackButton && <BackButton styles={styles} />}
+        {showBackButton && (
+          <View style={styles.pageColumn}>
+            <BackButton styles={styles} />
+          </View>
+        )}
         <View style={styles.centerFill}>
           {/* **The sentence waits for an answer; the frame does not** (M1f). `useDives()` hands
               back an empty list on the renders before its query returns, which is why this
@@ -1275,7 +1279,7 @@ function DiveDetailScreenBody({
           <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={sheet.open} disabled={deleting} />
         </View>
       </View>
-      <ScrollView style={styles.detailScroll}>
+      <ScrollView style={styles.detailScroll} contentContainerStyle={styles.pageColumn}>
         <View style={styles.detailHero}>
           <View style={styles.detailHeroMain}>
             {number !== undefined && <Text style={styles.detailHeroNumber}>{`#${number}`}</Text>}

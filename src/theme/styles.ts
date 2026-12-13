@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
-import { RAIL_NARROW_WIDTH, RAIL_WIDTH } from '../hooks/useWideLayout';
+import { PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
@@ -1151,6 +1151,16 @@ function build(scheme: ColorScheme) {
     borderRightColor: theme.border,
   };
 
+  /**
+   * **The page's one measure** (#143, §0.6): 640 in the middle of any pane wider than that, and the
+   * whole width of a narrower one, so a phone never sees it. It goes on what a screen's root HOLDS
+   * and never on the root, and on a scroll view's content and never on the scroll view: the page
+   * stays as wide as its pane, so a wheel beside the column still scrolls it.
+   * `pageColumnParity.test.ts` reads every screen for it. A style with a margin of its own cannot
+   * wear it (100 % and a margin overflow) and stands in a `pageColumn` view instead.
+   */
+  const pageColumn: ViewStyle = { width: '100%', maxWidth: PAGE_COLUMN, alignSelf: 'center' };
+
   const rowScroll: ViewStyle = { flex: 1 };
   // **The shared part only, and the bottom is deliberately not in it** (M1h). This carried
   // `paddingBottom: 40` while it served both the form and Settings, and one number could
@@ -1162,6 +1172,7 @@ function build(scheme: ColorScheme) {
   // screens are the same column of §0.6 rows — so they stay here, and each alias states what
   // it meets at its own end (`formScrollContent`, `settingsContent` below).
   const rowScrollContent: ViewStyle = {
+    ...pageColumn,
     // `SCREEN_HEADING_TOP` above, not a 4 of its own: what this padding actually decides is
     // where the screen's title sits under the safe area, and the Dives list has to land on
     // the same line without sharing this style.
@@ -1231,6 +1242,7 @@ function build(scheme: ColorScheme) {
     // to compose it lands its content under the clock instead of quietly looking a little
     // tight — the failure is the visible kind.
     screen: screenGround,
+    pageColumn,
     // M1c task 11, DESIGN.md §0.6 rev 5: the Dives screen's search field used to live here
     // — a bordered/filled box at the TOP of the screen (`searchInput`, `searchBarCollapse`,
     // `searchBarHidden`; `git log` has them) — until it moved to a floating capsule at the
@@ -1345,7 +1357,7 @@ function build(scheme: ColorScheme) {
     // its site name cut mid-word and its duration line lost entirely. Seen on the device,
     // once the logbook had enough dives to scroll; the branch that shows it is the one every
     // returning diver sees, and nothing in 1400 tests could.
-    listContent: {},
+    listContent: pageColumn,
     // DivesScreen's wide (tablet) layout (DESIGN.md §3, useWideLayout.ts). Replaces `screen`
     // as the outer wrapper only on that branch — `flexDirection: 'row'` is the one thing it
     // adds. It carries no top inset: the list column and the detail pane's own `screen` each
@@ -1764,6 +1776,7 @@ function build(scheme: ColorScheme) {
     // Shared by every full-screen message state: the read error, and a
     // search that matched nothing.
     centerFill: {
+      ...pageColumn,
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
@@ -2161,6 +2174,10 @@ function build(scheme: ColorScheme) {
       top: 0,
       right: CONTENT_INSET,
     },
+    // The same capsule over a list that stands in the page's column (#143): the layer is as wide as
+    // the page and takes no touch, and the capsule keeps its distance from the COLUMN's edge.
+    capsuleLayer: { position: 'absolute', top: 0, left: 0, right: 0 },
+    capsuleColumn: { ...pageColumn, alignItems: 'flex-end', paddingHorizontal: CONTENT_INSET },
     // The large title, and it is a **block in the list's own content** — the SectionList's
     // `ListHeaderComponent` — not a row in a bar above. That is the whole of the native
     // arrangement: it scrolls away with the logbook and nothing takes its place.
@@ -2212,6 +2229,7 @@ function build(scheme: ColorScheme) {
     // correct failure: §0.5 already says labels wrap rather than truncate, and a title running
     // under the glass is the defect this whole entry is about.
     divesTitle: {
+      ...pageColumn,
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
       paddingRight: DIVES_HEADER_TRAILING_INSET,
@@ -2253,6 +2271,7 @@ function build(scheme: ColorScheme) {
     // job nor worth a layout pass for a case no logbook reaches (three lines needs ~68 characters
     // where the three-digit example is 40).
     divesSummary: {
+      ...pageColumn,
       fontFamily: fonts.mono,
       fontSize: 11.5,
       color: theme.fgMuted,
@@ -2284,6 +2303,7 @@ function build(scheme: ColorScheme) {
     // mistake, which bought clearance out of vertical space above the title and made the title
     // itself look wrong.
     divesPending: {
+      ...pageColumn,
       fontFamily: fonts.mono,
       fontSize: 11.5,
       color: theme.fgMuted,
@@ -2799,7 +2819,7 @@ function build(scheme: ColorScheme) {
     // same near-duplicate `settingsContent` names above: this ScrollView is its root's only
     // child, so it runs to the bottom of the display and its last row scrolls under the tab
     // bar's Liquid Glass without it.
-    statsContent: { gap: 20 },
+    statsContent: { ...pageColumn, gap: 20 },
     // The large title. `settingsHeading`'s twin apart from that top padding, and deliberately
     // its own key rather than a shared one: what makes them alike is that neither screen floats
     // a capsule beside its title, so neither needs a trailing cap — a fact about what each
@@ -2808,6 +2828,7 @@ function build(scheme: ColorScheme) {
     // and with `SCREEN_HEADING_TOP` it is what puts "Stats" on the same line as "Dives", "Map"
     // and "Settings".
     statsHeading: {
+      ...pageColumn,
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
       paddingTop: SCREEN_HEADING_TOP,
@@ -3083,6 +3104,7 @@ function build(scheme: ColorScheme) {
     // value a scheme-only sheet cannot know (the same composition `formFooter` already
     // makes).
     searchDock: {
+      ...pageColumn,
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 24,
@@ -3094,6 +3116,7 @@ function build(scheme: ColorScheme) {
     // screen's own inset. A little at the bottom so the last row is not flush against the
     // dock's hairline-free edge.
     searchResults: {
+      ...pageColumn,
       paddingBottom: 12,
     },
     // DiveRow (§3: "row = number, site, depth · time chips, rating"). §0.5's tap-target
@@ -4003,6 +4026,7 @@ function build(scheme: ColorScheme) {
     // The top bar (M1d task 7): the way out at its leading edge, the dive's own actions at its
     // trailing edge. A row of peers rather than stacked controls, all chrome above the hero.
     detailTopBar: {
+      ...pageColumn,
       flexDirection: 'row',
       alignItems: 'center',
     },
@@ -5254,6 +5278,7 @@ function build(scheme: ColorScheme) {
     // floor — a suggestion is a control a diver taps with wet hands — and a row with history
     // under its name comes out at the canvas's 64 through the padding and the two lines.
     formSuggestion: {
+      ...pageColumn,
       minHeight: 48,
       flexDirection: 'row',
       alignItems: 'center',
@@ -5661,6 +5686,7 @@ function build(scheme: ColorScheme) {
     // long form — "one scroll view" (brief) describes the form's OWN fields, not this
     // persistent action bar.
     formFooter: {
+      ...pageColumn,
       paddingHorizontal: CONTENT_INSET,
       paddingTop: 12,
       paddingBottom: 24,
@@ -5722,6 +5748,7 @@ function build(scheme: ColorScheme) {
     // own screen's column, and there is one column now (M1l). It is still what the heading
     // directly beneath it — and every field row below that — is aligned to.
     formBack: {
+      ...pageColumn,
       ...backControl,
       paddingHorizontal: CONTENT_INSET,
     },
@@ -6694,6 +6721,7 @@ function build(scheme: ColorScheme) {
     // The page of every dive at a place (`SiteDivesScreen`): the title and the name line on the
     // column, then the rows edge to edge, each on its own hairline, with no gap between.
     siteDivesContent: {
+      ...pageColumn,
       paddingTop: SCREEN_HEADING_TOP,
     },
     siteDivesHead: {
@@ -6804,6 +6832,7 @@ function build(scheme: ColorScheme) {
       paddingBottom: 12,
     },
     regionsBack: {
+      ...pageColumn,
       ...backControl,
       paddingHorizontal: CONTENT_INSET,
     },
@@ -6840,12 +6869,14 @@ function build(scheme: ColorScheme) {
     //
     // The way out: `backControl` on the column, exactly as the form's own `‹ Cancel` is.
     pickerBack: {
+      ...pageColumn,
       ...backControl,
       paddingHorizontal: CONTENT_INSET,
     },
     pickerBackLabel: backControlLabel,
     // *Choose a site* — `screenHeading` on the column, the composition every screen title makes.
     pickerHeading: {
+      ...pageColumn,
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
     },
@@ -6853,6 +6884,7 @@ function build(scheme: ColorScheme) {
     // something. A row so the small check leads; the sentence wraps beside it and never clips
     // (no `numberOfLines` at the call site), and the check is held to the first line.
     pickerSelected: {
+      ...pageColumn,
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: 6,
@@ -6901,6 +6933,7 @@ function build(scheme: ColorScheme) {
     },
     // The row of toggle pills under the field — *Near me* today, *Map* with #30.
     pickerPills: {
+      ...pageColumn,
       flexDirection: 'row',
       gap: 8,
       paddingHorizontal: CONTENT_INSET,
@@ -6918,6 +6951,7 @@ function build(scheme: ColorScheme) {
     // km*, the unreadable catalogue, and the prompt a page with nothing to list opens on.
     // `captionBlock`/`captionText`, the sentence-under-a-block Settings already speaks in.
     pickerNote: {
+      ...pageColumn,
       ...captionBlock,
       paddingBottom: 6,
     },
@@ -6926,6 +6960,7 @@ function build(scheme: ColorScheme) {
     // `paddingBottom` composed at the call site from `screenBottomInset`: the page is pushed over
     // the tab bar, so the list runs to the bottom of the display.
     pickerListContent: {
+      ...pageColumn,
       paddingTop: 4,
     },
     // *DIVED HERE · 2*, *NEAR VRAK TETI*, *OR* — §0.6's one treatment for a group header.
@@ -6993,6 +7028,7 @@ function build(scheme: ColorScheme) {
     //
     // The way out: `backControl` on the column, exactly as the picker's `‹ Cancel` is.
     newPlaceBack: {
+      ...pageColumn,
       ...backControl,
       paddingHorizontal: CONTENT_INSET,
     },
@@ -7001,6 +7037,7 @@ function build(scheme: ColorScheme) {
     // The title's line is `SCREEN_HEADING_TOP` below the way out, as on every screen; 40 at the end
     // is `formScrollContent`'s run-out above a footer that clears the device edge itself.
     newPlaceContent: {
+      ...pageColumn,
       paddingTop: SCREEN_HEADING_TOP,
       paddingBottom: 40,
     },
@@ -7071,6 +7108,7 @@ function build(scheme: ColorScheme) {
     },
     // A failed write, above the button: the sentence-under-a-block the picker's notes speak in.
     newPlaceNote: {
+      ...pageColumn,
       ...captionBlock,
       paddingBottom: 6,
     },
@@ -7088,6 +7126,7 @@ function build(scheme: ColorScheme) {
     // **The picker's map** (issue #30): it takes the list's place under the pills and runs to the
     // bottom of the display; the hint floats over its top until something is chosen on it.
     pickerMap: {
+      ...pageColumn,
       flex: 1,
       marginTop: 4,
     },
@@ -7116,6 +7155,7 @@ function build(scheme: ColorScheme) {
     // **The placing screen** (#30): the map under the header, and the pin held over its middle —
     // the map moves under it, so the pin's tip is always the camera's centre.
     placePositionMap: {
+      ...pageColumn,
       flex: 1,
       marginTop: 8,
     },

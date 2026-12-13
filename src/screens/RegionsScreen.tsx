@@ -86,7 +86,7 @@ export default function RegionsScreen() {
         renderItem={({ item }: { item: RegionChoice }) => (
           <RegionRow name={item.name} count={item.count} onPress={() => choose(item.id)} styles={styles} />
         )}
-        contentContainerStyle={{ paddingBottom: screenBottomInset(insets.bottom) }}
+        contentContainerStyle={[styles.pageColumn, { paddingBottom: screenBottomInset(insets.bottom) }]}
       />
     </View>
   );

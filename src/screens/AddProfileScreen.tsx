@@ -443,8 +443,10 @@ function AddProfileBody({
       )}
       {/* The form's failed-save banner, between the scroll and the bar, visible without scrolling. */}
       {saveError !== null && (
-        <View style={styles.formSaveError}>
-          <Text style={styles.formSaveErrorText}>{saveError}</Text>
+        <View style={styles.pageColumn}>
+          <View style={styles.formSaveError}>
+            <Text style={styles.formSaveErrorText}>{saveError}</Text>
+          </View>
         </View>
       )}
       {/* §0.5: the primary action in the bottom third, in the form's fixed bar. No keyboard here. */}

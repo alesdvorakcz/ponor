@@ -46,9 +46,11 @@ export default function SiteDivesScreen({ id: idProp }: { id?: string } = {}) {
 
   const back = () => leaveTo(id === undefined ? '/sites' : `/site/${id}`);
   const backButton = (
-    <Pressable style={pressedStyle(styles, 'dim', styles.detailBack)} onPress={back} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
-      <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
-    </Pressable>
+    <View style={styles.pageColumn}>
+      <Pressable style={pressedStyle(styles, 'dim', styles.detailBack)} onPress={back} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
+        <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
+      </Pressable>
+    </View>
   );
 
   const site = catalogue.sites.find((row) => row.id === id);

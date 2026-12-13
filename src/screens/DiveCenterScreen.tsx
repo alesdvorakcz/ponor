@@ -232,7 +232,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   if (center === undefined) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-        <BackButton styles={styles} />
+        <View style={styles.pageColumn}>
+          <BackButton styles={styles} />
+        </View>
         <View style={styles.centerFill}>
           {/* Three states, one branch each. A failed read must never read as "not found", and
               a read that has not answered says nothing at all — the frame is drawn, and the

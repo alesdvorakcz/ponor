@@ -3949,8 +3949,10 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
           above, so it is visible without scrolling exactly as the save control itself
           always is. */}
       {saveError !== null && (
-        <View style={styles.formSaveError}>
-          <Text style={styles.formSaveErrorText}>{saveError}</Text>
+        <View style={styles.pageColumn}>
+          <View style={styles.formSaveError}>
+            <Text style={styles.formSaveErrorText}>{saveError}</Text>
+          </View>
         </View>
       )}
 

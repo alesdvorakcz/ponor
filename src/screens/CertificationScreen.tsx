@@ -382,8 +382,10 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
       {/* A sibling of the footer rather than scroll content, so it is visible without
           scrolling exactly as the control that produced it is. */}
       {saveError !== null && (
-        <View style={styles.certificationNotice}>
-          <Text style={styles.certificationNoticeText}>{saveError}</Text>
+        <View style={styles.pageColumn}>
+          <View style={styles.certificationNotice}>
+            <Text style={styles.certificationNoticeText}>{saveError}</Text>
+          </View>
         </View>
       )}
 

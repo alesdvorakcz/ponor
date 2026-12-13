@@ -295,8 +295,10 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
       </ScrollView>
 
       {saveError !== null && (
-        <View style={styles.gearNotice}>
-          <Text style={styles.gearNoticeText}>{saveError}</Text>
+        <View style={styles.pageColumn}>
+          <View style={styles.gearNotice}>
+            <Text style={styles.gearNoticeText}>{saveError}</Text>
+          </View>
         </View>
       )}
 
