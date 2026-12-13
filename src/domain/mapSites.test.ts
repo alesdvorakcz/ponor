@@ -590,6 +590,19 @@ describe('refitRegion', () => {
     expect(regionContains(target, maldives)).toBe(false);
   });
 
+  // Round 2 of the same review: marks just past the edge of a wide view framed a narrower one.
+  it('never comes closer than the map already was, nor asks for a view past a pole', () => {
+    const wide: MapRegion = { latitude: 30, longitude: 10, latitudeDelta: 50, longitudeDelta: 40 };
+    const row = Array.from({ length: 10 }, (_, i) => ({ latitude: 28 + i / 2, longitude: 30.5 }));
+    const target = refitRegion(wide, row) as MapRegion;
+    expect(target.longitudeDelta).toBe(40);
+    expect(target.latitudeDelta).toBe(50);
+    for (const point of row) expect(regionContains(target, point)).toBe(true);
+
+    const north = refitRegion({ latitude: 70, longitude: 10, latitudeDelta: 38, longitudeDelta: 40 }, [{ latitude: 78, longitude: 40 }]) as MapRegion;
+    expect(north.latitude + north.latitudeDelta / 2).toBeLessThanOrEqual(90);
+  });
+
   it('reaches across 180°', () => {
     const fiji: MapRegion = { latitude: -16.8, longitude: 179.95, latitudeDelta: 0.1, longitudeDelta: 0.1 };
     const target = refitRegion(fiji, [{ latitude: -16.9, longitude: -179.6 }]) as MapRegion;

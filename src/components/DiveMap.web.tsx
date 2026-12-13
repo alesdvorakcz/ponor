@@ -124,11 +124,13 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
   const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size, centresWait);
 
+  // Lets go of a press on the map that is waiting out a double click, once there is a map to press.
+  const stopWaiting = useRef<() => void>(() => {});
+
   /**
    * **What the map's own listeners read**, kept current every render. MapLibre's listeners are
    * attached once, when the map is made, and would otherwise read the props of the first render.
    */
-  const stopWaiting = useRef<() => void>(() => {});
   const latest = useRef({ onRegionSettled, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size });
   useLayoutEffect(() => {
     latest.current = { onRegionSettled, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size };

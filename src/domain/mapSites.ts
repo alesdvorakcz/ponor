@@ -500,7 +500,8 @@ export const NEAREST_MARKS = 10;
  * ── Where it moves to ─────────────────────────────────────────────────────────────────────
  *
  * **As far as the ten nearest of what arrived, with the middle of the map kept in view.** The map
- * opens out from where the diver is reading it, and no further than it must. It used to frame
+ * opens out from where the diver is reading it, no further than it must, and it never comes closer than
+ * it was. It used to frame
  * everything drawn, so that nothing on the map was off it; since #158 the whole catalogue is among what
  * is drawn, and that frame was the world at every such switch, whatever had been pressed (review of PR
  * #187).
@@ -518,5 +519,12 @@ export function refitRegion(camera: MapRegion | null, arriving: readonly MapPoin
     .sort((a, b) => a.away - b.away)
     .slice(0, NEAREST_MARKS)
     .map(({ point }) => point);
-  return regionFor([camera, ...nearest]);
+  // Never null: `regionFor` refuses only an empty list.
+  const reached = regionFor([camera, ...nearest]) as MapRegion;
+  const toPole = 2 * (90 - Math.abs(reached.latitude));
+  return {
+    ...reached,
+    latitudeDelta: Math.max(reached.latitudeDelta, Math.min(camera.latitudeDelta, toPole)),
+    longitudeDelta: Math.max(reached.longitudeDelta, camera.longitudeDelta),
+  };
 }
