@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
-import { PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH } from '../hooks/useWideLayout';
+import { LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
@@ -1144,9 +1144,8 @@ function build(scheme: ColorScheme) {
   // distinguish it and was deleted rather than left as a second spelling of `screen`.
   const screenGround: ViewStyle = { flex: 1, backgroundColor: theme.bg };
 
-  // The list column of the wide layout, one definition for the Dives list and the admin area's.
-  const wideColumn: ViewStyle = {
-    width: 360,
+  // A list with the thing it opens beside it: the Dives list and the admin area's, each at its width.
+  const listColumn: ViewStyle = {
     borderRightWidth: 1,
     borderRightColor: theme.border,
   };
@@ -1375,7 +1374,12 @@ function build(scheme: ColorScheme) {
     // The two columns line up by construction rather than by two numbers happening to agree:
     // this one and the `DiveDetailScreen` in the pane beside it ask one function, so an
     // iPad's 24 pt inset floors to 48 on both sides and any future device moves both.
-    wideListColumn: wideColumn,
+    wideListColumn: { ...listColumn, width: LIST_WIDTH },
+    // The same column in a window that is not wide: the list is the page. And the dive over it, when
+    // the window stopped being wide with one open (#143): over, not instead, so the list is still
+    // laid out underneath and keeps its place.
+    listAlone: { flex: 1 },
+    diveOverList: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
     // The detail pane beside it. No padding of its own: the embedded DiveDetailScreen
     // supplies its own root (`screen`, plus the `screenTopInset` it composes in) regardless
     // of whether it's routed to full-screen or embedded here, so this column just has to get
@@ -1454,7 +1458,7 @@ function build(scheme: ColorScheme) {
       fontSize: 14,
       color: theme.fgMuted,
     },
-    adminList: wideColumn,
+    adminList: { ...listColumn, width: 360 },
     adminItem: { flex: 1 },
     adminActionBar: {
       flexDirection: 'row',
@@ -3150,6 +3154,8 @@ function build(scheme: ColorScheme) {
       borderTopWidth: 1,
       borderTopColor: theme.border,
     },
+    // The dive that stands open beside the list (#143): a step off the ground, as the rail's open tab.
+    diveRowSelected: { backgroundColor: theme.surface },
     // `alignItems: 'flex-end'` is what lines depthValue up against the site name's own
     // baseline (§0.6) rather than the row's midline — diveRowMain's last line is the
     // site, so aligning both children's trailing edge puts the depth beside it rather

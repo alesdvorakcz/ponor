@@ -33,6 +33,12 @@ import { RatingDots } from './RatingDots';
 import { ProfileSparkline } from './ProfileSparkline';
 
 interface DiveRowProps {
+  /**
+   * Whether this dive stands open beside the list (#143): the row takes `surface`, a step off the
+   * ground and never a hue (§0.1), and says so to a screen reader. **Absent is not `false`**: only a
+   * list with a dive beside it has a row to mark, and every other list says nothing about it.
+   */
+  selected?: boolean;
   dive: Dive;
   /** Chronological dive number (§2.5, computed — never stored), or `undefined` when none was handed in. */
   number: number | undefined;
@@ -177,6 +183,7 @@ function DiveRowComponent({
   points,
   missing,
   ground = 'row',
+  selected,
 }: DiveRowProps) {
   // **This component is `memo`'d, which is why the subscription matters here more than
   // anywhere else** (src/i18n). Its words come from `format/display.ts` and from `t` below,
@@ -240,10 +247,11 @@ function DiveRowComponent({
 
   return (
     <Pressable
-      style={pressedStyle(styles, ground, styles.diveRow)}
+      style={pressedStyle(styles, ground, [styles.diveRow, selected === true && styles.diveRowSelected])}
       onPress={() => onPress(dive.id)}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabelFor(number, site, depth, dateChip, missing)}
+      accessibilityState={selected === undefined ? undefined : { selected }}
     >
       <View style={styles.diveRowTop}>
         <View style={styles.diveRowMain}>

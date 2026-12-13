@@ -496,7 +496,6 @@ export const en = {
       logDive: 'Log a dive',
       diveNumber: 'Dive {{number}}',
       noMatches: 'No dives match your search.',
-      selectPrompt: 'Select a dive to see its details.',
       dismiss: 'Dismiss message',
       reorderFailed: "Couldn't reorder that day. Try again.",
       reorderNotApplied: "Couldn't reorder — this day already sorts by entry time.",

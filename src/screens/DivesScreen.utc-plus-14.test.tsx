@@ -35,7 +35,10 @@ jest.mock('../cloud/syncEngine', () => ({
   syncEngine: { request: jest.fn(), requestAfterSave: jest.fn(), runExclusive: jest.fn(), stop: jest.fn() },
 }));
 jest.mock('../db/dives', () => ({ reorderDivesForDate: jest.fn(), softDeleteDive: jest.fn() }));
-jest.mock('../hooks/useWideLayout', () => ({ useWideLayout: jest.fn() }));
+jest.mock('../hooks/useWideLayout', () => ({
+  ...jest.requireActual('../hooks/useWideLayout'),
+  useWindowLayout: () => ({ wide: false, rail: 'none', pane: 393 }),
+}));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: jest.fn(),

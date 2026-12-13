@@ -37,10 +37,11 @@ const OUTSIDE: Record<string, string> = {
   PairingSheet: 'a sheet, over the page',
   PickerMap: 'its own root wears `pickerMap`, which is the column',
   EmptyState: 'stands in a column of its own, in its own suite',
+  wideDetailColumn: 'the open dive beside the list: its own page, read in its own screen',
 };
 
 /** Views as wide as the page whose children are read instead. */
-const THROUGH = new Set(['divesListArea', 'capsuleLayer']);
+const THROUGH = new Set(['wideListColumn', 'divesListArea', 'capsuleLayer']);
 
 type Tag = ts.JsxOpeningElement | ts.JsxSelfClosingElement;
 const tagOf = (node: ts.JsxElement | ts.JsxSelfClosingElement): Tag => (ts.isJsxElement(node) ? node.openingElement : node);

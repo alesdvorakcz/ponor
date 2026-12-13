@@ -18,6 +18,7 @@ import { reorderDivesForDate } from '../db/dives';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { logbookUnreadable } from '../domain/logbook';
+import { chooseDive, keepChosen, shownDive, withoutDive, type ChosenDive } from '../domain/openDive';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { logbookStats } from '../domain/logbookStats';
 import { todayCalendarDate } from '../domain/datetime';
@@ -28,7 +29,7 @@ import {
   formatLogbookSummary,
   formatPendingChanges,
 } from '../format/display';
-import { useWideLayout } from '../hooks/useWideLayout';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -222,7 +223,7 @@ export default function DivesScreen() {
   // screen the way a failed DIVES read does — a row with no entry in `shapes` renders exactly
   // as it does for the (still ordinary) case of a dive nothing was ever imported for.
   const { shapes } = useDiveSampleShapes();
-  const wide = useWideLayout();
+  const { wide, rail } = useWindowLayout();
   /**
    * **Whether anyone is signed in, and it gates both of this screen's §7.5 additions.**
    *
@@ -260,9 +261,15 @@ export default function DivesScreen() {
   // notch does not clear an island, and there is no way for a scheme-only stylesheet to know
   // which one this phone has.
   const insets = useSafeAreaInsets();
-  // Wide layout only: which dive's detail shows beside the list (this screen's own
-  // docblock, above). Narrow layout never reads this — openDive navigates instead.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Which dive stands open beside the list (`domain/openDive.ts`): null until a row is pressed, and
+  // then the newest is. Asked against the list of every render, so a dive deleted here or on another
+  // device gives way to its neighbour; a read that failed or has not answered is no list to ask.
+  const [kept, setChosen] = useState<ChosenDive | null>(null);
+  const order = useMemo(() => dives.map(({ id }) => id), [dives]);
+  const chosen = resolved && error === undefined ? keepChosen(order, kept) : kept;
+  // React's own pattern for state derived from a changed input, as `EmptyState`'s level is.
+  if (chosen !== kept) setChosen(chosen);
+  const openId = shownDive(order, chosen);
   // Set only when a reorder request could not fully take effect
   // (`applyReorder`'s ApplyReorderResult) — canReorder is meant to keep that
   // unreachable, but it is still handled: see ReorderControls.tsx's
@@ -322,7 +329,7 @@ export default function DivesScreen() {
   // same function for a tap, so neither needed to learn about `wide` itself.
   const openDive = (id: string) => {
     if (wide) {
-      setSelectedId(id);
+      setChosen(chooseDive(order, id));
     } else {
       // Absolute for the same reason `logDive` below is: `/dive/[id]` is a real typed
       // route, and the template form is what expo-router's typed routes actually checks.
@@ -358,8 +365,9 @@ export default function DivesScreen() {
   const capsuleActions: readonly CapsuleAction[] = [
     { key: 'search', symbol: SEARCH_GLYPH, label: t('dives.search'), onPress: openSearch },
     // Unchanged label from the 60 dp circle this replaces: it is the same action, said the
-    // same way, and DivesScreen.test.tsx finds it by exactly this string.
-    { key: 'log-dive', symbol: LOG_DIVE_GLYPH, label: t('dives.logDive'), onPress: logDive },
+    // same way, and DivesScreen.test.tsx finds it by exactly this string. **Not beside the rail**
+    // (#143), whose *New dive* is always on screen: one way to a new dive at a time.
+    ...(rail === 'none' ? [{ key: 'log-dive', symbol: LOG_DIVE_GLYPH, label: t('dives.logDive'), onPress: logDive }] : []),
   ];
 
   // One `ReorderGate` (ReorderControls.tsx) for the screen's lifetime — a
@@ -651,6 +659,7 @@ export default function DivesScreen() {
           onPress={openDive}
           datedByContext
           missing={missingById.get(item.dive.id)}
+          selected={wide ? item.dive.id === openId : undefined}
         />
       </View>
     );
@@ -819,37 +828,45 @@ export default function DivesScreen() {
     </>
   );
 
-  if (!wide) {
-    return <View style={root}>{listPane}</View>;
-  }
-
+  // **One tree for every window** (#143): the list and the dive beside it keep their places in it and
+  // only their styles change, so an iPad turned upright, or a browser window dragged narrower, keeps
+  // the list where it was scrolled to and the dive as it was being read. A second tree for the wide
+  // window would mount both again.
+  //
+  // In a window that is not wide a row opens a page of its own (`openDive`), so the one dive this
+  // can still hold is one that was pressed while the window was wide. It stays, as the page, over
+  // the list, with *‹ Back* to it; one that only opened by itself gives way to the list.
+  const covered = !wide && chosen?.pressed === true;
   return (
-    <View style={styles.wideScreen}>
-      {/* The list column composes the top inset itself, exactly as `root` does above and as
-          the detail pane beside it does — one per column, so the two line up by construction
-          and neither stacks under the other (theme/styles.ts, `wideListColumn`). */}
-      <View style={[styles.wideListColumn, { paddingTop: screenTopInset(insets.top) }]}>{listPane}</View>
-      <View style={styles.wideDetailColumn}>
-        {selectedId === null ? (
-          // Composes screen + the top inset + centerFill itself (rather than
-          // wideDetailColumn supplying the padding) so this placeholder lines up with
-          // DiveDetailScreen's own root exactly the way a selected dive's detail does — see
-          // wideDetailColumn's style comment (theme/styles.ts) for why that padding belongs
-          // here, not the column. Same `screenTopInset` call the detail screen makes, so the
-          // two cannot drift apart by a point.
-          <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-            <View style={styles.centerFill}>
-              <Text style={styles.messageText}>{t('dives.selectPrompt')}</Text>
-            </View>
-          </View>
-        ) : (
-          // `onDeleted` (M1d task 7) for the same reason `showBackButton={false}` is here:
-          // deleting from this pane must not navigate anywhere — the list is already on
-          // screen — it must clear the selection, or this pane would sit on "Dive not
-          // found." for a dive that was just correctly removed.
-          <DiveDetailScreen id={selectedId} showBackButton={false} onDeleted={() => setSelectedId(null)} />
-        )}
+    <View style={wide ? styles.wideScreen : styles.screen}>
+      {/* The list composes the top inset itself, exactly as `root` does above and as the dive beside
+          it does — one per column, so the two line up by construction and neither stacks under the
+          other (theme/styles.ts, `wideListColumn`). Under a dive it is laid out as ever and reachable
+          by nobody. */}
+      <View
+        key="list"
+        testID="dives-list"
+        style={[wide ? styles.wideListColumn : styles.listAlone, { paddingTop: screenTopInset(insets.top) }]}
+        pointerEvents={covered ? 'none' : 'auto'}
+        accessibilityElementsHidden={covered}
+        importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+        aria-hidden={covered}
+      >
+        {listPane}
       </View>
+      {openId !== null && (wide || covered) && (
+        <View key="dive" style={wide ? styles.wideDetailColumn : styles.diveOverList}>
+          {/* Nothing here navigates: the list is on screen, or lying underneath. `onDeleted` (M1d task
+              7) moves to the next dive at once, or this pane would sit on "Dive not found." until the
+              list is read again. */}
+          <DiveDetailScreen
+            id={openId}
+            showBackButton={!wide}
+            onBack={() => setChosen(null)}
+            onDeleted={() => setChosen(wide ? withoutDive(order, chosen, openId) : null)}
+          />
+        </View>
+      )}
     </View>
   );
 }

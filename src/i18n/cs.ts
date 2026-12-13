@@ -451,7 +451,6 @@ export const cs = {
        * string: *"the day it becomes `Další v pořadí`"*. */
       diveNumber: 'Ponor {{number}}',
       noMatches: 'Hledání neodpovídá žádný ponor.',
-      selectPrompt: 'Vyberte ponor a uvidíte podrobnosti.',
       dismiss: 'Zavřít zprávu',
       reorderFailed: 'Ten den se nepodařilo seřadit. Zkuste to znovu.',
       reorderNotApplied: 'Nelze seřadit — tento den se už řadí podle času vstupu.',

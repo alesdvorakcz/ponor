@@ -469,11 +469,11 @@ function Cluster({
  * promise this control may make. The account screen kept *‹ Settings* on exactly that test until
  * issue #24 gave it a second way in, and says *‹ Back* now.
  */
-function BackButton({ styles }: { styles: Styles }) {
+function BackButton({ styles, onPress }: { styles: Styles; onPress: () => void }) {
   return (
     <Pressable
       style={pressedStyle(styles, 'dim', styles.detailBack)}
-      onPress={backToDives}
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
     >
@@ -938,6 +938,12 @@ interface DiveDetailScreenProps {
    * rather than sitting on "Dive not found."
    */
   onDeleted?: () => void;
+  /**
+   * Where *‹ Back* goes. `backToDives` for a page that was pushed; the Dives screen passes its own
+   * when a window stopped being wide and the dive beside its list became the page (#143): nothing
+   * was pushed then, and back is the list lying under it.
+   */
+  onBack?: () => void;
 }
 
 /** The detail, and the one explanation sheet its computed rows open (#46). */
@@ -954,6 +960,7 @@ function DiveDetailScreenBody({
   id: idProp,
   showBackButton = true,
   onDeleted = backToDives,
+  onBack = backToDives,
 }: DiveDetailScreenProps) {
   // The subscription that repaints this screen when the diver changes the language (src/i18n) —
   // a screen root, so nothing above it re-renders on its own.
@@ -1027,7 +1034,7 @@ function DiveDetailScreenBody({
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
         {showBackButton && (
           <View style={styles.pageColumn}>
-            <BackButton styles={styles} />
+            <BackButton styles={styles} onPress={onBack} />
           </View>
         )}
         <View style={styles.centerFill}>
@@ -1273,7 +1280,7 @@ function DiveDetailScreenBody({
           rendered regardless of `showBackButton`: on the wide layout there is nothing to go
           back TO, but editing or deleting the dive on screen is exactly as valid there. */}
       <View style={styles.detailTopBar}>
-        {showBackButton && <BackButton styles={styles} />}
+        {showBackButton && <BackButton styles={styles} onPress={onBack} />}
         <View style={styles.detailTopActions}>
           <EditButton dive={dive} styles={styles} />
           <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={sheet.open} disabled={deleting} />
