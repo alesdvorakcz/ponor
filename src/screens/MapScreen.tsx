@@ -1011,6 +1011,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     );
   };
 
+  /** Whether the row of pills under the line is drawn: a focused map's *Directions*, the two directories. */
+  const hasWays = found !== null || shown.has('community') || shown.has('centers');
+
   return (
     <View style={root}>
       {back}
@@ -1020,7 +1023,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
           the rule rather than for that screen. */}
       <View style={styles.mapArea}>
         {title}
-        {summary !== null && <Text style={styles.mapSummary}>{summary}</Text>}
+        {summary !== null ? <Text style={styles.mapSummary}>{summary}</Text> : hasWays && <View style={styles.mapSummaryRoom} />}
         {/* **The ways into the two directories, each while its own kind is switched on** (M3c for
             centres, M3f for sites). §0.6's day-strip action — "a bordered pill in tracked
             uppercase, not plain text, so it reads as a control rather than a label" — because that
@@ -1046,7 +1049,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             an unvisited site opens none — and a control that moved between the header and a
             card depending on what was focused would be two controls. It is the place's, not the
             filter's, so it is drawn whatever is switched on. */}
-        {(found !== null || shown.has('community') || shown.has('centers')) && (
+        {hasWays && (
           <View style={styles.mapDirectoryRow}>
             {found !== null && (
               <MapPill

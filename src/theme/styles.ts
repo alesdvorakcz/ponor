@@ -2418,6 +2418,9 @@ function build(scheme: ColorScheme) {
       paddingRight: MAP_HEADER_TRAILING_INSET,
       paddingBottom: 8,
     },
+    // The same line's room when there is nothing to say in it (#158): the ways to the lists stand under
+    // it, and without it they rise into the filter button, which floats beside the title.
+    mapSummaryRoom: { height: 23 },
     // ── The map's marks (issue #84, the owner's pick D) ────────────────────────────────────
     //
     // **Ink only**, as everywhere else in Ponor (§0.1): `fg` and `surface`, one way round or the

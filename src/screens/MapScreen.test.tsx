@@ -2478,6 +2478,8 @@ describe('the first look', () => {
       const t = await show();
       expect(hasMap(t)).toBe(true);
       expect(summaryLine(t)).toBeNull();
+      // Found in a browser: with no line the ways to the lists rose under the filter button.
+      expect(allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSummaryRoom))).toHaveLength(1);
       expect(textIn(t)).toContain('Couldn’t download the dive sites and centres just now. Ponor will try again on its own.');
     });
 
