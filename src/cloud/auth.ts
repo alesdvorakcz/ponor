@@ -8,7 +8,7 @@ import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
 import { mailLimitReached, type LimitedMail } from './mailLimit';
-import { forgetReset, rememberReset, resetAskedFor } from './resetAsked';
+import { forgetReset, oldResetAsked, rememberReset, resetAskedFor } from './resetAsked';
 
 /**
  * **Every act on an account, and every sentence a diver reads about one.**
@@ -647,8 +647,9 @@ export async function authenticate(
         options: { emailRedirectTo: confirmationRedirect() },
       });
       if (error) return { kind: 'failed', message: mailRefused(error) ? mailFailed('confirm') : messageFor(error, mode) };
-      // The next link to come is this account's, and not for a new password asked for before it.
-      await forgetReset();
+      // The next link to come is this account's, so a new password asked for by another is settled. One
+      // asked for by this very address is not (`resetAsked.ts`).
+      if ((await resetAskedFor(email)) === 'another') await forgetReset();
       if (data.session === null) {
         // A user with no session is confirmation waiting to happen — unless there is no user
         // either, which is a shape the client does not document and this app has no sentence
@@ -701,7 +702,13 @@ export type ResetOutcome =
  * `shouldCreateUser: false`, or an address with no account would get one. The server then refuses such
  * an address, where it answered a reset for it as it answers any other, and that is not passed on:
  * `resetSent` claims only that a mail was asked for, and the screen says so too, so nobody learns here
- * whose address has an account.
+ * whose address has an account. It refuses what is no address at all in the same words, so the app looks
+ * at that itself first.
+ *
+ * **The note is written before the server is asked**, as auth-js's verifier is: an iPhone may put a
+ * browser's tab to sleep before the answer comes, and the mail be there already. It stays when the
+ * mail could not go, because before an address is confirmed the server drops the password at the
+ * press, mail or no mail, and then no link may send the diver to sign in with it.
  *
  * The mail comes back to `confirmationRedirect()`, the address the confirmation mail already uses, so
  * the project's allowed redirect list needs nothing new. Trimmed for `authenticate`'s reason.
@@ -717,18 +724,24 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
   }
   const email = rawEmail.trim();
   if (email === '') return { kind: 'failed', message: emailRequired(), field: 'email' };
+  if (!ADDRESS.test(email)) return { kind: 'failed', message: emailMalformed(), field: 'email' };
+  await rememberReset(email);
   try {
     const { error } = await client.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: false, emailRedirectTo: confirmationRedirect() },
     });
-    if (error && codeOf(error) !== NO_SUCH_ACCOUNT) return resetNotSent(error);
+    if (error && codeOf(error) === NO_SUCH_ACCOUNT) await forgetReset();
+    else if (error) return resetNotSent(error);
   } catch (thrown) {
     return resetNotSent(thrown);
   }
-  await rememberReset(email);
   return { kind: 'resetSent', email };
 }
+
+/** An address as the auth server takes one (`checkmail`, supabase/auth): words of these characters with
+ * single dots between them, on both sides of the @, or a quoted name before it. */
+const ADDRESS = /^(?:[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*|"[^"]+")@[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i;
 
 /** What the auth server answers a magic link for an address with no account, when none may be made. */
 const NO_SUCH_ACCOUNT = 'otp_disabled';
@@ -841,14 +854,17 @@ export async function openAuthLink(client: SupabaseClient, url: string): Promise
     }
     markLinkUsed(url);
     const why = codeOf(error);
+    // Whoever asked for a new password here has none to sign in with, so whatever is wrong with the
+    // link, the way on is another one.
+    if (wasReset || (await resetAskedFor(undefined)) !== 'nobody') return { kind: 'failed', message: linkExpired(), used: true };
     // The code ran out, not the mail's own token: that was good, or the server would have made no code.
-    // So a link nobody here asked for as a new password's has just confirmed the address.
-    if (why === 'flow_state_expired' && (await resetAskedFor(undefined)) === 'nobody') {
-      return { kind: 'failed', message: confirmedLate(), used: true, confirmed: true };
-    }
-    return { kind: 'failed', message: why === 'flow_state_expired' || why === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
+    // So the address has just been confirmed.
+    if (why === 'flow_state_expired') return { kind: 'failed', message: confirmedLate(), used: true, confirmed: true };
+    return { kind: 'failed', message: why === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
   };
 
+  // Before the exchange, which deletes what it reads.
+  const wasReset = await oldResetAsked(client);
   try {
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error) return await failed(error);

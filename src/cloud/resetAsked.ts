@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 import { sessionStore } from './sessionStore';
 
 /**
@@ -9,7 +11,9 @@ import { sessionStore } from './sessionStore';
  * can: the link works only on the device that asked, whose verifier it is checked against (PKCE).
  *
  * The address, and not a bare yes, so a new account's link is not taken for a reset asked for before
- * it. Settled by the link that comes, and by signing in, signing up or signing out.
+ * it. Settled by the link that comes, by signing in or out, and by signing up with another address.
+ * Signing up with the same one settles nothing: the account is there, and the server dropped its
+ * password at the press and takes no other.
  *
  * A keychain that will not answer is read as nobody's: the diver is signed in without the form, and
  * asks again, rather than losing the sign-in too.
@@ -45,4 +49,19 @@ export async function resetAskedFor(email: string | undefined): Promise<'this' |
   }
   if (asked === null) return 'nobody';
   return email !== undefined && plain(email) === asked ? 'this' : 'another';
+}
+
+/**
+ * Whether the mail last asked for here was a reset by a build before #176, which kept no note. auth-js
+ * marks the verifier of one (`"<verifier>/recovery"`), and deletes it with the exchange, so this is
+ * asked before. Its key is the client's own, read from where auth-js keeps it.
+ */
+export async function oldResetAsked(client: SupabaseClient): Promise<boolean> {
+  const { storageKey } = client.auth as unknown as { readonly storageKey?: string };
+  if (storageKey === undefined) return false;
+  try {
+    return ((await sessionStore.getItem(`${storageKey}-code-verifier`)) ?? '').includes('/recovery');
+  } catch {
+    return false;
+  }
 }

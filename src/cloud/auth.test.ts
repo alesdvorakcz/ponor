@@ -1166,6 +1166,26 @@ describe('requestPasswordReset', () => {
     expect(outcome).toEqual({ kind: 'resetSent', email: 'Ales@Example.com' });
   });
 
+  // The server's refusal of a magic link is one and the same for an address that is none and for one
+  // without an account, and the second is not passed on. So the app looks at the first itself (found
+  // in review: a typo was answered with *Check your email*).
+  it.each(['jana', 'jana@', '@example.com', 'jana@example,com', 'jana example.com', 'jana@exa mple.com', 'jana@example..com'])(
+    'says so when %s is no address, and asks for no mail',
+    async (typed) => {
+      const { client, auth } = fakeClient();
+      expect(await requestPasswordReset(client, typed)).toEqual({ kind: 'failed', message: emailMalformed(), field: 'email' });
+      expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['jana@example.com', 'jana.novakova+dives@sub.example.co.uk', "o'neil@example.com", 'jana@xn--hkyrky-ptac70bc.example'])(
+    'takes %s for the address it is',
+    async (typed) => {
+      const { client } = fakeClient();
+      expect(await requestPasswordReset(client, typed)).toEqual({ kind: 'resetSent', email: typed });
+    },
+  );
+
   // Asked as a reset, the server said nothing about an address nobody has an account at. A magic link
   // is refused there, and passing that on would tell anybody whose address has one.
   it('answers an address with no account exactly as one with an account', async () => {
@@ -1377,6 +1397,49 @@ describe('a link asked for with *Forgot password?*', () => {
     }
   });
 
+  // The mail can be read before its request has answered, and an iPhone puts the tab that asked to
+  // sleep meanwhile.
+  it('is known before the server has answered', async () => {
+    const { client, auth } = fakeClient();
+    let keptThen: string[] = [];
+    auth.signInWithOtp.mockImplementationOnce(async () => {
+      keptThen = [...mockKept.values()];
+      return { data: { user: null, session: null }, error: null };
+    });
+    await requestPasswordReset(client, 'jana@example.com');
+    expect(keptThen).toEqual(['jana@example.com']);
+  });
+
+  it('is not waited for at an address with no account', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({ data: { user: null, session: null }, error: new AuthApiError('no', 422, 'otp_disabled') });
+    await requestPasswordReset(client, 'jana@example.com');
+    expect(mockKept.size).toBe(0);
+  });
+
+  // Before the address is confirmed, the server drops the sign-up's password as it is asked for a new
+  // one, and takes no other from a second sign-up. Whatever link then signs the diver in, they have
+  // no password until they choose one.
+  it('stays asked for when the same address signs up once more', async () => {
+    const { client, auth } = fakeClient();
+    const { logbook } = wiredLogbook();
+    await requestPasswordReset(client, 'jana@example.com');
+    await authenticate(client, 'signUp', { email: ' Jana@Example.com', password: 'x' }, logbook);
+    signsIn(auth);
+    expect(await openAuthLink(client, 'ponor://?code=c-1')).toMatchObject({ kind: 'opened', recovery: true });
+  });
+
+  it('stays asked for when the mail could not go, and then no link sends the diver to a password they do not have', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({ data: null, error: new AuthApiError('wait', 429, 'over_email_send_rate_limit') });
+    expect((await requestPasswordReset(client, 'jana@example.com')).kind).toBe('failed');
+    auth.exchangeCodeForSession.mockResolvedValueOnce({
+      data: { session: null, user: null, redirectType: null },
+      error: new AuthApiError('no verifier', 400, 'pkce_code_verifier_not_found'),
+    });
+    expect(await openAuthLink(client, 'ponor://?code=c-1')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+  });
+
   it('has run out when it comes too late, and says to ask again', async () => {
     const { client, auth } = fakeClient();
     await requestPasswordReset(client, 'jana@example.com');
@@ -1393,6 +1456,19 @@ describe('a link asked for with *Forgot password?*', () => {
  * after the sign-up (#176). *Ask for a new one* sent the diver after a mail they do not need.
  */
 describe('a confirmation link pressed too late', () => {
+  // auth-js marks the verifier of a reset, which is all that tells a mail asked for before #176 apart
+  // once its code has run out. The exchange deletes it.
+  it('is not what a reset asked for by an older build is', async () => {
+    const { client, auth } = fakeClient();
+    Object.assign(auth, { storageKey: 'sb-test-auth-token' });
+    mockKept.set('sb-test-auth-token-code-verifier', JSON.stringify('v3rifier/recovery'));
+    auth.exchangeCodeForSession.mockImplementationOnce(async () => {
+      mockKept.clear();
+      return { data: { session: null, user: null, redirectType: null }, error: new AuthApiError('expired', 400, 'flow_state_expired') };
+    });
+    expect(await openAuthLink(client, 'ponor://?code=r-1')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+  });
+
   it('says that the address is confirmed and to sign in with the password', async () => {
     const { client, auth } = fakeClient();
     const { logbook, claim } = wiredLogbook();

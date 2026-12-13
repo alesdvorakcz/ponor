@@ -760,8 +760,8 @@ export default function AccountScreen() {
 
   if (resetSentTo !== null) {
     // The reset's own "check your email" — the confirmation state's twin, with the address shown
-    // back for the same reason. Supabase answers an address with no account exactly as it
-    // answers one with an account, so the sentence promises only what the app knows.
+    // back for the same reason. An address with no account is answered here as one with an account is
+    // (`requestPasswordReset`, cloud/auth.ts), so the sentence promises only what the app may say.
     return (
       <MailSent
         styles={styles}
