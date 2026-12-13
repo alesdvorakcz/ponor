@@ -62,14 +62,14 @@ All drawing tools live in the main checkout's git-ignored `.superpowers/kept/iss
 
 - [x] 05: *Choose a site* and *Choose a centre* with a word typed, both themes, and the list before typing.
 - [x] 06: redrawn from the app, nine frames. *Choose on map* solid, the subtitle, *Who sees it* in the footer, *Not set*, and one new frame for *Did you mean …?*.
-- [ ] The round: published 13 Dec, waiting for the owner's look.
+- [x] The round: published 13 Dec. The owner asked for the map on 05, and it is there.
 
 ### Task 3: Page C (strips 09, 10 and 12)
 
-- [ ] 09: map frames composed over simulator captures. The map, a selected place with its sheet, the filter sheet, and a centre, in both themes.
-- [ ] 10: the phone search docked at the bottom. Dive results solid, site and centre groups dashed and marked #165. Wide frames marked *not v1*.
-- [ ] 12: the site page and the centre page as built. #157, #166 and #43 dashed. No kicker.
-- [ ] The round.
+- [x] 09: map frames composed over simulator captures. The map, a selected place with its sheet, the filter sheet, and a centre, in both themes.
+- [x] 10: the phone search docked at the bottom. Dive results solid, site and centre groups dashed and marked #165. Wide frames marked *not v1*.
+- [x] 12: the site page and the centre page as built. #157, #166 and #43 dashed. No kicker.
+- [ ] The round: published 13 Dec, waiting for the owner's look.
 
 ### Task 4: Pages D and G (strips 14 and 21)
 
