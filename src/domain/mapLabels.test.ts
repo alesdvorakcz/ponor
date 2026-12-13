@@ -1,4 +1,4 @@
-import { estimateLabelWidth, markAtPress, placeLabels, projectPoint, type LabelCandidate, type LabelMetrics } from './mapLabels';
+import { estimateLabelWidth, markAtPress, markMeant, placeLabels, projectPoint, type LabelCandidate, type LabelMetrics } from './mapLabels';
 
 // A camera over a small square of sea on a 400 pt map. At 43° a degree of latitude is drawn
 // taller than a degree of longitude is wide, so the latitude span decides the scale and a degree
@@ -208,5 +208,40 @@ describe('markAtPress', () => {
 
   it('finds nothing on a map not laid out yet', () => {
     expect(markAtPress(at(200), [mark('vis', 43, 16)], new Map(), region, { width: 0, height: 0 }, METRICS)).toBeNull();
+  });
+});
+
+/** In a browser a mark answers over the whole square it is drawn in, so two marks close together both
+ * lie under one press, and the one on top took it (#158, seen on the first view at ponor.app). */
+describe('markMeant', () => {
+  const at = (x: number) => ({ latitude: 43, longitude: lonAt(x) });
+  const meant = (x: number, candidates: LabelCandidate[]) =>
+    markMeant(at(x), candidates, place(candidates), region, size, METRICS);
+  const blue = mark('blue', 43, 16);
+  const moucha = mark('moucha', 43, lonAt(220));
+
+  it('is the mark the press is on, whichever is drawn on top', () => {
+    expect(meant(200, [blue, moucha])).toBe('blue');
+    expect(meant(200, [blue, { ...moucha, layer: 2 }])).toBe('blue');
+    expect(meant(220, [blue, moucha])).toBe('moucha');
+  });
+
+  it('is the nearest one for a press between them', () => {
+    const apart = mark('apart', 43, lonAt(230));
+    expect(meant(211, [blue, apart])).toBe('blue');
+    expect(meant(219, [blue, apart])).toBe('apart');
+  });
+
+  it('is the mark whose name the press is on, though another is nearer', () => {
+    // A name on the left of its mark ends 14 short of it, and 80 further on is another mark.
+    const named = mark('named', 43, 16, { labelWidth: 80 });
+    const beside = mark('beside', 43, lonAt(96), { labelWidth: 10 });
+    const sides = new Map([['named', 'left' as const]]);
+    expect(markMeant(at(120), [named, beside], sides, region, size, METRICS)).toBe('named');
+  });
+
+  it('is nobody on a map with no marks or not laid out yet', () => {
+    expect(meant(200, [])).toBeNull();
+    expect(markMeant(at(200), [blue], new Map(), region, { width: 0, height: 0 }, METRICS)).toBeNull();
   });
 });

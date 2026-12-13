@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Text, View } from 'react-native';
 
 import { riseFor } from '../domain/mapFocus';
-import { markAtPress, type MapSize } from '../domain/mapLabels';
+import { markAtPress, markMeant, type MapSize } from '../domain/mapLabels';
 import { t } from '../i18n';
 import { nearestLongitude, normaliseLongitude, settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
 import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
@@ -21,6 +21,7 @@ import {
   useMarkLayout,
   type DiveMapHandle,
   type DiveMapProps,
+  type MapMark,
 } from './mapMarks';
 import type { DiveMap as NativeDiveMap } from './DiveMap';
 
@@ -260,6 +261,13 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
     );
   }
 
+  // The browser gives a press to the square on top, so two marks close together are told apart here.
+  // A press with no place of its own, from a keyboard or a screen reader, is for the mark it named.
+  const pressMark = (mark: MapMark, at: MapPoint | null) => {
+    const meant = at === null ? null : markMeant(at, candidates, sides, camera, size, MAP_LABEL_METRICS);
+    onSelect(drawn.find((m) => `${m.kind}:${m.key}` === meant) ?? mark);
+  };
+
   return (
     <View style={styles.mapSurface}>
       <div ref={container} style={FILL} />
@@ -271,7 +279,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
             point={mark.point}
             z={MARK_Z[mark.kind]}
             label={mark.label}
-            onPress={() => onSelect(mark)}
+            onPress={(at) => pressMark(mark, at)}
           >
             <MarkDrawing
               mark={mark}
@@ -360,7 +368,8 @@ function hidePointsOfInterest(map: MapLibreMap): void {
  *
  * `label` makes it a mark: a button a keyboard reaches and a screen reader names, pressed by a
  * click or by Enter or Space. A press is the mark's, never the map's, so it goes no further; a
- * press that dragged the map is not a press. Without a label it is the pin or the diver's dot:
+ * press that dragged the map is not a press. `onPress` is told where a pointer pressed, and null for a
+ * press made without one. Without a label it is the pin or the diver's dot:
  * hidden from assistive technology, and a press on it does nothing, as on the phone.
  */
 function WebMarker({
@@ -375,7 +384,7 @@ function WebMarker({
   point: MapPoint;
   z: number;
   label: string | null;
-  onPress?: () => void;
+  onPress?: (at: MapPoint | null) => void;
   children: ReactNode;
 }) {
   const [element] = useState(() => document.createElement('div'));
@@ -429,13 +438,18 @@ function WebMarker({
       event.stopPropagation();
       const dragged = down !== null && Math.hypot(event.clientX - down.x, event.clientY - down.y) > PRESS_SLOP;
       down = null;
-      if (!dragged) press.current?.();
+      if (dragged) return;
+      // `detail` counts a pointer's clicks and is 0 for one a screen reader made.
+      if (event.detail === 0) return press.current?.(null);
+      const box = map.getContainer().getBoundingClientRect();
+      const at = map.unproject([event.clientX - box.left, event.clientY - box.top]);
+      press.current?.({ latitude: at.lat, longitude: normaliseLongitude(at.lng) });
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
       event.stopPropagation();
-      press.current?.();
+      press.current?.(null);
     };
     element.addEventListener('pointerdown', onDown);
     element.addEventListener('click', onClick);
@@ -445,7 +459,7 @@ function WebMarker({
       element.removeEventListener('click', onClick);
       element.removeEventListener('keydown', onKey);
     };
-  }, [element]);
+  }, [map, element]);
 
   return createPortal(children, element);
 }

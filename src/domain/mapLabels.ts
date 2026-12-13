@@ -194,6 +194,31 @@ export function markAtPress(
 }
 
 /**
+ * **Which mark a press was meant for**, when it is known to have landed on one: the mark or the name it
+ * is on (`markAtPress`), else the nearest. For the browser's map, where a mark answers over the whole
+ * square it is drawn in and the squares of two marks close together overlap (#158).
+ */
+export function markMeant(
+  pressed: MapPoint,
+  candidates: readonly LabelCandidate[],
+  placed: ReadonlyMap<string, LabelSide>,
+  region: MapRegion,
+  size: MapSize,
+  metrics: Pick<LabelMetrics, 'height' | 'gap'>,
+): string | null {
+  const on = markAtPress(pressed, candidates, placed, region, size, metrics);
+  if (on !== null || size.width <= 0 || size.height <= 0) return on;
+  const p = projectPoint(pressed, region, size);
+  let nearest: { id: string; away: number } | null = null;
+  for (const c of candidates) {
+    const at = projectPoint(c.point, region, size);
+    const away = Math.hypot(at.x - p.x, at.y - p.y);
+    if (nearest === null || away < nearest.away) nearest = { id: c.id, away };
+  }
+  return nearest?.id ?? null;
+}
+
+/**
  * **Which marks get a label, and on which side** — the rule in this module's note. Marks that get
  * none are absent from the answer. A region or size of zero places nothing.
  */
