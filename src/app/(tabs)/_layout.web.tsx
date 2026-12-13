@@ -46,7 +46,14 @@ export default function WebTabsLayout() {
   // From 900 the app's rail is the tabs (#143, `AppRail` in the root layout), and this bar draws nothing.
   const { rail } = useWindowLayout();
   return (
-    <Tabs screenOptions={jsTabsAppearance(scheme)} tabBar={rail === 'none' ? undefined : () => null}>
+    <Tabs
+      screenOptions={jsTabsAppearance(scheme)}
+      tabBar={rail === 'none' ? undefined : () => null}
+      // **Back goes where the diver came from** (#143): Dives, Map, Stats and Back is the Map. The
+      // navigator's own default is the first tab, so Back from any of them left for Dives, and from
+      // Dives left Ponor; a menu on the left of a page is where a browser's Back is used most.
+      backBehavior="fullHistory"
+    >
       {jsTabItems().map((tab) => (
         <Tabs.Screen
           key={tab.name}
