@@ -1063,8 +1063,8 @@ function build(scheme: ColorScheme) {
   const FOCUS_CARD_INSET = 8;
 
   // The suggestion row's name — Archivo Medium 16 in full ink, the canvas's own treatment and
-  // the weight a dive row gives a site. One definition, because the picker's rows and the form's
-  // Site and Centre rows wear it too.
+  // the weight a dive row gives a site. One definition, because the picker's rows, the form's
+  // Site and Centre rows and the two directories' rows (#182) wear it too.
   const suggestionName: TextStyle = {
     fontFamily: fonts['sans-medium'],
     fontSize: 16,
@@ -1074,8 +1074,8 @@ function build(scheme: ColorScheme) {
   // The muted line under such a name — what the diver has done there, or where the place lives
   // ("4 dives · last 18 kvě 2026", "community · HR", "on this phone only"). Mono 11.5 muted, a
   // dive row's own metadata treatment (§0.6's type table). One definition for the form's
-  // suggestion rows, the picker's rows and the form's Site and Centre caption, so three lines of
-  // one kind cannot drift into three sizes.
+  // suggestion rows, the picker's rows, the two directories' rows (#182) and the form's Site and
+  // Centre caption, so lines of one kind cannot drift into several sizes.
   const nameMeta: TextStyle = {
     fontFamily: fonts.mono,
     fontSize: 11.5,
@@ -6395,13 +6395,13 @@ function build(scheme: ColorScheme) {
     descriptionHidden: { ...catalogueDescription, color: theme.fgMuted },
     centerDescription: catalogueDescription,
     // --- the same four keys again, for the sites pair (M3f) --------------------------------
-    // Every one of them is the definition its centres twin above takes, under a name that says
-    // which screen it is placed on. What a site's page has that a centre's does not is content:
+    // Every one of them but `siteContent` is the definition its centres twin above takes, under a
+    // name that says which screen it is placed on. What a site's page has that a centre's does not is content:
     // §6 gives it `entry`, `salinity`, `water_body` and its own `max_depth_m`, three of which are
     // §2.1's site defaults, and the note that says which is `siteFactsNote` below.
     siteScroll: rowScroll,
-    // A site's page is one scroll of one child, so the column's `gap` never shows on it; the
-    // directory is a list of rows and takes the one without.
+    // A site's page is one scroll of one child, so the column's `gap` never shows on it, where a
+    // centre's page is a list of its dives (#169) and takes the column without, as both directories do.
     siteContent: rowScrollContent,
     sitesContent: rowListContent,
     siteHeading: {
