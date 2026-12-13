@@ -979,6 +979,24 @@ describe('word of how a download is going', () => {
     expect(calls().length).toBeGreaterThan(1);
   });
 
+  // Review of #158: between a push with nothing in it and the pull, nothing has gone through. Said there,
+  // the map's notice went away and came back at every retry.
+  it('says nothing has gone through while a signed-in diver’s retries fail', async () => {
+    // Every call fails, not only the next one: `refusal` is spent on the standing question.
+    let down = true;
+    const { engine, onDownload } = told({
+      rpc: async (rpc: string, args: Record<string, unknown>) =>
+        down ? { data: null, error: { message: 'offline', code: 'PGRST000' } } : server.call(rpc, args),
+      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
+    } as unknown as SupabaseClient);
+    await engine.request();
+    await advance(RETRY_FIRST_MS);
+    expect(onDownload.mock.calls).toEqual([[true], [true]]);
+    down = false;
+    await advance(RETRY_FIRST_MS * 2);
+    expect(onDownload).toHaveBeenLastCalledWith(false);
+  });
+
   it('counts a keychain that will not answer as a download that did not happen', async () => {
     const { engine, onDownload } = told(guestOf('unreadable'));
     await engine.request();

@@ -325,9 +325,8 @@ export function waterTempRange(dives: readonly Dive[]): WaterTempRange | null {
 /**
  * **The rectangle that frames a set of pins**, or `null` when there are none to frame.
  *
- * Null rather than a default region, and that is §1 rather than tidiness: a map opened at some
- * invented centre is a screen showing a place the diver has never been, presented exactly like
- * a screen showing places they have. The caller draws its empty state instead.
+ * Null rather than a default region: what a map without a pin to frame shows is the caller's to say.
+ * The Map tab has an answer since #158 (`domain/mapOpening.ts`), and a picker has its own.
  *
  * **Longitude is wrapped and latitude is not**, which is the only interesting line in here. A
  * logbook spanning Fiji and Hawaii holds −179 and +179, and the naive `max − min` reads that as
@@ -400,6 +399,11 @@ function longitudeArc(longitudes: readonly number[]): { center: number; span: nu
  * to a gap's centre above can leave. */
 export function normaliseLongitude(longitude: number): number {
   return (((longitude + 180) % 360) + 360) % 360 - 180;
+}
+
+/** The same meridian named the way that is nearest to another: −179.98 beside 179.95 is 180.02. */
+export function nearestLongitude(longitude: number, around: number): number {
+  return around + normaliseLongitude(longitude - around);
 }
 
 /**
@@ -490,8 +494,8 @@ export function regionContains(region: MapRegion, point: MapPoint): boolean {
  *
  * ── Where it moves to ─────────────────────────────────────────────────────────────────────
  *
- * **`regionFor` over everything drawn — the same rule that framed the map on first load**, not a
- * new one and not a frame around the arriving kind alone. Framing only the arrival would carry the
+ * **`regionFor` over everything drawn**, the rule that frames the diver's own places when the map
+ * opens, and not a frame around the arriving kind alone. Framing only the arrival would carry the
  * diver away from their own dives to somewhere they did not ask to be; framing the lot is the one
  * answer under which *nothing that is drawn is off-frame*, which is the property the defect broke.
  * The cost is stated rather than hidden: a catalogue row on the other side of the world zooms the
@@ -500,7 +504,7 @@ export function regionContains(region: MapRegion, point: MapPoint): boolean {
  *
  * `camera` may be `null` — a map that has not reported a region yet, which includes the frame
  * where one is drawn for the first time. Nothing is refitted then, and nothing needs to be: a map
- * that has just mounted opened on `regionFor` already.
+ * that has just mounted stands where it was told to open.
  */
 export function refitRegion(
   camera: MapRegion | null,

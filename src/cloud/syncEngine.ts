@@ -154,8 +154,7 @@ export interface SyncEngine {
 export interface SyncEngineDeps {
   /**
    * Told how the download is going (#158): `true` for a cycle that failed, or could not read its
-   * session; `false` as soon as a page or a part has gone through, and for a cycle that finished. The
-   * Map says it while a device holds no catalogue yet. Optional, so a test's engine tells nobody.
+   * session; `false` as soon as a page has landed, and for a cycle that finished. The Map says it while a device holds no catalogue yet. Optional, so a test's engine tells nobody.
    */
   readonly onDownload?: (failed: boolean) => void;
   readonly db: Db;
@@ -272,10 +271,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     }
     const signedIn = session !== null;
 
+    const landed = () => deps.onDownload?.(false);
     let stopped = false;
     const stop = () => {
-      // Asked between two pages or two parts, so the one before it went through.
-      deps.onDownload?.(false);
       stopped = exclusiveWaiting > 0 || (!signedIn && waiting !== null);
       return stopped;
     };
@@ -302,8 +300,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
         if (claimed.kind === 'replaced') deps.onReplaced?.(claimed.previous);
       }
       const outcome: SyncOutcome = signedIn
-        ? { kind: 'synced', report: await syncNow(deps.db, client, stop) }
-        : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client, stop) };
+        ? { kind: 'synced', report: await syncNow(deps.db, client, stop, landed) }
+        : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client, stop, landed) };
       deps.onDownload?.(false);
       return stopped ? { kind: 'stopped' } : outcome;
     } catch {

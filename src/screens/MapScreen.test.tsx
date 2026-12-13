@@ -1284,8 +1284,15 @@ describe('the sheet of a place you have not dived', () => {
   it('closes when its place leaves the map', async () => {
     const t = await bay();
     await tapMark(t, 'Zenobia, dive site');
+    const places = mockUseDiveSites();
     mockUseDiveSites.mockReturnValue(catalogueState([]));
     await t.rerender(<MapScreen />);
+    expect(closes(t)).toEqual([]);
+    // ...for good: a sign-out takes the catalogue and the next download brings it back, and nobody
+    // pressed anything in between.
+    mockUseDiveSites.mockReturnValue(places);
+    await t.rerender(<MapScreen />);
+    expect(markLabels(t)).toContain('Zenobia, dive site');
     expect(closes(t)).toEqual([]);
   });
 
@@ -1494,10 +1501,11 @@ it('brings a switched-on kind into frame instead of counting it off-screen', asy
 it('brings a second switched-on kind into frame after the first has moved the camera', async () => {
   acrossTheAdriatic();
   const t = await show();
-  await press(t, 'Show community sites');
-  expect(regionContains(cameraOf(t), DUBROVNIK)).toBe(false);
-
   await press(t, 'Show dive centres');
+  expect(regionContains(cameraOf(t), DUBROVNIK)).toBe(true);
+  await pan(t, { latitude: DUBROVNIK.latitude, longitude: DUBROVNIK.longitude, latitudeDelta: 0.1, longitudeDelta: 0.1 });
+
+  await press(t, 'Show community sites');
   expect(summaryLine(t)).toBe('1 dive · 3 sites · 1 centre');
   for (const point of [HERE, VIS, HVAR, DUBROVNIK]) {
     expect(regionContains(cameraOf(t), point)).toBe(true);
@@ -1861,6 +1869,21 @@ describe('pointed at one place', () => {
     await t.rerender(<MapScreen focus={{ kind: 'site', id: 'blue' }} />);
     expect(chosenMarks(t)).toEqual([]);
     expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole')).toBe(false);
+  });
+
+  // Review of #158: a sync that merged the place away took the whole map with it for as long as the
+  // diver's position was looked for, and put it back over Europe.
+  it('keeps the map it opened when its place goes', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    const [blue, other] = [site({ id: 'blue', name: 'Blue Hole', ...BLUE_HOLE }), site({ id: 'split', name: 'Split', ...SPLIT })];
+    mockUseDiveSites.mockReturnValue(catalogueState([blue, other]));
+    const t = await showFocused({ kind: 'site', id: 'blue' });
+    const opened = cameraOf(t);
+    mockGrantedPosition.mockReturnValue(new Promise(() => {}));
+    mockUseDiveSites.mockReturnValue(catalogueState([other]));
+    await t.rerender(<MapScreen focus={{ kind: 'site', id: 'blue' }} />);
+    expect(hasMap(t)).toBe(true);
+    expect(cameraOf(t)).toBe(opened);
   });
 
   // What #3's card did before #21 — the device's maps, with directions — kept one tap away.
@@ -2417,6 +2440,26 @@ describe('the first look', () => {
     });
   });
 
+  // Review of #158: the flight to everything drawn ended on the whole world, where centres wait.
+  it('stays where it is when the centres are switched on and wait for a closer zoom', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['mine', 'community'], resolved: true });
+    const t = await show();
+    const bay = { latitude: 27.8, longitude: 33.92, latitudeDelta: 0.2, longitudeDelta: 0.2 };
+    await pan(t, bay);
+    await press(t, 'Show dive centres');
+    expect(cameraOf(t)).toBe(bay);
+  });
+
+  it('still goes to the centres when they are all there is to see', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['mine'], resolved: true });
+    mockUseDives.mockReturnValue(divesState([pinned()]));
+    mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE]));
+    const t = await show();
+    await pan(t, { latitude: 27.8, longitude: 33.92, latitudeDelta: 0.2, longitudeDelta: 0.2 });
+    await press(t, 'Show dive centres');
+    expect(regionContains(cameraOf(t), { latitude: 43.06, longitude: 16.19 })).toBe(true);
+  });
+
   describe('the line under the title', () => {
     it('leaves the dives out when there are none and something else is on', async () => {
       expect(summaryLine(await show())).toBe('2 of 3 sites · 1 centre');
@@ -2490,6 +2533,13 @@ describe('the first look', () => {
       const t = await show();
       expect(hasMap(t)).toBe(false);
       expect(textIn(t)).toContain('No dives logged yet. A dive joins the map at its site’s position.');
+    });
+
+    it('says nothing about an empty map before it knows whether one is under way', async () => {
+      empty();
+      mockDownload.mockReturnValue('unread');
+      const t = await show();
+      expect(textIn(t).join(' ')).not.toContain('No community sites here yet');
     });
 
     it('says a catalogue that came down empty is empty', async () => {

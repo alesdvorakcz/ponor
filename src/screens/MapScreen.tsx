@@ -463,7 +463,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   /** Whether the first download of the catalogue is still under way, or failed (#158). */
   const download = useCatalogueDownload();
   /** A map waiting for its marks: the catalogue is on its way, and the diver has a kind of it on. */
-  const filling = download !== 'done' && (shown.has('community') || shown.has('centers'));
+  const filling = (download === 'running' || download === 'failed') && (shown.has('community') || shown.has('centers'));
   const [chosen, setChosen] = useState<MapMarkRef | null | typeof FOCUSED>(focus === undefined ? null : FOCUSED);
   const [locatable, setLocatable] = useState(false);
 
@@ -616,7 +616,11 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     sites: held.sites,
   });
   const opensOn = found !== null ? focusRegion(found.point) : target === 'pending' ? null : opening;
-  const region = marks.length > 0 || filling ? opensOn : null;
+  // A map that has been drawn keeps its place when what it was pointed at goes, merged away by a sync:
+  // deciding again would take the map off the screen and put it back somewhere else.
+  const [drawnOn, setDrawnOn] = useState<MapRegion | null>(null);
+  if (drawnOn === null && opensOn !== null) setDrawnOn(opensOn);
+  const region = marks.length > 0 || filling ? (opensOn ?? drawnOn) : null;
 
   /**
    * ── Switching a kind on must not leave it off-frame (M3l) ──────────────────────────────────
@@ -654,6 +658,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     camera.current = settled;
   }, []);
   const refit = (kind: MapMarkKind, next: ReadonlySet<MapMarkKind>) => {
+    // **Not for the centres while they wait** (#158): the frame around everything is the whole world,
+    // where no centre is drawn. The sheet's row says *when you zoom in*, and the map stays.
+    if (kind === 'centers' && next.has('community')) return;
     const drawn = drawnFor(next, dives, catalogue.sites, centres.centers).marks;
     // **What has just arrived, and there is deliberately no branch on which way the switch went.**
     // Switching a kind OFF makes this empty by construction — `drawnFor(next)` draws none of a kind
@@ -832,8 +839,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * to act.
    */
   const emptiness = (): string[] => {
-    // Not over a map that is filling, nor before it is known which kinds are on (#158).
-    if (marks.length > 0 || filling || !layers.resolved) return [];
+    // Not over a map that is filling, nor before it is known which kinds are on and whether the
+    // catalogue ever came down (#158).
+    if (marks.length > 0 || filling || !layers.resolved || download === 'unread') return [];
     const reasons: string[] = [];
     if (shown.has('mine') && resolved && !error) {
       if (allDives === 0) {
@@ -906,6 +914,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * map, a sign-out that took the catalogue.
    */
   const chosenMark = selected === null ? undefined : marks.find((mark) => mark.kind === selected.kind && mark.key === selected.key);
+  // And it is let go of, or the mark's return would open a sheet nobody pressed for (M2n's rule): a
+  // sign-out takes the catalogue, and the next download brings it back.
+  if (selected !== null && chosenMark === undefined) setChosen(null);
 
   /**
    * **What a pressed mark does: it opens its sheet, whichever kind it is** (#158, the owner's pick 4 A,
@@ -1045,10 +1056,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             **A focused map's *Directions* leads the row** (issue #21). Before #21 *Show on map*
             opened the device's maps, which gave a diver directions to the site for free; the
             focused map keeps that one tap away rather than giving it up. Here rather than in the
-            place's sheet because only one of the three kinds of focus HAS a sheet — a centre or
-            an unvisited site opens none — and a control that moved between the header and a
-            card depending on what was focused would be two controls. It is the place's, not the
-            filter's, so it is drawn whatever is switched on. */}
+            place's sheet because it is the focused place's and stays when its sheet is closed or
+            another mark's is open. It is not the filter's, so it is drawn whatever is switched
+            on. */}
         {hasWays && (
           <View style={styles.mapDirectoryRow}>
             {found !== null && (

@@ -1,5 +1,5 @@
 import { dive } from './diveFixture';
-import { cameraRise, clearOf, focusRegion, focusTarget, type FocusSources } from './mapFocus';
+import { cameraRise, clearOf, focusRegion, focusTarget, riseFor, type FocusSources } from './mapFocus';
 import { projectPoint } from './mapLabels';
 import { groupDivesByPlace, regionContains, sitesWithoutYourMark } from './mapSites';
 import { type DiveCenter, type DiveSite } from './types';
@@ -307,6 +307,15 @@ describe('clearOf', () => {
     expect(projectPoint(behind, moved, wide).y).toBeLessThan(690 - 324 - 40);
   });
 
+  it('finds a mark on the other side of 180°', () => {
+    const camera = { latitude: -16.8, longitude: 179.95, latitudeDelta: 0.5, longitudeDelta: 0.4 };
+    const taveuni = { latitude: -16.95, longitude: -179.98 };
+    const moved = clearOf(taveuni, camera, SIZE, SHEET);
+    if (moved === null) throw new Error('clearOf moved nothing');
+    expect(moved.latitude).toBeLessThan(camera.latitude);
+    expect(moved.longitude).toBe(camera.longitude);
+  });
+
   it('says nothing about a map that has not been laid out', () => {
     expect(clearOf(LOW, CAMERA, { width: 0, height: 0 }, SHEET)).toBeNull();
   });
@@ -318,5 +327,23 @@ describe('cameraRise', () => {
     expect(cameraRise('ios', 83)).toBe(41.5);
     expect(cameraRise('android', 24)).toBe(0);
     expect(cameraRise('web', 0)).toBe(0);
+  });
+});
+
+/** The arithmetic both maps share: the browser's is asked in its own pixels (review of #158), because
+ * the region it reports has the middle of its latitudes in it and not the latitude of its middle. */
+describe('riseFor', () => {
+  const SIZE = { width: 390, height: 560 };
+  const SHEET = { height: 210, left: 0, right: 390 };
+
+  it('is how far up a covered mark has to go to stand 44 clear', () => {
+    expect(riseFor({ x: 200, y: 364 }, SIZE, SHEET)).toBe(364 - (560 - 210 - 44));
+    expect(riseFor({ x: 200, y: 310 }, SIZE, SHEET)).toBe(4);
+  });
+
+  it('is nothing for a mark that is clear, beside a card, or on a map with no size', () => {
+    expect(riseFor({ x: 200, y: 306 }, SIZE, SHEET)).toBe(0);
+    expect(riseFor({ x: 700, y: 600 }, { width: 1060, height: 690 }, { height: 324, left: 24, right: 396 })).toBe(0);
+    expect(riseFor({ x: 200, y: 364 }, { width: 0, height: 0 }, SHEET)).toBe(0);
   });
 });

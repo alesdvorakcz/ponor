@@ -272,7 +272,8 @@ export async function grantedPosition(): Promise<{ latitude: number; longitude: 
     if ((await locationPermission()) !== 'granted') return null;
     const fix =
       (await Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS })) ??
-      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+      // Android would otherwise raise a dialog of its own, to turn on a better location.
+      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false }));
     const { latitude, longitude } = fix.coords;
     return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
   };

@@ -36,9 +36,12 @@ it('is done for good once one has finished, whatever a later cycle does', async 
   expect(result.current).toBe('done');
 });
 
-it('says nothing before the device has been read, or on a build with no backend', async () => {
+it('says that it does not know before the device has been read', async () => {
   mockDownloaded.mockReturnValue(undefined);
-  expect((await renderHook(() => useCatalogueDownload())).result.current).toBe('done');
+  expect((await renderHook(() => useCatalogueDownload())).result.current).toBe('unread');
+});
+
+it('has nothing to download on a build with no backend', async () => {
   mockDownloaded.mockReturnValue(false);
   build.configured = false;
   expect((await renderHook(() => useCatalogueDownload())).result.current).toBe('done');

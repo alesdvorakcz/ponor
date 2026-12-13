@@ -387,7 +387,8 @@ describe('a position nobody asked for', () => {
 
   it('is a rough fix when there is none', async () => {
     expect(await grantedPosition()).toEqual({ latitude: 50.087, longitude: 14.42 });
-    expect(mockFix).toHaveBeenCalledWith({ accuracy: Location.Accuracy.Balanced });
+    // Android would otherwise raise a dialog of its own about location accuracy.
+    expect(mockFix).toHaveBeenCalledWith({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false });
   });
 
   it.each([

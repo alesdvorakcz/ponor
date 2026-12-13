@@ -4,10 +4,10 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { createPortal } from 'react-dom';
 import { Text, View } from 'react-native';
 
-import { clearOf } from '../domain/mapFocus';
+import { riseFor } from '../domain/mapFocus';
 import { markAtPress, type MapSize } from '../domain/mapLabels';
 import { t } from '../i18n';
-import { normaliseLongitude, settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { nearestLongitude, normaliseLongitude, settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
 import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DroppedPinDrawing } from './DroppedPin';
@@ -143,9 +143,14 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       };
       return {
         moveTo,
+        // **In the map's own pixels, unlike the phone's** (`clearOf`): a browser's map says where a
+        // point is on it, while the region it reports has the middle of its latitudes in it, not the
+        // latitude of its middle, and zoomed out to a continent the two are a hundred pixels apart.
         reveal: (point, covered) => {
-          const to = clearOf(point, latest.current.camera, latest.current.size, covered);
-          if (to !== null) moveTo(to);
+          if (map === null) return;
+          const at = map.project([nearestLongitude(point.longitude, map.getCenter().lng), point.latitude]);
+          const up = riseFor(at, latest.current.size, covered);
+          if (up > 0) map.panBy([0, up], { duration: REFIT_MS });
         },
       };
     },
