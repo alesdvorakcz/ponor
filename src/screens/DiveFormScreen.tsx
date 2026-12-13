@@ -8,9 +8,6 @@ import {
 } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -20,10 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-// M3m: whether the keyboard is covering the bottom edge, which is what decides whether the
-// save footer still has a home indicator to clear (`liftedBottomInset`).
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
-import { useKeyboardShown } from '../hooks/useKeyboardShown';
 
 import { ActionButton } from '../components/ActionButton';
 import { DateTimeField } from '../components/DateTimeField';
@@ -32,8 +26,7 @@ import { InfoSheetProvider, type FieldInfoKey } from '../components/InfoSheet';
 import { CarriedMark, clearedAnnouncement, clearedTag } from '../components/CarriedMark';
 import { ClearFieldControl } from '../components/ClearFieldControl';
 import { DepthGlyph, drawnIcon } from '../components/ConditionIcon';
-import { FocusChainProvider } from '../components/FocusChain';
-import { RevealingScrollView } from '../components/FormReveal';
+import { FormPage } from '../components/FormPage';
 import { FormGroup } from '../components/FormGroup';
 import { OptionChips } from '../components/OptionChips';
 import { RowMark } from '../components/RowMark';
@@ -114,7 +107,7 @@ import { backToDives } from '../navigation/leaveScreen';
 import { openPlacePicker, type DiveContext, type PlacePick } from '../navigation/placePick';
 import { resolveScheme } from '../theme/resolve';
 import { pressedStyle } from '../theme/pressed';
-import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import {
   BackGasCylinderRow,
@@ -2061,9 +2054,6 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
-  // M3m — read at the screen, beside the inset it qualifies, rather than inside the footer's
-  // style: the sheet is scheme-only and can know neither of these two numbers.
-  const keyboardShown = useKeyboardShown();
 
   // The one read this screen needs for carry-over (useDives.ts's own "the one read every
   // screen uses") — never a second query, per this task's own brief. See
@@ -3555,48 +3545,47 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
     );
 
   return (
-    // The top clearance is the device's (`screenTopInset`, theme/styles.ts), the same owner
-    // every other screen's root asks; `insets` is already read here for the footer's bottom
-    // clearance below. `‹ Cancel` beneath this moves down ~14 pt on an island phone as a
-    // result — the correction, not a regression: this container used to start INSIDE the
-    // safe area, and the control's own 48 dp tap floor (§0.5) disguised most of it.
-    //
-    // **A `KeyboardAvoidingView`, and the footer below is what it exists to lift** (M3m,
-    // found by the owner using the form). §0.5 puts the primary action in the bottom third,
-    // and every number on this form takes a `decimal-pad` — which on iOS has no return key at
-    // all — so with the keyboard up *Save dive* was not merely low, it was **behind the
-    // keyboard**, and there was no key on that keyboard to put it away. The diver's only exit
-    // was to find a blank strip of form to tap.
-    //
-    // Nothing else had to move, and that is the point: `formFooter` is already an in-flow
-    // sibling BELOW `formScroll` rather than an absolutely positioned overlay, which is
-    // exactly the shape a lift needs — `searchDock` (theme/styles.ts) records that
-    // arrangement one screen over and names this footer as making "the same composition, for
-    // the same reason". This is the wrapper that comment was assuming.
-    //
-    // `padding` on iOS and `height` on Android is RN's own documented pairing and the same
-    // pair `SearchScreen.tsx` passes: on Android the window itself resizes, so `padding`
-    // would count the keyboard twice.
-    //
-    // **Known cost, inherited deliberately rather than solved twice**: the footer's
-    // `insets.bottom + 24` clears a home indicator, and while the keyboard is up that
-    // indicator is behind the keyboard — so the button floats ~34 pt higher off the keyboard
-    // than it needs to on an island phone. `searchDock` already spends the same padding for
-    // the same reason, and one answer that is slightly generous beats two answers that
-    // disagree (§4.1).
-    <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    // `FormPage` owns the keyboard: where Save stands while it is up, the bar over the keys and the
+    // scroll that keeps the focused field, its suggestion list included, in view (#154, §0.6). The walk
+    // is `FORM_FIELD_ORDER`, through react-hook-form's own `setFocus`; the *Fill in* page walks its own
+    // rows top to bottom (`fillOrder`).
+    <FormPage
+      scheme={scheme}
+      top={<CancelControl styles={styles} />}
+      walk={{ order: filling ? fillOrder : fieldOrder, focus: (name) => setFocus(name as FieldPath<DiveFormInput>) }}
+      scrollStyle={styles.formScroll}
+      contentStyle={styles.formScrollContent}
+      notice={
+        // Task 6: a failed `createDive` says so, plainly, rather than pretending the save worked
+        // (§1's "never block a save" cutting the other way — see `saveErrorMessage` above). Beside
+        // the button that failed, wherever the keyboard has it.
+        saveError !== null && (
+          <View style={styles.pageColumn}>
+            <View style={styles.formSaveError}>
+              <Text style={styles.formSaveErrorText}>{saveError}</Text>
+            </View>
+          </View>
+        )
+      }
+      footer={
+        // `disabled`/`accessibilityState` from `saving`, never from form validity (§1; see this
+        // screen's own docblock above).
+        <ActionButton
+          kind="primary"
+          label={t('form.saveDive')}
+          // `handleSubmit(onValid)` is built inside the press handler rather than during
+          // render: `onValid` reads `savingRef.current`, and handing a ref-reading function
+          // to another function during render is exactly what `react-hooks/refs` rejects —
+          // rightly, since a ref read at render time is a value React makes no promises
+          // about. Built on the press, it is read in an event handler, which is the only
+          // place a ref's `current` means anything.
+          onPress={() => handleSubmit(onValid)()}
+          // Written to the phone: nothing to wait for, so no ring (#153).
+          running={false}
+          disabled={saving}
+        />
+      }
     >
-      <CancelControl styles={styles} />
-      {/* The return key walks the form in `FORM_FIELD_ORDER`, through react-hook-form's own
-          `setFocus`; past the last text field on screen it puts the keyboard away. And the
-          scroll keeps whichever field is focused — its suggestion list included — in the part
-          of the form the keyboard leaves visible (2026-11-14, both found on a phone; see
-          components/FocusChain.tsx and components/FormReveal.tsx). The *Fill in* page walks its
-          own rows top to bottom (`fillOrder`). */}
-      <FocusChainProvider order={filling ? fillOrder : fieldOrder} focus={(name) => setFocus(name as FieldPath<DiveFormInput>)} onEnd={Keyboard.dismiss}>
-      <RevealingScrollView style={styles.formScroll} contentContainerStyle={styles.formScrollContent} keyboardShouldPersistTaps="handled">
         {/* The *Fill in* page while it has something to ask (`fillPage`); otherwise, and once
             *Open the full form* is pressed, the full form over the same form state. */}
         {fillPage ?? (
@@ -3859,59 +3848,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
         </FormGroup>
         </>
         )}
-      </RevealingScrollView>
-      </FocusChainProvider>
-
-      {/* Task 6: a failed `createDive` says so, plainly, rather than pretending the save
-          worked (§1's "never block a save" cutting the other way — see `saveErrorMessage`
-          above). A sibling of `formFooter` below, not nested inside it or `formScroll`
-          above, so it is visible without scrolling exactly as the save control itself
-          always is. */}
-      {saveError !== null && (
-        <View style={styles.pageColumn}>
-          <View style={styles.formSaveError}>
-            <Text style={styles.formSaveErrorText}>{saveError}</Text>
-          </View>
-        </View>
-      )}
-
-      {/* §0.5: the primary action sits in the bottom third — a fixed footer outside
-          `formScroll` above, not the scrolling content, so it never needs to be scrolled
-          into view. The device's home-indicator clearance is the one value here that cannot
-          live in `makeStyles(scheme)`, the same reasoning DivesScreen.tsx's own floating row
-          gives for composing it in locally rather than guessing it in a scheme-only sheet.
-
-          **And it is spent only while there is an indicator left to clear** (M3m). It used to
-          be a flat `insets.bottom + 24`, which is right with the keyboard down and wrong with
-          it up: the keys are drawn over the indicator, so 34 pt on an island phone went on
-          clearing something nothing could reach and this button floated that far above the
-          keyboard it had just been lifted onto. Named as an accepted cost when the lift
-          landed, and closed here rather than left — because `SearchScreen`'s dock had the
-          identical padding for the identical reason, and two call sites with one rule between
-          them is the shape §4.1 exists for. `liftedBottomInset` (theme/styles.ts) is the
-          owner; both ask it. */}
-      <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
-        {/* `disabled`/`accessibilityState` from `saving`, never from form validity (§1;
-            see this screen's own docblock above). Both are set, not just one: `disabled`
-            is what stops the press, `accessibilityState.disabled` is what tells a screen
-            reader the same thing — a control that silently ignores a tap it still
-            announces as available is its own kind of dead button. */}
-        <ActionButton
-          kind="primary"
-          label={t('form.saveDive')}
-          // `handleSubmit(onValid)` is built inside the press handler rather than during
-          // render: `onValid` reads `savingRef.current`, and handing a ref-reading function
-          // to another function during render is exactly what `react-hooks/refs` rejects —
-          // rightly, since a ref read at render time is a value React makes no promises
-          // about. Built on the press, it is read in an event handler, which is the only
-          // place a ref's `current` means anything.
-          onPress={() => handleSubmit(onValid)()}
-          // Written to the phone: nothing to wait for, so no ring (#153).
-          running={false}
-          disabled={saving}
-        />
-      </View>
-    </KeyboardAvoidingView>
+    </FormPage>
   );
 }
 

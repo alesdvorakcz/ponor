@@ -184,8 +184,7 @@ export function ControlledTextField({
                   ? formatSuggestionsTitle(suggested, suggestions.length)
                   : undefined
               }
-              returnKeyType={step?.returnKeyType}
-              onSubmitEditing={step?.onSubmitEditing}
+              {...step}
               // Picking is overwriting by another gesture, so it drops the mark exactly as
               // typing does.
               onPickSuggestion={

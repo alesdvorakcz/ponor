@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
+import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { ActionButton } from '../components/ActionButton';
 import { FormField } from '../components/FormField';
-import { RevealingScrollView } from '../components/FormReveal';
+import { FormPage } from '../components/FormPage';
 import { OptionChips } from '../components/OptionChips';
 import { db } from '../db/client';
 import { queueReport } from '../db/reportQueue';
@@ -22,12 +22,11 @@ import { SUPPORT_EMAIL } from '../domain/support';
 import { ACTIVE_CATALOGUE_STATUS, type DiveSite } from '../domain/types';
 import { formatRegionLine, unnamedCenter, unnamedSite } from '../format/display';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
-import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
 import { backToPlace } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
+import { makeStyles, screenTopInset } from '../theme/styles';
 
 /** The longest note the server keeps (`report_place` cuts it there), so the field stops where the words would be lost. */
 const REPORT_NOTE_CAP = 1000;
@@ -54,7 +53,6 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
-  const keyboardShown = useKeyboardShown();
   const { session, resolved: authResolved } = useAuthSession();
   const viewer = usePlaceViewer();
   const suspended = useSuspended();
@@ -132,12 +130,30 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <FormPage
+      scheme={scheme}
+      top={cancel}
+      scrollStyle={styles.newPlaceScroll}
+      contentStyle={styles.newPlaceContent}
+      footer={
+        <>
+          {why !== null && (
+            <View style={styles.newPlaceNote}>
+              <Text style={styles.newPlaceNoteInk}>{why}</Text>
+            </View>
+          )}
+          <ActionButton
+            kind="primary"
+            label={t('report.send')}
+            onPress={() => void send()}
+            // Written to the phone's queue, which the next sync sends: nothing to wait for, so no ring (#153).
+            running={false}
+            unavailable={why !== null}
+            disabled={shut}
+          />
+        </>
+      }
     >
-      {cancel}
-      <RevealingScrollView style={styles.newPlaceScroll} contentContainerStyle={styles.newPlaceContent} keyboardShouldPersistTaps="handled">
         <View style={styles.newPlaceHeader}>
           <Text style={styles.newPlaceHeading} accessibilityRole="header">
             {t(`report.action.${kind}`)}
@@ -172,23 +188,6 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
           editable={!sending}
           maxLength={REPORT_NOTE_CAP}
         />
-      </RevealingScrollView>
-      <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
-        {why !== null && (
-          <View style={styles.newPlaceNote}>
-            <Text style={styles.newPlaceNoteInk}>{why}</Text>
-          </View>
-        )}
-        <ActionButton
-          kind="primary"
-          label={t('report.send')}
-          onPress={() => void send()}
-          // Written to the phone's queue, which the next sync sends: nothing to wait for, so no ring (#153).
-          running={false}
-          unavailable={why !== null}
-          disabled={shut}
-        />
-      </View>
-    </KeyboardAvoidingView>
+    </FormPage>
   );
 }

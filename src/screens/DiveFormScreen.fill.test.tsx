@@ -5,7 +5,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
-import { Alert, TextInput } from 'react-native';
+import { Alert } from 'react-native';
 import { useFocusEffect, usePreventRemove } from 'expo-router';
 
 import { getDiveSite } from '../db/catalogue';
@@ -17,8 +17,10 @@ import { dive } from '../domain/diveFixture';
 import { missingBasics } from '../domain/unfinished';
 import { formatDepth, formatDiveDate } from '../format/display';
 import { type Dive, type DiveSite, type Tank } from '../domain/types';
+import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { openPlacePicker, type PlacePick, type PlacePickRequest } from '../navigation/placePick';
 import { makeStyles } from '../theme/styles';
+import { drawnFields, walkedFields } from '../testing/walkFields';
 import DiveFormScreen from './DiveFormScreen';
 
 /*
@@ -401,23 +403,14 @@ describe('a dive at a site with a start pressure and nothing else', () => {
     expect(textIn(t)).toContain([formatDiveDate('2026-11-28'), '09:40', 'Blue Hole'].join(' · '));
   });
 
-  it('walks the return key down the rows the page shows', async () => {
+  it('walks the arrows over the keys down the rows the page shows', async () => {
+    (useKeyboardShown as jest.Mock).mockReturnValue(true);
     const t = await renderFill(startedOnly(), habitOf({ durationMin: 45, avgDepthM: 12, tanks: [tank()] }));
-    const focus = (TextInput as unknown as { prototype: { focus: jest.Mock } }).prototype.focus;
-    const next = async (label: string) => {
-      const input = findTextInput(t, label);
-      if (!input) throw new Error(`no ${label} field`);
-      expect(input.props.returnKeyType).toBe('next');
-      const before = focus.mock.calls.length;
-      await act(() => input.props.onSubmitEditing());
-      await waitFor(() => expect(focus.mock.calls.length).toBe(before + 1));
-      return (focus.mock.contexts.at(-1) as { props?: { accessibilityLabel?: string } } | undefined)?.props
-        ?.accessibilityLabel;
-    };
-    expect(await next('Max depth')).toBe('Duration');
-    expect(await next('Duration')).toBe('Start pressure');
-    expect(await next('Start pressure')).toBe('End pressure');
-    expect(await next('End pressure')).toBe('Avg depth');
+    const rows = ['Max depth', 'Duration', 'Start pressure', 'End pressure', 'Avg depth'];
+    expect(drawnFields(t)).toEqual(rows);
+    expect(await walkedFields(t, 'Next field', 0)).toEqual(rows);
+    expect(await walkedFields(t, 'Previous field', rows.length - 1)).toEqual([...rows].reverse());
+    (useKeyboardShown as jest.Mock).mockReturnValue(false);
   });
 });
 

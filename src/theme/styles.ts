@@ -5852,6 +5852,26 @@ function build(scheme: ColorScheme) {
       borderTopColor: theme.border,
       backgroundColor: theme.bg,
     },
+    // The footer as the page's last thing, while the keyboard is up (#154, `FormPage`): no hairline,
+    // which would cut it off from the page it ends, and no clearance of its own, since the page's end
+    // has one. Composed over `formFooter`.
+    formFooterInPage: { borderTopWidth: 0, paddingTop: 20, paddingBottom: 0 },
+    // The bar over the iPhone's keys (#154, `KeyboardBar`): on the screen's own ground with the
+    // footer's hairline, 48 tall so each control is §0.5's floor by its box.
+    keyboardBar: {
+      height: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+      backgroundColor: theme.bg,
+    },
+    keyboardBarSteps: { flexDirection: 'row' },
+    keyboardBarStep: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+    keyboardBarStepShut: { opacity: 0.35 },
+    keyboardBarDone: { height: 48, paddingHorizontal: CONTENT_INSET, justifyContent: 'center' },
+    keyboardBarDoneLabel: { fontFamily: fonts['sans-semibold'], fontSize: 16, color: theme.fg },
     // M1d task 6: shown when createDive's own write rejects — §1's "never block a save"
     // cuts both ways, and this is the other one: a diver who thinks a dive logged and
     // later finds it missing is worse off than one told immediately. Sits between

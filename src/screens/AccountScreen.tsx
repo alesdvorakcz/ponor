@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
   View,
   useColorScheme,
   type StyleProp,
-  type TextInputInstance,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
@@ -18,7 +15,8 @@ import { ActionButton } from '../components/ActionButton';
 import { ActLabel } from '../components/ActLabel';
 import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
-import { FormField } from '../components/FormField';
+import { FormPage } from '../components/FormPage';
+import { WalkField } from '../components/WalkField';
 import { NewPasswordForm } from '../components/NewPasswordForm';
 import { NoNewAccounts } from '../components/NoNewAccounts';
 import {
@@ -66,6 +64,9 @@ const HEADING: Record<AuthMode, TranslationKey> = {
   signIn: 'account.signInHeading',
   signUp: 'account.signUpHeading',
 };
+
+/** The sign-in form's two fields, for the arrows over the keys and the return key (#154). */
+const SIGN_IN_FIELDS = ['email', 'password'];
 
 /**
  * What each row holds, for the platform's AutoFill (2026-11-14). The address is the account's
@@ -373,10 +374,8 @@ export default function AccountScreen() {
   const link = useAuthLinkState();
   // Whether a reset link has signed the diver in and a new password is still to come, or just has.
   const newPassword = useNewPassword(session?.user.id ?? null);
-  // Whether the footer is riding on the keyboard, for the clearance under it (`liftedBottomInset`).
+  // Whether the keyboard is up: the head folds then.
   const keyboardShown = useKeyboardShown();
-  // The password row, so the address row's return key can hand the keyboard to it.
-  const passwordRef = useRef<TextInputInstance | null>(null);
   // The address a reset mail went to — the reset's own "check your email" state, the
   // confirmation's twin.
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
@@ -797,27 +796,57 @@ export default function AccountScreen() {
   }
 
   return (
-    // **A `KeyboardAvoidingView`, for the dive form's own reason** (2026-11-14, found on a
-    // phone): with the keyboard up, the footer's action and the mode toggle were both behind it,
-    // so a diver who had typed their password had to find a way to put the keyboard away before
-    // they could sign in. `padding` on iOS and `height` on Android is the pairing the dive form
-    // and the search screen pass.
-    <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <FormPage
+      scheme={scheme}
+      top={<BackControl styles={styles} />}
+      walk={{ order: SIGN_IN_FIELDS }}
+      scrollStyle={styles.settingsScroll}
+      contentStyle={styles.settingsContent}
+      footerStyle={styles.accountFooter}
+      // **The first footer in the app with two children in it**, and the second is the mode
+      // toggle — see `SWITCH_TO` above for why it is here rather than at the end of the content.
+      // Since issue #24 it is the outlined button, a real 48 dp box (§0.5's floor met by geometry,
+      // never `hitSlop` — FormField.tsx keeps the account of what an invisible target cost when it
+      // was not), and `accountFooter`'s 10 pt gap is what keeps two boxes, one filled and one
+      // drawn, from reading as one. With the keyboard up both come right after the password (#154).
+      //
+      // With the card in the form's place (#14) there is nothing to create, so the action goes and
+      // the way to *Sign in*, which needs no mail, is what is left.
+      footer={
+        <>
+          {!closed && (
+            <ActionButton
+              kind="primary"
+              label={t(ACTION_LABEL[mode])}
+              onPress={() => void submit()}
+              // Shut only while a request is in flight, never for validity: §1's "never block"
+              // binds the control itself, and a refusal here is a sentence next to the rows it is
+              // about rather than a control that does nothing.
+              running={running === 'action'}
+              busy={busy}
+            />
+          )}
+
+          <ActionButton
+            kind="secondary"
+            label={t(SWITCH_TO[mode])}
+            onPress={() => {
+              setMode(otherMode(mode));
+              setTypedHere(false);
+              forgetFailedLink();
+              // The note described an attempt in the other mode — "that email already has an
+              // account" is advice to switch, and it must not still be on screen after the
+              // switch it was advising. The way out goes with it (#115): it stands under the
+              // sentence that explains it, never alone.
+              setNote(null);
+              setRefusedPending(null);
+            }}
+            running={false}
+            busy={busy}
+          />
+        </>
+      }
     >
-      <BackControl styles={styles} />
-      {/* `keyboardShouldPersistTaps="handled"`, the same as the dive form's and Settings'
-          own ScrollViews: RN's default spends the first tap dismissing the keyboard, so with
-          the password field open a tap on the *Email* row above it would do nothing visible
-          and need a second tap. It used to be the mode toggle that made the case, which is
-          no longer in here to make it — the rows are, and a diver correcting the address
-          they typed is exactly the gesture that costs two taps without this. */}
-      <ScrollView
-        style={styles.settingsScroll}
-        contentContainerStyle={styles.settingsContent}
-        keyboardShouldPersistTaps="handled"
-      >
         {/* The heading names the mode; under it, §7.4 said before anything is typed — the dives
             on this phone come with you — and what an account adds, in the first-run card's
             three, said in full. That it is optional is the card's to say: it led here. */}
@@ -857,7 +886,8 @@ export default function AccountScreen() {
             <NoNewAccounts styles={styles} />
           ) : (
             <View style={styles.accountFieldCard}>
-              <FormField
+              <WalkField
+                name="email"
                 grouped
                 label={t('account.email')}
                 // Blank, not *Not set* (#5): a credentials form reads like every other one.
@@ -884,16 +914,13 @@ export default function AccountScreen() {
                 // "you@example.com", and the label already says what belongs in the row.
                 textContentType="username"
                 autoComplete="email"
-                // The return key hands the keyboard to the password row rather than closing it.
-                returnKeyType="next"
-                onSubmitEditing={() => passwordRef.current?.focus()}
               />
               {/* Only ever the refusal this app made about THIS row — see `note` above. */}
               <FieldNote grouped message={noteFor('email')} scheme={scheme} />
               <View style={styles.accountFieldDivider} />
-              <FormField
+              <WalkField
+                name="password"
                 grouped
-                ref={passwordRef}
                 label={t('account.password')}
                 emptyWord={null}
                 value={password}
@@ -957,59 +984,7 @@ export default function AccountScreen() {
             </View>
           )}
         </View>
-      </ScrollView>
-
-      {/* §0.5: the primary action sits in the bottom third — a fixed footer outside the
-          scroll, the dive form's and the certification editor's own arrangement. `insets.bottom` is
-          the one value here that cannot live in a scheme-only stylesheet, and it stays
-          composed onto the footer rather than onto the toggle now standing below the button:
-          the clearance belongs to whatever this block's bottom edge turns out to be, and it
-          is the one number on this screen §10 records the project breaking twice.
-
-          **The first footer in the app with two children in it**, and the second is the
-          mode toggle — see `SWITCH_TO` above for why it is here rather than at the end of
-          the content. Since issue #24 it is the outlined button, a real 48 dp box (§0.5's floor
-          met by geometry, never `hitSlop` — FormField.tsx keeps the account of what an invisible
-          target cost when it was not), and `accountFooter`'s 10 pt gap is what keeps two boxes,
-          one filled and one drawn, from reading as one.
-
-          With the card in the form's place (#14) there is nothing to create, so the action goes and
-          the way to *Sign in*, which needs no mail, is what is left. */}
-      <View
-        style={[styles.formFooter, styles.accountFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}
-      >
-        {!closed && (
-          <ActionButton
-            kind="primary"
-            label={t(ACTION_LABEL[mode])}
-            onPress={() => void submit()}
-            // Shut only while a request is in flight, never for validity: §1's "never block"
-            // binds the control itself, and a refusal here is a sentence next to the rows it is
-            // about rather than a control that does nothing.
-            running={running === 'action'}
-            busy={busy}
-          />
-        )}
-
-        <ActionButton
-          kind="secondary"
-          label={t(SWITCH_TO[mode])}
-          onPress={() => {
-            setMode(otherMode(mode));
-            setTypedHere(false);
-            forgetFailedLink();
-            // The note described an attempt in the other mode — "that email already has an
-            // account" is advice to switch, and it must not still be on screen after the
-            // switch it was advising. The way out goes with it (#115): it stands under the
-            // sentence that explains it, never alone.
-            setNote(null);
-            setRefusedPending(null);
-          }}
-          running={false}
-          busy={busy}
-        />
-      </View>
-    </KeyboardAvoidingView>
+    </FormPage>
   );
 }
 

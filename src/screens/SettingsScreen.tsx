@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { Pressable, Text, View, useColorScheme } from 'react-native';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountOfferCard } from '../components/AccountOfferCard';
 import { GearGlyph } from '../components/ConditionIcon';
 import { FormField } from '../components/FormField';
+import { FormPage } from '../components/FormPage';
 import { OptionChips } from '../components/OptionChips';
 import { OutlinePill, PillRow } from '../components/OutlinePill';
 import { RowMark } from '../components/RowMark';
@@ -62,7 +63,7 @@ import { shareTextFile } from '../platform/shareFile';
 import { certificationsUnreadable } from './CertificationScreen';
 import { resolveScheme } from '../theme/resolve';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { makeStyles, screenBottomInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
 /** Shown when a settings write rejects. §1's "never block a save" cuts both ways, and this
@@ -952,28 +953,22 @@ export default function SettingsScreen() {
   const acting = exporting !== null || importing || destructiveAct !== null;
 
   return (
-    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      {/* `keyboardShouldPersistTaps="handled"`, the same as the dive form's own ScrollView.
-          RN's default is `'never'`, under which the first tap anywhere while a field has
-          focus is spent dismissing the keyboard and never reaches what it landed on — so
-          with the count field open, tapping Metric or Imperial would do nothing visible and
-          need a second tap. `'handled'` lets a control that handles the tap have it, while
-          a tap on the background still dismisses the keyboard and blurs the field, which is
-          what runs `settleCount` below. */}
-      <ScrollView
-        style={styles.settingsScroll}
-        // **The last row's clearance is the device's** (M1h — `screenBottomInset`,
-        // theme/styles.ts). This ScrollView is its root's only child, so it runs to the
-        // bottom of the display and its content scrolls under the tab bar; the 40 pt it
-        // inherited while `settingsContent` was shared with the dive form is 43 short of the
-        // 83 a screen inside `(tabs)` reports. The form's copy keeps its constant and is
-        // right to: its scroll stops at `formFooter`, which spends the inset itself. Nothing
-        // stops this one. Not yet visible with two settings and nothing else — the content does
-        // not reach the bottom — which is exactly how the same defect stayed hidden on the
-        // Dives list until a logbook was long enough to scroll.
-        contentContainerStyle={[styles.settingsContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
-        keyboardShouldPersistTaps="handled"
-      >
+    // `FormPage` for the one text field here, *Dives before Ponor*: a number pad, which nothing else on
+    // the page would close (#154). A tap on *Metric* while it is open lands on *Metric*, and a tap on
+    // the background closes the keyboard and blurs the field, which is what runs `settleCount` below.
+    <FormPage
+      scheme={scheme}
+      scrollStyle={styles.settingsScroll}
+      // **The last row's clearance is the device's** (M1h — `screenBottomInset`,
+      // theme/styles.ts). This scroll runs to the bottom of the display and its content scrolls
+      // under the tab bar; the 40 pt it inherited while `settingsContent` was shared with the dive
+      // form is 43 short of the 83 a screen inside `(tabs)` reports. The form's copy keeps its
+      // constant and is right to: its scroll stops at the footer, which spends the inset itself.
+      // Nothing stops this one. Not yet visible with two settings and nothing else — the content did
+      // not reach the bottom — which is exactly how the same defect stayed hidden on the
+      // Dives list until a logbook was long enough to scroll.
+      contentStyle={[styles.settingsContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
+    >
         <Text style={styles.settingsHeading}>{t('settings.title')}</Text>
 
         {/* **A guest's Settings opens with the account offer** (issue #24, the owner's call) —
@@ -1452,7 +1447,6 @@ export default function SettingsScreen() {
             </View>
           </View>
         )}
-      </ScrollView>
-    </View>
+    </FormPage>
   );
 }

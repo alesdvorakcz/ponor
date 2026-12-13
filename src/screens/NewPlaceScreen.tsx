@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
+import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '../components/ActionButton';
 import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
 import { SHOW_ON_MAP_GLYPH } from '../components/MapCard';
-import { FormField } from '../components/FormField';
+import { FormPage } from '../components/FormPage';
 import { FormGroup } from '../components/FormGroup';
-import { RevealingScrollView } from '../components/FormReveal';
 import { OptionChips } from '../components/OptionChips';
 import { RowMark } from '../components/RowMark';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { TokenChips } from '../components/TokenChips';
+import { WalkField } from '../components/WalkField';
 import { drawnIcon } from '../components/ConditionIcon';
 import { addCenter, addSite, editCenter, editSite, findSiteTwins, type KnownAddressCountry, type KnownCountry, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -73,7 +73,6 @@ import {
 import { positionRefusalSentence } from '../format/positionRefusal';
 import { displayNumber, displayValueFor, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
-import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
 import { backToPlace, backToPlaces } from '../navigation/leaveScreen';
 import { completePlacePick, placePickSettled, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
@@ -82,7 +81,7 @@ import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition } from '../platform/location';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
 /** The position card's glyph, monochrome, through `symbolName` like every other in the app. Exported
@@ -112,6 +111,25 @@ function textOrNull(text: string, cap: number): string | null {
   const kept = capText(text.trim(), cap).trimEnd();
   return kept === '' ? null : kept;
 }
+
+/** One of a site's other names, as the walk knows it. */
+const altNameField = (index: number) => `altNames.${index}`;
+
+/**
+ * The page's text fields by name, top to bottom, for the arrows over the keys and the return key
+ * (#154, `FocusChain`). A field that is not on the page, or is folded away, is stepped over.
+ */
+const SITE_FIELDS = [
+  'note',
+  'name',
+  'description',
+  'depth',
+  'altitude',
+  'wreckName',
+  'wreckYear',
+  ...Array.from({ length: ALT_NAMES_MAX }, (_, index) => altNameField(index)),
+];
+const CENTRE_FIELDS = ['note', 'name', 'address', 'description', 'website', 'phone', 'email', 'openingHours'];
 
 /**
  * A centre's address, phone and email are the shop's, published to every diver — never the
@@ -305,8 +323,6 @@ function PlaceForm({
   useT();
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
-  const insets = useSafeAreaInsets();
-  const keyboardShown = useKeyboardShown();
   const { session, resolved } = useAuthSession();
   const units = useUnitSystem();
   const params = useLocalSearchParams<{
@@ -890,20 +906,92 @@ function PlaceForm({
         : t(kind === 'site' ? 'newPlace.saveSite' : 'newPlace.saveCenter');
 
   return (
-    // The dive form's arrangement: `padding` on iOS and `height` on Android lift the footer with the
-    // keyboard, and `liftedBottomInset` stops clearing a home indicator the keys are covering.
-    <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <FormPage
+      scheme={scheme}
+      top={
+        <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={back} accessibilityRole="button" accessibilityLabel={t(editing || suggesting ? 'back.cancelLabel' : 'back.anyLabel')}>
+          <Text style={styles.newPlaceBackLabel}>{t(editing || suggesting ? 'back.cancel' : 'back.any')}</Text>
+        </Pressable>
+      }
+      walk={{ order: kind === 'site' ? SITE_FIELDS : CENTRE_FIELDS }}
+      scrollStyle={styles.newPlaceScroll}
+      contentStyle={styles.newPlaceContent}
+      notice={
+        <>
+          {/* §2.3's answer stands above the button, so the diver who pressed Save
+              sees it without looking for it: the sentence, then the match's country and how far it is
+              from the position on screen. A tap opens the site's page, so the row ends in › (#5) — the
+              fold chevron stays §0.6's for in-place disclosure (owner's call, PR #35). Inert while a
+              write is out: a pick then would be thrown away by the row the write is about to hand the
+              form. */}
+          {matches.map((match) => {
+            const sentence = matchSentence(match);
+            const meta = formatSiteTwinMeta(match, position, units);
+            return (
+              <Pressable
+                key={match.id}
+                style={pressedStyle(styles, 'row', styles.formSuggestion)}
+                onPress={() => openMatch(match)}
+                accessibilityRole="button"
+                accessibilityLabel={sentence}
+                accessibilityHint={meta ?? undefined}
+                disabled={saving}
+                accessibilityState={{ disabled: saving }}
+              >
+                <View style={styles.formSuggestionBody}>
+                  <Text style={styles.formSuggestionText}>{sentence}</Text>
+                  {meta !== null && <Text style={styles.formSuggestionMeta}>{meta}</Text>}
+                </View>
+                {/* 10 after the words, not 22: the row's own gap taken back (#5). */}
+                <View style={styles.rowMarkAfterGap}>
+                  <RowMark kind="page" scheme={scheme} />
+                </View>
+              </Pressable>
+            );
+          })}
+          {failed && (
+            <View style={styles.newPlaceNote}>
+              <Text style={styles.newPlaceNoteText}>{t(savedNotQueued ? 'suggest.savedNotQueued' : 'newPlace.saveFailed')}</Text>
+            </View>
+          )}
+        </>
+      }
+      footer={
+        <>
+          {chips !== null && (
+            <View style={styles.newPlaceSharing}>
+              <OptionChips
+                label={chips.label}
+                value={choice}
+                options={SHARING_CHOICES}
+                displayLabel={(option) => t(option === 'everyone' ? 'newPlace.everyone' : 'newPlace.onlyMe')}
+                // Pressing the chosen chip clears it; there is no cleared state here, so it stays.
+                onChange={(chosen) => chosen !== '' && setPicked(chosen)}
+                scheme={scheme}
+                disabled={saving}
+                quietOptions={suspended ? QUIET_WHEN_SUSPENDED : undefined}
+              />
+              <Text style={chips.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{chips.line}</Text>
+            </View>
+          )}
+          {suggesting && nothingToSave && (
+            <View style={styles.newPlaceNote}>
+              <Text style={styles.newPlaceNoteText}>{t(everyone ? 'suggest.nothing' : 'suggest.nothingMine')}</Text>
+            </View>
+          )}
+          <ActionButton
+            kind="primary"
+            label={saveLabel}
+            onPress={() => void (suggesting ? send() : save())}
+            // The server is asked whether the site is there already, for up to four seconds (#153).
+            running={saving}
+            // Shut while the phone finds the position (`save` says why), so it says so.
+            busy={locating}
+            unavailable={unavailable}
+          />
+        </>
+      }
     >
-      <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={back} accessibilityRole="button" accessibilityLabel={t(editing || suggesting ? 'back.cancelLabel' : 'back.anyLabel')}>
-        <Text style={styles.newPlaceBackLabel}>{t(editing || suggesting ? 'back.cancel' : 'back.any')}</Text>
-      </Pressable>
-      <RevealingScrollView
-        style={styles.newPlaceScroll}
-        contentContainerStyle={styles.newPlaceContent}
-        keyboardShouldPersistTaps="handled"
-      >
         <View style={styles.newPlaceHeader}>
           <Text style={styles.newPlaceHeading} accessibilityRole="header">
             {suggesting ? t('place.suggest') : editing ? t(`newPlace.edit.${kind}`) : t(kind === 'site' ? 'newPlace.titleSite' : 'newPlace.titleCenter')}
@@ -920,7 +1008,8 @@ function PlaceForm({
         {/* The note comes first (strip 5): what the diver knows that no field holds. Only Ponor reads it,
             and only when it is sent: *Only me* and a guest send nothing (#55, strip 2). */}
         {everyone && (
-          <FormField
+          <WalkField
+            name="note"
             label={t('suggest.note')}
             value={note}
             onChange={setNote}
@@ -932,7 +1021,8 @@ function PlaceForm({
             maxLength={DESCRIPTION_CAP}
           />
         )}
-        <FormField
+        <WalkField
+          name="name"
           label={t('newPlace.name')}
           value={name}
           onChange={rename}
@@ -951,7 +1041,8 @@ function PlaceForm({
           <>
             {/* One free-text line, directly under the name as the canvas draws it. Never corrected: a
                 street the keyboard does not know is still the street (M3n's finding about names). */}
-            <FormField
+            <WalkField
+              name="address"
               label={t('field.address')}
               value={address}
               onChange={setAddress}
@@ -969,7 +1060,8 @@ function PlaceForm({
         )}
         {/* Public, and said so: what a diver opens a place to learn. 2,000 characters at most (#59).
             Not on a suggestion that stays the diver's (#55, strip 2): nobody else reads it. */}
-        <FormField
+        <WalkField
+          name="description"
           label={t('field.description')}
           value={description}
           onChange={setDescription}
@@ -1112,7 +1204,8 @@ function PlaceForm({
               <WasLine message={was('suitable_for', formatSuitableFor(siteRow?.suitableFor ?? null))} styles={styles} />
               {/* The site's own depth, never the dive's (§2.3): typed, in the diver's units. A
                   figure, so mono — and in ink, as the site page draws it. */}
-              <FormField
+              <WalkField
+                name="depth"
                 label={t('field.siteDepth')}
                 value={depth}
                 onChange={setDepth}
@@ -1125,7 +1218,8 @@ function PlaceForm({
               <WasLine message={was('max_depth_m', formatDepth(siteRow?.maxDepthM ?? null, units))} styles={styles} />
               {/* A height above sea level, never a depth: typed, or taken from the fix's offer below,
                   in the diver's units, below sea level allowed (so the minus is on the keypad). */}
-              <FormField
+              <WalkField
+                name="altitude"
                 label={t('field.altitude')}
                 value={altitude}
                 onChange={setAltitude}
@@ -1159,7 +1253,8 @@ function PlaceForm({
               {wreck && (
                 <>
                   {/* A ship's name, bound for the catalogue as the place's own is: never corrected. */}
-                  <FormField
+                  <WalkField
+                    name="wreckName"
                     label={t('field.wreckName')}
                     value={wreckName}
                     onChange={setWreckName}
@@ -1171,7 +1266,8 @@ function PlaceForm({
                     maxLength={ONE_LINE_CAP}
                   />
                   <WasLine message={was('wreck_name', wasText(siteRow?.wreckName))} styles={styles} />
-                  <FormField
+                  <WalkField
+                    name="wreckYear"
                     label={t('field.wreckSunkYear')}
                     value={wreckYear}
                     onChange={takeYear}
@@ -1187,8 +1283,9 @@ function PlaceForm({
             <FormGroup title={t('field.altNames')} hint={t('newPlace.altNamesHint')} {...groupProps('otherNames')}>
               {altNames.map((other, index) => (
                 // A place's name, as the page's own *Name* takes one (see there).
-                <FormField
+                <WalkField
                   key={index}
+                  name={altNameField(index)}
                   label={t('field.altName')}
                   value={other}
                   onChange={(text) => retypeAltName(index, text)}
@@ -1225,7 +1322,8 @@ function PlaceForm({
         ) : (
           <>
             <FormGroup title={t('place.contact')} hint={t('newPlace.contactHint')} {...groupProps('contact')}>
-              <FormField
+              <WalkField
+                name="website"
                 label={t('field.website')}
                 value={website}
                 onChange={setWebsite}
@@ -1241,7 +1339,8 @@ function PlaceForm({
               <WasLine message={was('website', wasText(centreRow?.website))} styles={styles} />
               {/* The shop's number and email, not the diver's: both opt out of AutoFill, as the
                   address does (`NOT_THE_DIVERS`). */}
-              <FormField
+              <WalkField
+                name="phone"
                 label={t('field.phone')}
                 value={phone}
                 onChange={setPhone}
@@ -1252,7 +1351,8 @@ function PlaceForm({
                 maxLength={ONE_LINE_CAP}
               />
               <WasLine message={was('phone', wasText(centreRow?.phone))} styles={styles} />
-              <FormField
+              <WalkField
+                name="email"
                 label={t('field.email')}
                 value={email}
                 onChange={setEmail}
@@ -1266,7 +1366,8 @@ function PlaceForm({
                 maxLength={ONE_LINE_CAP}
               />
               <WasLine message={was('email', wasText(centreRow?.email))} styles={styles} />
-              <FormField
+              <WalkField
+                name="openingHours"
                 label={t('field.openingHours')}
                 value={openingHours}
                 onChange={setOpeningHours}
@@ -1300,79 +1401,7 @@ function PlaceForm({
             </FormGroup>
           </>
         )}
-      </RevealingScrollView>
-
-      {/* §2.3's answer stands above the button, outside the scroll, so the diver who pressed Save
-          sees it without looking for it: the sentence, then the match's country and how far it is
-          from the position on screen. A tap opens the site's page, so the row ends in › (#5) — the
-          fold chevron stays §0.6's for in-place disclosure (owner's call, PR #35). Inert while a
-          write is out: a pick then would be thrown away by the row the write is about to hand the
-          form. */}
-      {matches.map((match) => {
-        const sentence = matchSentence(match);
-        const meta = formatSiteTwinMeta(match, position, units);
-        return (
-          <Pressable
-            key={match.id}
-            style={pressedStyle(styles, 'row', styles.formSuggestion)}
-            onPress={() => openMatch(match)}
-            accessibilityRole="button"
-            accessibilityLabel={sentence}
-            accessibilityHint={meta ?? undefined}
-            disabled={saving}
-            accessibilityState={{ disabled: saving }}
-          >
-            <View style={styles.formSuggestionBody}>
-              <Text style={styles.formSuggestionText}>{sentence}</Text>
-              {meta !== null && <Text style={styles.formSuggestionMeta}>{meta}</Text>}
-            </View>
-            {/* 10 after the words, not 22: the row's own gap taken back (#5). */}
-            <View style={styles.rowMarkAfterGap}>
-              <RowMark kind="page" scheme={scheme} />
-            </View>
-          </Pressable>
-        );
-      })}
-      {failed && (
-        <View style={styles.newPlaceNote}>
-          <Text style={styles.newPlaceNoteText}>{t(savedNotQueued ? 'suggest.savedNotQueued' : 'newPlace.saveFailed')}</Text>
-        </View>
-      )}
-
-      <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
-        {chips !== null && (
-          <View style={styles.newPlaceSharing}>
-            <OptionChips
-              label={chips.label}
-              value={choice}
-              options={SHARING_CHOICES}
-              displayLabel={(option) => t(option === 'everyone' ? 'newPlace.everyone' : 'newPlace.onlyMe')}
-              // Pressing the chosen chip clears it; there is no cleared state here, so it stays.
-              onChange={(chosen) => chosen !== '' && setPicked(chosen)}
-              scheme={scheme}
-              disabled={saving}
-              quietOptions={suspended ? QUIET_WHEN_SUSPENDED : undefined}
-            />
-            <Text style={chips.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{chips.line}</Text>
-          </View>
-        )}
-        {suggesting && nothingToSave && (
-          <View style={styles.newPlaceNote}>
-            <Text style={styles.newPlaceNoteText}>{t(everyone ? 'suggest.nothing' : 'suggest.nothingMine')}</Text>
-          </View>
-        )}
-        <ActionButton
-          kind="primary"
-          label={saveLabel}
-          onPress={() => void (suggesting ? send() : save())}
-          // The server is asked whether the site is there already, for up to four seconds (#153).
-          running={saving}
-          // Shut while the phone finds the position (`save` says why), so it says so.
-          busy={locating}
-          unavailable={unavailable}
-        />
-      </View>
-    </KeyboardAvoidingView>
+    </FormPage>
   );
 }
 

@@ -108,13 +108,29 @@ function outside(node: ts.JsxElement | ts.JsxSelfClosingElement, file: ts.Source
   return [`${file.fileName}:${line} <${name}> ${own.join(', ') || 'no style'}`];
 }
 
-/** Every element that is a screen's root: it wears `styles.screen`, by itself or through `root`. */
+/** What a page draws beside its root that stands outside the column. `FormPage` (#154) draws its root, the
+ * scroll and the footer itself, so a screen answers for what it hands over: the content's style, and
+ * what stands over the scroll and over the footer. */
+function strays(root: ts.JsxElement, file: ts.SourceFile): string[] {
+  const tag = root.openingElement;
+  if (tag.tagName.getText() !== 'FormPage') {
+    return root.children.flatMap((child) => drawn(child, file)).flatMap((node) => outside(node, file));
+  }
+  const handed = (name: string) => {
+    const found = tag.attributes.properties.find((p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText() === name);
+    return drawn(found?.initializer, file).flatMap((node) => outside(node, file));
+  };
+  const content = stylesIn(attribute(tag, 'contentStyle')).some((style) => COLUMNED.has(style)) ? [] : [`${file.fileName} <FormPage> contentStyle`];
+  return [...content, ...handed('top'), ...handed('notice')];
+}
+
+/** Every element that is a screen's root: it wears `styles.screen`, by itself or through `root`, or is a `FormPage`. */
 function roots(file: ts.SourceFile): ts.JsxElement[] {
   const found: ts.JsxElement[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isJsxElement(node)) {
       const style = attribute(node.openingElement, 'style');
-      if (/\bstyles\.screen\b/.test(style) || (/\{root\}/.test(style) && /\bstyles\.screen\b/.test(declared('root', file)?.getText() ?? ''))) found.push(node);
+      if (node.openingElement.tagName.getText() === 'FormPage' || /\bstyles\.screen\b/.test(style) || (/\{root\}/.test(style) && /\bstyles\.screen\b/.test(declared('root', file)?.getText() ?? ''))) found.push(node);
     }
     ts.forEachChild(node, visit);
   };
@@ -132,11 +148,11 @@ it('finds the screens and their roots', () => {
 });
 
 it('stands everything a screen draws in the column', () => {
-  const strays = FILES.flatMap((name) => {
+  const found = FILES.flatMap((name) => {
     const file = read(name, readFileSync(join(SCREENS, name), 'utf8'));
-    return roots(file).flatMap((root) => root.children.flatMap((child) => drawn(child, file)).flatMap((node) => outside(node, file)));
+    return roots(file).flatMap((root) => strays(root, file));
   });
-  expect([...new Set(strays)]).toEqual([]);
+  expect([...new Set(found)]).toEqual([]);
 });
 
 // The guard's own witnesses: lines the next screen could hold.
@@ -147,5 +163,14 @@ it.each([
   ['a component of its own that draws a bare view', '<Head />'],
 ])('sees %s', (_name, jsx) => {
   const file = read('x.tsx', `function Head() { return <View />; }\nconst x = <View style={styles.screen}>${jsx}</View>;`);
-  expect(roots(file).flatMap((root) => root.children.flatMap((child) => drawn(child, file)).flatMap((node) => outside(node, file)))).toHaveLength(1);
+  expect(roots(file).flatMap((root) => strays(root, file))).toHaveLength(1);
+});
+
+it.each([
+  ['content that is bare', 'contentStyle={styles.screen}'],
+  ['a bare way out', 'contentStyle={styles.settingsContent} top={<View />}'],
+  ['a bare notice', 'contentStyle={styles.settingsContent} notice={failed && <View />}'],
+])('sees %s on a form page', (_name, props) => {
+  const file = read('x.tsx', `const x = <FormPage ${props}><View /></FormPage>;`);
+  expect(roots(file).flatMap((root) => strays(root, file))).toHaveLength(1);
 });
