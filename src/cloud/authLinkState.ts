@@ -16,7 +16,7 @@ import type { LogbookOwner } from '../db/syncState';
  * - `signedIn` — a confirmation link signed the diver in; `adopted` is §7.4's count, and
  *   `replaced` whose logbook was erased to make room (#115), if any.
  * - `recovery` — a reset link signed the diver in, and what they came for is a new password.
- * - `passwordChanged` — that new password was saved.
+ * - `passwordChanged` — that new password was saved; `replaced` as for a sign-in, when there is one.
  * - `failed` — the link could not be used; `message` is the app's own sentence.
  * - `refused` — the link's sign-in was ended again, because the phone keeps another account's
  *   logbook with rows it has not sent (#115); the account screen says so, from `previous` and
@@ -37,7 +37,7 @@ export type AuthLinkState =
   | { readonly kind: 'working' }
   | { readonly kind: 'signedIn'; readonly adopted: number; readonly replaced: LogbookOwner | null }
   | { readonly kind: 'recovery'; readonly adopted: number; readonly replaced: LogbookOwner | null }
-  | { readonly kind: 'passwordChanged' }
+  | { readonly kind: 'passwordChanged'; readonly replaced?: LogbookOwner }
   | { readonly kind: 'failed'; readonly message: string }
   | { readonly kind: 'replaced'; readonly previous: LogbookOwner }
   | {
@@ -47,6 +47,13 @@ export type AuthLinkState =
       readonly email: string | null;
       readonly recovery: boolean;
     };
+
+/** What follows a new password being saved: the same news, with whose logbook the sign-in erased, which
+ * the form had no room to say. */
+export function passwordSaved(link: AuthLinkState): AuthLinkState {
+  const replaced = link.kind === 'recovery' ? link.replaced : link.kind === 'replaced' ? link.previous : null;
+  return replaced === null ? { kind: 'passwordChanged' } : { kind: 'passwordChanged', replaced };
+}
 
 let current: AuthLinkState = { kind: 'idle' };
 const listeners = new Set<() => void>();

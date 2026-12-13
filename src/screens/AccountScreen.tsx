@@ -28,7 +28,7 @@ import {
   type AuthMode,
   type CredentialField,
 } from '../cloud/auth';
-import { setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
+import { passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { localLogbook } from '../cloud/localLogbook';
 import { cloud } from '../cloud/supabase';
 import { syncEngine } from '../cloud/syncEngine';
@@ -417,9 +417,9 @@ export default function AccountScreen() {
   const client = cloud.client;
 
   // A link's failure was about that link; a new attempt is the diver moving on from it. So is a
-  // link's refusal (#115).
+  // link's refusal (#115), and so is what an earlier sign-in erased, which is not the next one's news.
   const forgetFailedLink = () => {
-    if (link.kind === 'failed' || link.kind === 'refused') setAuthLinkState({ kind: 'idle' });
+    if (link.kind === 'failed' || link.kind === 'refused' || link.kind === 'replaced') setAuthLinkState({ kind: 'idle' });
   };
 
   /**
@@ -633,9 +633,10 @@ export default function AccountScreen() {
       <NewPasswordForm
         scheme={scheme}
         client={client}
+        userId={session.user.id}
         email={session.user.email}
         back={<BackControl styles={styles} />}
-        onSaved={() => setAuthLinkState({ kind: 'passwordChanged' })}
+        onSaved={() => setAuthLinkState(passwordSaved(link))}
       />
     );
   }
@@ -650,7 +651,8 @@ export default function AccountScreen() {
     // A sign-in made by a mail link reports its own count (cloud/authLinkState.ts); one made by
     // the form reports `adopted`. Never both: a link that signs in replaces whatever the form did.
     const adoption = adoptionSentence(link.kind === 'signedIn' ? link.adopted : adopted);
-    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : link.kind === 'replaced' ? link.previous : replaced);
+    const linkReplaced = link.kind === 'replaced' ? link.previous : link.kind === 'passwordChanged' ? link.replaced : undefined;
+    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : (linkReplaced ?? replaced));
     // What a mail link just did, said once on arrival: the address is confirmed, or the new
     // password is saved. Statements, like §7.4's — nothing to dismiss.
     const linkNews =

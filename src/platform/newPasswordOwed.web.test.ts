@@ -1,7 +1,7 @@
 // The browser's file by its full name: Jest resolves `./newPasswordOwed` to the phone's.
 import { act, renderHook } from '@testing-library/react-native';
 
-import { forgetNewPassword, newPasswordSaved, oweNewPassword, useNewPasswordOwed } from './newPasswordOwed.web';
+import { forgetNewPassword, holdNewPassword, newPasswordSaved, oweNewPassword, useNewPasswordOwed } from './newPasswordOwed.web';
 
 /** A browser's `localStorage`, `storage` and `visibilitychange`, which Jest's environment has none of. */
 const kept = new Map<string, string>();
@@ -69,6 +69,26 @@ describe('a new password asked for and not saved yet (#173)', () => {
     now.mockReturnValue(start + 59 * 60_000);
     expect(await read('jana')).toBe('owed');
     now.mockReturnValue(start + 61 * 60_000);
+    expect(await read('jana')).toBe('none');
+  });
+
+  it('is not forgotten for an account it is not about', async () => {
+    oweNewPassword('jana');
+    expect(forgetNewPassword('petr')).toBe(false);
+    expect(await read('jana')).toBe('owed');
+    expect(forgetNewPassword('jana')).toBe(true);
+    expect(await read('jana')).toBe('none');
+  });
+
+  // The hour is for a form nobody came back to, not for the one being filled in.
+  it('is asked for past the hour while it is being typed', async () => {
+    const start = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(start);
+    oweNewPassword('jana');
+    holdNewPassword(true);
+    now.mockReturnValue(start + 70 * 60_000);
+    expect(await read('jana')).toBe('owed');
+    holdNewPassword(false);
     expect(await read('jana')).toBe('none');
   });
 

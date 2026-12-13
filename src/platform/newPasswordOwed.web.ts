@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import type {
   forgetNewPassword as nativeForget,
+  holdNewPassword as nativeHold,
   NewPasswordOwed,
   newPasswordSaved as nativeSaved,
   oweNewPassword as nativeOwe,
@@ -17,6 +18,7 @@ import type {
  *
  * **For an hour**, and for the account that asked alone. A diver who decides against a new password
  * must not be met by the form for ever, since it stands where the account screen's *Sign out* does.
+ * The hour is for a form nobody came back to: one being typed in stays (`holdNewPassword`).
  */
 const KEY = 'ponor-new-password';
 const HOUR_MS = 60 * 60 * 1000;
@@ -28,11 +30,13 @@ interface Kept {
   readonly state: 'owed' | 'saved';
 }
 
+let holding = false;
+
 /** The record, or null when there is none, it is over an hour old, or this file did not write it. */
 function kept(): Kept | null {
   try {
     const { user, state, at } = (JSON.parse(window.localStorage.getItem(KEY) ?? 'null') ?? {}) as Record<string, unknown>;
-    if (typeof user !== 'string' || typeof at !== 'number' || Date.now() - at > HOUR_MS) return null;
+    if (typeof user !== 'string' || typeof at !== 'number' || (!holding && Date.now() - at > HOUR_MS)) return null;
     return state === 'owed' || state === 'saved' ? { user, state } : null;
   } catch {
     return null;
@@ -52,11 +56,17 @@ export function newPasswordSaved(userId: string): void {
   keep(userId, 'saved');
 }
 
-export function forgetNewPassword(): boolean {
-  const wasOwed = kept()?.state === 'owed';
+export function forgetNewPassword(userId?: string): boolean {
+  const record = kept();
+  if (userId !== undefined && record !== null && record.user !== userId) return false;
+  const wasOwed = record?.state === 'owed';
   window.localStorage.removeItem(KEY);
   for (const listener of listeners) listener();
   return wasOwed;
+}
+
+export function holdNewPassword(typing: boolean): void {
+  holding = typing;
 }
 
 function read(userId: string | null): NewPasswordOwed {
@@ -88,5 +98,6 @@ export type WebNewPasswordOwedMatchesNative = Assert<
   (typeof oweNewPassword extends typeof nativeOwe ? true : false) &
     (typeof newPasswordSaved extends typeof nativeSaved ? true : false) &
     (typeof forgetNewPassword extends typeof nativeForget ? true : false) &
+    (typeof holdNewPassword extends typeof nativeHold ? true : false) &
     (typeof useNewPasswordOwed extends typeof nativeUse ? true : false)
 >;

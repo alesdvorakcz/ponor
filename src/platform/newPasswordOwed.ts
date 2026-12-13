@@ -17,11 +17,14 @@ export function oweNewPassword(_userId: string): void {}
 /** This account's new password is saved. */
 export function newPasswordSaved(_userId: string): void {}
 
-/** Nobody is asked for a new password any more: the diver signed in with one, or signed out. Answers
- * whether one was still owed. */
-export function forgetNewPassword(): boolean {
+/** Nobody is asked for a new password any more, or the one account named is not: the diver signed in
+ * with one, or signed out, or was turned away. Answers whether one was still owed. */
+export function forgetNewPassword(_userId?: string): boolean {
   return false;
 }
+
+/** A new password is being typed, and may not be taken away however long it takes. */
+export function holdNewPassword(_holding: boolean): void {}
 
 /** The live answer for the account signed in. */
 export function useNewPasswordOwed(_userId: string | null): NewPasswordOwed {

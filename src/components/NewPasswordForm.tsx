@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { setNewPassword } from '../cloud/auth';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t } from '../i18n';
+import { holdNewPassword, newPasswordSaved } from '../platform/newPasswordOwed';
 import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -16,7 +17,8 @@ import { FormField } from './FormField';
 interface NewPasswordFormProps {
   scheme: ColorScheme;
   client: SupabaseClient;
-  /** The account the password is for, shown over the row. */
+  /** The account the password is for, its address shown over the row. */
+  userId: string;
   email: string | undefined;
   /** What stands in the row over the mark: the way out, or the row's room alone. */
   back: ReactNode;
@@ -33,7 +35,7 @@ interface NewPasswordFormProps {
  * The account screen's state and, in a browser, the whole page a reset mail opens beside the tab with
  * the logbook (#173), so the diver meets one form wherever the link lands.
  */
-export function NewPasswordForm({ scheme, client, email, back, onSaved, onHolding }: NewPasswordFormProps) {
+export function NewPasswordForm({ scheme, client, userId, email, back, onSaved, onHolding }: NewPasswordFormProps) {
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
   const keyboardShown = useKeyboardShown();
@@ -47,6 +49,8 @@ export function NewPasswordForm({ scheme, client, email, back, onSaved, onHoldin
   const holding = busy || password !== '';
   useEffect(() => {
     onHolding?.(holding);
+    holdNewPassword(holding);
+    return () => holdNewPassword(false);
   }, [holding, onHolding]);
 
   const save = async () => {
@@ -61,7 +65,10 @@ export function NewPasswordForm({ scheme, client, email, back, onSaved, onHoldin
         return;
       }
       setPassword('');
+      // In this order: the record is what keeps the form up, and settling it first would leave a
+      // moment with nothing to say, in which a browser's tab opens the app on the dives (#173).
       onSaved();
+      newPasswordSaved(userId);
     } finally {
       busyRef.current = false;
       setBusy(false);

@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { isAuthLink, openAuthLink } from '../cloud/auth';
-import { setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
+import { passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { setLinkPage } from '../cloud/linkPage';
 import { cloud } from '../cloud/supabase';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useNewPassword } from '../cloud/useNewPassword';
 import { t } from '../i18n';
-import { dropLinkFromAddress, linkUsedHere, onLookedAt, useTurnedAwayAt } from '../platform/linkTab';
+import { dropLinkFromAddress, linkUsedHere, onLookedAt, turnedAwaySince, useTurnedAwayAt } from '../platform/linkTab';
 import { forgetNewPassword } from '../platform/newPasswordOwed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -72,6 +72,10 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
     }
     dropLinkFromAddress();
     if (opened.kind === 'opened') {
+      // The tab with the logbook may have turned the account away before this one had its answer, and
+      // settled what the link asks for before it was asked. Here and not when the diver looks: by then
+      // the record may be a newer link's.
+      if (turnedAwaySince(opened.session.user.id, since)) forgetNewPassword(opened.session.user.id);
       setAccount({ id: opened.session.user.id, since });
       setAuthLinkState({ kind: opened.recovery ? 'recovery' : 'signedIn', adopted: 0, replaced: null });
     } else setAuthLinkState(opened.kind === 'failed' ? { kind: 'failed', message: opened.message } : { kind: 'idle' });
@@ -91,17 +95,16 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
   useEffect(() => {
     if (client === null || heard === null) return undefined;
     return onLookedAt(() => {
-      void client.auth.getSession().then(({ data }) => {
-        if (data.session === null) setEnded(heard);
+      // An error is a session that could not be renewed, as with no signal, and not one that ended.
+      void client.auth.getSession().then(({ data, error }) => {
+        if (data.session === null && error === null) setEnded(heard);
       });
     });
   }, [client, heard]);
 
   // The sign-in did not hold, so nothing of it may wait for whoever signs in next.
   useEffect(() => {
-    if (!turnedAway) return;
-    setAuthLinkState({ kind: 'idle' });
-    forgetNewPassword();
+    if (turnedAway) setAuthLinkState({ kind: 'idle' });
   }, [turnedAway]);
 
   // The link's word reaches this page a render before the session and the account do (a store's update
@@ -138,14 +141,15 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
       />
     );
   }
-  if (asking && client !== null) {
+  if (asking && client !== null && session !== null) {
     return (
       <NewPasswordForm
         scheme={scheme}
         client={client}
+        userId={session.user.id}
         email={email}
         back={<View style={styles.formBack} />}
-        onSaved={() => setAuthLinkState({ kind: 'passwordChanged' })}
+        onSaved={() => setAuthLinkState(passwordSaved(link))}
         onHolding={setTyping}
       />
     );

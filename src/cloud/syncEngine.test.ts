@@ -13,7 +13,7 @@ import {
 import { syncState } from '../db/schema';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
-import { tellTurnedAway } from '../platform/linkTab';
+import { forgetTurnedAway, tellTurnedAway } from '../platform/linkTab';
 import { forgetNewPassword } from '../platform/newPasswordOwed';
 import { authLinkState, setAuthLinkState } from './authLinkState';
 import { createLocalLogbook } from './localLogbook';
@@ -29,7 +29,7 @@ import {
   type SyncEngine,
 } from './syncEngine';
 
-jest.mock('../platform/linkTab', () => ({ ...jest.requireActual('../platform/linkTab'), tellTurnedAway: jest.fn() }));
+jest.mock('../platform/linkTab', () => ({ ...jest.requireActual('../platform/linkTab'), tellTurnedAway: jest.fn(), forgetTurnedAway: jest.fn() }));
 jest.mock('../platform/newPasswordOwed', () => ({ ...jest.requireActual('../platform/newPasswordOwed'), forgetNewPassword: jest.fn() }));
 
 /** A download that starts at the beginning (#76). */
@@ -868,6 +868,7 @@ describe('whose logbook a cycle runs for (#115)', () => {
       pending: 1,
     });
     expect(onRefused).toHaveBeenCalledWith({ previous: JANA, pending: 1, email: 'petr@example.com', userId: PETR });
+    expect(forgetTurnedAway).not.toHaveBeenCalledWith(PETR);
     expect(server.calls.slice(before)).toEqual([]);
     expect(server.signOuts).toBe(1);
     expect(await listDives(db)).toHaveLength(2);
@@ -881,6 +882,8 @@ describe('whose logbook a cycle runs for (#115)', () => {
     sayRefused({ previous: JANA, pending: 1, email: 'petr@example.com', userId: PETR });
     expect(authLinkState()).toEqual({ kind: 'refused', previous: JANA, pending: 1, email: 'petr@example.com', recovery: false });
     expect(tellTurnedAway).toHaveBeenCalledWith(PETR);
+    // Its own new password, and not one another account was asked for.
+    expect(forgetNewPassword).toHaveBeenCalledWith(PETR);
   });
 
   // `sayRefused` says nothing unless the app's own engine is the one that calls it.
@@ -909,13 +912,33 @@ describe('whose logbook a cycle runs for (#115)', () => {
     expect(authLinkState()).toMatchObject({ kind: 'refused', recovery: true });
   });
 
-  it('says whose logbook a cycle erased, and not over what a link of this tab’s own is saying', () => {
+  it('says whose logbook a cycle erased', () => {
     setAuthLinkState({ kind: 'idle' });
     sayReplaced(JANA);
     expect(authLinkState()).toEqual({ kind: 'replaced', previous: JANA });
-    setAuthLinkState({ kind: 'working' });
+    // The newest erase is the news.
+    sayReplaced({ id: PETR, email: 'petr@example.com' });
+    expect(authLinkState()).toEqual({ kind: 'replaced', previous: { id: PETR, email: 'petr@example.com' } });
+  });
+
+  // The mail's tab signs in without the logbook (#173), so when the app opens there what the link did
+  // is still being said, and it had no logbook to erase. This cycle is the first that has.
+  it.each([
+    [{ kind: 'signedIn', adopted: 0, replaced: null }, { kind: 'signedIn', adopted: 0, replaced: JANA }],
+    [{ kind: 'recovery', adopted: 0, replaced: null }, { kind: 'recovery', adopted: 0, replaced: JANA }],
+    [{ kind: 'passwordChanged' }, { kind: 'passwordChanged', replaced: JANA }],
+  ] as const)('says it beside what a link did: %j', (link, then) => {
+    setAuthLinkState(link);
     sayReplaced(JANA);
-    expect(authLinkState()).toEqual({ kind: 'working' });
+    expect(authLinkState()).toEqual(then);
+  });
+
+  it('does not say it over a link being used, or a claim that said it already', () => {
+    for (const link of [{ kind: 'working' }, { kind: 'signedIn', adopted: 0, replaced: { id: PETR, email: null } }] as const) {
+      setAuthLinkState(link);
+      sayReplaced(JANA);
+      expect(authLinkState()).toEqual(link);
+    }
   });
 
   it('erases a logbook that is all in its own account, and downloads the new account’s', async () => {
@@ -929,6 +952,8 @@ describe('whose logbook a cycle runs for (#115)', () => {
     const onReplaced = jest.fn();
     expect((await createSyncEngine({ db, client: () => client, onReplaced }).request()).kind).toBe('synced');
     expect(onReplaced).toHaveBeenCalledWith(JANA);
+    // An earlier refusal of this account is over (#173).
+    expect(forgetTurnedAway).toHaveBeenCalledWith(PETR);
     expect((await listDives(db)).map((dive) => dive.date)).toEqual(['2025-05-01']);
     expect((await getLogbookOwner(db))?.id).toBe(PETR);
   });

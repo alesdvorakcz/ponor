@@ -1786,6 +1786,23 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     expect(screenText(t)).not.toContain('Your email is confirmed');
   });
 
+  it('does not say it again to whoever signs in next', async () => {
+    setAuthLinkState({ kind: 'replaced', previous: JANA });
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'eva@example.com');
+    expect(authLinkState()).toEqual({ kind: 'idle' });
+  });
+
+  it('says it after a reset too, once the new password is saved', async () => {
+    stubSession({ session: SESSION });
+    setAuthLinkState({ kind: 'recovery', adopted: 0, replaced: JANA });
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'New password'), 'correct horse');
+    await pressControl(t, 'Save password');
+    expect(screenText(t)).toContain('Your password is changed.');
+    expect(screenText(t)).toContain('The logbook of jana@example.com was removed from this phone.');
+  });
+
   // Seen in a browser (#173): the reset was asked for here, its link signed another tab in, and this
   // tab's cycle turned the account away. The screen went on saying *Check your email*, and the way out
   // the other tab sends the diver here for was nowhere.

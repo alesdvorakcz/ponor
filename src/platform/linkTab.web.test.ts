@@ -2,7 +2,7 @@
 // phone.
 import { act, renderHook } from '@testing-library/react-native';
 
-import { dropLinkFromAddress, keepLinkKeys, linkUsedHere, markLinkUsed, onLookedAt, tellTurnedAway, useTurnedAwayAt } from './linkTab.web';
+import { dropLinkFromAddress, forgetTurnedAway, keepLinkKeys, linkUsedHere, markLinkUsed, onLookedAt, tellTurnedAway, turnedAwaySince, useTurnedAwayAt } from './linkTab.web';
 
 const replaceState = jest.fn();
 let stored: Record<string, string> = {};
@@ -21,6 +21,7 @@ beforeAll(() => {
     key: (i: number) => Object.keys(stored)[i] ?? null,
     getItem: (key: string) => stored[key] ?? null,
     setItem: (key: string, value: string) => void (stored[key] = value),
+    removeItem: (key: string) => void delete stored[key],
   };
   const sessionStorage = {
     getItem: (key: string) => inThisTab[key] ?? null,
@@ -92,6 +93,17 @@ describe('a mail’s link in a tab without the logbook (#173)', () => {
       expect(result.current).toBe(0);
       await unmount();
     }
+  });
+
+  it('takes the word back once the logbook has taken that account, and no other’s', () => {
+    const before = Date.now();
+    tellTurnedAway('petr');
+    expect(turnedAwaySince('petr', before)).toBe(true);
+    expect(turnedAwaySince('petr', Date.now() + 1)).toBe(false);
+    forgetTurnedAway('jana');
+    expect(turnedAwaySince('petr', before)).toBe(true);
+    forgetTurnedAway('petr');
+    expect(turnedAwaySince('petr', before)).toBe(false);
   });
 
   it('is told when it is looked at again, and not as it is left', async () => {

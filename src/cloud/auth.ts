@@ -2,8 +2,8 @@ import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@s
 
 import type { LogbookOwner } from '../db/syncState';
 import { t } from '../i18n';
-import { keepLinkKeys, markLinkUsed } from '../platform/linkTab';
-import { forgetNewPassword, newPasswordSaved, oweNewPassword } from '../platform/newPasswordOwed';
+import { forgetTurnedAway, keepLinkKeys, markLinkUsed } from '../platform/linkTab';
+import { forgetNewPassword, oweNewPassword } from '../platform/newPasswordOwed';
 import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
@@ -560,6 +560,8 @@ async function claimFor(client: SupabaseClient, session: Session, logbook: Local
   } catch {
     return nothing;
   }
+  // The logbook takes this account, so a browser's other tab stops saying it was turned away (#173).
+  if (outcome.kind !== 'refused') forgetTurnedAway(session.user.id);
   switch (outcome.kind) {
     case 'adopted':
       return { kind: 'signedIn', adopted: outcome.dives, replaced: null };
@@ -571,7 +573,7 @@ async function claimFor(client: SupabaseClient, session: Session, logbook: Local
       } catch {
         // The cycle ends the session it refuses as well; the sentence is what the diver needs here.
       }
-      forgetNewPassword();
+      forgetNewPassword(session.user.id);
       return {
         kind: 'refused',
         message: keptLogbookRefused(outcome.previous, outcome.pending),
@@ -848,14 +850,14 @@ export type NewPasswordOutcome = { readonly ok: true } | { readonly ok: false; r
 
 /**
  * **Sets the signed-in account's password** — the last step of a reset, after the reset link has
- * signed the diver in. Passed through byte for byte, for `authenticate`'s reason.
+ * signed the diver in. Passed through byte for byte, for `authenticate`'s reason. That a browser no
+ * longer owes one is the form's to say (`NewPasswordForm.tsx`), after it has said the password is saved.
  */
 export async function setNewPassword(client: SupabaseClient, password: string): Promise<NewPasswordOutcome> {
   if (password === '') return { ok: false, message: passwordRequired() };
   try {
-    const { data, error } = await client.auth.updateUser({ password });
+    const { error } = await client.auth.updateUser({ password });
     if (error) return { ok: false, message: knownMessage(error) ?? passwordChangeFailed() };
-    newPasswordSaved(data.user.id);
   } catch (thrown) {
     return { ok: false, message: knownMessage(thrown) ?? passwordChangeFailed() };
   }

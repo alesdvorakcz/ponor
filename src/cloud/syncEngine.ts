@@ -3,7 +3,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { db } from '../db/client';
 import type { LogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
-import { tellTurnedAway } from '../platform/linkTab';
+import { forgetTurnedAway, tellTurnedAway } from '../platform/linkTab';
 import { forgetNewPassword } from '../platform/newPasswordOwed';
 import { authLinkState, setAuthLinkState } from './authLinkState';
 import { claimLogbook, sessionAccount } from './claim';
@@ -288,6 +288,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           deps.onRefused?.({ previous: claimed.previous, pending: claimed.pending, email: account.email, userId: account.id });
           return { kind: 'refused', previous: claimed.previous, pending: claimed.pending };
         }
+        forgetTurnedAway(account.id);
         if (claimed.kind === 'replaced') deps.onReplaced?.(claimed.previous);
       }
       const outcome: SyncOutcome = signedIn
@@ -378,13 +379,22 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
  */
 export function sayRefused(refusal: { previous: LogbookOwner; pending: number; email: string | null; userId: string }): void {
   const { previous, pending, email, userId } = refusal;
-  setAuthLinkState({ kind: 'refused', previous, pending, email, recovery: forgetNewPassword() });
+  setAuthLinkState({ kind: 'refused', previous, pending, email, recovery: forgetNewPassword(userId) });
   tellTurnedAway(userId);
 }
 
-/** A cycle's erase is said as a sign-in's is (#115), unless a link of this copy's own has the word. */
+/**
+ * **A cycle's erase is said as a sign-in's is** (#115): by itself, or beside what a link did. A
+ * browser's tab may have used that link before it had the logbook (#173), and so without a word about
+ * one. A claim that said it already keeps its own, and a link being used has its own claim to come.
+ */
 export function sayReplaced(previous: LogbookOwner): void {
-  if (authLinkState().kind === 'idle') setAuthLinkState({ kind: 'replaced', previous });
+  const link = authLinkState();
+  if (link.kind === 'idle' || link.kind === 'replaced') setAuthLinkState({ kind: 'replaced', previous });
+  else if (link.kind === 'passwordChanged' && link.replaced === undefined) setAuthLinkState({ ...link, replaced: previous });
+  else if ((link.kind === 'signedIn' || link.kind === 'recovery') && link.replaced === null) {
+    setAuthLinkState({ ...link, replaced: previous });
+  }
 }
 
 /**

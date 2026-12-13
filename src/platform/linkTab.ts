@@ -26,6 +26,14 @@ export function linkUsedHere(_url: string): boolean {
 /** Leaves word, from the copy with the logbook, that it turned this account away (#115). */
 export function tellTurnedAway(_userId: string): void {}
 
+/** Takes that word back: the logbook has taken this account after all. */
+export function forgetTurnedAway(_userId: string): void {}
+
+/** Whether another copy has turned this account away since that moment. */
+export function turnedAwaySince(_userId: string, _since: number): boolean {
+  return false;
+}
+
 /** When another copy turned this account away, in milliseconds; 0 for never. Live. */
 export function useTurnedAwayAt(_userId: string | null): number {
   return 0;

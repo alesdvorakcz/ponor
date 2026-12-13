@@ -60,7 +60,12 @@ import { FakeSyncServer } from '../testing/fakeSyncServer';
 jest.mock('../platform/newPasswordOwed', () => ({ oweNewPassword: jest.fn(), newPasswordSaved: jest.fn(), forgetNewPassword: jest.fn() }));
 const mockPutBack = jest.fn();
 const mockMarkUsed = jest.fn();
-jest.mock('../platform/linkTab', () => ({ keepLinkKeys: () => mockPutBack, markLinkUsed: (url: string) => mockMarkUsed(url) }));
+const mockTakenBack = jest.fn();
+jest.mock('../platform/linkTab', () => ({
+  keepLinkKeys: () => mockPutBack,
+  markLinkUsed: (url: string) => mockMarkUsed(url),
+  forgetTurnedAway: (userId: string) => mockTakenBack(userId),
+}));
 beforeEach(() => jest.clearAllMocks());
 
 /**
@@ -1305,13 +1310,22 @@ describe('openAuthLink', () => {
 
 /** Who is no longer asked for a new password, and who has given one (#173, a browser's record). */
 describe('the new password a browser remembers', () => {
-  it('is saved once the server has it, and not before', async () => {
-    const { client, auth } = fakeClient();
-    auth.updateUser.mockResolvedValueOnce({ data: { user: null }, error: new AuthApiError('weak', 422, 'weak_password') });
-    await setNewPassword(client, 'a');
+  // The form says it is saved before the record does (`NewPasswordForm.tsx`), so nothing here may.
+  it('is not settled by the server’s yes alone', async () => {
+    const { client } = fakeClient();
+    expect(await setNewPassword(client, 'correct horse')).toEqual({ ok: true });
     expect(newPasswordSaved).not.toHaveBeenCalled();
-    await setNewPassword(client, 'correct horse');
-    expect(newPasswordSaved).toHaveBeenCalledWith('u1');
+  });
+
+  // #173: the mail's tab goes on saying it was turned away until the logbook takes its account.
+  it('comes with the account: a sign-in the logbook takes withdraws an earlier refusal, a refused one does not', async () => {
+    const { client } = fakeClient();
+    await authenticate(client, 'signIn', { email: 'a@b.c', password: 'x' }, wiredLogbook().logbook);
+    expect(mockTakenBack).toHaveBeenCalledWith('u1');
+    mockTakenBack.mockClear();
+    const refused = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'refused', previous: { id: 'u0', email: null }, pending: 1 }) });
+    await authenticate(client, 'signIn', { email: 'a@b.c', password: 'x' }, refused.logbook);
+    expect(mockTakenBack).not.toHaveBeenCalled();
   });
 
   it('is forgotten when the diver signs in with a password, signs out, or is turned away', async () => {
