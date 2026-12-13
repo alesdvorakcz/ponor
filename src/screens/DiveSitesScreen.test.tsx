@@ -228,6 +228,27 @@ it('calls an unnamed site what the rest of the app calls one', async () => {
   expect(rowNames(await show())).toEqual([unnamedSite()]);
 });
 
+/**
+ * **A row is the board's** (#182, strip 8 of #93): at least 56, the name with its second line 3 under
+ * it, and the rows tight, each on its own hairline. Three things made it 120: the list's `gap` of 20,
+ * a 48 box around the name, and 10 before the second line.
+ */
+it('draws its rows as the board does: tight, the two lines 3 apart', async () => {
+  mockUseDiveSites.mockReturnValue(catalogueState([rock({ name: 'Kotelna', country: 'HR' }), rock({ name: 'Zlatolist' })]));
+  const t = await show();
+  const [list] = allNodes(t).filter((n) => n.props?.contentContainerStyle !== undefined);
+  expect(StyleSheet.flatten(list?.props.contentContainerStyle as never)).not.toHaveProperty('gap');
+  const row = labelled(t, 'Open Kotelna');
+  expect(StyleSheet.flatten(row.props.style as never)).toMatchObject({
+    minHeight: 56,
+    gap: 3,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+  });
+  // Two lines of text and nothing round either, so no box of its own can grow the row again.
+  expect(row.children.map((child) => (typeof child === 'string' ? child : child.type))).toEqual(['Text', 'Text']);
+});
+
 it('opens a site from its row', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([rock({ id: 's-kot', name: 'Kotelna' })]));
   const t = await show();

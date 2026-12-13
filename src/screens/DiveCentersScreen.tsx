@@ -168,10 +168,10 @@ export default function DiveCentersScreen() {
  * One centre in the directory: its name, and what the catalogue and the logbook together know
  * about it (`formatCenterRow` — "Croatia · 3 dives", or no second line at all).
  *
- * `formField`/`formFieldRow` is the row, exactly as Settings' certification rows are:
- * §0.6's row grammar, not a fourth vocabulary for a name over a summary. The announcement says
- * what pressing it does rather than merely what the row is called — Settings' own rule for every
- * row that opens something.
+ * `centerRow` is the row, one definition with the sites directory's (`directoryRow`,
+ * theme/styles.ts): the name over its summary on §0.6's hairline. The announcement says what
+ * pressing it does rather than merely what the row is called — Settings' own rule for every row
+ * that opens something.
  */
 function CenterRow({
   center,
@@ -188,7 +188,7 @@ function CenterRow({
   const summary = formatCenterRow(center, dives, viewer);
   return (
     <Pressable
-      style={pressedStyle(styles, 'row', styles.formField)}
+      style={pressedStyle(styles, 'row', styles.centerRow)}
       // Absolute and interpolated, for the reason every other `[id]` link in this app records:
       // expo-router's typed routes check an absolute path against the routes that exist on disk,
       // where a relative one is resolved at runtime and checked against nothing at all.
@@ -196,9 +196,7 @@ function CenterRow({
       accessibilityRole="button"
       accessibilityLabel={t('common.open', { name })}
     >
-      <View style={styles.formFieldRow}>
-        <Text style={styles.centerRowName}>{name}</Text>
-      </View>
+      <Text style={styles.centerRowName}>{name}</Text>
       {summary !== null && <Text style={styles.centerRowSummary}>{summary}</Text>}
     </Pressable>
   );
