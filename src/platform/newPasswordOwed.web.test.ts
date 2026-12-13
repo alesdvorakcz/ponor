@@ -88,6 +88,22 @@ describe('a new password asked for and not saved yet (#173)', () => {
     holdNewPassword(true);
     now.mockReturnValue(start + 70 * 60_000);
     expect(await read('jana')).toBe('owed');
+    // Emptied to be typed afresh, as anybody would after an hour away: another hour from here.
+    holdNewPassword(false);
+    expect(await read('jana')).toBe('owed');
+    now.mockReturnValue(start + 135 * 60_000);
+    expect(await read('jana')).toBe('none');
+  });
+
+  it('is not brought back by leaving the form once it is saved, or forgotten', async () => {
+    oweNewPassword('jana');
+    holdNewPassword(true);
+    newPasswordSaved('jana');
+    holdNewPassword(false);
+    expect(await read('jana')).toBe('saved');
+    oweNewPassword('jana');
+    holdNewPassword(true);
+    forgetNewPassword('jana');
     holdNewPassword(false);
     expect(await read('jana')).toBe('none');
   });

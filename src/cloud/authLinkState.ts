@@ -67,6 +67,19 @@ export function setAuthLinkState(next: AuthLinkState): void {
   for (const listener of listeners) listener();
 }
 
+/**
+ * **What a sign-in left to say ends with its session.** A session can end without *Sign out*, the
+ * server refusing to renew it, and the next diver to sign in must not read whose logbook the last one
+ * replaced, or meet the last one's form for a new password. What is about nobody being signed in, a
+ * link that failed or an account turned away, stays.
+ */
+export function endSignInNews(): void {
+  const { kind } = current;
+  if (kind === 'signedIn' || kind === 'recovery' || kind === 'passwordChanged' || kind === 'replaced') {
+    setAuthLinkState({ kind: 'idle' });
+  }
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

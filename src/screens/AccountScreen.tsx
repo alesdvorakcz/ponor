@@ -28,7 +28,7 @@ import {
   type AuthMode,
   type CredentialField,
 } from '../cloud/auth';
-import { passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
+import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { localLogbook } from '../cloud/localLogbook';
 import { cloud } from '../cloud/supabase';
 import { syncEngine } from '../cloud/syncEngine';
@@ -417,9 +417,9 @@ export default function AccountScreen() {
   const client = cloud.client;
 
   // A link's failure was about that link; a new attempt is the diver moving on from it. So is a
-  // link's refusal (#115), and so is what an earlier sign-in erased, which is not the next one's news.
+  // link's refusal (#115).
   const forgetFailedLink = () => {
-    if (link.kind === 'failed' || link.kind === 'refused' || link.kind === 'replaced') setAuthLinkState({ kind: 'idle' });
+    if (link.kind === 'failed' || link.kind === 'refused') setAuthLinkState({ kind: 'idle' });
   };
 
   /**
@@ -636,7 +636,7 @@ export default function AccountScreen() {
         userId={session.user.id}
         email={session.user.email}
         back={<BackControl styles={styles} />}
-        onSaved={() => setAuthLinkState(passwordSaved(link))}
+        onSaved={() => setAuthLinkState(passwordSaved(authLinkState()))}
       />
     );
   }

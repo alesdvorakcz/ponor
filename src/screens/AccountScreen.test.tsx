@@ -1786,13 +1786,6 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     expect(screenText(t)).not.toContain('Your email is confirmed');
   });
 
-  it('does not say it again to whoever signs in next', async () => {
-    setAuthLinkState({ kind: 'replaced', previous: JANA });
-    const t = await render(<AccountScreen />);
-    await fireEvent.changeText(findField(t, 'Email'), 'eva@example.com');
-    expect(authLinkState()).toEqual({ kind: 'idle' });
-  });
-
   it('says it after a reset too, once the new password is saved', async () => {
     stubSession({ session: SESSION });
     setAuthLinkState({ kind: 'recovery', adopted: 0, replaced: JANA });
@@ -1800,6 +1793,19 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     await fireEvent.changeText(findField(t, 'New password'), 'correct horse');
     await pressControl(t, 'Save password');
     expect(screenText(t)).toContain('Your password is changed.');
+    expect(screenText(t)).toContain('The logbook of jana@example.com was removed from this phone.');
+  });
+
+  it('says it also when a sync erased it while the password was being saved', async () => {
+    stubSession({ session: SESSION });
+    setAuthLinkState({ kind: 'recovery', adopted: 0, replaced: null });
+    mockSetNewPassword.mockImplementationOnce(async () => {
+      setAuthLinkState({ kind: 'recovery', adopted: 0, replaced: JANA });
+      return { ok: true };
+    });
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'New password'), 'correct horse');
+    await pressControl(t, 'Save password');
     expect(screenText(t)).toContain('The logbook of jana@example.com was removed from this phone.');
   });
 

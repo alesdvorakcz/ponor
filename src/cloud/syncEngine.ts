@@ -386,15 +386,15 @@ export function sayRefused(refusal: { previous: LogbookOwner; pending: number; e
 /**
  * **A cycle's erase is said as a sign-in's is** (#115): by itself, or beside what a link did. A
  * browser's tab may have used that link before it had the logbook (#173), and so without a word about
- * one. A claim that said it already keeps its own, and a link being used has its own claim to come.
+ * one. Whatever was named before, this is the newest erase. Only a link being used is left alone: it
+ * has its own claim to come.
  */
 export function sayReplaced(previous: LogbookOwner): void {
   const link = authLinkState();
-  if (link.kind === 'idle' || link.kind === 'replaced') setAuthLinkState({ kind: 'replaced', previous });
-  else if (link.kind === 'passwordChanged' && link.replaced === undefined) setAuthLinkState({ ...link, replaced: previous });
-  else if ((link.kind === 'signedIn' || link.kind === 'recovery') && link.replaced === null) {
+  if (link.kind === 'working') return;
+  if (link.kind === 'signedIn' || link.kind === 'recovery' || link.kind === 'passwordChanged') {
     setAuthLinkState({ ...link, replaced: previous });
-  }
+  } else setAuthLinkState({ kind: 'replaced', previous });
 }
 
 /**

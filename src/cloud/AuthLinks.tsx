@@ -4,10 +4,11 @@ import { useEffect } from 'react';
 
 import { linkUsedHere } from '../platform/linkTab';
 import { completeAuthLink, isAuthLink } from './auth';
-import { setAuthLinkState } from './authLinkState';
+import { endSignInNews, setAuthLinkState } from './authLinkState';
 import { linkPage } from './linkPage';
 import { localLogbook } from './localLogbook';
 import { cloud } from './supabase';
+import { useAuthSession } from './useAuthSession';
 
 /**
  * **Where the links in the confirmation and reset mails land** (2026-11-14). Both mails send the
@@ -27,12 +28,19 @@ import { cloud } from './supabase';
  * Mounted once at the root (app/_layout.tsx), beside `SyncTriggers`, and draws nothing. It reads
  * the link the app was opened with and every link that arrives while it runs, ignores all but
  * the mail links (`isAuthLink`), takes the diver to the account screen, and leaves the outcome
- * in `authLinkState` for that screen to say. Each link is used once: a code is good once, and a
+ * in `authLinkState` for that screen to say, until the session it made ends. Each link is used once: a code is good once, and a
  * platform may deliver the launch link twice.
  *
  * §1's rule holds — with no backend configured it listens for nothing.
  */
 export function AuthLinks() {
+  // Only once the session has been read: until then nobody signed in means nobody knows yet.
+  const { session, resolved } = useAuthSession();
+  const signedOut = resolved && session === null;
+  useEffect(() => {
+    if (signedOut) endSignInNews();
+  }, [signedOut]);
+
   useEffect(() => {
     if (!cloud.configured) return undefined;
     const client = cloud.client;

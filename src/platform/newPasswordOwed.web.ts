@@ -18,7 +18,8 @@ import type {
  *
  * **For an hour**, and for the account that asked alone. A diver who decides against a new password
  * must not be met by the form for ever, since it stands where the account screen's *Sign out* does.
- * The hour is for a form nobody came back to: one being typed in stays (`holdNewPassword`).
+ * The hour is for a form nobody came back to: one being typed in stays, and an emptied one has another
+ * hour from there (`holdNewPassword`).
  */
 const KEY = 'ponor-new-password';
 const HOUR_MS = 60 * 60 * 1000;
@@ -66,6 +67,8 @@ export function forgetNewPassword(userId?: string): boolean {
 }
 
 export function holdNewPassword(typing: boolean): void {
+  const record = kept();
+  if (holding && !typing && record?.state === 'owed') keep(record.user, 'owed');
   holding = typing;
 }
 

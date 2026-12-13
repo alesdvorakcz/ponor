@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { isAuthLink, openAuthLink } from '../cloud/auth';
-import { passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
+import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { setLinkPage } from '../cloud/linkPage';
 import { cloud } from '../cloud/supabase';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -149,7 +149,7 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
         userId={session.user.id}
         email={email}
         back={<View style={styles.formBack} />}
-        onSaved={() => setAuthLinkState(passwordSaved(link))}
+        onSaved={() => setAuthLinkState(passwordSaved(authLinkState()))}
         onHolding={setTyping}
       />
     );

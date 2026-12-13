@@ -912,33 +912,26 @@ describe('whose logbook a cycle runs for (#115)', () => {
     expect(authLinkState()).toMatchObject({ kind: 'refused', recovery: true });
   });
 
-  it('says whose logbook a cycle erased', () => {
-    setAuthLinkState({ kind: 'idle' });
-    sayReplaced(JANA);
-    expect(authLinkState()).toEqual({ kind: 'replaced', previous: JANA });
-    // The newest erase is the news.
-    sayReplaced({ id: PETR, email: 'petr@example.com' });
-    expect(authLinkState()).toEqual({ kind: 'replaced', previous: { id: PETR, email: 'petr@example.com' } });
-  });
-
   // The mail's tab signs in without the logbook (#173), so when the app opens there what the link did
-  // is still being said, and it had no logbook to erase. This cycle is the first that has.
+  // is still being said, and it had no logbook to erase. This cycle is the first that has. Whoever was
+  // named before, the newest erase is the news; and a failure or a refusal was about something else.
+  const PETER = { id: PETR, email: 'petr@example.com' };
   it.each([
+    [{ kind: 'idle' }, { kind: 'replaced', previous: JANA }],
+    [{ kind: 'replaced', previous: PETER }, { kind: 'replaced', previous: JANA }],
+    [{ kind: 'failed', message: 'That link doesn’t work.' }, { kind: 'replaced', previous: JANA }],
+    [{ kind: 'refused', previous: PETER, pending: 1, email: null, recovery: false }, { kind: 'replaced', previous: JANA }],
     [{ kind: 'signedIn', adopted: 0, replaced: null }, { kind: 'signedIn', adopted: 0, replaced: JANA }],
+    [{ kind: 'signedIn', adopted: 0, replaced: PETER }, { kind: 'signedIn', adopted: 0, replaced: JANA }],
     [{ kind: 'recovery', adopted: 0, replaced: null }, { kind: 'recovery', adopted: 0, replaced: JANA }],
     [{ kind: 'passwordChanged' }, { kind: 'passwordChanged', replaced: JANA }],
-  ] as const)('says it beside what a link did: %j', (link, then) => {
+    [{ kind: 'passwordChanged', replaced: PETER }, { kind: 'passwordChanged', replaced: JANA }],
+    // A link being used has its own claim to come.
+    [{ kind: 'working' }, { kind: 'working' }],
+  ] as const)('says whose logbook a cycle erased, after %j', (link, then) => {
     setAuthLinkState(link);
     sayReplaced(JANA);
     expect(authLinkState()).toEqual(then);
-  });
-
-  it('does not say it over a link being used, or a claim that said it already', () => {
-    for (const link of [{ kind: 'working' }, { kind: 'signedIn', adopted: 0, replaced: { id: PETR, email: null } }] as const) {
-      setAuthLinkState(link);
-      sayReplaced(JANA);
-      expect(authLinkState()).toEqual(link);
-    }
   });
 
   it('erases a logbook that is all in its own account, and downloads the new account’s', async () => {
