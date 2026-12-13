@@ -376,11 +376,16 @@ export default function AccountScreen() {
   // The address a reset mail went to — the reset's own "check your email" state, the
   // confirmation's twin.
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
-  // A refusal (#115) is the answer to the mail this screen was waiting for, so it is done waiting: the
-  // sentence and the way out stand over the form, which *Check your email* would hide (#173).
-  if (link.kind === 'refused' && (confirmationSentTo !== null || resetSentTo !== null)) {
+  // The link has answered, so this screen is done waiting for its mail: signed in, here or in a
+  // browser's other tab, or with a sentence that stands over the form, which *Check your email* would
+  // hide (#173, #176). It must not come back either, once the diver signs out again. A browser's
+  // alone in practice: on a phone the link opens this screen anew.
+  const mailAnswered = session !== null || link.kind === 'failed' || link.kind === 'refused';
+  if (mailAnswered && (confirmationSentTo !== null || resetSentTo !== null)) {
     setConfirmationSentTo(null);
     setResetSentTo(null);
+    // Whoever this screen asked a mail for has an account now, so what is left is to sign in.
+    setMode('signIn');
   }
   // True while New account has a card in place of its form (#14): today's mails are used up, so no
   // account could be confirmed. When it turns, and why a form in use is never taken, is the hook's;

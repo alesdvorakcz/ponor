@@ -8,6 +8,7 @@ import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
 import { mailLimitReached, type LimitedMail } from './mailLimit';
+import { forgetReset, rememberReset, resetAskedFor } from './resetAsked';
 
 /**
  * **Every act on an account, and every sentence a diver reads about one.**
@@ -271,10 +272,15 @@ export function mailsUsedUp(mail: LimitedMail): string {
 export function mailFailed(mail: LimitedMail): string {
   return t(mail === 'confirm' ? 'auth.mailFailedSignUp' : 'auth.mailFailedReset');
 }
-/** A link from either mail that is past its life — Supabase's `otp_expired`, or a PKCE flow
+/** A link from either mail that is past its life — Supabase's `otp_expired`, or a reset's PKCE flow
  * state that has timed out. The way on is the one the sentence names: ask again. */
 export function linkExpired(): string {
   return t('auth.linkExpired');
+}
+/** A confirmation link pressed after its PKCE flow state had timed out (#176): the server confirmed
+ * the address as it made the code, so there is nothing to ask for again. */
+export function confirmedLate(): string {
+  return t('auth.confirmedLate');
 }
 /** A link this phone cannot use — most often a mail asked for on another phone, or asked for
  * twice, so the verifier here is not the one the code was issued against. The address is
@@ -641,6 +647,8 @@ export async function authenticate(
         options: { emailRedirectTo: confirmationRedirect() },
       });
       if (error) return { kind: 'failed', message: mailRefused(error) ? mailFailed('confirm') : messageFor(error, mode) };
+      // The next link to come is this account's, and not for a new password asked for before it.
+      await forgetReset();
       if (data.session === null) {
         // A user with no session is confirmation waiting to happen — unless there is no user
         // either, which is a shape the client does not document and this app has no sentence
@@ -657,8 +665,9 @@ export async function authenticate(
       // on a session that does not exist.
       if (data.session === null) return { kind: 'failed', message: signInFailed() };
       session = data.session;
-      // Signed in with a password, so whatever a reset link asked for is settled (#173).
+      // Signed in with a password, so whatever a reset asked for is settled (#173, #176).
       forgetNewPassword();
+      await forgetReset();
     }
   } catch (thrown) {
     // The client answers with `{ error }` rather than throwing, so reaching here means
@@ -676,16 +685,26 @@ export type ResetOutcome =
   | { readonly kind: 'failed'; readonly message: string; readonly field?: CredentialField };
 
 /**
- * **Sends the reset mail** (2026-11-14). A forgotten password used to have no way back from
- * inside the app: the screen deliberately said nothing about recovery, because the link in the
- * mail needed the app to handle its own `ponor://` links and it did not. `completeAuthLink`
- * below is that handling.
+ * **Sends the mail for a new password** (2026-11-14). A forgotten password used to have no way back
+ * from inside the app: the screen deliberately said nothing about recovery, because the link in the
+ * mail needed the app to handle its own `ponor://` links and it did not. `completeAuthLink` below is
+ * that handling.
  *
- * The mail comes back to `confirmationRedirect()`, the address the confirmation mail already
- * uses, so the project's allowed redirect list needs nothing new; the two links are told apart
- * by what the exchange reports, not by where they point. Trimmed for `authenticate`'s reason.
- * Supabase answers an address with no account exactly as it answers one with an account, on
- * purpose, so `resetSent` claims only that a mail was asked for — and the screen says so too.
+ * **Asked for as a magic link, and not as a reset** (#176). The auth server counts five minutes for a
+ * link's PKCE flow from the press that asked for the mail, whichever mail it is but this one, whose
+ * five minutes start when the link is pressed (`FlowState.IsExpired`, supabase/auth). So a reset's link
+ * was dead for anybody who took longer to get to their mail. A magic link lasts as long as the mail's
+ * own token, and PKCE keeps guarding it: without this device's verifier it signs nobody in. It says
+ * nothing about a password, so the device remembers whose it asked for (`resetAsked.ts`). The mail's
+ * words are ours in Supabase's *Magic Link* template (supabase/README.md, *Applying #176*).
+ *
+ * `shouldCreateUser: false`, or an address with no account would get one. The server then refuses such
+ * an address, where it answered a reset for it as it answers any other, and that is not passed on:
+ * `resetSent` claims only that a mail was asked for, and the screen says so too, so nobody learns here
+ * whose address has an account.
+ *
+ * The mail comes back to `confirmationRedirect()`, the address the confirmation mail already uses, so
+ * the project's allowed redirect list needs nothing new. Trimmed for `authenticate`'s reason.
  *
  * **The day's mails are asked about before anything else, the address included** (#14): on a used-up
  * day no address would help, and an answer given before one is typed gives nobody's account away.
@@ -699,13 +718,20 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
   const email = rawEmail.trim();
   if (email === '') return { kind: 'failed', message: emailRequired(), field: 'email' };
   try {
-    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: confirmationRedirect() });
-    if (error) return resetNotSent(error);
+    const { error } = await client.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false, emailRedirectTo: confirmationRedirect() },
+    });
+    if (error && codeOf(error) !== NO_SUCH_ACCOUNT) return resetNotSent(error);
   } catch (thrown) {
     return resetNotSent(thrown);
   }
+  await rememberReset(email);
   return { kind: 'resetSent', email };
 }
+
+/** What the auth server answers a magic link for an address with no account, when none may be made. */
+const NO_SUCH_ACCOUNT = 'otp_disabled';
 
 /** Why a reset mail did not go, for an error from either way the client reports one. */
 function resetNotSent(error: unknown): ResetOutcome {
@@ -723,7 +749,7 @@ export type LinkOutcome =
   | { readonly kind: 'recovery'; readonly adopted: number; readonly replaced: LogbookOwner | null }
   /** `recovery`: the refused link was a reset's, and the refusal used it up. */
   | (Refused & { readonly recovery: boolean })
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly message: string; readonly confirmed?: true }
   | { readonly kind: 'notAuthLink' };
 
 /** One `a=b&c=d` run, decoded — a malformed escape kept as written rather than thrown. */
@@ -766,8 +792,8 @@ function linkParams(url: string): Map<string, string> {
  * The client runs the PKCE flow (`cloud/supabase.ts`), so the link carries a one-time `code`
  * that is worth nothing without the verifier this phone stored when it asked for the mail — a
  * link anyone else made up cannot sign this phone into their account, which is the reason the
- * flow is PKCE rather than tokens in a fragment. `exchangeCodeForSession` reports a reset link
- * as `redirectType: 'recovery'`, which is how one redirect address serves both mails.
+ * flow is PKCE rather than tokens in a fragment. One redirect address serves both mails: what this
+ * device asked for tells them apart (`resetAsked.ts`, #176).
  *
  * A successful link adopts this phone's dives exactly as a password sign-in does (§7.4) — it is
  * a sign-in. Never throws: every way it fails is a sentence, and none of them is the server's.
@@ -783,8 +809,9 @@ export function isAuthLink(url: string): boolean {
 /** What using a link alone did, before anything about the logbook (`openAuthLink`). */
 export type OpenedLink =
   | { readonly kind: 'opened'; readonly session: Session; readonly recovery: boolean }
-  /** `used`: false when the server never answered, so the same link can be tried again. */
-  | { readonly kind: 'failed'; readonly message: string; readonly used: boolean }
+  /** `used`: false when the server never answered, so the same link can be tried again. `confirmed`:
+   * it came too late to sign in, and confirmed the address all the same (#176). */
+  | { readonly kind: 'failed'; readonly message: string; readonly used: boolean; readonly confirmed?: true }
   | { readonly kind: 'notAuthLink' };
 
 /**
@@ -807,37 +834,47 @@ export async function openAuthLink(client: SupabaseClient, url: string): Promise
   if (code === undefined || code === '') return { kind: 'notAuthLink' };
 
   const putBack = keepLinkKeys();
-  const failed = (error: unknown): OpenedLink => {
+  const failed = async (error: unknown): Promise<OpenedLink> => {
     if (isAuthRetryableFetchError(error)) {
       putBack();
       return { kind: 'failed', message: serverUnreachable(), used: false };
     }
     markLinkUsed(url);
     const why = codeOf(error);
+    // The code ran out, not the mail's own token: that was good, or the server would have made no code.
+    // So a link nobody here asked for as a new password's has just confirmed the address.
+    if (why === 'flow_state_expired' && (await resetAskedFor(undefined)) === 'nobody') {
+      return { kind: 'failed', message: confirmedLate(), used: true, confirmed: true };
+    }
     return { kind: 'failed', message: why === 'flow_state_expired' || why === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
   };
 
   try {
     const { data, error } = await client.auth.exchangeCodeForSession(code);
-    if (error) return failed(error);
+    if (error) return await failed(error);
     markLinkUsed(url);
     if (data.session === null) return { kind: 'failed', message: linkFailed(), used: true };
-    // `redirectType` is on the object at runtime (auth-js 2.112.4's `_exchangeCodeForSession`
-    // spreads it in, and its own docs name it) but not in the method's declared return type —
-    // hence the narrow read rather than a cast of the whole result.
-    const recovery = (data as { redirectType?: unknown }).redirectType === 'recovery';
+    // Whose new password was asked for here is the app's own note (#176). A build before it asked for a
+    // reset, whose `redirectType` says so: it is on the object at runtime (auth-js 2.119.2's
+    // `_exchangeCodeForSession` spreads it in, and its own docs name it) but not in the method's
+    // declared return type, hence the narrow read rather than a cast of the whole result.
+    const asked = await resetAskedFor(data.session.user.email);
+    const recovery = asked === 'this' || (data as { redirectType?: unknown }).redirectType === 'recovery';
+    await forgetReset();
     if (recovery) oweNewPassword(data.session.user.id);
     else forgetNewPassword();
     return { kind: 'opened', session: data.session, recovery };
   } catch (thrown) {
-    return failed(thrown);
+    return await failed(thrown);
   }
 }
 
 export async function completeAuthLink(client: SupabaseClient, url: string, logbook: LocalLogbook): Promise<LinkOutcome> {
   const opened = await openAuthLink(client, url);
   if (opened.kind === 'notAuthLink') return opened;
-  if (opened.kind === 'failed') return { kind: 'failed', message: opened.message };
+  if (opened.kind === 'failed') {
+    return { kind: 'failed', message: opened.message, ...(opened.confirmed === true && { confirmed: true }) };
+  }
 
   const { session, recovery } = opened;
   const claimed = await claimFor(client, session, logbook);
@@ -908,6 +945,7 @@ export async function endSession(
   }
   if (!wiped.done) return { ok: false, message: unpushedChanges() };
   forgetNewPassword();
+  await forgetReset();
 
   try {
     const { error } = await client.auth.signOut({ scope: 'local' });

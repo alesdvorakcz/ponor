@@ -78,7 +78,7 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
       if (turnedAwaySince(opened.session.user.id, since)) forgetNewPassword(opened.session.user.id);
       setAccount({ id: opened.session.user.id, since });
       setAuthLinkState({ kind: opened.recovery ? 'recovery' : 'signedIn', adopted: 0, replaced: null });
-    } else setAuthLinkState(opened.kind === 'failed' ? { kind: 'failed', message: opened.message } : { kind: 'idle' });
+    } else setAuthLinkState(opened.kind === 'failed' ? { kind: 'failed', message: opened.message, confirmed: opened.confirmed } : { kind: 'idle' });
   }, []);
 
   useEffect(() => {
@@ -158,7 +158,7 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
     return (
       <MailLinkPage
         scheme={scheme}
-        title={t('linkPage.failed')}
+        title={t(link.confirmed === true ? 'linkPage.confirmed' : 'linkPage.failed')}
         sub={session === null ? link.message : t('linkPage.usedSignedIn')}
         email={email}
         elsewhere

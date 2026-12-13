@@ -1406,6 +1406,43 @@ describe('a link from one of the mails', () => {
     expect(findField(t, 'Email')).toBeDefined();
   });
 
+  // In a browser the screen the mail was asked for on is still there, and went on saying *Check your
+  // email* over whatever the link had to say (#176).
+  it.each([
+    ['Forgot password?', { kind: 'failed', message: 'That link has expired. Ask for a new one.' } as const],
+    ['Create account', { kind: 'failed', message: 'Your email is confirmed, but the link came too late to sign you in. Sign in with your password.', confirmed: true } as const],
+  ])('shows it in place of *Check your email*, after %s', async (act_, failed) => {
+    mockAuthenticate.mockImplementation(async () => ({ kind: 'confirmationSent', email: 'jana@example.com' }));
+    const t = await render(<AccountScreen />);
+    if (act_ === 'Create account') await pressControl(t, 'Create an account');
+    await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
+    if (act_ === 'Create account') await fireEvent.changeText(findField(t, 'Password'), 'correct horse');
+    await pressControl(t, act_);
+    expect(screenText(t)).toContain('Check your email');
+    await act(async () => setAuthLinkState({ kind: 'working' }));
+    await act(async () => setAuthLinkState(failed));
+    expect(screenText(t)).not.toContain('Check your email');
+    expect(screenText(t)).toContain(failed.message);
+    expect(findField(t, 'Email').props.value).toBe('jana@example.com');
+    // Signing in is what is left, also after a sign-up: the account is there now.
+    expect(buttonLabels(t)).toContain('Sign in');
+    expect(buttonLabels(t)).not.toContain('Create account');
+  });
+
+  it('does not go back to *Check your email* when the diver the link signed in signs out', async () => {
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
+    await pressControl(t, 'Forgot password?');
+    expect(screenText(t)).toContain('Check your email');
+    stubSession({ session: SESSION });
+    await act(async () => setAuthLinkState({ kind: 'signedIn', adopted: 0, replaced: null }));
+    expect(buttonLabels(t)).toContain('Sign out');
+    stubSession();
+    await act(async () => setAuthLinkState({ kind: 'idle' }));
+    expect(screenText(t)).not.toContain('Check your email');
+    expect(findField(t, 'Email')).toBeDefined();
+  });
+
   // Found on the simulator: the sentence stayed up after the diver had moved on to the other
   // mode, where it read as being about the account they were now creating.
   it('drops what a failed link said once the diver moves on, by switching mode or typing', async () => {
