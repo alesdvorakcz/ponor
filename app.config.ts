@@ -35,6 +35,9 @@ const config: ExpoConfig = {
       backgroundColor: tokens.dark.bg,
     },
   },
+  // The browser tab's icon. Expo makes `favicon.ico` (16, 32 and 48 px) from it and links it from
+  // the page; the PNG is drawn by `npm run icons:build` (scripts/renderFavicon.cjs).
+  web: { favicon: './assets/images/favicon.png' },
   plugins: [
     'expo-router',
     // Ponor's own tab glyphs — the mark (Dives) and the canvas's two sliders (Settings) — as

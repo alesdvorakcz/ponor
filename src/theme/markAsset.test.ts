@@ -3,7 +3,9 @@ import path from 'node:path';
 
 import sharp from 'sharp';
 
+import appConfig from '../../app.config';
 import { makeStyles } from './styles';
+import { tokens } from './tokens';
 
 // **The one graphic Ponor's screens draw, checked as a graphic** (DESIGN.md §0.1/§0.3, M1h).
 // The tab bar's glyphs are checked at the end of this file.
@@ -192,3 +194,44 @@ describe.each(TAB_GLYPHS.flatMap((entry) => [1, 2, 3].map((scale) => [entry.svg,
     });
   },
 );
+
+// **The browser tab's icon is the tab mark on the app icon's ground** (DESIGN.md §0.3). Expo
+// builds `favicon.ico` from the file `web.favicon` names and links it from the page. Nothing
+// fails when that is missing: Expo only warns, and Cloudflare Pages answers `/favicon.ico` with the
+// app's own page and a 200, so the tab just shows the browser's blank one. Hence a test that the
+// config names a file, and that the file is the mark as it is drawn now.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- a CommonJS build helper
+const { renderFaviconPng } = require('../../scripts/renderFavicon.cjs') as {
+  renderFaviconPng: (svg: string) => Promise<Buffer>;
+};
+
+describe('the browser tab’s icon', () => {
+  const root = path.join(__dirname, '..', '..');
+
+  it('is named by the app config, and is the tab mark as it renders now', async () => {
+    const favicon = appConfig.web?.favicon;
+    if (!favicon) throw new Error('app.config.ts names no web.favicon');
+    const committed = await sharp(path.join(root, favicon)).raw().toBuffer({ resolveWithObject: true });
+    const svg = fs.readFileSync(path.join(root, 'assets', 'tab-mark.svg'), 'utf8');
+    const rendered = await sharp(await renderFaviconPng(svg)).raw().toBuffer({ resolveWithObject: true });
+    expect(committed.info).toEqual(rendered.info);
+    // The glyphs' own tolerance, above, over every channel: here the colours are what is seen.
+    const diffs = Array.from(committed.data, (value, i) => Math.abs(value - (rendered.data[i] ?? 0)));
+    expect(Math.max(...new Set(diffs))).toBeLessThanOrEqual(48);
+    expect(diffs.reduce((sum, d) => sum + d, 0) / diffs.length).toBeLessThan(1);
+  });
+
+  it('carries its own ground, so it reads on a light tab bar and a dark one', async () => {
+    const svg = fs.readFileSync(path.join(root, 'assets', 'tab-mark.svg'), 'utf8');
+    const { data, info } = await sharp(await renderFaviconPng(svg)).raw().toBuffer({ resolveWithObject: true });
+    const pixel = (x: number, y: number) => [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)];
+    const hex = (colour: string) => [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
+    // Rounded: clear in the corner, the app icon's ground in the middle of the top edge.
+    expect(pixel(0, 0)[3]).toBe(0);
+    expect(pixel(info.width / 2, 2)).toEqual([...hex(tokens.dark.bg), 255]);
+    // Drawn in the dark theme's ink, the ink that ground carries everywhere else.
+    const inks = new Set<string>();
+    for (let i = 0; i < data.length; i += 4) inks.add([data[i], data[i + 1], data[i + 2]].join(','));
+    expect(inks).toContain(hex(tokens.dark.fg).join(','));
+  });
+});
