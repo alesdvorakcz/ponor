@@ -205,6 +205,12 @@ for (const entry of TAB_GLYPHS) {
   }
 }
 
+// The browser tab's icon (`web.favicon` in app.config.ts): the tab mark on the app icon's ground.
+const { renderFaviconPng } = require('./renderFavicon.cjs');
+const favicon = await renderFaviconPng(fs.readFileSync(path.join(root, 'assets', 'tab-mark.svg'), 'utf8'));
+fs.writeFileSync(path.join(out, 'favicon.png'), favicon);
+console.log(`wrote assets/images/favicon.png (${(await sharp(favicon).metadata()).width}px)`);
+
 const targets = [
   // Full-bleed store and home-screen icon.
   { file: 'icon.png', size: 1024, pad: 0 },

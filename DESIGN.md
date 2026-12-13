@@ -56,6 +56,8 @@ A dive profile under a wavy surface: a steep descent, bottom time, then a staged
 
 The gradient stops are read from `depthScale.dark` at build time, so the mark cannot drift from the palette. The wave itself is stroked `#5A6C78` — deliberately **not** a theme token. It is a brand-asset colour belonging to the mark alone, chosen to sit quietly behind the profile on the icon's dark ground; it is never used in the interface, where `fg-muted` serves that role.
 
+**The browser tab's icon** is drawn at 16 points, so it is the mark flat and in one colour: the Dives tab's own drawing (`assets/tab-mark.svg`, §0.6) in the dark theme's `fg`, on a rounded tile of the app icon's ground. The tile is there because a browser's tab bar is light or dark by the browser's theme, and a bare mark would vanish on one of them. `npm run icons:build` draws it (`assets/images/favicon.png`), and Expo makes `favicon.ico` from it.
+
 ### 0.4 Profiles are drawn only from real data
 
 A dive row shows the **coloured depth number and no graphic**. When a dive has a real sample series — from a dive-computer import (M3o) — that same row grows a profile sparkline and the dive detail gains a profile chart, automatically and without a redesign. The app never draws a schematic curve interpolated from max depth, average depth and duration: an invented shape on a dive log reads as recorded data, and it isn't.
