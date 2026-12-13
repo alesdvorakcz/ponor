@@ -4,6 +4,10 @@ Issue #143, with the owner's decisions in its body (*Decided on the board (2026-
 progress*: strip 1 = A, strip 2 = B, strip 3 = B, strip 10 = the iPad) is the visual target. This document says how it is
 built.
 
+**Changed after the approval**, all the owner's calls with the build on an iPad in front of him, and written into the
+sections below: an iPad held upright has the rail too, folded, so only a phone keeps the system's bar; no *P* on the folded
+rail; where the whole rail has no room it opens over the page as a drawer; the fold slides.
+
 ## Why
 
 At `ponor.app` the app is a phone's one column, as wide as the window: a label stands a whole screen from its value, buttons
@@ -12,8 +16,8 @@ does not look like the designs. An iPad held sideways has the same trouble.
 
 ## Goals
 
-- From a window 900 wide, in a browser and on an iPad held sideways, the four tabs are a rail on the left that stays on
-  **every** page of the app.
+- Everywhere but on a phone, in a browser and on an iPad, the four tabs are a rail on the left that stays on **every** page
+  of the app.
 - Every page reads at a fixed measure in the middle of what the rail leaves; Dives, Stats, the dive and the empty logbook use
   two columns where they fit; the Map takes everything.
 - Turning an iPad, or dragging a browser window across a line, keeps the page, the place it was scrolled to and anything
@@ -58,24 +62,25 @@ does not look like the designs. An iPad held sideways has the same trouble.
 
 ## The window
 
-One pure function owns every line (`src/hooks/useWideLayout.ts` grows into it): given the window's width and height and
-whether this is a browser, it answers
+One pure function owns every line (`src/hooks/useWideLayout.ts` grows into it): given the window's width and whether the
+diver folded the rail, it answers
 
-| | in a browser | on a device |
-|---|---|---|
-| **wide** (list beside dive, cards, the two-sided empty logbook) | width ≥ 900 | width ≥ 900 |
-| **rail: none** | width < 900 | width < 900, or not wider than tall |
-| **rail: narrow**, 72 | 900–1,099, or folded by hand | the same, when wider than tall |
-| **rail: full**, 220 | ≥ 1,100 | the same, when wider than tall |
+| | |
+|---|---|
+| **rail: none**, the navigator's own bar | width < 600 |
+| **rail: narrow**, 72 | 600–1,099, or folded by hand |
+| **rail: full**, 220 | ≥ 1,100 |
+| **wide** (list beside dive, the two-sided empty logbook) | ≥ 900 |
 
-So a 13″ iPad upright (1,032 wide) is wide and has no rail: the list beside the dive under the system's bar, as today.
+Cards in place of sheets go with the rail, not with *wide*. 600 is under the narrowest window iPadOS draws the system's bar
+at the top of (half of a 13″ iPad is 678), and over any phone held upright. A 13″ iPad upright (1,032) is wide and has the
+folded rail: 72, the list, the dive.
 
 **The pane** a page stands in is the window less the rail, less the list when the page is Dives' second pane: one function
 answers it. **Two columns start at a pane of 880 in a wide window**, one number for Stats and the dive, and grow to 924 and
 912. 880 is what a full rail leaves at 1,100, and that is the point: the pane shrinks by 148 there, and with a higher line
 the second column would come at 996, go at 1,100 and come back at 1,144. So it comes once, at a window of 952, and beside the
-list at 1,472 (1,324 with the rail folded). (A window of 880–899 has a pane that size and no rail, but it is not wide, so it
-keeps the phone's one column.)
+list at 1,472 (1,324 with the rail folded).
 
 Every screen asks these functions, never `useWindowDimensions` with a number of its own.
 
@@ -87,17 +92,24 @@ whether or not the rail is drawn, which is what keeps every screen mounted throu
 
 **Look.** Strip 1 A. The ground, a hairline on the right, *Ponor*, four rows of 48 with their glyph and word, and *New dive*
 at the foot as the one inverted button. The open tab's row stands on `surface` in `fg`; the rest are `fgMuted`. Narrow: the
-glyphs alone, *P*, and a plus, each still 48 and each still named to a screen reader. Glyphs and words come from
+glyphs alone and a plus, each still 48 and each still named to a screen reader. Glyphs and words come from
 `navigation/tabs.ts`; the button says the form's own title (*New dive*, *Nový ponor*). The styles are the admin rail's
 (`adminRail…`) under names both use. No new word to read, no new colour.
 
-**Folding** (the owner's call, 2026-12-13, while this was being built; it replaces *a button that folds the rail* among the
-non-goals). From 1,100, where the whole rail fits, a control in the rail's head folds it to the 72 of glyphs and back: the
-glyph of strips 15 and 17, beside *Ponor* and, folded, under the *P*, on a 48 square (§0.5) where the canvas has 44. The page
-takes the 148 at once, with no animation. The choice is this device's, in the local `settings` table, and is read before
-anything is drawn, so the rail never opens wide and folds itself; a window with no fold to offer waits for nothing. Under
-1,100 there is no control, because there is nothing to choose. Its two names are spoken only: *Collapse the menu* / *Expand
-the menu*, *Sbalit menu* / *Rozbalit menu*.
+**Folding** (the owner's calls, 2026-12-13, the first while this was being built; they replace *a button that folds the rail*
+among the non-goals). A control in the rail's head, the glyph of strips 15 and 17, beside *Ponor* and, folded, alone over the
+glyphs, on a 48 square (§0.5) where the canvas has 44. **From 1,100**, where the whole rail fits, it folds it to the 72 of
+glyphs and back, and the page takes the 148. The choice is this device's, in the local `settings` table, and is read before
+anything is drawn, so the rail never opens wide and folds itself; a window with no fold to offer waits for nothing. **From 600
+to 1,099** it opens the whole rail over the page as a drawer: the page keeps its place under the sheets' scrim, and the rail
+folds once a row or *New dive* is pressed, on a press beside it, on Esc, on Android's Back, on a screen reader's escape, or when
+the window gets the room. Not remembered. The control's two names are spoken only: *Collapse the menu* / *Expand the menu*,
+*Sbalit menu* / *Rozbalit menu*.
+
+**The slide.** 220 ms, easing out, for the press alone; a window that changed by itself jumps, and so does everything under
+*Reduce motion*. The words fade, *New dive* turns into its plus. The width is laid out frame by frame on the UI thread
+(Reanimated), so a page beside the rail moves with it, and the pages hear of the fold a step after the rail, so that their own
+redrawing does not hold it up.
 
 **Which row is marked.** The tab the page was opened from: the open tab of the `(tabs)` route under the pushed pages. When
 there is none under them (a link, a reload in a browser), the page's own family says: a dive and search are Dives; a site, a
@@ -155,12 +167,12 @@ for it.
 **Stats.** Two columns, up to 924, under the chips: the tiles and the depth bands on the left (536 at the full width, giving
 way in proportion below it), countries and gas on the right. A period with no country section has gas alone on the right.
 
-**The maps.** The whole pane: the Map tab, and the map opened from a dive, a site or a centre, which is the same screen. When
-wide, a pressed place is a card: 372 wide, at most 420 high, 24 from the bottom left corner, a hairline and radius 16, its
+**The maps.** The whole pane: the Map tab, and the map opened from a dive, a site or a centre, which is the same screen. Beside
+the rail a pressed place is a card: 372 wide, at most 420 high, 24 from the bottom left corner, never over the map's title, a hairline and radius 16, its
 dives scrolling inside. The camera's shift that keeps an opened place clear of a sheet (§10, a quarter of the span) stays as
 it is: beside the narrow rail the middle of the map can be as little as 18 px from the card.
 
-**Sheets.** When wide, the ⋯ menu, a field's explanation, the map's layers, the pairing of a gas and the confirm sheet are
+**Sheets.** Wherever the rail is, the ⋯ menu, a field's explanation, the map's layers, the pairing of a gas and the confirm sheet are
 cards in the middle of the window, 400 wide, over the same scrim. The words and the buttons are the phone's. Esc closes them
 in a browser, as `Modal`'s `onRequestClose` already does there. The questions before something is lost (*Discard this dive?*,
 a delete) stay the system's and the browser's own, through `confirmDestructive`, as §10 has it.
@@ -175,7 +187,7 @@ a delete) stay the system's and the browser's own, through `confirmDestructive`,
 
 ## How it is checked
 
-- **Tests, red first.** The window function at each line (899/900, 1,099/1,100, upright and sideways, browser and device);
+- **Tests, red first.** The window function at each line (599/600, 899/900, 1,099/1,100);
   the pane at each line, and a sweep of every browser width from 320 to 2,600 in which the second column appears once and
   never goes; which tab is marked, for every route in `src/app`, so a route added later fails until it is placed; when *New
   dive* is absent, over the same list; `openTab` from a tab, from a pushed page, and with no tabs underneath, the last two
@@ -195,6 +207,6 @@ a delete) stay the system's and the browser's own, through `confirmDestructive`,
 ## What DESIGN.md and the canvas get
 
 DESIGN.md: §0.6 the rail, the column, the two-column pages and the cards; §3's *Tablets* line (the Map is a page of its own,
-not a map beside the list); §9's line about #143; §10 one entry: a rail of our own in place of the system's bar on a sideways
-iPad, which narrows *`NativeTabs`, not a JavaScript tab bar* to phones and upright tablets, and why not the system's sidebar.
+not a map beside the list); §9's line about #143; §10 one entry: a rail of our own in place of the system's bar on an
+iPad, which narrows *`NativeTabs`, not a JavaScript tab bar* to phones, and why not the system's sidebar.
 After the merge the board moves to page E and strips 15–17 are redrawn as built.
