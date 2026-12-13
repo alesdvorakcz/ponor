@@ -1391,8 +1391,8 @@ const NO_OWN_STATES: ReadonlyMap<OwnField, OwnFieldState> = new Map();
 /**
  * *Use current position* — drawn as the *Show on map* card (`MapCard`, on the dive detail, site and
  * centre pages) is, one `placeCard` style, and pressed to ask the device where it is. Under the
- * words: what a press does, *Locating…* while it asks, or the coordinates once the page holds a
- * position, whoever's it is.
+ * words: what a press does, *Locating…* while it asks (the ring turns in the glyph's place then,
+ * #153), or the coordinates once the page holds a position, whoever's it is.
  */
 function PositionCard({
   styles,

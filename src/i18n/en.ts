@@ -632,7 +632,6 @@ export const en = {
         'Your dives, certifications, gear, and the sites and centres you added.',
       exportFiles:
         'CSV is one row per dive for a spreadsheet, in your units. JSON is everything, exactly as stored.',
-      exportBusy: 'Preparing…',
       exportFailed: 'Couldn’t prepare that export, so nothing was written. Try again.',
       exportUnavailable: 'This device can’t share a file, so there’s nowhere to send it.',
 
@@ -667,7 +666,6 @@ export const en = {
       importSection: 'Data import',
       importLabel: 'Import dives',
       importFormats: 'Ponor can read: {{formats}}.',
-      importing: 'Importing…',
       importDone: '{{imported}} imported, {{alreadyThere}} already in your logbook.',
       importUnrecognised: "Couldn't recognise: {{files}}. Check you picked the right files.",
       importFailed: "Couldn't read: {{files}}.",
@@ -722,7 +720,6 @@ export const en = {
         '{{count, figure}} dive centre you added stays in the community catalogue.',
       accountDeletedCentres_other:
         '{{count, figure}} dive centres you added stay in the community catalogue.',
-      destructiveBusy: 'Deleting…',
     },
 
     /** Words the whole app shares because they name one act, not one screen's version of it —
@@ -1587,6 +1584,7 @@ export const en = {
       searchCenters: 'Search centres',
       clearSearch: 'Clear search',
       nearMe: 'Near me',
+      /** The placing page's word over the empty map while the phone answers. */
       locating: 'Locating…',
       /** The pill beside *Near me* that turns the list into a map (#30). */
       map: 'Map',

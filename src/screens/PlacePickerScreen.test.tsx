@@ -1,7 +1,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, processColor } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
@@ -301,6 +301,9 @@ function textNode(t: RenderResult, text: string): Node {
   if (node === undefined) throw new Error(`the picker rendered no text ${text}`);
   return node;
 }
+
+/** The turning rings inside a control (#153): an act on its way shows on the control that was pressed. */
+const ringsIn = (node: Node): Node[] => node.queryAll((n) => n.props?.testID === 'busy-ring');
 
 const nearMe = (t: RenderResult) => {
   const [pill] = hosts(t, styles.pickerNearMe);
@@ -604,7 +607,7 @@ it('guest: the create row says kept on this phone', async () => {
 describe('Near me', () => {
   const fix = { latitude: 43, longitude: 16 };
 
-  it('shows Locating…, then one Near you list nearest first, with distances', async () => {
+  it('turns the ring in Near me, then shows one Near you list nearest first, with distances', async () => {
     mockUseDiveSites.mockReturnValue(
       sitesState([
         site({ id: 's-far', name: 'Far', latitude: 43.3, longitude: 16 }),
@@ -620,8 +623,10 @@ describe('Near me', () => {
     expect(groupTitles(t)).toEqual(['Dived here']);
 
     await press(t, 'Near me');
-    expect(textIn(t)).toContain('Locating…');
-    expect(textIn(t)).not.toContain('Near me');
+    // Its word stays and the ring turns before it (#153), in a pill that is not switched on yet.
+    expect(textIn(t)).toContain('Near me');
+    expect(ringsIn(nearMe(t))).toHaveLength(1);
+    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: false, busy: true });
 
     await act(async () => located.resolve({ found: true, ...fix }));
     expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
@@ -630,7 +635,8 @@ describe('Near me', () => {
     expect(within(rowFor(t, 'Far'), styles.pickerRowDistance)).toBe('33 km');
     expect(metaOf(rowFor(t, 'Far'))).toBe('dived · 1 dive');
     expect(metaOf(rowFor(t, 'Near'))).toBe('community');
-    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: true });
+    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: true, busy: false });
+    expect(ringsIn(nearMe(t))).toHaveLength(0);
     // The query still filters, and *Near you* takes no count: its heading already states a bound.
     await type(t, 'ar');
     expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
@@ -688,7 +694,8 @@ describe('Near me', () => {
     await act(async () => {});
     expect(textIn(t)).toContain(sentence);
     expect(textIn(t)).toContain('Near me');
-    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: false });
+    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: false, busy: false });
+    expect(ringsIn(nearMe(t))).toHaveLength(0);
   });
 
   it('pressed twice while locating asks once', async () => {
@@ -1157,7 +1164,7 @@ describe('a map with nothing to frame (#30)', () => {
 
   async function pressMap(t: RenderResult) {
     await act(async () => {
-      fireEvent.press(t.getByRole('button', { name: /^(Map|Locating…)$/ }));
+      fireEvent.press(t.getByRole('button', { name: 'Map' }));
     });
   }
 
@@ -1237,16 +1244,24 @@ describe('a map with nothing to frame (#30)', () => {
     expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.5, longitude: expect.closeTo(16.5, 9) });
   });
 
-  it('says Locating… on the pill and draws no map while the phone answers', async () => {
+  // The pill is inverted while the map is on, so its ring is in its word's colour (#153).
+  it('turns the ring in Map and draws no map while the phone answers', async () => {
     const fix = deferred<PositionOutcome>();
     mockRough.mockReturnValue(fix.promise);
     const t = await show();
     await pressMap(t);
-    expect(t.getByRole('button', { name: 'Locating…' })).toBeTruthy();
+    const map = () => t.getByRole('button', { name: 'Map' });
+    expect(map().props.accessibilityState).toMatchObject({ selected: true, busy: true });
+    const [ring] = ringsIn(map());
+    const { actionFg } = themeFor('light');
+    const strokes = ring!.queryAll((n) => n.type === 'RNSVGCircle').map((n) => n.props.stroke.payload);
+    expect(strokes).toEqual([processColor(actionFg), processColor(actionFg)]);
     expect(mapView(t)).toBeUndefined();
     await act(async () => {
       fix.resolve({ found: true, ...at(43.5, 16.4) });
     });
+    expect(ringsIn(map())).toHaveLength(0);
+    expect(map().props.accessibilityState).toMatchObject({ selected: true, busy: false });
   });
 
   /** #30's review focus: an answer that lands after the diver moved on changes nothing. */

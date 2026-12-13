@@ -2042,7 +2042,7 @@ describe('data export', () => {
     await act(async () => {
       fireEvent.press(findExportRow(t, 'Export as CSV'));
     });
-    expect(textIn(t)).toContain('Preparing…');
+    expect(ringsIn(findExportRow(t, 'Export as CSV'))).toBe(1);
 
     // A second press — on either row — while one is in flight. Two exports at once is not a
     // state this screen has: they read the same tables and would race each other's file.
@@ -2056,7 +2056,7 @@ describe('data export', () => {
     await act(async () => {
       release?.();
     });
-    expect(textIn(t)).not.toContain('Preparing…');
+    expect(ringsIn(findExportRow(t, 'Export as CSV'))).toBe(0);
   });
 });
 
@@ -2279,11 +2279,11 @@ describe('start over and delete account', () => {
       });
 
       expect(mockStartOver).toHaveBeenCalledTimes(1);
-      expect(textIn(t)).toContain('Deleting…');
+      expect(ringsIn(actRow(t, 'Start over'))).toBe(1);
       await act(async () => {
         settle?.({ ok: true });
       });
-      expect(textIn(t)).not.toContain('Deleting…');
+      expect(ringsIn(actRow(t, 'Start over'))).toBe(0);
     });
   });
 
@@ -2436,7 +2436,7 @@ describe('start over and delete account', () => {
 
       expect(mockDeleteAccount).not.toHaveBeenCalled();
       // The second row is announced as unavailable too, not merely inert to a thumb.
-      expect(findRow(t, 'Delete account')?.props.accessibilityState).toEqual({ disabled: true });
+      expect(findRow(t, 'Delete account')?.props.accessibilityState).toEqual({ disabled: true, busy: false });
     });
   });
 
@@ -2529,14 +2529,13 @@ describe('data import', () => {
     expect(mockImportFiles).not.toHaveBeenCalled();
   });
 
-  it('says the import could not complete, rather than being stuck on "Importing…" forever', async () => {
+  it('says the import could not complete, rather than waiting forever', async () => {
     // `platform/pickImportFiles.ts` deliberately REJECTS rather than resolving `'unavailable'`
     // when a chosen file's bytes fail to read (an iCloud download stalling, a permissions
     // problem) — its own docblock argues for that at length, and its own test file
     // ("still rejects when a chosen file cannot be read...") locks it in. Before this test,
     // `runImport` had no `catch`: `importing` still came back down through its `finally`, so
-    // the row looked pressable again, but `importMessage` was never written over, so the
-    // caption sat on `t('settings.importing')` forever and the diver was told nothing.
+    // the row looked pressable again, and nothing said that nothing had been written.
     stubSettings();
     mockPick.mockRejectedValue(new Error('disk full'));
     const t = await render(<SettingsScreen />);
@@ -2544,7 +2543,7 @@ describe('data import', () => {
     await pressRow(t, 'Import dives');
 
     const said = textIn(t).join(' ');
-    expect(said).not.toContain('Importing…');
+    expect(ringsIn(actRow(t, 'Import dives'))).toBe(0);
     expect(said).toContain('Couldn’t complete the import, so nothing was written. Try again.');
     expect(mockImportFiles).not.toHaveBeenCalled();
   });
@@ -2647,7 +2646,7 @@ describe('data import', () => {
     const t = await render(<SettingsScreen />);
 
     await pressRow(t, 'Import dives');
-    expect(textIn(t)).toContain('Importing…');
+    expect(ringsIn(actRow(t, 'Import dives'))).toBe(1);
 
     // A second press while one is in flight, separately awaited so a render lands between the
     // two — the shape a diver's own double-tap takes once the row has repainted as disabled.
@@ -2657,7 +2656,7 @@ describe('data import', () => {
     await act(async () => {
       release?.('cancelled');
     });
-    expect(textIn(t)).not.toContain('Importing…');
+    expect(ringsIn(actRow(t, 'Import dives'))).toBe(0);
   });
 
   describe('in Czech', () => {
@@ -2833,6 +2832,9 @@ function marksIn(node: Queryable, testID: string) {
   return node.queryAll((n) => n.props?.testID === testID);
 }
 
+/** The turning rings inside a control (#153): an act on its way shows on the control that was pressed. */
+const ringsIn = (node: Queryable): number => marksIn(node, 'busy-ring').length;
+
 function flat(style: unknown): Record<string, any> {
   return Object.assign({}, ...[style].flat(5).filter(Boolean));
 }
@@ -2948,27 +2950,89 @@ describe('what a press does, and the acts as pills (#5)', () => {
     expect(styles.outlinePillLabelBoxed.color).toBe(themeFor('light').fg);
   });
 
-  it('refuses the other acts while one runs', async () => {
-    stubSettings();
-    stubSession();
-    mockShareTextFile.mockImplementation(() => new Promise<string>(() => undefined));
-    const t = await render(<SettingsScreen />);
-    await act(async () => {
-      fireEvent.press(actRow(t, 'Export as CSV'));
+  // #153: an act on its way shows on the pill that was pressed. It keeps its word at full ink and
+  // gains the ring; every other act's pill dims and takes no press. Until then a word stood after the
+  // pill, which in Czech pushed the second export pill onto a line of its own and back.
+  describe('an act on its way', () => {
+    const never = () => new Promise<never>(() => undefined);
+    const ACTS: { label: string; hold(): void; press(t: RenderResult): Promise<void> }[] = [
+      { label: 'Export as CSV', hold: () => mockShareTextFile.mockImplementation(never), press: (t) => pressRow(t, 'Export as CSV') },
+      { label: 'Export as JSON', hold: () => mockShareTextFile.mockImplementation(never), press: (t) => pressRow(t, 'Export as JSON') },
+      { label: 'Import dives', hold: () => mockPick.mockImplementation(never), press: (t) => pressRow(t, 'Import dives') },
+      {
+        label: 'Start over',
+        hold: () => mockStartOver.mockImplementation(never),
+        press: async (t) => {
+          await pressRow(t, 'Start over');
+          await confirmTheDialog();
+        },
+      },
+      {
+        label: 'Delete account',
+        hold: () => mockDeleteAccount.mockImplementation(never),
+        press: async (t) => {
+          await pressRow(t, 'Delete account');
+          await confirmTheDialog();
+        },
+      },
+    ];
+
+    it.each(ACTS)('$label: the ring in its pill alone, the other acts dimmed', async ({ label, hold, press }) => {
+      stubSettings();
+      stubSession();
+      hold();
+      const t = await render(<SettingsScreen />);
+      const said = textIn(t);
+      expect(ringsIn(t.root! as unknown as Queryable)).toBe(0);
+      await press(t);
+
+      const styles = makeStyles('light');
+      const pillOf = (act: string) => actRow(t, act).queryAll((n: any) => [n.props?.style].flat(5).includes(styles.outlinePillShape))[0]!;
+      for (const act of ACT_LABELS) {
+        const own = act === label;
+        expect([act, ringsIn(actRow(t, act)), actRow(t, act).props.accessibilityState]).toEqual([act, own ? 1 : 0, { disabled: true, busy: own }]);
+        // The whole pill dims, whatever its words are; the one whose act it is does not.
+        expect([act, [pillOf(act).props.style].flat(5).includes(styles.outlinePillDisabled)]).toEqual([act, !own]);
+      }
+      expect(ringsIn(t.root! as unknown as Queryable)).toBe(1);
+      // No word comes or goes: the pills' own are what the screen says.
+      expect(textIn(t)).toEqual(said);
     });
-    const styles = makeStyles('light');
-    for (const label of ACT_LABELS) {
-      const button = actRow(t, label);
-      expect(`${label}: ${String(button.props.accessibilityState.disabled)}`).toBe(`${label}: true`);
-      // The whole pill dims, whatever its words are.
-      const pill = button.queryAll((n: any) => n.type === 'Text')[0]!.parent!;
-      expect(pill.props.style).toContain(styles.outlinePillDisabled);
-    }
-    // The busy word follows the pressed pill, in the same row.
-    const kids = actRow(t, 'Export as CSV').parent!.children as any[];
-    const at = (label: string) => kids.findIndex((c) => c.props?.accessibilityLabel === label);
-    expect(kids[at('Export as CSV') + 1].children).toContain('Preparing…');
-    expect(at('Export as JSON')).toBe(at('Export as CSV') + 2);
+
+    it('takes the ring away when an act fails, and says why', async () => {
+      stubSettings();
+      stubSession();
+      mockReadExportSource.mockRejectedValue(new Error('unreadable'));
+      mockStartOver.mockResolvedValue({ ok: false, message: 'Couldn’t start over.' } as StartOverOutcome);
+      const t = await render(<SettingsScreen />);
+      await pressRow(t, 'Export as CSV');
+      expect(textIn(t)).toContain('Couldn’t prepare that export, so nothing was written. Try again.');
+      await pressRow(t, 'Start over');
+      await confirmTheDialog();
+      expect(textIn(t)).toContain('Couldn’t start over.');
+      expect(ringsIn(t.root! as unknown as Queryable)).toBe(0);
+      for (const act of ACT_LABELS) expect([act, actRow(t, act).props.accessibilityState.disabled]).toEqual([act, false]);
+    });
+
+    // The last import's outcome is about the last import: gone while the next one runs, and a picker
+    // the diver backed out of leaves nothing said.
+    it('clears what the last import said when the next one starts', async () => {
+      stubSettings();
+      mockPick.mockRejectedValueOnce(new Error('disk full'));
+      const t = await render(<SettingsScreen />);
+      await pressRow(t, 'Import dives');
+      const failed = 'Couldn’t complete the import, so nothing was written. Try again.';
+      expect(textIn(t)).toContain(failed);
+
+      let release: ((value: 'cancelled') => void) | null = null;
+      mockPick.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+      await pressRow(t, 'Import dives');
+      expect(textIn(t)).not.toContain(failed);
+      expect(ringsIn(actRow(t, 'Import dives'))).toBe(1);
+      await act(async () => release?.('cancelled'));
+      expect(ringsIn(actRow(t, 'Import dives'))).toBe(0);
+      expect(textIn(t)).not.toContain(failed);
+    });
   });
 
   it('says buttons in the delete caption', () => {

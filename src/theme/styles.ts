@@ -6079,22 +6079,12 @@ function build(scheme: ColorScheme) {
     // data export any time — CSV for spreadsheets, JSON for portability (GDPR Art. 20)". Since #5
     // its two acts are pills (`OutlinePill`), as are *Import dives* and §7.4's two destructive acts,
     // whose words are muted (pick 5 B; §10's M1d, now inside a pill).
-    //
-    // The word after the pressed pill while the file is being prepared — "Preparing…", muted, and
-    // the SAME definition the location row's own unread state takes (`rowValueSansMuted` above).
-    // One definition, two keys, which is this file's rule for a shared treatment
-    // (`detailBack`/`formBack`, `certificationHeading`/`settingsHeading`): both say there is no
-    // answer yet, and they must not drift apart.
-    settingsExportBusy: rowValueSansMuted,
     // Settings' Help row (#57): *Contact us* is a row that *does* something — it leaves Ponor for
     // the mail app, and since #5 ends in ↗ — so its label takes `settingsRowInk` like *Account &
     // sync*; the address trailing it is a value the row shows, in `rowValueMono` — §0.6's "figures
     // in mono, names in sans", and an address is neither a name nor a word of the app's.
     settingsHelpLabel: settingsRowInk,
     settingsHelpAddress: rowValueMono,
-    // The word after the pressed pill while *Start over* or *Delete account* runs — the export's
-    // own busy word, from the one definition, for that key's stated reason.
-    settingsDestructiveBusy: rowValueSansMuted,
     // ------------------------------------------------------------------------------------
     // The account screen (DESIGN.md §5's auth bullet and §7.4, M2e) — `AccountScreen`
     // ------------------------------------------------------------------------------------

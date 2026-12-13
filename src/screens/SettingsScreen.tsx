@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
@@ -723,7 +723,7 @@ export default function SettingsScreen() {
    * shape §0.6 has recorded three times over.
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the state change is what
-   * puts *Preparing…* after the pill, and a second press while one is in flight is ignored rather
+   * turns the ring in the pill (#153), and a second press while one is in flight is ignored rather
    * than queued — an export is idempotent and re-pressing it buys nothing but two share sheets.
    */
   /**
@@ -909,13 +909,13 @@ export default function SettingsScreen() {
   const runImport = async () => {
     if (importing) return;
     setImporting(true);
-    setImportMessage(t('settings.importing'));
+    // What the last import said is about the last import; the ring in the pill says this one runs.
+    setImportMessage(null);
     try {
       const picked = await pickImportFiles();
       // A cancelled picker is not a failure and says nothing at all — the diver already knows
-      // they backed out; the location row's own `Preparing…` rule, applied to being told
-      // nothing rather than something.
-      if (picked === 'cancelled') return setImportMessage(null);
+      // they backed out.
+      if (picked === 'cancelled') return;
       if (picked === 'unavailable') return setImportMessage(t('settings.importUnavailable'));
 
       const outcome = await importFiles(db, picked);
@@ -936,9 +936,8 @@ export default function SettingsScreen() {
       setImportMessage(said.join(' '));
     } catch {
       // Before this `catch` existed, a rejection here (see above) left `importing` released by
-      // the `finally` below — the pill looked pressable again — but `importMessage` was never
-      // written over, so the caption sat on `t('settings.importing')` forever and the diver was
-      // told nothing at all. `runExport`'s own `catch { setExportError(t('settings.exportFailed')); }`,
+      // the `finally` below — the pill looked pressable again — and the diver was told nothing at
+      // all. `runExport`'s own `catch { setExportError(t('settings.exportFailed')); }`,
       // the handler immediately above this one, is this one's exact shape.
       setImportMessage(t('settings.importUnexpected'));
     } finally {
@@ -1294,22 +1293,18 @@ export default function SettingsScreen() {
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.exportSection')}</Text>
           <PillRow scheme={scheme}>
+            {/* Disabled while any act runs: `runExport` refuses a second press, and this is that
+                refusal said to the screen reader as well as to the thumb. Only the pill that was
+                pressed turns the ring (#153): one on both would claim the app is doing two things. */}
             {(Object.keys(EXPORT_KINDS) as ExportKind[]).map((kind) => (
-              <Fragment key={kind}>
-                {/* Disabled while any act runs: `runExport` refuses a second press, and this is
-                    that refusal said to the screen reader as well as to the thumb. */}
-                <OutlinePill
-                  label={t(EXPORT_KINDS[kind].label)}
-                  onPress={() => runExport(kind)}
-                  scheme={scheme}
-                  disabled={acting}
-                />
-                {/* Only the pill that was pressed says so. A busy word on both would claim the
-                    app is doing two things, and the one it is doing is the one that was asked for. */}
-                {exporting === kind && (
-                  <Text style={styles.settingsExportBusy}>{t('settings.exportBusy')}</Text>
-                )}
-              </Fragment>
+              <OutlinePill
+                key={kind}
+                label={t(EXPORT_KINDS[kind].label)}
+                onPress={() => runExport(kind)}
+                scheme={scheme}
+                disabled={acting}
+                running={exporting === kind}
+              />
             ))}
           </PillRow>
           <View style={styles.settingsCaption}>
@@ -1344,6 +1339,7 @@ export default function SettingsScreen() {
               onPress={runImport}
               scheme={scheme}
               disabled={acting}
+              running={importing}
             />
           </PillRow>
           <View style={styles.settingsCaption}>
@@ -1431,22 +1427,16 @@ export default function SettingsScreen() {
                     scheme={scheme}
                     destroys
                     disabled={acting}
+                    running={destructiveAct === 'startOver'}
                   />
-                  {/* Only the act that is running says so — the export pills' own rule: a busy
-                      word on both would claim the app is doing two things. */}
-                  {destructiveAct === 'startOver' && (
-                    <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
-                  )}
                   <OutlinePill
                     label={t('settings.deleteAccount')}
                     onPress={() => confirmDeleteAccount(destructiveClient)}
                     scheme={scheme}
                     destroys
                     disabled={acting}
+                    running={destructiveAct === 'deleteAccount'}
                   />
-                  {destructiveAct === 'deleteAccount' && (
-                    <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
-                  )}
                 </PillRow>
               </>
             )}
