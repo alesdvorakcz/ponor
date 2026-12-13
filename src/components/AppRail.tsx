@@ -23,7 +23,7 @@ import { useRailMotion } from './useRailMotion';
 
 /** Exported so `symbolName.test.tsx` can pin its Android and web names. */
 export const NEW_DIVE_GLYPH = { ios: 'plus', android: 'add' } as const;
-/** The bar's own glyph size, so a tab looks the same on either side of 900. */
+/** The bar's own glyph size, so a tab looks the same with the rail and without it. */
 const GLYPH = 22;
 
 export interface AppRailProps {

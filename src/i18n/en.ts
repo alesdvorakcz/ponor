@@ -452,8 +452,6 @@ export const en = {
       linkPassedElsewhere: 'Ponor is open in another tab, and the link was passed to it. Go back to that tab — you can close this one.',
     },
 
-    /** The web app's start, while the logbook opens (`components/StartPage.tsx`, #151). The mark's
-     * word is the name, in every language. */
     /** The rail (`AppRail`, #143): spoken only, the control is a glyph. Its rows are
      * `tabs.*` and its button the form's own title. */
     rail: {
@@ -461,6 +459,8 @@ export const en = {
       unfold: 'Expand the menu',
     },
 
+    /** The web app's start, while the logbook opens (`components/StartPage.tsx`, #151). The mark's
+     * word is the name, in every language. */
     start: {
       mark: 'Ponor',
       opening: 'Opening your logbook…',

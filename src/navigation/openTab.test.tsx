@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 
 import { goToLogbook, openTab, rootRouter, useRootPages, type RootPage } from './rail';
+import { onTabAgain } from './tabAgain';
 
 /**
  * **The real router, because the router is what these are about** (#143). `navigate` from a pushed
@@ -123,6 +124,25 @@ it('switches between the tabs without opening a page', async () => {
   await press('index');
   expect(open()).toBe('index');
   expect(names()).toEqual(['(tabs)']);
+});
+
+// With nothing over the tabs there is no page to drop, and only the tab itself knows whether it has
+// anything open (the Dives list does, under a dive that stayed on screen).
+it('tells the tab that is open when it is pressed again, and no other', async () => {
+  const again = jest.fn();
+  const stop = onTabAgain(again);
+  await renderRouter(APP, { initialUrl: '/' });
+  await press('map');
+  expect(again).not.toHaveBeenCalled();
+  await press('map');
+  expect(again.mock.calls).toEqual([['map']]);
+  // A page over the tabs is dropped, and that is the whole of it.
+  await go('/site/7');
+  await press('map');
+  expect(again).toHaveBeenCalledTimes(1);
+  stop();
+  await press('map');
+  expect(again).toHaveBeenCalledTimes(1);
 });
 
 it('returns to the first page of the tab that is open', async () => {

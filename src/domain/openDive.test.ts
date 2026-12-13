@@ -49,6 +49,25 @@ describe('the dive that stands open beside the list (#143)', () => {
     expect(withoutDive(['a'], null, 'a')).toBeNull();
   });
 
+  // Nobody had pressed the dive that went, so nobody has pressed the one standing in for it: it stands
+  // there only until the list is read again (review of PR #172).
+  it('is the newest dive again once the delete of one that opened by itself has been read', () => {
+    const moved = withoutDive(LIST, null, 'e');
+    // Still to be read: the same answer, however often the screen asks.
+    expect(shownDive(LIST, keepChosen(LIST, moved))).toBe('d');
+    expect(shownDive(LIST, keepChosen(LIST, keepChosen(LIST, moved)))).toBe('d');
+    const left = LIST.slice(1);
+    const read = keepChosen(left, keepChosen(LIST, moved));
+    expect(read).toBeNull();
+    expect(shownDive(['f', ...left], keepChosen(['f', ...left], read))).toBe('f');
+  });
+
+  it('and after two such deletes in a row', () => {
+    const twice = withoutDive(LIST, keepChosen(LIST, withoutDive(LIST, null, 'e')), 'd');
+    expect(shownDive(LIST, keepChosen(LIST, twice))).toBe('c');
+    expect(keepChosen(['c', 'b', 'a'], twice)).toBeNull();
+  });
+
   it('hands back the same object while nothing moved, so a render can compare', () => {
     const chosen = chooseDive(LIST, 'c');
     expect(keepChosen(LIST, chosen)).toBe(chosen);

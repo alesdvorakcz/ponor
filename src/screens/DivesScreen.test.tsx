@@ -13,8 +13,8 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react-native';
-import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, StyleSheet } from 'react-native';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { Alert, BackHandler, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { syncEngine } from '../cloud/syncEngine';
@@ -31,6 +31,7 @@ import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { useWideLayout, useWindowLayout } from '../hooks/useWideLayout';
+import { pressedAgain } from '../navigation/tabAgain';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { formatDiveCount, formatPendingChanges, NON_BREAKING_SPACE } from '../format/display';
 import { setActiveLanguage } from '../i18n';
@@ -124,8 +125,9 @@ jest.mock('../domain/unfinished', () => {
 // importing. `router` doubles as this screen's own real navigation call for the narrow
 // layout (`openDive`/`logDive`).
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
   useLocalSearchParams: jest.fn(),
+  useIsFocused: jest.fn(() => true),
 }));
 
 // Adapted from the brief's react-test-renderer-shaped example to the API the installed
@@ -1886,6 +1888,22 @@ describe('the dive beside the list (#143)', () => {
     expect(findLogDive(await render(<DivesScreen />))).toBeTruthy();
   });
 
+  // A day being put in order is the list's own rows with arrows in them, and a press on one still opens
+  // its dive beside the list (review of PR #172).
+  it('keeps the open dive’s mark while its day is being put in order', async () => {
+    const day = [dive({ id: 'x', date: '2026-08-16', siteName: 'Blue Hole' }), dive({ id: 'y', date: '2026-08-16', siteName: 'Blue Hole' })];
+    stub(day);
+    const t = await render(<DivesScreen />);
+    const marks = () =>
+      t
+        .root!.queryAll((n) => n.props?.testID === 'dives-list')[0]!
+        .queryAll((n) => n.props?.accessibilityRole === 'button' && n.props.accessibilityState?.selected !== undefined)
+        .map((n) => n.props.accessibilityState.selected);
+    expect(marks()).toEqual([true, false]);
+    await fireEvent.press(findDayStripAction(t, 'Reorder')[0]!);
+    expect(marks()).toEqual([true, false]);
+  });
+
   describe('when the window changes', () => {
     it('keeps a pressed dive on screen, with the way back to the list', async () => {
       const t = await render(<DivesScreen />);
@@ -1911,6 +1929,56 @@ describe('the dive beside the list (#143)', () => {
       expect(openNumber(t)).toBe('#3');
       wide(false);
       await t.rerender(<DivesScreen />);
+      expect(openNumber(t)).toBeNull();
+    });
+
+    // It lies over the list as the screen's own state and not as a page, so the system's Back knows
+    // nothing of it: on an Android tablet it left for the tab before, or left Ponor (review of PR #172).
+    it('goes back to the list on Android’s Back, while Dives is the page on screen', async () => {
+      const held: (() => boolean)[] = [];
+      const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+        held.push(handler as () => boolean);
+        return { remove: () => held.splice(held.indexOf(handler as () => boolean), 1) } as never;
+      });
+      try {
+        const t = await render(<DivesScreen />);
+        await fireEvent.press(findRow(t, 2));
+        // Beside the list there is nothing to go back from.
+        expect(held).toHaveLength(0);
+        wide(false);
+        await t.rerender(<DivesScreen />);
+        expect(openNumber(t)).toBe('#2');
+        // The tab stays mounted under the others and under every page: from there Back is not its own.
+        (useIsFocused as jest.Mock).mockReturnValue(false);
+        await t.rerender(<DivesScreen />);
+        expect(held).toHaveLength(0);
+        (useIsFocused as jest.Mock).mockReturnValue(true);
+        await t.rerender(<DivesScreen />);
+        let handled = false;
+        await act(async () => {
+          handled = held.at(-1)!();
+        });
+        expect(handled).toBe(true);
+        expect(openNumber(t)).toBeNull();
+        expect(held).toHaveLength(0);
+      } finally {
+        listen.mockRestore();
+        (useIsFocused as jest.Mock).mockReturnValue(true);
+      }
+    });
+
+    // *A press on the tab that is open goes back to its first page* (#143), and the list is that page.
+    it('goes back to the list on a press on the Dives tab', async () => {
+      const t = await render(<DivesScreen />);
+      await fireEvent.press(findRow(t, 2));
+      // Beside the list the dive is on the first page already.
+      await act(async () => pressedAgain('index'));
+      expect(openNumber(t)).toBe('#2');
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      await act(async () => pressedAgain('map'));
+      expect(openNumber(t)).toBe('#2');
+      await act(async () => pressedAgain('index'));
       expect(openNumber(t)).toBeNull();
     });
 

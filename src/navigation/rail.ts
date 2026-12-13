@@ -1,6 +1,8 @@
 import { router, useRootNavigationState, type Stack } from 'expo-router';
 import type { ComponentProps } from 'react';
 
+import { pressedAgain } from './tabAgain';
+
 /**
  * **What the rail knows about where the diver is, and where a press on it goes** (#143, DESIGN.md
  * §0.6). `AppRail` stands in the root layout, beside every page, so what it reads is the root
@@ -76,11 +78,16 @@ export function onAdmin(pages: readonly RootPage[]): boolean {
  * over them it goes back down to the tabs, which is what makes a half-written dive ask
  * (`useDiscardGuard`): `navigate` from there would put a second set of tabs ON TOP of the
  * form and leave it alive underneath, and `dismissTo` between two tabs does nothing at all. So
- * each does the half it can (`openTab.test.tsx` runs both against the real router).
+ * each does the half it can (`openTab.test.tsx` runs both against the real router). A press on the tab
+ * that is open already is told to the tab itself (`tabAgain.ts`).
  */
 export function openTab(tab: TabName, pages: readonly RootPage[]): void {
-  if (pages[pages.length - 1]?.name === TABS) router.navigate(TAB_HREF[tab]);
-  else router.dismissTo(TAB_HREF[tab]);
+  if (pages[pages.length - 1]?.name !== TABS) router.dismissTo(TAB_HREF[tab]);
+  else {
+    const again = railTab(pages) === tab;
+    router.navigate(TAB_HREF[tab]);
+    if (again) pressedAgain(tab);
+  }
 }
 
 /**

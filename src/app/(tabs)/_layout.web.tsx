@@ -43,7 +43,7 @@ export default function WebTabsLayout() {
   const scheme = resolveScheme(useColorScheme());
   // The subscription that makes a language change repaint the bar — see `_layout.tsx`.
   useT();
-  // From 900 the app's rail is the tabs (#143, `AppRail` in the root layout), and this bar draws nothing.
+  // From 600 (`RAIL_FROM`) the app's rail is the tabs (#143, `AppRail` in the root layout), and this bar draws nothing.
   const { rail } = useWindowLayout();
   return (
     <Tabs

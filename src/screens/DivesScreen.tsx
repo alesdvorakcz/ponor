@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useIsFocused } from 'expo-router';
 import { Pressable, SectionList, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,8 +30,10 @@ import {
   formatLogbookSummary,
   formatPendingChanges,
 } from '../format/display';
+import { useBackPress } from '../hooks/useDismiss';
 import { useWindowLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
+import { onTabAgain } from '../navigation/tabAgain';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
@@ -622,6 +624,7 @@ export default function DivesScreen() {
           numbers={numbers}
           shapes={shapes}
           missing={missingById}
+          selectedId={wide ? openId : undefined}
           scheme={scheme}
           units={units}
           onPress={openDive}
@@ -851,6 +854,7 @@ export default function DivesScreen() {
       >
         {listPane}
       </View>
+      {covered && <BackToList setChosen={setChosen} />}
       {openId !== null && (wide || covered) && (
         <View key="dive" style={wide ? styles.wideDetailColumn : styles.diveOverList}>
           {/* Nothing here navigates: the list is on screen, or lying underneath. `onDeleted` (M1d task
@@ -871,4 +875,31 @@ export default function DivesScreen() {
       )}
     </View>
   );
+}
+
+/**
+ * **The ways back from a dive that covers the list, besides *‹ Back*** (#143). The dive is this screen's
+ * own state and not a page, so nobody else knows of it: the router would answer Android's Back by
+ * leaving for the tab before, or leaving Ponor, and a press in the rail on the tab that is open by
+ * doing nothing.
+ *
+ * Back only while Dives is the page on screen: the tab stays mounted under the others and under every
+ * page opened over it, and a Back pressed there belongs to them. Esc is not a way out here: the dive is
+ * the page, and the ⋯ sheet over it takes Esc for itself.
+ *
+ * A component and not two hooks in the screen, so the list is not drawn again each time the tab gains or
+ * loses focus. It takes the setter and not a function made for it, which would be new on every draw and
+ * would overtake the rail's drawer among those who hear Back.
+ */
+function BackToList({ setChosen }: { setChosen: (chosen: null) => void }) {
+  const back = useCallback(() => setChosen(null), [setChosen]);
+  useBackPress(useIsFocused(), back);
+  useEffect(
+    () =>
+      onTabAgain((tab) => {
+        if (tab === 'index') back();
+      }),
+    [back],
+  );
+  return null;
 }

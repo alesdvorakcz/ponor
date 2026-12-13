@@ -12,6 +12,11 @@ export interface ChosenDive {
    * page, and gives way to the list for one that only moved up after a delete.
    */
   pressed: boolean;
+  /**
+   * The dive whose delete put this one here, when nobody had pressed that one either: this one only
+   * stands in until the list has been read without it, and then the newest is open again.
+   */
+  standsInFor?: string;
 }
 
 export function chooseDive(list: readonly string[], id: string): ChosenDive {
@@ -30,6 +35,7 @@ export function shownDive(list: readonly string[], chosen: ChosenDive | null): s
  */
 export function keepChosen(list: readonly string[], chosen: ChosenDive | null): ChosenDive | null {
   if (chosen === null) return null;
+  if (chosen.standsInFor !== undefined && !list.includes(chosen.standsInFor)) return null;
   const at = list.indexOf(chosen.id);
   if (at === chosen.at) return chosen;
   if (at !== -1) return { ...chosen, at };
@@ -43,6 +49,8 @@ export function keepChosen(list: readonly string[], chosen: ChosenDive | null): 
  * list still holds it, and its page would open on *Dive not found*.
  */
 export function withoutDive(list: readonly string[], chosen: ChosenDive | null, gone: string): ChosenDive | null {
-  const open = chosen ?? { ...chooseDive(list, gone), pressed: false };
-  return keepChosen(list.filter((id) => id !== gone), open);
+  const left = list.filter((id) => id !== gone);
+  const next = keepChosen(left, chosen ?? chooseDive(list, gone));
+  const opened = chosen === null || chosen.standsInFor !== undefined;
+  return next !== null && opened ? { ...next, standsInFor: gone } : next;
 }
