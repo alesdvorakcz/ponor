@@ -1888,7 +1888,8 @@ that asked for the mail, so the app asks for a *magic link* instead, whose five 
 pressed. The mail is the same one, so it has to stand under that template too. No SQL, and two steps, **before the
 web app with #176 goes out, which is at the merge**:
 
-**1. The template** (*Authentication → Emails → Templates → Magic link*): the whole of `mail/reset.html` as the
+**1. The template** (*Authentication → Emails → Templates → Magic link*, *Magic link or OTP* in Supabase's
+docs; `https://supabase.com/dashboard/project/_/auth/templates`): the whole of `mail/reset.html` as the
 body, and this subject:
 
 ```text
@@ -1897,8 +1898,9 @@ Magic link: {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs"
 
 *Reset password* stays as it is: builds before #176 ask for it, the phone's until a new one is installed.
 
-**2. One switch to look at** (*Authentication → Sign In / Providers → Email*): *Require current password when
-updating*, if the project shows it, is **off**. The server waives it for a reset and not for a magic link, so with
+**2. One switch to look at** (*Authentication → Sign In / Providers → Email*): the switch that asks for the
+current password when a password is changed (*Require current password when changing password* in Supabase's docs),
+if the project shows it, is **off**. The server waives it for a reset and not for a magic link, so with
 it on the form would refuse every new password.
 
 **Then one for real**: *Forgot password?*, a wait of more than five minutes, the link. It ends on the form for a new
