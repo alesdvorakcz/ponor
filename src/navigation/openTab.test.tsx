@@ -16,7 +16,7 @@ let pages: readonly RootPage[] = [];
 const asked = jest.fn();
 let confirm: () => void = () => {};
 
-/** The dive form's guard, as `DiveFormScreen` sets it: asks on every way out, and lets go when told. */
+/** The dive form's guard, as `useDiscardGuard` sets it: asks on every way out, and lets go when told. */
 function Form() {
   const [leaving, setLeaving] = useState(false);
   usePreventRemove(!leaving, ({ repeat }) => {

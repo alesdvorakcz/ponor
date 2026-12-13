@@ -18,12 +18,12 @@ export interface DestructiveConfirmation {
  * *where the confirmation is drawn* is a platform question and no screen should have to know
  * the answer.
  *
- * **Two callers, and the second is why "destroyed" is the right word rather than "deleted"**
- * (M3m). `DiveDetailScreen.tsx` confirms *Delete dive*, which removes a row. `DiveFormScreen`
- * confirms leaving a half-written dive, which removes nothing — there is no row yet — and
- * loses exactly as much: the dive the diver has been filling in, which exists nowhere else.
- * That second door was open and silent until M3m, and it is the easier of the two to lean on
- * by accident, since `‹ Cancel` and iOS' edge-swipe both go through it.
+ * **Two kinds of caller, and the second is why "destroyed" is the right word rather than
+ * "deleted"** (M3m). `DiveDetailScreen.tsx` confirms *Delete dive*, which removes a row.
+ * `useDiscardGuard` confirms leaving something half-written, which removes nothing — there is no
+ * row yet — and loses exactly as much: what the diver has been filling in, which exists nowhere
+ * else. That second door was open and silent until M3m, and it is the easier of the two to lean
+ * on by accident, since `‹ Cancel`, iOS' edge-swipe and the rail all go through it.
  *
  * DESIGN.md §10, unchanged and the whole reason this shape exists: "**A destructive
  * confirmation is OS chrome; the app's own control stays muted.**" §0.1 reserves colour for

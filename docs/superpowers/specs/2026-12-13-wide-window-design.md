@@ -6,7 +6,8 @@ built.
 
 **Changed after the approval**, all the owner's calls with the build on an iPad in front of him, and written into the
 sections below: an iPad held upright has the rail too, folded, so only a phone keeps the system's bar; no *P* on the folded
-rail; where the whole rail has no room it opens over the page as a drawer; the fold slides.
+rail; where the whole rail has no room it opens over the page as a drawer; the fold slides. And on the pull request: every form
+asks before it is left half-written, not the dive's alone (`useDiscardGuard`; DESIGN.md §10 has what that took).
 
 ## Why
 
@@ -31,8 +32,6 @@ does not look like the designs. An iPad held sideways has the same trouble.
 - Android tablets. The same code serves them, and Android 16 turns an app on a large screen whatever its orientation lock
   says (the build targets SDK 36), so one would get the rail. Nothing here is checked on one; that belongs to the first
   Android build.
-- Asking before a half-written site, centre, gear item, certification or report is left. Only the dive form asks today; the
-  others leave on *Cancel* without a word, and the rail leaves them the same way.
 - The admin area. It keeps its own rail and its own 360 list; the app's rail is not drawn on `/admin`.
 - Keyboard shortcuts.
 

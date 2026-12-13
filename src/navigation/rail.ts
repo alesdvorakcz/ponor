@@ -74,7 +74,7 @@ export function onAdmin(pages: readonly RootPage[]): boolean {
 /**
  * **A press on a row of the rail.** With the tabs on top it is a switch between them. With a page
  * over them it goes back down to the tabs, which is what makes a half-written dive ask
- * (`DiveFormScreen`'s guard): `navigate` from there would put a second set of tabs ON TOP of the
+ * (`useDiscardGuard`): `navigate` from there would put a second set of tabs ON TOP of the
  * form and leave it alive underneath, and `dismissTo` between two tabs does nothing at all. So
  * each does the half it can (`openTab.test.tsx` runs both against the real router).
  */
