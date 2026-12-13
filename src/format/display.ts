@@ -727,6 +727,50 @@ export function formatSiteFacts(
   return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
 }
 
+type SiteGlanceSource = Pick<
+  DiveSite,
+  | 'country' | 'minDepthM' | 'maxDepthM' | 'siteTypes' | 'entry' | 'research' | 'notice'
+  | 'status' | 'rejectedAt' | 'createdBy' | 'dirty'
+>;
+
+/**
+ * **The one line about a site on the Map's sheets** (#158) — `Cyprus · 16–42 m · Wreck · Boat` — on
+ * the sheet of a place you have dived and of one you have not, so one site on one map has one line.
+ *
+ * `formatSiteFacts`' near-duplicate, and §4.1 asks what it answers differently: that one is a row in a
+ * list of hundreds, where a country is its code and the water is worth a word. This one stands alone
+ * under a name and is read to decide whether to open the page, so the country is named, the depth is
+ * the site's range, and the types come in. Both lead with the same two words (a state, a mark).
+ */
+export function formatSiteGlance(site: SiteGlanceSource, system: UnitSystem, viewer: PlaceViewer): string | null {
+  const mark = listMark(site);
+  return joinGlance([
+    formatPlaceStateWord(placeStateOf(site, viewer)),
+    mark === null ? null : formatMarkWord(mark),
+    formatRegionLine(site.country, null),
+    formatSiteRange(site.minDepthM, site.maxDepthM, 'depth', system),
+    formatPlaceTokens('siteTypes', site.siteTypes),
+    formatPlaceTokens('entry', site.entry),
+  ]);
+}
+
+/** **The same for a dive centre**: `Cyprus · Adonidos 13` (#158). */
+export function formatCenterGlance(
+  center: Pick<DiveCenter, 'country' | 'address' | 'status' | 'rejectedAt' | 'createdBy' | 'dirty'>,
+  viewer: PlaceViewer,
+): string | null {
+  return joinGlance([
+    formatPlaceStateWord(placeStateOf(center, viewer)),
+    formatRegionLine(center.country, null),
+    center.address?.trim() || null,
+  ]);
+}
+
+const joinGlance = (parts: readonly (string | null)[]): string | null => {
+  const said = parts.filter((part): part is string => part !== null);
+  return said.length === 0 ? null : said.join(METADATA_SEPARATOR);
+};
+
 /** Cylinder pressure, e.g. "208 bar" or "3016 psi" — whole units in both systems. */
 export function formatPressure(bar: number | null, system: UnitSystem): string | null {
   if (!isFiniteNumber(bar)) return null;
