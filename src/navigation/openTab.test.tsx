@@ -1,7 +1,7 @@
 import { router, Stack, usePreventRemove } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { act, renderRouter } from 'expo-router/testing-library';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 
 import { openTab, rootRouter, useRootPages, type RootPage } from './rail';
@@ -30,7 +30,10 @@ function Form() {
 }
 
 function Root() {
-  pages = useRootPages();
+  const now = useRootPages();
+  useEffect(() => {
+    pages = now;
+  });
   return <Stack screenOptions={{ headerShown: false }} UNSTABLE_router={rootRouter} />;
 }
 

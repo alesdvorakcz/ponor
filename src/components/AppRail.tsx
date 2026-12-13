@@ -1,0 +1,107 @@
+import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useRef } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useHasDives } from '../db/useHasDives';
+import { type Rail } from '../hooks/useWideLayout';
+import { t, useT } from '../i18n';
+import { onAdmin, openTab, railOffersNewDive, railTab, useRootPages, type RootPage, type TabName } from '../navigation/rail';
+import { jsTabItems } from '../navigation/tabs';
+import { pressedStyle } from '../theme/pressed';
+import { themeFor } from '../theme/resolve';
+import { makeStyles, screenTopInset } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
+import { symbolName } from './symbolName';
+import { TabBarGlyph } from './TabBarGlyph';
+
+/** Exported so `symbolName.test.tsx` can pin its Android and web names. */
+export const NEW_DIVE_GLYPH = { ios: 'plus', android: 'add' } as const;
+/** The bar's own glyph size, so a tab looks the same on either side of 900. */
+const GLYPH = 22;
+
+export interface AppRailProps {
+  scheme: ColorScheme;
+  rail: Exclude<Rail, 'none'>;
+}
+
+/**
+ * **The four tabs down the left of a wide window** (#143, DESIGN.md §0.6): in a browser from 900, and
+ * on an iPad held sideways, where the system's own bar steps aside for it. It stands in the root
+ * layout, beside the root `Stack`, so no page covers it: a form or a site opened over the tabs
+ * keeps the way to the rest, which the bar at the bottom never could.
+ *
+ * What it marks, when it offers *New dive* and where a press goes are `navigation/rail.ts`'s. The
+ * words and glyphs are the tab bar's (`navigation/tabs.ts`), and the button says the form's own
+ * title, so the rail has no words of its own.
+ */
+export function AppRail({ scheme, rail }: AppRailProps) {
+  useT();
+  const styles = makeStyles(scheme);
+  const theme = themeFor(scheme);
+  // Ponor can be one of several windows on an iPad, and then the window's own three buttons stand in
+  // this corner: the adapted inset is the one that knows.
+  const insets = useSafeAreaInsets({ cornerAdaptation: 'vertical' });
+  const pages = useRootPages();
+  const hasDives = useHasDives();
+  // `router.push` is not idempotent, and the button goes only once the form is on the stack: a
+  // second press on the same pages is the same press.
+  const pushedFrom = useRef<readonly RootPage[] | null>(null);
+  if (onAdmin(pages)) return null;
+
+  const narrow = rail === 'narrow';
+  const marked = railTab(pages);
+  const newDive = () => {
+    if (pushedFrom.current === pages) return;
+    pushedFrom.current = pages;
+    router.push('/dive/new');
+  };
+
+  return (
+    <View
+      testID="app-rail"
+      style={[
+        styles.rail,
+        narrow && styles.railNarrow,
+        { paddingTop: screenTopInset(insets.top), paddingBottom: Math.max(24, insets.bottom) },
+      ]}
+    >
+      <View style={[styles.railBrand, narrow && styles.railBrandNarrow]} accessible accessibilityLabel={t('start.mark')}>
+        <Text style={styles.railTitle}>{narrow ? t('start.mark').charAt(0) : t('start.mark')}</Text>
+      </View>
+      <ScrollView style={styles.railScroll} contentContainerStyle={styles.railRows} accessibilityRole="tablist">
+        {jsTabItems().map(({ name, title, icon }) => {
+          const selected = name === marked;
+          return (
+            <Pressable
+              key={name}
+              style={pressedStyle(styles, 'row', [styles.railRow, narrow && styles.railRowNarrow, selected && styles.railRowSelected])}
+              onPress={() => openTab(name as TabName, pages)}
+              accessibilityRole="tab"
+              accessibilityLabel={title}
+              accessibilityState={{ selected }}
+            >
+              <TabBarGlyph icon={icon} color={selected ? theme.fg : theme.fgMuted} size={GLYPH} />
+              {!narrow && <Text style={selected ? styles.railRowLabelSelected : styles.railRowLabel}>{title}</Text>}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {hasDives === true && railOffersNewDive(pages) && (
+        <Pressable
+          style={pressedStyle(styles, 'dim', [styles.action, narrow && styles.railNewDiveNarrow])}
+          onPress={newDive}
+          accessibilityRole="button"
+          accessibilityLabel={t('form.headingNewDive')}
+        >
+          {narrow ? (
+            <SymbolView name={symbolName(NEW_DIVE_GLYPH)} size={GLYPH} tintColor={theme.actionFg} />
+          ) : (
+            <Text style={styles.actionLabel}>{t('form.headingNewDive')}</Text>
+          )}
+        </Pressable>
+      )}
+    </View>
+  );
+}

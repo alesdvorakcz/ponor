@@ -1,6 +1,7 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useColorScheme } from 'react-native';
 
+import { useWindowLayout } from '../../hooks/useWideLayout';
 import { useT } from '../../i18n';
 import { nativeTabItems, nativeTabsAppearance } from '../../navigation/tabs';
 import { resolveScheme } from '../../theme/resolve';
@@ -45,8 +46,12 @@ export default function TabsLayout() {
   // §3's language setting. The bar's four words come from `navigation/tabs.ts` per render;
   // this is what makes a render happen when the diver changes the language (src/i18n).
   useT();
+  // An iPad held sideways has the app's rail instead (#143, `AppRail` in the root layout). The bar is
+  // hidden rather than the navigator swapped, so the tabs stay mounted through a turn; without the
+  // animation, or the page would grow under the bar while it leaves.
+  const { rail } = useWindowLayout();
   return (
-    <NativeTabs {...nativeTabsAppearance(scheme)}>
+    <NativeTabs {...nativeTabsAppearance(scheme)} hidden={rail !== 'none'} disableHiddenAnimation>
       {nativeTabItems().map((tab) => (
         <NativeTabs.Trigger key={tab.name} name={tab.name}>
           <NativeTabs.Trigger.Label>{tab.title}</NativeTabs.Trigger.Label>

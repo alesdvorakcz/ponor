@@ -198,6 +198,11 @@ export function diveRowsQuery(db: Db) {
   return db.select().from(dives).where(liveDives);
 }
 
+/** One live dive's id or nothing: whether there is a logbook, without reading it (`useHasDives`). */
+export function anyDiveQuery(db: Db) {
+  return db.select({ id: dives.id }).from(dives).where(liveDives).limit(1);
+}
+
 /**
  * Raw rows to sorted domain dives, newest first.
  *

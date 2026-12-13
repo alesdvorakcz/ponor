@@ -1,5 +1,6 @@
 import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
+import { RAIL_NARROW_WIDTH, RAIL_WIDTH } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
@@ -348,9 +349,6 @@ export const MAP_DOT = 15;
 export const MAP_COUNT = 21;
 /** A dive centre: a small square carrying the shop glyph. */
 export const MAP_SQUARE = 20;
-
-/** The admin area's rail (#56), in the web app: the left column of its rail-list-item layout. */
-export const ADMIN_RAIL_WIDTH = 220;
 
 /** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
  * wave step's drawing beside its sentence is this size. */
@@ -1376,29 +1374,44 @@ function build(scheme: ColorScheme) {
     wideDetailColumn: {
       flex: 1,
     },
-    // ── The admin area (#56), web only: rail 220 · list 360 · item in the rest, each scrolling on
-    // its own. Grey steps and ink only: §0.1 spends colour on depth, so a selected row is a
-    // step off the ground, never a hue. Top clearance is composed at the call site, as `screen`'s.
-    adminScreen: { ...screenGround, flexDirection: 'row' },
-    adminRail: {
-      width: ADMIN_RAIL_WIDTH,
+    // The root layout's row (#143): the rail, when the window has one, and the pages in the rest.
+    windowRow: { ...screenGround, flexDirection: 'row' },
+    windowPages: { flex: 1 },
+    // ── The two rails: the app's own (`AppRail`, #143) and the admin area's (`AdminRail`, #56), which
+    // draw one column in one hand. Grey steps and ink only: §0.1 spends colour on depth, so the
+    // selected row is a step off the ground, never a hue. Their clearances are the device's and
+    // are composed at the call site, as `screen`'s top is.
+    rail: {
+      width: RAIL_WIDTH,
       borderRightWidth: 1,
       borderRightColor: theme.border,
       paddingHorizontal: 12,
-      paddingBottom: 20,
-      justifyContent: 'space-between',
+      backgroundColor: theme.bg,
     },
-    adminRailHead: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 18, gap: 2 },
-    adminRailTitle: {
+    // The window between 900 and 1,099: glyphs alone, each on a 48 square.
+    railNarrow: { width: RAIL_NARROW_WIDTH, paddingHorizontal: 11 },
+    // The app's name, in the line the page's own title stands in beside it.
+    railBrand: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, marginBottom: 12 },
+    railBrandNarrow: { alignItems: 'center', paddingHorizontal: 0 },
+    // The rows scroll and *New dive* does not: in a low window both are still there to press.
+    railScroll: { flex: 1 },
+    railRowNarrow: { justifyContent: 'center', paddingHorizontal: 0 },
+    railNewDiveNarrow: { paddingHorizontal: 0 },
+    // ── The admin area (#56), web only: rail 220 · list 360 · item in the rest, each scrolling on
+    // its own. Top clearance is composed at the call site, as `screen`'s.
+    adminScreen: { ...screenGround, flexDirection: 'row' },
+    adminRail: { paddingBottom: 20, justifyContent: 'space-between' },
+    railHead: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 18, gap: 2 },
+    railTitle: {
       fontFamily: fonts['sans-bold'],
       fontSize: 16,
       letterSpacing: -0.2,
       color: theme.fg,
     },
     adminRailKicker: clusterLabel,
-    adminRailRows: { gap: 2 },
+    railRows: { gap: 4 },
     // §0.5's 48 dp floor, where the board draws 44.
-    adminRailRow: {
+    railRow: {
       minHeight: 48,
       flexDirection: 'row',
       alignItems: 'center',
@@ -1406,13 +1419,13 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: 12,
       borderRadius: 12,
     },
-    adminRailRowSelected: { backgroundColor: theme.surface },
-    adminRailRowLabel: {
+    railRowSelected: { backgroundColor: theme.surface },
+    railRowLabel: {
       fontFamily: fonts.sans,
       fontSize: 15,
       color: theme.fgMuted,
     },
-    adminRailRowLabelSelected: {
+    railRowLabelSelected: {
       fontFamily: fonts['sans-medium'],
       fontSize: 15,
       color: theme.fg,

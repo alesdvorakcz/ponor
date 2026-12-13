@@ -1,19 +1,26 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Platform, useColorScheme } from 'react-native';
+import { Platform, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthLinks } from '../cloud/AuthLinks';
 import { SyncTriggers } from '../cloud/syncTriggers';
+import { AppRail } from '../components/AppRail';
 import { OpenElsewhere } from '../components/OpenElsewhere';
 import { StartPage } from '../components/StartPage';
 import { useMigrations, useOpenElsewhere } from '../db/client';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { LanguageSync } from '../i18n/LanguageSync';
+import { rootRouter } from '../navigation/rail';
 import { resolveScheme, themeFor } from '../theme/resolve';
+import { makeStyles } from '../theme/styles';
 
 export default function RootLayout() {
   const scheme = resolveScheme(useColorScheme());
   const theme = themeFor(scheme);
+  const styles = makeStyles(scheme);
+  const { rail } = useWindowLayout();
 
   const { success, error } = useMigrations();
   // A second browser tab waits for the first, which holds the logbook (db/client.web.ts, #26), and
@@ -60,12 +67,26 @@ export default function RootLayout() {
           exist until the migrations above have run. */}
       <LanguageSync />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: theme.bg },
-        }}
-      />
+      {/* **The rail stands beside the pages, not among them** (#143): in a wide window the four tabs
+          are a column on the left that no page covers, and the tab navigators hide their own bar
+          (`(tabs)/_layout`). The pages' container is keyed and always here, rail or not, and that
+          is what keeps every screen mounted, and a half-written dive with it, when an iPad turns
+          or a browser window is dragged across the line. It has a safe area of its own, so a page
+          never clears an edge that only the rail touches. */}
+      <View style={styles.windowRow}>
+        {rail !== 'none' && <AppRail key="rail" scheme={scheme} rail={rail} />}
+        <View key="pages" style={styles.windowPages}>
+          <SafeAreaProvider>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: theme.bg },
+              }}
+              UNSTABLE_router={rootRouter}
+            />
+          </SafeAreaProvider>
+        </View>
+      </View>
     </GestureHandlerRootView>
   );
 }

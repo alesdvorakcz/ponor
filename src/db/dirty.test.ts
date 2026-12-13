@@ -330,6 +330,7 @@ const DIVES: Record<keyof typeof divesModule, WritePath> = {
   toDives: { reads: 'Rows to sorted domain dives — a mapper over what a read returned.' },
   getDive: { reads: 'A read.' },
   diveRowsQuery: { reads: 'A query builder for useLiveQuery.' },
+  anyDiveQuery: { reads: 'A query builder for useLiveQuery: one id, or none.' },
   listDives: { reads: 'A read.' },
   pendingDives: { reads: 'The push set — reads the flag, never moves it.' },
 };
