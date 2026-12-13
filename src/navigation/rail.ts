@@ -1,0 +1,106 @@
+import { router, useRootNavigationState, type Stack } from 'expo-router';
+import type { ComponentProps } from 'react';
+
+/**
+ * **What the rail knows about where the diver is, and where a press on it goes** (#143, DESIGN.md
+ * §0.6). `AppRail` stands in the root layout, beside every page, so what it reads is the root
+ * stack: the four tabs at the bottom of it and whatever was opened over them.
+ */
+export type TabName = 'index' | 'map' | 'stats' | 'settings';
+
+const TAB_HREF = { index: '/', map: '/map', stats: '/stats', settings: '/settings' } as const satisfies Record<TabName, string>;
+const isTab = (name: string | undefined): name is TabName => name !== undefined && name in TAB_HREF;
+
+/** One page of the root stack, as far as the rail reads it. */
+export interface RootPage {
+  name: string;
+  state?: { index?: number; routes: readonly { name: string }[] };
+}
+
+const TABS = '(tabs)';
+
+/** The tab a page belongs to when nothing under it says: a link, or a reload in a browser. */
+const FAMILY: Readonly<Record<string, TabName>> = {
+  dive: 'index',
+  search: 'index',
+  pick: 'index',
+  site: 'map',
+  sites: 'map',
+  center: 'map',
+  centers: 'map',
+  regions: 'map',
+  account: 'settings',
+  gear: 'settings',
+  certification: 'settings',
+};
+
+/**
+ * The row the rail marks: **the tab the page was opened from**, so a dive opened off the map is the
+ * Map's. With no tabs under it the first page's own family answers, and a page nobody placed (a
+ * mistyped address) is Dives, the app's front door.
+ */
+export function railTab(pages: readonly RootPage[]): TabName {
+  const tabs = pages.find(({ name }) => name === TABS);
+  if (tabs !== undefined) {
+    const open = tabs.state?.routes[tabs.state.index ?? 0]?.name;
+    return isTab(open) ? open : 'index';
+  }
+  return FAMILY[pages[0]?.name.split('/')[0] ?? ''] ?? 'index';
+}
+
+/** The pages that are filled in rather than read: each ends in an inverted button of its own. */
+const TASKS: readonly RegExp[] = [
+  /\/(new|edit|fill|profile|suggest|report)$/,
+  /^(gear|certification|pick)\//,
+  /^account$/,
+];
+
+/**
+ * Whether *New dive* stands in the rail (§0.6: one inverted button a screen). **Asked of the whole
+ * stack and not of the page on top**: a site's page opened out of the picker ends in *Use this
+ * site*, and a second new dive must not be offered over an unsaved one lying under it. Whether
+ * there is a logbook to add to is `AppRail`'s question.
+ */
+export function railOffersNewDive(pages: readonly RootPage[]): boolean {
+  return !pages.some(({ name }) => TASKS.some((task) => task.test(name)));
+}
+
+/** The admin area has a rail of its own (#56), and this one stays out of it. */
+export function onAdmin(pages: readonly RootPage[]): boolean {
+  return pages[pages.length - 1]?.name === 'admin';
+}
+
+/**
+ * **A press on a row of the rail.** With the tabs on top it is a switch between them. With a page
+ * over them it goes back down to the tabs, which is what makes a half-written dive ask
+ * (`DiveFormScreen`'s guard): `navigate` from there would put a second set of tabs ON TOP of the
+ * form and leave it alive underneath, and `dismissTo` between two tabs does nothing at all. So
+ * each does the half it can (`openTab.test.tsx` runs both against the real router).
+ */
+export function openTab(tab: TabName, pages: readonly RootPage[]): void {
+  if (pages[pages.length - 1]?.name === TABS) router.navigate(TAB_HREF[tab]);
+  else router.dismissTo(TAB_HREF[tab]);
+}
+
+/**
+ * **The root stack's one change to its router: going back to tabs that are not there.** After a
+ * reload or a link a page can be the first one, with no tabs under it, and then the stack's own
+ * answer is to replace the page on top and leave the rest: a half-written dive under an open
+ * picker would stay alive and never ask. Here the whole stack is replaced, in the one action, so
+ * the guard asks once, and a refusal leaves every page where it was.
+ */
+export const rootRouter: NonNullable<ComponentProps<typeof Stack>['UNSTABLE_router']> = (original) => ({
+  getStateForAction(state, action, options) {
+    const { name } = (action.payload ?? {}) as { name?: string };
+    const first = state.routes[0];
+    const lost = action.type === 'POP_TO' && name === TABS && first !== undefined && !state.routes.some((route) => route.name === TABS);
+    return original.getStateForAction(state, lost ? { ...action, target: state.key, source: first.key } : action, options);
+  },
+});
+
+/** The root stack's pages, bottom first. Empty for the render before the router has a state. */
+export function useRootPages(): readonly RootPage[] {
+  // The router's own outermost state holds one route, the root layout's, and its state is the stack.
+  const root = useRootNavigationState() as { routes?: readonly { state?: { routes?: readonly RootPage[] } }[] } | undefined;
+  return root?.routes?.[0]?.state?.routes ?? [];
+}
