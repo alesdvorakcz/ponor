@@ -18,6 +18,7 @@ import { type Dive, type DiveRegion, type DiveSite } from '../domain/types';
 import { setActiveLanguage } from '../i18n';
 import { unnamedSite } from '../format/display';
 import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
+import { countedLogbook } from '../testing/countedLogbook';
 import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { themeFor } from '../theme/resolve';
@@ -203,6 +204,38 @@ it('says what the catalogue knows and how many dives the diver has there', async
     ]),
   );
   expect(textIn(await show())).toContain('CZ · Shore · Fresh · Quarry · 42.0 m · 2 dives');
+});
+
+/**
+ * **The logbook is read once, however many rows are drawn and whatever is typed** (#184). Each row
+ * used to walk the whole logbook, again on every keystroke: with 500 dives paired by name that was
+ * most of the time the list took to answer a letter.
+ */
+it('reads the logbook once for all its rows, and not again as the diver types', async () => {
+  mockUseDiveSites.mockReturnValue(catalogueState(Array.from({ length: 8 }, (_, i) => rock({ name: `Reef ${i}` }))));
+  const { dives, reads } = countedLogbook('site', 20);
+  mockUseDives.mockReturnValue(divesState(dives));
+  const t = await show();
+  expect(rowNames(t)).toHaveLength(8);
+  expect(reads()).toBe(20);
+
+  await type(t, 'r');
+  await type(t, 're');
+  expect(rowNames(t)).toHaveLength(8);
+  expect(reads()).toBe(20);
+});
+
+// A changed logbook arrives as a new array, and the counts must be that one's.
+it('counts a dive logged or synced while the directory is open', async () => {
+  mockUseDiveSites.mockReturnValue(catalogueState([rock({ id: 's-kot', name: 'Kotelna', country: 'CZ' })]));
+  const first = dive({ siteId: 's-kot' });
+  mockUseDives.mockReturnValue(divesState([first]));
+  const t = await show();
+  expect(textIn(t)).toContain('CZ · 1 dive');
+
+  mockUseDives.mockReturnValue(divesState([dive({ siteName: 'kotelna' }), first]));
+  await t.rerender(<DiveSitesScreen />);
+  expect(textIn(t)).toContain('CZ · 2 dives');
 });
 
 it('reads the row in the diver’s own units', async () => {

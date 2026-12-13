@@ -68,9 +68,9 @@ export type DiveSitePair = Pick<Dive, 'siteId' | 'siteName'>;
 /**
  * Whether one dive was at one site — `diveBelongsToCatalogueRow` asked of §6's site pair.
  *
- * Exported for `isDiveWithCenter`'s reason: "how many of my dives are here" is asked of a whole
- * catalogue at once by the sites directory, where calling `divesAtSite` per site would walk the
- * logbook once per rock.
+ * Exported for `isDiveWithCenter`'s reason: its suite asks the rule of one pair at a time. No screen
+ * calls it. A site's own page asks `divesAtSite`, and a caller with many sites in front of it asks
+ * `siteDiveLookup`, since this asked per row would walk the logbook once per rock.
  */
 export function isDiveAtSite(dive: DiveSitePair | null | undefined, site: SiteIdentity): boolean {
   return diveBelongsToCatalogueRow(dive ? sitePairingOf(dive) : null, site);
@@ -83,8 +83,9 @@ function sitePairingOf(dive: DiveSitePair): DiveCataloguePairing {
 
 /**
  * The logbook sorted once by its site pair (`catalogueDiveLookup`, #36), for a caller that asks
- * of many sites at once which dives are each one's — the site picker, per keystroke. A site's
- * dives are then `divesOfRow(lookup, site)`: `divesAtSite`'s answer, in its order.
+ * of many sites at once which dives are each one's — the site picker and the sites directory
+ * (#184), per keystroke. A site's dives are then `divesOfRow(lookup, site)`: `divesAtSite`'s
+ * answer, in its order.
  */
 export function siteDiveLookup<T extends DiveSitePair>(dives: readonly T[]): CatalogueDiveLookup<T> {
   return catalogueDiveLookup(dives, sitePairingOf);

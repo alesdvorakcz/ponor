@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,8 @@ import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { searchCenters } from '../cloud/searchCenters';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
-import { isDiveWithCenter } from '../domain/centerDives';
+import { divesOfRow } from '../domain/catalogueDives';
+import { centerDiveLookup } from '../domain/centerDives';
 import { catalogueUnreadable } from '../domain/logbook';
 import { type PlaceViewer } from '../domain/placeState';
 import { browseCatalogue } from '../domain/search';
@@ -84,6 +85,10 @@ export default function DiveCentersScreen() {
 
   const shown = browseCatalogue(catalogue.centers, query);
 
+  // Each row's dives from one pass over the logbook (#184), kept while the diver types — the sites
+  // directory's reason.
+  const diveLookup = useMemo(() => centerDiveLookup(dives), [dives]);
+
   const close: readonly CapsuleAction[] = [
     { key: 'close-centers', symbol: CLOSE_CENTERS_GLYPH, label: t('centre.close'), onPress: backToMap },
   ];
@@ -141,7 +146,7 @@ export default function DiveCentersScreen() {
         renderItem={({ item }) => (
           <CenterRow
             center={item}
-            dives={dives.reduce((count, dive) => count + (isDiveWithCenter(dive, item) ? 1 : 0), 0)}
+            dives={divesOfRow(diveLookup, item).length}
             viewer={viewer}
             styles={styles}
           />
