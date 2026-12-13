@@ -4,6 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { createPortal } from 'react-dom';
 import { Text, View } from 'react-native';
 
+import { clearOf } from '../domain/mapFocus';
 import { markAtPress, type MapSize } from '../domain/mapLabels';
 import { t } from '../i18n';
 import { normaliseLongitude, settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
@@ -109,7 +110,7 @@ const PRESS_SLOP = 4;
  *  · **Points of interest are hidden**, as the phone hides Apple's (`showsPointsOfInterests`).
  */
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin },
+  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -120,7 +121,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   const [canDraw] = useState(drawsWebGL2);
   const [camera, setCamera] = useState<MapRegion>(region);
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
-  const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size);
+  const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size, centresWait);
 
   /**
    * **What the map's own listeners read**, kept current every render. MapLibre's listeners are
@@ -133,14 +134,21 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
 
   useImperativeHandle(
     handle,
-    () => ({
-      moveTo: (to) => {
+    () => {
+      const moveTo = (to: MapRegion) => {
         // The names are placed against where the camera is going, at once — the map's own report
         // arrives only when the flight ends, as on the phone (issue #84).
         setCamera(to);
         map?.fitBounds(boundsOf(to), { padding: 0, duration: REFIT_MS });
-      },
-    }),
+      };
+      return {
+        moveTo,
+        reveal: (point, covered) => {
+          const to = clearOf(point, latest.current.camera, latest.current.size, covered);
+          if (to !== null) moveTo(to);
+        },
+      };
+    },
     [map],
   );
 

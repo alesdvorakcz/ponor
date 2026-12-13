@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { Text, useWindowDimensions, View } from 'react-native';
 
-import { halfOverlap, inDrawnArea, stepLadderFor, zoomStep } from '../domain/mapDrawn';
+import { CENTRES_FROM_STEP, halfOverlap, inDrawnArea, stepLadderFor, zoomStep } from '../domain/mapDrawn';
+import { type Covered } from '../domain/mapFocus';
 import { estimateLabelWidth, placeLabels, projectPoint, type LabelSide, type MapSize } from '../domain/mapLabels';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import {
@@ -147,6 +148,9 @@ export interface DiveMapProps {
   onPressMap?: (point: MapPoint) => void;
   /** **The dropped pin** (#30), its tip on this point; none when null or absent. */
   pin?: MapPoint | null;
+  /** **Whether the centres wait for a closer zoom** (#158, `CENTRES_FROM_STEP`): the Map tab's, while
+   * its sites are on. A picker's map shows what it is asked to pick, at any zoom. */
+  centresWait?: boolean;
 }
 
 /**
@@ -169,6 +173,12 @@ export interface DiveMapHandle {
    * domain/mapSites.ts, which owns the rule and the judgement in it); this carries it out.
    */
   moveTo: (region: MapRegion) => void;
+  /**
+   * Move just enough that a place stands clear of what covers the map's bottom, and not at all when it
+   * does (#158, `clearOf`). A verb of its own rather than a region from the screen, because only the
+   * map knows how big it is and where the camera rests this moment.
+   */
+  reveal: (point: MapPoint, covered: Covered) => void;
 }
 
 /**
@@ -271,7 +281,13 @@ export const REFIT_MS = 400;
  * test lays it out. The window stands in for the size until then, for the thinning only: the map
  * runs edge to edge, so it is near enough.
  */
-export function useMarkLayout(marks: readonly MapMark[], selected: MapMarkRef | null, camera: MapRegion, size: MapSize) {
+export function useMarkLayout(
+  marks: readonly MapMark[],
+  selected: MapMarkRef | null,
+  camera: MapRegion,
+  size: MapSize,
+  centresWait = false,
+) {
   const window = useWindowDimensions();
   /**
    * **The zoom each mark is first drawn at** (issue #113, domain/mapDrawn.ts), for the whole set in
@@ -298,10 +314,15 @@ export function useMarkLayout(marks: readonly MapMark[], selected: MapMarkRef | 
   const drawn = useMemo(() => {
     const near = inDrawnArea(camera, size);
     const step = zoomStep(camera, size.width > 0 && size.height > 0 ? size : { width: window.width, height: window.height });
+    // The centres hold back by themselves, after the ladder: they take the room the sites leave
+    // (`THINNING_ORDER`), so leaving them out frees none and changes no other mark.
+    const waits = (mark: MapMark) => centresWait && mark.kind === 'centers' && step < CENTRES_FROM_STEP;
     return marks.filter(
-      (mark) => isChosen(mark, selected) || (near(mark.point) && ladder.drawnAt(`${mark.kind}:${mark.key}`, step)),
+      (mark) =>
+        isChosen(mark, selected) ||
+        (near(mark.point) && !waits(mark) && ladder.drawnAt(`${mark.kind}:${mark.key}`, step)),
     );
-  }, [marks, selected, camera, size, window.width, window.height, ladder]);
+  }, [marks, selected, camera, size, window.width, window.height, ladder, centresWait]);
   const candidates = useMemo(
     () =>
       drawn.map((mark) => {

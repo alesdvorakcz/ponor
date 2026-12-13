@@ -1,5 +1,6 @@
 import { dive } from './diveFixture';
-import { focusRegion, focusTarget, type FocusSources } from './mapFocus';
+import { clearOf, focusRegion, focusTarget, type FocusSources } from './mapFocus';
+import { projectPoint } from './mapLabels';
 import { groupDivesByPlace, regionContains, sitesWithoutYourMark } from './mapSites';
 import { type DiveCenter, type DiveSite } from './types';
 
@@ -265,5 +266,57 @@ describe('focusRegion', () => {
     const region = focusRegion({ latitude: -89.999, longitude: 0 }, true);
     expect(region.latitude).toBeGreaterThanOrEqual(-90);
     expect(region.latitude).toBe(-90);
+  });
+});
+
+/**
+ * **A pressed mark comes out from under the sheet it opened** (#158). Every claim is read through
+ * `projectPoint`, the same projection the names are placed with: where the mark stands on the map
+ * afterwards, not which numbers the region holds.
+ */
+describe('clearOf', () => {
+  const SIZE = { width: 393, height: 691 };
+  const CAMERA = { latitude: 43, longitude: 16, latitudeDelta: 0.25, longitudeDelta: 0.2 };
+  /** The phone's sheet: the whole width, 300 up from the map's bottom edge. */
+  const SHEET = { height: 300, left: 0, right: 393 };
+  const LOW = { latitude: 42.9, longitude: 16.03 };
+
+  it('moves nothing for a mark that already stands clear', () => {
+    expect(projectPoint({ latitude: 43.02, longitude: 16 }, CAMERA, SIZE).y).toBeLessThan(345);
+    expect(clearOf({ latitude: 43.02, longitude: 16 }, CAMERA, SIZE, SHEET)).toBeNull();
+  });
+
+  it('brings a covered mark just clear, and moves the map straight up', () => {
+    const before = projectPoint(LOW, CAMERA, SIZE);
+    expect(before.y).toBeGreaterThan(691 - 300);
+    const moved = clearOf(LOW, CAMERA, SIZE, SHEET);
+    if (moved === null) throw new Error('clearOf moved nothing');
+    const after = projectPoint(LOW, moved, SIZE);
+    expect(after.y).toBeCloseTo(691 - 300 - 44, 0);
+    expect(after.x).toBeCloseTo(before.x, 6);
+    expect(moved.longitudeDelta).toBe(CAMERA.longitudeDelta);
+  });
+
+  it('counts a mark whose halo is under the sheet as covered', () => {
+    const edge = { latitude: 42.991, longitude: 16 };
+    const y = projectPoint(edge, CAMERA, SIZE).y;
+    expect(y).toBeLessThan(391);
+    expect(y).toBeGreaterThan(391 - 44);
+    expect(clearOf(edge, CAMERA, SIZE, SHEET)).not.toBeNull();
+  });
+
+  it('leaves a mark beside a card alone, and frees one behind it', () => {
+    const wide = { width: 1060, height: 690 };
+    const camera = { latitude: 43, longitude: 16, latitudeDelta: 0.3, longitudeDelta: 0.6 };
+    const card = { height: 324, left: 24, right: 396 };
+    expect(clearOf({ latitude: 42.9, longitude: 16.1 }, camera, wide, card)).toBeNull();
+    const behind = { latitude: 42.9, longitude: 15.85 };
+    const moved = clearOf(behind, camera, wide, card);
+    if (moved === null) throw new Error('clearOf moved nothing');
+    expect(projectPoint(behind, moved, wide).y).toBeLessThan(690 - 324 - 40);
+  });
+
+  it('says nothing about a map that has not been laid out', () => {
+    expect(clearOf(LOW, CAMERA, { width: 0, height: 0 }, SHEET)).toBeNull();
   });
 });

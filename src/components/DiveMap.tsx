@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import MapView, { Marker } from 'react-native-maps';
 import { Platform, View } from 'react-native';
 
+import { clearOf } from '../domain/mapFocus';
 import { markAtPress, type LabelSide, type MapSize } from '../domain/mapLabels';
 import { settledRegion, type MapRegion } from '../domain/mapSites';
 import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
@@ -158,7 +159,7 @@ export {
 const MARK_ANCHOR = { x: 0.5, y: 0.5 } as const;
 
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin },
+  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -180,18 +181,6 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   const map = useRef<MapView | null>(null);
   // Where the camera is, for placing the names beside the marks (issue #84; see `sides` below).
   const [camera, setCamera] = useState<MapRegion>(region);
-  useImperativeHandle(
-    handle,
-    () => ({
-      moveTo: (to) => {
-        // The names are placed against where the camera is going, at once — the map's own report
-        // arrives only when the flight ends (issue #84).
-        setCamera(to);
-        map.current?.animateToRegion(to, REFIT_MS);
-      },
-    }),
-    [],
-  );
   /**
    * **Where the map opened, handed to the caller once.**
    *
@@ -220,9 +209,28 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * what a mocked map (no layout at all) shows until a test lays it out.
    */
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
+  useImperativeHandle(
+    handle,
+    () => {
+      const moveTo = (to: MapRegion) => {
+        // The names are placed against where the camera is going, at once — the map's own report
+        // arrives only when the flight ends (issue #84).
+        setCamera(to);
+        map.current?.animateToRegion(to, REFIT_MS);
+      };
+      return {
+        moveTo,
+        reveal: (point, covered) => {
+          const to = clearOf(point, camera, size, covered);
+          if (to !== null) moveTo(to);
+        },
+      };
+    },
+    [camera, size],
+  );
   // Which marks are drawn, and which side each name goes (`useMarkLayout`, mapMarks.tsx: #113's
   // thinning and #84's names, the same on the browser's map).
-  const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size);
+  const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size, centresWait);
   return (
     <MapView
       ref={map}

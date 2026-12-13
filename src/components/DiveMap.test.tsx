@@ -917,6 +917,55 @@ it('gives a site the room before a centre', async () => {
   expect(markers(t).map((m) => m.props.accessibilityLabel as unknown)).toEqual([SITE.label]);
 });
 
+/**
+ * **Centres wait for a closer zoom while the sites are on** (#158, the owner's pick 1 B): zoomed out
+ * the map says where to dive, and a shop is the next question. The step is the thinning's own
+ * (`CENTRES_FROM_STEP`), so a wide window and a phone hold them back at the same density.
+ */
+const settle = (t: RenderResult, region: MapRegion) =>
+  act(async () => {
+    (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(region, {});
+  });
+const COUNTRY: MapRegion = { latitude: 43, longitude: 16, latitudeDelta: 12, longitudeDelta: 12 };
+const COAST: MapRegion = { latitude: 44.5, longitude: 18, latitudeDelta: 1, longitudeDelta: 1 };
+/** Far enough from the site that only the wait can keep it off the map, never the crowding. */
+const SHOP: MapMark = { ...CENTRE, point: { latitude: 44.5, longitude: 18 } };
+
+it('holds the centres back zoomed out, and draws them closer in', async () => {
+  const t = await draw({ region: COUNTRY, marks: [SITE_HERE, SHOP], centresWait: true });
+  expect(markers(t).map((m) => m.props.accessibilityLabel as unknown)).toEqual([SITE.label]);
+  await settle(t, COAST);
+  expect(markers(t).map((m) => m.props.accessibilityLabel as unknown)).toEqual([CENTRE.label]);
+});
+
+it('draws the centres at every zoom on a map that does not hold them back', async () => {
+  const t = await draw({ region: COUNTRY, marks: [SHOP] });
+  expect(markers(t)).toHaveLength(1);
+});
+
+it('draws a chosen centre at any zoom', async () => {
+  const t = await draw({ region: COUNTRY, marks: [SITE_HERE, SHOP], centresWait: true, selected: { kind: 'centers', key: SHOP.key } });
+  expect(markers(t)).toHaveLength(2);
+});
+
+/** **A pressed mark comes out from under its sheet** (#158): the rule is `clearOf`'s
+ * (domain/mapFocus.ts); this pins that the map asks it about where it is and how big it is. */
+it('moves only for a mark its sheet covers', async () => {
+  const handle = createRef<DiveMapHandle>();
+  const t = await render(
+    <DiveMap ref={handle} scheme="light" region={REGION} onRegionSettled={() => {}} marks={MARKS} selected={null} onSelect={() => {}} showsUserLocation={false} />,
+  );
+  await act(async () => {
+    (mapView(t).props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 400, height: 700 } } });
+  });
+  const sheet = { height: 300, left: 0, right: 400 };
+  await act(async () => handle.current?.reveal({ latitude: 43.6, longitude: 16.4 }, sheet));
+  expect(cameraOf(t)).toBe(REGION);
+  await act(async () => handle.current?.reveal({ latitude: 43.3, longitude: 16.4 }, sheet));
+  expect(cameraOf(t).latitude).toBeLessThan(REGION.latitude);
+  expect(cameraOf(t).longitude).toBe(REGION.longitude);
+});
+
 it('draws your own places at every zoom, however crowded', async () => {
   const mine = (key: string, d: number) => ({ ...MARKS[0]!, key, point: { latitude: 43, longitude: 16 + d } }) as MapMark;
   const t = await draw({ region: ZOOMED_OUT, marks: [SITE_HERE, mine('site:a', 0.0005), mine('site:b', 0.001)] });

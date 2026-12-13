@@ -1641,8 +1641,8 @@ describe('formatSiteFacts', () => {
 
 // The one line about a place on the Map's sheets (#158): where it is, how deep and what it is.
 describe('formatSiteGlance', () => {
-  const zenobia = { country: 'CY', minDepthM: 16, maxDepthM: 42, siteTypes: ['wreck'], entry: ['boat'], ...UNMARKED };
-  const bare = { country: null, minDepthM: null, maxDepthM: null, siteTypes: [], entry: [], ...UNMARKED };
+  const zenobia: Parameters<typeof formatSiteGlance>[0] = { country: 'CY', minDepthM: 16, maxDepthM: 42, siteTypes: ['wreck'], entry: ['boat'], ...UNMARKED };
+  const bare: Parameters<typeof formatSiteGlance>[0] = { country: null, minDepthM: null, maxDepthM: null, siteTypes: [], entry: [], ...UNMARKED };
 
   it('says the country by name, the depth, the types and the ways in', () => {
     expect(formatSiteGlance(zenobia, 'metric', VIEWER)).toBe('Cyprus · 16–42 m · Wreck · Boat');

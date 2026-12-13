@@ -1,3 +1,4 @@
+import { latitudeOf, mercatorY, projectPoint, type MapSize } from './mapLabels';
 import { groupDivesByPlace, pointOf, regionFor, type MapPoint, type MapRegion } from './mapSites';
 import { catalogueSiteIdentity } from './siteIdentity';
 import { type Dive, type DiveCenter, type DiveSite } from './types';
@@ -175,4 +176,34 @@ export function focusRegion(point: MapPoint, opensSheet: boolean): MapRegion {
   // centre below −90°, which MapKit rejects as an invalid region rather than clamping. At the pole
   // itself the region is `regionFor`'s own for that point, as on the Map tab.
   return { ...framed, latitude: Math.max(-90, framed.latitude - framed.latitudeDelta * SHEET_CLEARANCE) };
+}
+
+/** What stands over the bottom of a map: how far it reaches up from the map's bottom edge, and
+ * between which two points across. The phone's sheet is the whole width; a wide window's card is not. */
+export interface Covered {
+  height: number;
+  left: number;
+  right: number;
+}
+
+/** How far above the cover a mark's middle is put, in points: its halo, and air. */
+const CLEARANCE = 44;
+
+/**
+ * **Where the camera goes so that a place stands clear of the sheet it opened** (#158), or null when it
+ * already does. The map moves straight up and no further than it must: the diver pressed a mark they
+ * could see, so the map around it should stay the map they were reading.
+ */
+export function clearOf(point: MapPoint, camera: MapRegion, size: MapSize, covered: Covered): MapRegion | null {
+  if (size.width <= 0 || size.height <= 0) return null;
+  const at = projectPoint(point, camera, size);
+  const top = size.height - covered.height - CLEARANCE;
+  if (at.y <= top) return null;
+  if (at.x < covered.left - CLEARANCE / 2 || at.x > covered.right + CLEARANCE / 2) return null;
+  // One scale serves both axes (`projectPoint`), so a degree of longitude measures it.
+  const degree = projectPoint({ latitude: camera.latitude, longitude: camera.longitude + 1 }, camera, size).x - size.width / 2;
+  const latitude = latitudeOf(mercatorY(camera.latitude) - ((at.y - top) / degree) * (Math.PI / 180));
+  // The same stretch of map is fewer degrees of latitude nearer a pole.
+  const cosine = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
+  return { ...camera, latitude, latitudeDelta: camera.latitudeDelta * (cosine(latitude) / cosine(camera.latitude)) };
 }

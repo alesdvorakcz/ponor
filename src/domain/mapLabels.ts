@@ -106,6 +106,11 @@ export function mercatorY(latitude: number): number {
   return Math.log(Math.tan(Math.PI / 4 + radians / 2));
 }
 
+/** The latitude a Web Mercator y stands for: `mercatorY` the other way. */
+export function latitudeOf(y: number): number {
+  return ((2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180) / Math.PI;
+}
+
 /**
  * **Where a coordinate lands on the map, in points from its top-left corner**, for a camera
  * settled on `region`.
