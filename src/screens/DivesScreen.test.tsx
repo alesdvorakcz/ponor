@@ -124,10 +124,20 @@ jest.mock('../domain/unfinished', () => {
 // and Jest mocks a module once per test FILE regardless of which file under test does the
 // importing. `router` doubles as this screen's own real navigation call for the narrow
 // layout (`openDive`/`logDive`).
+const mockTabPress = new Set<() => void>();
+const mockNavigation = {
+  isFocused: jest.fn(() => true),
+  addListener: jest.fn((event: string, heard: () => void) => {
+    if (event === 'tabPress') mockTabPress.add(heard);
+    return () => mockTabPress.delete(heard);
+  }),
+};
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
   useLocalSearchParams: jest.fn(),
   useIsFocused: jest.fn(() => true),
+  // The navigator's own bar, under 600: it tells the screen of every press on its tab.
+  useNavigation: jest.fn(() => mockNavigation),
 }));
 
 // Adapted from the brief's react-test-renderer-shaped example to the API the installed
@@ -1980,6 +1990,23 @@ describe('the dive beside the list (#143)', () => {
       expect(openNumber(t)).toBe('#2');
       await act(async () => pressedAgain('index'));
       expect(openNumber(t)).toBeNull();
+    });
+
+    // A window dragged down to a phone's width has the navigator's own bar again, which the rail knows
+    // nothing of (review of PR #172).
+    it('and on a press on it in the bar, where that is what there is', async () => {
+      const t = await render(<DivesScreen />);
+      await fireEvent.press(findRow(t, 2));
+      wide(false);
+      await t.rerender(<DivesScreen />);
+      const press = () => act(async () => mockTabPress.forEach((heard) => heard()));
+      // From another tab it only brings this one, as it was left.
+      mockNavigation.isFocused.mockReturnValueOnce(false);
+      await press();
+      expect(openNumber(t)).toBe('#2');
+      await press();
+      expect(openNumber(t)).toBeNull();
+      expect(mockTabPress.size).toBe(0);
     });
 
     it('has the same dive open when it turns back', async () => {

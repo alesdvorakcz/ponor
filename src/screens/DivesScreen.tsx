@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, useNavigation } from 'expo-router';
 import { Pressable, SectionList, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -877,11 +877,17 @@ export default function DivesScreen() {
   );
 }
 
+/** The tab navigator as this screen hears it: both bars, the native and the browser's, say `tabPress`. */
+interface TabPresses {
+  isFocused: () => boolean;
+  addListener: (event: 'tabPress', heard: () => void) => () => void;
+}
+
 /**
  * **The ways back from a dive that covers the list, besides *‹ Back*** (#143). The dive is this screen's
  * own state and not a page, so nobody else knows of it: the router would answer Android's Back by
- * leaving for the tab before, or leaving Ponor, and a press in the rail on the tab that is open by
- * doing nothing.
+ * leaving for the tab before, or leaving Ponor, and a press on the tab that is open by doing nothing,
+ * in the rail as in the navigator's own bar, which a window dragged down to a phone's width has again.
  *
  * Back only while Dives is the page on screen: the tab stays mounted under the others and under every
  * page opened over it, and a Back pressed there belongs to them. Esc is not a way out here: the dive is
@@ -900,6 +906,15 @@ function BackToList({ setChosen }: { setChosen: (chosen: null) => void }) {
         if (tab === 'index') back();
       }),
     [back],
+  );
+  const navigation = useNavigation<TabPresses>();
+  useEffect(
+    () =>
+      // Said before the navigator moves, so a press that only brings this tab from another finds it away.
+      navigation.addListener('tabPress', () => {
+        if (navigation.isFocused()) back();
+      }),
+    [navigation, back],
   );
   return null;
 }
