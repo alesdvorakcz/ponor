@@ -78,17 +78,17 @@ All drawing tools live in the main checkout's git-ignored `.superpowers/kept/iss
 - [x] 14: the imported dive as built, with the RMV trace and the scrub readout.
 - [x] 21: Settings as a guest and signed in, as built.
 - [x] 13: Stats, all time and one year. 19 and 20: the account, with the ring while it signs in.
-- [ ] The round: published 13 Dec, waiting for the owner's look.
+- [x] The round: published 13 Dec. The owner had nothing against it, and Settings' headings went to #163.
 
 ### Task 5: Flows (01, 02, 03 and 05)
 
-- [ ] Replace the stale steps with the frames drawn in tasks 1–4. Flow 02 starts from Settings › Data import.
-- [ ] Mark 01's step 5, 03's filters and all of 04 *not v1*.
-- [ ] The round.
+- [x] Every step redrawn from the app, with new renders for the Dives list, the import, *Add profile*, a buddy and places never dived. Flow 02 starts from Settings › Data import; pairing is #100, dashed.
+- [x] 01's step 5 is the buddy row as built. 03's filters and all of 04 are marked *not v1*.
+- [ ] The round: published 13 Dec, waiting for the owner's look.
 
 ### Task 6: Notes, marks, headers and the overview
 
-- [ ] Note lines on 01, 02 and 18. The tab bar note on the overview.
+- [ ] 01 and 02 redrawn too (the Dives renders exist since task 5), a note line on 18. The tab bar note on the overview.
 - [ ] *Not v1* marks on 07, 08, 11 and 15–17, and on the overview's cards B, C and E.
 - [ ] The false sentences the spec lists: b30, b5, the headers of C and G, card B's title, c39b.
 - [ ] Re-run the audit against the published pages: every strip is current, marked, or a target with its issue.
