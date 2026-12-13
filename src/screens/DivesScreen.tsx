@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import { DayStrip } from '../components/DayStrip';
+import { coveredProps } from '../components/covered';
 import { DiveRow } from '../components/DiveRow';
 import { EmptyState } from '../components/EmptyState';
 import { applyReorder, createReorderGate, ReorderControls, type ReorderGate } from '../components/ReorderControls';
@@ -841,15 +842,12 @@ export default function DivesScreen() {
       {/* The list composes the top inset itself, exactly as `root` does above and as the dive beside
           it does — one per column, so the two line up by construction and neither stacks under the
           other (theme/styles.ts, `wideListColumn`). Under a dive it is laid out as ever and reachable
-          by nobody. */}
+          by nobody (`coveredProps`). */}
       <View
         key="list"
         testID="dives-list"
         style={[wide ? styles.wideListColumn : styles.listAlone, { paddingTop: screenTopInset(insets.top) }]}
-        pointerEvents={covered ? 'none' : 'auto'}
-        accessibilityElementsHidden={covered}
-        importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
-        aria-hidden={covered}
+        {...coveredProps(covered)}
       >
         {listPane}
       </View>

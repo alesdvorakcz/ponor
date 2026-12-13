@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { useEffect } from 'react';
 import { Text, useWindowDimensions } from 'react-native';
 
@@ -6,9 +6,15 @@ import { AppWindow } from './AppWindow';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaProvider: ({ children }: { children: unknown }) => children }));
+let mockCover: (covered: boolean) => void = () => {};
 jest.mock('./AppRail', () => {
   const { Text: MockText } = jest.requireActual('react-native');
-  return { AppRail: ({ rail, foldable }: { rail: string; foldable: boolean }) => <MockText>{`rail ${rail} ${String(foldable)}`}</MockText> };
+  return {
+    AppRail: ({ rail, foldable, onCover }: { rail: string; foldable: boolean; onCover: (covered: boolean) => void }) => {
+      mockCover = onCover;
+      return <MockText>{`rail ${rail} ${String(foldable)}`}</MockText>;
+    },
+  };
 });
 
 const size = (width: number, height: number) =>
@@ -64,6 +70,19 @@ describe('the window (#143)', () => {
     size(500, 1210);
     await t.rerender(app());
     expect(screen.queryByText(/^rail/)).toBeNull();
+    expect([mounted.mock.calls.length, unmounted.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  // The drawer lies over them: the Tab key and a screen reader must not go on reading underneath.
+  it('takes the pages out of reach while the rail lies over them, and keeps them', async () => {
+    size(834, 1210);
+    await render(app());
+    const pages = () => screen.getByTestId('app-pages', { includeHiddenElements: true });
+    expect(pages().props.inert).toBeUndefined();
+    await act(async () => mockCover(true));
+    expect(pages().props.inert).toBe(true);
+    await act(async () => mockCover(false));
+    expect(pages().props.inert).toBeUndefined();
     expect([mounted.mock.calls.length, unmounted.mock.calls.length]).toEqual([1, 0]);
   });
 

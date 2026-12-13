@@ -22,6 +22,7 @@ jest.mock('expo-router', () => ({
 jest.mock('../db/useHasDives', () => ({ useHasDives: jest.fn() }));
 jest.mock('expo-symbols', () => ({ SymbolView: jest.fn(() => null) }));
 const mockToggle = jest.fn();
+const mockCover = jest.fn();
 const mockInsets = jest.fn();
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: (options: unknown) => mockInsets(options) }));
 
@@ -36,7 +37,7 @@ function at(open: 'index' | 'map' | 'stats' | 'settings', ...pages: string[]) {
 const hasDives = (answer: boolean | undefined) => (useHasDives as jest.Mock).mockReturnValue(answer);
 const railed = (width: 'narrow' | 'full' = 'full', foldable = true) => (
   <RailFoldContext.Provider value={{ folded: width === 'narrow' && foldable, toggle: mockToggle }}>
-    <AppRail scheme="dark" rail={width} foldable={foldable} />
+    <AppRail scheme="dark" rail={width} foldable={foldable} onCover={mockCover} />
   </RailFoldContext.Provider>
 );
 const rail = (width?: 'narrow' | 'full', foldable?: boolean) => render(railed(width, foldable));
@@ -259,6 +260,26 @@ describe('the drawer', () => {
     await fireEvent.press(control('Expand the menu')!);
     await fireEvent.press(screen.getByRole('tab', { name: 'Dives' }));
     expect(opened()).toBe(false);
+  });
+
+  // The page is the window's to take out of reach (`AppWindow`).
+  it('says while it lies over the page, and no longer', async () => {
+    const t = await open();
+    expect(mockCover).toHaveBeenLastCalledWith(true);
+    await fireEvent.press(control('Collapse the menu')!);
+    expect(mockCover).toHaveBeenLastCalledWith(false);
+    await fireEvent.press(control('Expand the menu')!);
+    expect(mockCover).toHaveBeenLastCalledWith(true);
+    // A browser's Back can bring the admin area, where this rail is not drawn and nothing could fold it.
+    at('settings', 'admin');
+    await act(async () => t.rerender(railed('narrow', false)));
+    expect(mockCover).toHaveBeenLastCalledWith(false);
+  });
+
+  it('and not when it is gone with the window’s width', async () => {
+    const t = await open();
+    await t.unmount();
+    expect(mockCover).toHaveBeenLastCalledWith(false);
   });
 
   it('folds once New dive is pressed', async () => {

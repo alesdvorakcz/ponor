@@ -1891,9 +1891,13 @@ describe('the dive beside the list (#143)', () => {
       const t = await render(<DivesScreen />);
       await fireEvent.press(findRow(t, 2));
       expect(t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Go back')).toHaveLength(0);
+      const list = () => t.root!.queryAll((n) => n.props?.testID === 'dives-list')[0]!;
+      expect(list().props.inert).toBeUndefined();
       wide(false);
       await t.rerender(<DivesScreen />);
       expect(openNumber(t)).toBe('#2');
+      // The rows are still laid out under it, and the Tab key must not walk them.
+      expect(list().props.inert).toBe(true);
       const [back] = t.root!.queryAll((n) => n.props?.accessibilityLabel === 'Go back' && n.props?.accessibilityRole === 'button');
       await fireEvent.press(back!);
       expect(openNumber(t)).toBeNull();

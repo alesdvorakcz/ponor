@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -7,6 +7,7 @@ import { canFoldRail, windowLayout } from '../hooks/useWideLayout';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { AppRail } from './AppRail';
+import { coveredProps } from './covered';
 
 interface AppWindowProps {
   scheme: ColorScheme;
@@ -28,10 +29,12 @@ export function AppWindow({ scheme, children }: AppWindowProps) {
   const styles = makeStyles(scheme);
   const { width } = useWindowDimensions();
   const layout = windowLayout(width, useRailFold().folded);
+  // The rail opened over the pages, where it has no room beside them.
+  const [covered, setCovered] = useState(false);
   return (
     <View style={styles.windowRow}>
-      {layout.rail !== 'none' && <AppRail key="rail" scheme={scheme} rail={layout.rail} foldable={canFoldRail(width)} />}
-      <View key="pages" style={styles.windowPages}>
+      {layout.rail !== 'none' && <AppRail key="rail" scheme={scheme} rail={layout.rail} foldable={canFoldRail(width)} onCover={setCovered} />}
+      <View key="pages" testID="app-pages" style={styles.windowPages} {...coveredProps(covered)}>
         <SafeAreaProvider>{children}</SafeAreaProvider>
       </View>
     </View>

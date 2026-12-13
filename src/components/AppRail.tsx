@@ -34,6 +34,8 @@ export interface AppRailProps {
    * is the diver's lasting choice; without the room the whole rail is a drawer over the page.
    */
   foldable: boolean;
+  /** Whether the rail lies over the pages now: they are the window's to take out of reach (`AppWindow`). */
+  onCover: (covered: boolean) => void;
 }
 
 /**
@@ -52,7 +54,7 @@ export interface AppRailProps {
  * upright is, the whole rail is a *drawer*: it opens over the page, which does not move, and folds
  * itself once a row or *New dive* is pressed, or on any way out a sheet has.
  */
-export function AppRail({ scheme, rail, foldable }: AppRailProps) {
+export function AppRail({ scheme, rail, foldable, onCover }: AppRailProps) {
   useT();
   const styles = makeStyles(scheme);
   const theme = themeFor(scheme);
@@ -83,7 +85,15 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
   useEffect(() => {
     pushed.current = false;
   }, [pages]);
-  if (onAdmin(pages)) return null;
+  // Said as no the moment the rail is not drawn at all, or a page would stay out of reach with nothing on
+  // screen to fold: a browser's Back can bring the admin area, and a window can become a phone's.
+  const admin = onAdmin(pages);
+  const covers = drawer && !admin;
+  useEffect(() => {
+    onCover(covers);
+    return () => onCover(false);
+  }, [covers, onCover]);
+  if (admin) return null;
 
   // On its way between the two the rail is the whole one, squeezed: its words are there to fade.
   const narrow = !whole && !moving;
