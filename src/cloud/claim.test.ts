@@ -1,4 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { eq } from 'drizzle-orm';
 
 import { createCertification } from '../db/certifications';
@@ -6,7 +5,7 @@ import { createDive, listDives, updateDive } from '../db/dives';
 import { dives, syncState } from '../db/schema';
 import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
-import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
 import { claimLogbook, eraseLocalLogbook } from './claim';
 import { queueReport } from '../db/reportQueue';
 import { countUnsyncedRows, pullChanges, pushPendingRows, syncNow } from './sync';
@@ -25,12 +24,12 @@ const PETR = { id: '22222222-2222-7222-8222-222222222222', email: 'petr@example.
 
 let db: TestDb;
 let server: FakeSyncServer;
-let client: SupabaseClient;
+let client: ProtocolClient;
 
 beforeEach(() => {
   db = createTestDb();
   server = new FakeSyncServer();
-  client = fakeSupabaseClient(server) as unknown as SupabaseClient;
+  client = fakeSupabaseClient(server) as unknown as ProtocolClient;
 });
 
 function signedInAs(account: { id: string }) {

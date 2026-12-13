@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { createDiveSite, listDiveSites } from '../db/catalogue';
 import { createDive, listDives } from '../db/dives';
+import { readTrusted, trustedQuery } from '../db/settings';
 import {
   getGuestCatalogueWatermark,
   getLastPulledAt,
@@ -12,7 +13,7 @@ import {
 } from '../db/syncState';
 import { syncState } from '../db/schema';
 import { createTestDb, type TestDb } from '../db/testDb';
-import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { fakeRequest, fakeSession, fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { forgetTurnedAway, tellTurnedAway } from '../platform/linkTab';
 import { forgetNewPassword } from '../platform/newPasswordOwed';
 import { authLinkState, setAuthLinkState } from './authLinkState';
@@ -229,8 +230,8 @@ describe('what a cycle is, decided when it runs (§7.5, #28)', () => {
   it('re-reads the session on every cycle, so one after a sign-out only downloads the catalogue', async () => {
     let signedIn = true;
     const leaving = {
-      rpc: (rpc: string, args: Record<string, unknown>) => server.call(rpc, args),
-      auth: { getSession: async () => ({ data: { session: signedIn ? { user: { id: server.uid } } : null } }) },
+      rpc: (rpc: string, args: Record<string, unknown>) => fakeRequest(() => server.call(rpc, args)),
+      auth: { getSession: async () => ({ data: { session: signedIn ? fakeSession(server) : null } }) },
     } as unknown as SupabaseClient;
     const engine = engineOver(leaving);
 
@@ -294,14 +295,14 @@ describe('one cycle at a time (§7.5)', () => {
     });
     let firstCall = true;
     const slow = {
-      rpc: async (rpc: string, args: Record<string, unknown>) => {
+      rpc: (rpc: string, args: Record<string, unknown>) => fakeRequest(async () => {
         if (firstCall) {
           firstCall = false;
           await held;
         }
         return server.call(rpc, args);
-      },
-      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
+      }),
+      auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
     } as unknown as SupabaseClient;
     const engine = createSyncEngine({ db, client: () => slow });
 
@@ -408,15 +409,15 @@ describe('a push in parts gives way between two parts (#114)', () => {
     });
     let first = true;
     const backend = {
-      rpc: async (rpc: string, args: Record<string, unknown>) => {
+      rpc: (rpc: string, args: Record<string, unknown>) => fakeRequest(async () => {
         if (first && rpc !== 'my_standing') {
           first = false;
           asked();
           await held;
         }
         return server.call(rpc, args);
-      },
-      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
+      }),
+      auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
     } as unknown as SupabaseClient;
     const engine = engineOver(backend);
     const sync = engine.request();
@@ -469,21 +470,21 @@ describe('a download gives way between two pages (#76)', () => {
     });
     let first = true;
     const backend = {
-      rpc: async (rpc: string, args: Record<string, unknown>) => {
+      rpc: (rpc: string, args: Record<string, unknown>) => fakeRequest(async () => {
         if (first && rpc !== 'my_standing') {
           first = false;
           asked();
           await held;
         }
         return server.call(rpc, args);
-      },
+      }),
       auth: { getSession: async () => ({ data: { session: session() } }) },
     } as unknown as SupabaseClient;
     return { backend, firstAsked, release: () => release() };
   }
 
   it('lets exclusive work in after the page in hand, and carries on afterwards', async () => {
-    const { backend, firstAsked, release } = holding(() => ({ user: { id: server.uid } }));
+    const { backend, firstAsked, release } = holding(() => (fakeSession(server)));
     const engine = engineOver(backend);
     const download = engine.request();
     await firstAsked;
@@ -508,7 +509,7 @@ describe('a download gives way between two pages (#76)', () => {
   });
 
   it('erases what a stopped download brought, and where it got to', async () => {
-    const { backend, firstAsked, release } = holding(() => ({ user: { id: server.uid } }));
+    const { backend, firstAsked, release } = holding(() => (fakeSession(server)));
     const engine = engineOver(backend);
     const logbook = createLocalLogbook({ db, client: () => backend, exclusive: engine.runExclusive });
     if (!logbook.wired) throw new Error('the seam under test is not wired');
@@ -530,13 +531,13 @@ describe('a download gives way between two pages (#76)', () => {
     const engine: SyncEngine = createSyncEngine({ db, client: () => backend });
     let work: Promise<void> | null = null;
     const backend = {
-      rpc: async (rpc: string, args: Record<string, unknown>) => {
+      rpc: (rpc: string, args: Record<string, unknown>) => fakeRequest(async () => {
         const answer = server.call(rpc, args);
         // While the last page is on its way.
         if (calls().length === PAGES) work = engine.runExclusive(async () => undefined);
         return answer;
-      },
-      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
+      }),
+      auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
     } as unknown as SupabaseClient;
 
     expect(await engine.request()).toEqual({ kind: 'stopped' });
@@ -552,7 +553,7 @@ describe('a download gives way between two pages (#76)', () => {
     const guests = engine.request();
     await firstAsked;
 
-    session = { user: { id: server.uid } };
+    session = fakeSession(server);
     const theirs = engine.request();
     release();
 
@@ -563,7 +564,7 @@ describe('a download gives way between two pages (#76)', () => {
   });
 
   it('does not stop a diver’s download for another request', async () => {
-    const { backend, firstAsked, release } = holding(() => ({ user: { id: server.uid } }));
+    const { backend, firstAsked, release } = holding(() => (fakeSession(server)));
     const engine = engineOver(backend);
     const download = engine.request();
     await firstAsked;
@@ -651,11 +652,11 @@ describe('§7.5’s "connectivity restored", as a retry ladder', () => {
   function deadBackend() {
     const attempts = { count: 0 };
     const client = {
-      rpc: async (rpc: string) => {
+      rpc: (rpc: string) => fakeRequest(async () => {
         if (rpc !== 'my_standing') attempts.count += 1;
         return { data: null, error: { message: 'fetch failed' } };
-      },
-      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
+      }),
+      auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
     } as unknown as SupabaseClient;
     return { attempts, client };
   }
@@ -952,6 +953,175 @@ describe('whose logbook a cycle runs for (#115)', () => {
   });
 });
 
+/**
+ * **A sync is one account's from its first request to its last (#186).** #115 compares the account once,
+ * before anything goes up. supabase-js reads the session again for every request, so a sign-in as
+ * somebody else in the middle — in a browser another tab can make one (#173) — sent the rest of the
+ * sync for that account.
+ */
+describe('a session that changes while a sync runs (#186)', () => {
+  const JANA = { id: '11111111-1111-7111-8111-111111111111', email: 'jana@example.com' };
+  const PETR = '22222222-2222-7222-8222-222222222222';
+  const STAMP = '2026-09-01T00:00:00.000Z';
+
+  beforeEach(() => {
+    // Writing a page down pauses between batches on a timer (`db/batches.ts`), so time has to pass.
+    jest.useFakeTimers({ advanceTimers: true });
+    server.uid = JANA.id;
+    server.email = JANA.email;
+  });
+
+  const petrSignsIn = () => {
+    server.uid = PETR;
+    server.email = 'petr@example.com';
+  };
+
+  /** The app's client, with something to do once the server has answered its n-th request for `rpc`. */
+  function after(rpc: string, nth: number, then: () => void, inner = fakeSupabaseClient(server)) {
+    const tokens: (string | null)[] = [];
+    let answered = 0;
+    const backend = {
+      ...inner,
+      rpc: (name: string, args: Record<string, unknown>) =>
+        fakeRequest(async (authorization) => {
+          tokens.push(authorization);
+          const request = inner.rpc(name, args);
+          const answer = await (authorization === null ? request : request.setHeader('Authorization', authorization));
+          if (name === rpc && ++answered === nth) then();
+          return answer;
+        }),
+    } as unknown as SupabaseClient;
+    return { backend, tokens };
+  }
+
+  /** Sites go up at most 50 a call, so 120 are three parts. */
+  async function threePartsWaiting() {
+    for (let n = 0; n < 120; n += 1) await createDiveSite(db, { name: `Site ${n}` }, 'pending');
+  }
+
+  it('sends no other part of a push, and leaves what it had not sent marked as unsent', async () => {
+    await threePartsWaiting();
+    const { backend } = after(PUSH_RPC, 1, petrSignsIn);
+
+    expect(await engineOver(backend).request()).toEqual({ kind: 'stopped' });
+
+    expect(calls()).toEqual([PUSH_RPC]);
+    expect(server.rows('dive_sites').filter((row) => row.created_by === PETR)).toEqual([]);
+    expect(server.rows('dive_sites')).toHaveLength(50);
+    expect(await countUnsyncedRows(db)).toBe(70);
+    expect(await getLogbookOwner(db)).toEqual(JANA);
+  });
+
+  it('sends the rest once its own account is back', async () => {
+    await threePartsWaiting();
+    const { backend } = after(PUSH_RPC, 1, petrSignsIn);
+    const engine = engineOver(backend);
+    await engine.request();
+    server.uid = JANA.id;
+    server.email = JANA.email;
+
+    expect((await engine.request()).kind).toBe('synced');
+
+    expect(server.rows('dive_sites')).toHaveLength(120);
+    expect(server.rows('dive_sites').every((row) => row.created_by === JANA.id)).toBe(true);
+    expect(await countUnsyncedRows(db)).toBe(0);
+  });
+
+  it('starts no download after a push, and takes nobody else’s standing', async () => {
+    server.seed('dives', { id: 'petrs', user_id: PETR, date: '2025-05-01', updated_at: STAMP });
+    server.trusted.add(PETR);
+    await createDive(db, { date: '2026-08-16' });
+    const { backend } = after(PUSH_RPC, 1, petrSignsIn);
+
+    expect(await engineOver(backend).request()).toEqual({ kind: 'stopped' });
+
+    expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC]);
+    expect((await listDives(db)).map((dive) => dive.date)).toEqual(['2026-08-16']);
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+    expect(await getLastPulledAt(db)).toBeNull();
+  });
+
+  describe('in a download of more than one page', () => {
+    beforeEach(() => {
+      for (let n = 0; n < PULL_PAGE_SIZE + 1; n += 1) {
+        server.seed('dive_sites', { id: `s-${n}`, name: `Site ${n}`, updated_at: STAMP });
+      }
+      // Newer than any watermark, so the question a long download asks at its end would bring it.
+      server.seed('dives', { id: 'petrs', user_id: PETR, date: '2025-05-01', updated_at: '2027-01-01T00:00:00.000Z' });
+    });
+
+    it('asks for no other page, and keeps the place it got to', async () => {
+      const { backend } = after('pull_changes', 1, petrSignsIn);
+
+      expect(await engineOver(backend).request()).toEqual({ kind: 'stopped' });
+
+      expect(calls()).toEqual(['pull_changes']);
+      expect(await getPullPosition(db)).not.toBeNull();
+      expect(await getLastPulledAt(db)).toBeNull();
+    });
+
+    it('does not ask what changed meanwhile for somebody else', async () => {
+      const { backend } = after('pull_changes', 2, petrSignsIn);
+
+      expect(await engineOver(backend).request()).toEqual({ kind: 'stopped' });
+
+      expect(calls()).toEqual(['pull_changes', 'pull_changes']);
+      expect(await listDives(db)).toEqual([]);
+    });
+  });
+
+  it('stops when nobody is signed in any more, and what was not sent stays unsent', async () => {
+    await threePartsWaiting();
+    const inner = fakeSupabaseClient(server);
+    const { backend } = after(PUSH_RPC, 1, () => void inner.auth.signOut(), inner);
+
+    expect(await engineOver(backend).request()).toEqual({ kind: 'stopped' });
+
+    expect(calls()).toEqual([PUSH_RPC]);
+    expect(await countUnsyncedRows(db)).toBe(70);
+  });
+
+  // supabase-js answers so when the token has run out and the phone has no signal to renew it.
+  it('fails, and tries again, when the session could not be renewed', async () => {
+    await threePartsWaiting();
+    let offline = false;
+    const inner = fakeSupabaseClient(server);
+    const { backend } = after(PUSH_RPC, 1, () => {
+      offline = true;
+    }, {
+      ...inner,
+      auth: {
+        ...inner.auth,
+        getSession: async () =>
+          offline ? ({ data: { session: null }, error: new Error('fetch failed') } as never) : inner.auth.getSession(),
+      },
+    });
+
+    expect(await engineOver(backend).request()).toEqual({ kind: 'failed' });
+    expect(calls()).toEqual([PUSH_RPC]);
+
+    offline = false;
+    await advance(RETRY_FIRST_MS);
+    expect(calls().filter((rpc) => rpc === PUSH_RPC)).toHaveLength(3);
+  });
+
+  it('goes on with a renewed token of the same account', async () => {
+    await threePartsWaiting();
+    const { backend, tokens } = after(PUSH_RPC, 1, () => {
+      server.renewals += 1;
+    });
+
+    expect((await engineOver(backend).request()).kind).toBe('synced');
+
+    expect(await countUnsyncedRows(db)).toBe(0);
+    expect(tokens.slice(0, 3)).toEqual([
+      `Bearer token-0-of-${JANA.id}`,
+      `Bearer token-1-of-${JANA.id}`,
+      `Bearer token-1-of-${JANA.id}`,
+    ]);
+  });
+});
+
 /** **What the Map says while the catalogue is on its way** (#158): the engine tells, it keeps nothing. */
 describe('word of how a download is going', () => {
   const told = (backend: SupabaseClient | null) => {
@@ -985,9 +1155,9 @@ describe('word of how a download is going', () => {
     // Every call fails, not only the next one: `refusal` is spent on the standing question.
     let down = true;
     const { engine, onDownload } = told({
-      rpc: async (rpc: string, args: Record<string, unknown>) =>
-        down ? { data: null, error: { message: 'offline', code: 'PGRST000' } } : server.call(rpc, args),
-      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
+      rpc: (rpc: string, args: Record<string, unknown>) =>
+        fakeRequest(async () => (down ? { data: null, error: { message: 'offline', code: 'PGRST000' } } : server.call(rpc, args))),
+      auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
     } as unknown as SupabaseClient);
     await engine.request();
     await advance(RETRY_FIRST_MS);

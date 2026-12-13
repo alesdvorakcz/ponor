@@ -1,10 +1,8 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-
 import { saveOwnChanges } from '../db/placeVersions';
 import { queueSuggestion, queuedSuggestions } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
 import type { DiveSite } from '../domain/types';
-import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
 import { isPermanentRefusal, sendQueuedSuggestions, SUGGEST_RPC } from './suggestions';
 import { pushPendingRows } from './sync';
 
@@ -15,7 +13,7 @@ import { pushPendingRows } from './sync';
 
 let db: TestDb;
 let server: FakeSyncServer;
-let client: SupabaseClient;
+let client: ProtocolClient;
 
 const PUBLIC_SITE = '33333333-3333-7333-8333-333333333333';
 const OTHER_SITE = '44444444-4444-7444-8444-444444444444';
@@ -24,7 +22,7 @@ const PUBLIC_CENTER = '55555555-5555-7555-8555-555555555555';
 beforeEach(() => {
   db = createTestDb();
   server = new FakeSyncServer();
-  client = fakeSupabaseClient(server) as unknown as SupabaseClient;
+  client = fakeSupabaseClient(server) as unknown as ProtocolClient;
   const approved = { status: 'active', approved_at: '2026-09-02T08:00:00.000Z', created_by: 'someone-else' };
   server.seed('dive_sites', { id: PUBLIC_SITE, name: 'Kotelna', ...approved });
   server.seed('dive_sites', { id: OTHER_SITE, name: 'Lom', ...approved });
@@ -85,7 +83,7 @@ describe('sendQueuedSuggestions', () => {
     const lost = { rpc: async (rpc: string, args: Record<string, unknown>) => {
       await server.call(rpc, args);
       return { data: null, error: { message: 'Network request failed' } };
-    } } as unknown as SupabaseClient;
+    } } as unknown as ProtocolClient;
 
     await expect(sendQueuedSuggestions(db, lost)).rejects.toThrow();
     expect((await queuedSuggestions(db)).map((row) => row.id)).toEqual([id]);

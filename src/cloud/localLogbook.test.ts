@@ -1,4 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { eq, getTableName } from 'drizzle-orm';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +27,7 @@ import {
   placeVersions,
   settings,
 } from '../db/schema';
-import { forgetPull, getLastPulledAt, getLogbookOwner, recordPull } from '../db/syncState';
+import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
 import { queuedReports, queueReport } from '../db/reportQueue';
 import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
@@ -46,7 +45,7 @@ import {
   unitSystemQuery,
 } from '../db/settings';
 import { createTestDb, type TestDb } from '../db/testDb';
-import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { fakeRequest, fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
 import { deleteAccount, deleteAccountFailed } from './auth';
 import { createLocalLogbook, localLogbook, type LocalLogbook } from './localLogbook';
 import { countUnsyncedRows, fromWireRow, pullChanges, pushPendingRows } from './sync';
@@ -72,12 +71,12 @@ const FIRST_PAGE: PushPage = { after: null, size: 100 };
 
 let db: TestDb;
 let server: FakeSyncServer;
-let client: SupabaseClient;
+let client: ProtocolClient;
 
 beforeEach(() => {
   db = createTestDb();
   server = new FakeSyncServer();
-  client = fakeSupabaseClient(server) as unknown as SupabaseClient;
+  client = fakeSupabaseClient(server) as unknown as ProtocolClient;
 });
 
 /**
@@ -95,7 +94,7 @@ beforeEach(() => {
   lockedRuns = 0;
 });
 
-function seam(over: { client?: SupabaseClient | null; hold?: boolean } = {}): LocalLogbook {
+function seam(over: { client?: ProtocolClient | null; hold?: boolean } = {}): LocalLogbook {
   const backend = 'client' in over ? over.client ?? null : client;
   return createLocalLogbook({
     db,
@@ -500,12 +499,47 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
    */
   it('refuses even when the push said it worked, because it counts the rows and not the answer', async () => {
     await createDive(db, { date: '2026-08-16' });
+    let asked = 0;
     const forgetful = {
-      rpc: async () => ({ data: { server_time: server.now(), changes: {} }, error: null }),
-    } as unknown as SupabaseClient;
+      ...client,
+      rpc: () =>
+        fakeRequest(async () => {
+          asked += 1;
+          return { data: { server_time: server.now(), changes: {} }, error: null };
+        }),
+    } as unknown as ProtocolClient;
 
     expect(await wired(seam({ client: forgetful })).wipe()).toEqual({ done: false, pending: 1 });
+    expect(asked).toBe(1);
     expect((await listDives(db)).length).toBe(1);
+  });
+
+  /**
+   * **The push is for the account the logbook belongs to, whoever is signed in by then** (#186). In a
+   * browser another tab can sign somebody else in (#173). Sent for them, the dive would be stored as
+   * theirs, its flag cleared, and the erase let through.
+   */
+  it('sends nothing for another account that has signed in meanwhile, and refuses', async () => {
+    await aSyncedLogbook();
+    await recordLogbookOwner(db, { id: server.uid, email: null });
+    await createDive(db, { date: '2026-08-19' });
+    const before = server.calls.length;
+    server.uid = '22222222-2222-7222-8222-222222222222';
+
+    expect(await wired(seam()).wipe()).toEqual({ done: false, pending: 1 });
+
+    expect(server.calls.slice(before)).toEqual([]);
+    expect((await listDives(db)).length).toBe(2);
+  });
+
+  /** A sign-in whose claim failed leaves a logbook with no name on it, and its diver can still leave. */
+  it('sends a logbook nobody has claimed yet to the account that is signed in', async () => {
+    const dive = await createDive(db, { date: '2026-08-16' });
+    expect(await getLogbookOwner(db)).toBeNull();
+
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+
+    expect(server.row('dives', dive.id)?.user_id).toBe(server.uid);
   });
 
   /** A build with no backend cannot push, so it cannot have sent anything — and the check reads
@@ -769,11 +803,18 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
    */
   it('refuses even when the push said it worked, because it counts the rows and not the answer', async () => {
     await createDive(db, { date: '2026-08-16' });
+    let asked = 0;
     const forgetful = {
-      rpc: async () => ({ data: { server_time: server.now(), changes: {} }, error: null }),
-    } as unknown as SupabaseClient;
+      ...client,
+      rpc: () =>
+        fakeRequest(async () => {
+          asked += 1;
+          return { data: { server_time: server.now(), changes: {} }, error: null };
+        }),
+    } as unknown as ProtocolClient;
 
     expect(await wired(seam({ client: forgetful })).startOver()).toEqual({ done: false, pending: 1 });
+    expect(asked).toBe(1);
     expect((await db.select().from(dives)).length).toBe(1);
   });
 

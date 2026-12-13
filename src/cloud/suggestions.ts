@@ -1,9 +1,8 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-
 import { hasUnsentVersion } from '../db/placeVersions';
 import { dropQueuedSuggestion, queuedSuggestions } from '../db/suggestionQueue';
 import type { Db } from '../db/types';
 import type { PlaceKind } from '../domain/placePicker';
+import type { AccountClient } from './accountClient';
 
 /**
  * **Sending the queue (#54, strip 5): the half of *Send suggestion* that needs signal.**
@@ -50,7 +49,7 @@ export function isPermanentRefusal(code: string | undefined): boolean {
 }
 
 /** How many suggestions the server took (a dropped one is not counted). Throws on a retryable failure. */
-export async function sendQueuedSuggestions(db: Db, client: SupabaseClient): Promise<number> {
+export async function sendQueuedSuggestions(db: Db, client: AccountClient): Promise<number> {
   let filed = 0;
   for (const suggestion of await queuedSuggestions(db)) {
     if (await hasUnsentVersion(db, suggestion.placeId)) break;
