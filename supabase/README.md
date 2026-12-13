@@ -1808,12 +1808,13 @@ a Czech phone's link would open the web app, which cannot use it. `https://ponor
 since an address on the Site URL's own host always passes. To sign in from a laptop's export in Czech, add
 `http://localhost:8090/?lang=cs` beside the entry without it.
 
-**5. Two API keys at Resend**, both *Sending access* for `ponor.app` alone: one for the auth mails, one for the
-admin's, so either can be revoked alone. Resend shows each once; it goes straight into its form (steps 6 and 8)
-and is written down nowhere else.
+**5. How the two API keys are made.** There are two, each *Sending access* for `ponor.app` alone: one for the auth
+mails (step 6), one for the admin's (step 8), so either can be revoked alone. **Each is made at Resend in the step
+that uses it, with that step's form already open**: Resend shows a key once, and it goes straight from there into
+the form and is written down nowhere else.
 
-**6. SMTP** (*Authentication → Emails → SMTP Settings*): host `smtp.resend.com`, port `465`, user `resend`, the
-first key as the password, sender `support@ponor.app`, name `Ponor`. Then *Rate Limits*: **100** emails an hour.
+**6. SMTP** (*Authentication → Emails → SMTP Settings*): host `smtp.resend.com`, port `465`, user `resend`, a new
+key as the password (step 5), sender `support@ponor.app`, name `Ponor`. Then *Rate Limits*: **100** emails an hour.
 Supabase puts 30 there when SMTP is switched on, and the app would then say *wait a minute* on a day with mails
 to spare.
 
@@ -1828,15 +1829,18 @@ Reset password:   {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?la
 
 The editor keeps its own copy: a later change to either file is pasted again.
 
-**8. Vault**, through its form and never the SQL editor, which keeps what it ran: the second key as
-`ponor_mail_api_key`, the sender `Ponor <support@ponor.app>` as `ponor_summary_from`, and the owner's address as
-`ponor_summary_to`. Then a test mail, since the summary itself sends nothing while nothing waits: run
+**8. Vault**, through its form and never the SQL editor, which keeps what it ran: add `ponor_mail_api_key`, the
+second key (step 5). The other two secrets have been there since #57, and a name cannot be added twice: open
+`ponor_summary_from` and see that it reads `Ponor <support@ponor.app>`, editing it if not, and `ponor_summary_to`,
+the address the admin's mails go to. Then a test mail, since the summary itself sends nothing while nothing waits: run
 `select public.send_admin_mail('Ponor: a test', 'It works.');`. It answers `true` when the mail was handed over
 (`false`: a secret is missing), the newest row of `net._http_response` has the provider's answer (`200`), and the
 mail arrives.
 
 **9. Both mails for real**, with an address that has no account yet: a sign-up and a reset, in Czech and in
-English, the links opened on the device that asked. Then `select * from public.mail_days;` counts them.
+English, the links opened on the device that asked. Look at them in Apple Mail, in Gmail and in one program on a
+computer, in light and in dark: how each draws them is the one thing nothing here could try. Then
+`select * from public.mail_days;` counts them.
 
 **A build from before #14** keeps working after all of it: its mails are counted like any other, and come in
 English, since it asks for `ponor://`. It does not ask about the limit, so on a used-up day it says the server
@@ -1929,8 +1933,8 @@ is shaped for is the likely next one.
 
 The one thing to know, because it is the opposite of what "idempotent" suggests: `create
 table if not exists` does **not** alter a table that already exists. If you edit file 2
-after applying it, re-running changes nothing. On a throwaway project, `drop table` all
-twenty this directory creates and start over. On a project with real dives in it, edit the file in place
+after applying it, re-running changes nothing. On a throwaway project, `drop table`
+every one this directory creates and start over. On a project with real dives in it, edit the file in place
 (as #31, #39, #44, #63, #58 and #54 did) and put the `alter table` only in the README's *Applying* paste, never in a
 file: the parity readers refuse an `alter table` that is not RLS. Add the column to `src/db/schema.ts` in the
 same commit, or the parity test below goes red, which is what it is for.
@@ -1944,8 +1948,9 @@ and the grant statements in this README's `sql` blocks to the push's two column 
 
 ## What is deliberately not here
 
-- **Anything that signs a user in.** Auth providers, redirect URLs, email templates: the
-  owner's, by his own division of labour. All six of §5's RPCs now exist (files 4 and 6);
+- **Anything that signs a user in.** Auth providers, redirect URLs, the SMTP form: the
+  owner's, by his own division of labour. The two mails' templates are here since #14
+  (`mail/`), and pasting them is his. All six of §5's RPCs now exist (files 4 and 6);
   none of them can be reached without a session, so nothing in this directory works until
   that half is configured.
 - **`similar_centers`, the fuzzy duplicate check for a dive *centre*.** M2j built

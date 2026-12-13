@@ -96,6 +96,33 @@ do $$ declare u uuid := '00000000-0000-0000-0000-000000001402'; before integer :
   assert test.sent() = before, format('%s, not %s', test.sent(), before);
 end $$;
 
+-- A second session, through `dblink`, holds the count locked while a mail is stamped in this one: the
+-- trigger gives up after its second, the mail stands, and only its count is lost. `statement_timeout`
+-- is what a wait without an end would meet; on the project it would fail the sign-up itself. Each step
+-- is a transaction of its own, because a read of the count in the one that asks for the lock would keep
+-- the other session from ever getting it.
+create extension dblink;
+create table test.locked as select test.sent() as sent,
+  (select u.confirmation_sent_at from auth.users as u where u.id = '00000000-0000-0000-0000-000000001402') as was;
+select dblink_connect('other', 'dbname=' || current_database()) \g /dev/null
+select dblink_exec('other', 'begin') \g /dev/null
+select dblink_exec('other', 'lock table public.mail_days in access exclusive mode') \g /dev/null
+set statement_timeout = '5s';
+\echo case: a locked count leaves the mail standing, after a second at most
+do $$ declare began timestamptz := clock_timestamp(); begin
+  update auth.users set confirmation_sent_at = now() + interval '3 hours' where id = '00000000-0000-0000-0000-000000001402';
+  assert clock_timestamp() - began between interval '0.9 seconds' and interval '3 seconds', format('it took %s', clock_timestamp() - began);
+end $$;
+reset statement_timeout;
+select dblink_exec('other', 'rollback') \g /dev/null
+select dblink_disconnect('other') \g /dev/null
+do $$ begin
+  assert (select u.confirmation_sent_at from auth.users as u where u.id = '00000000-0000-0000-0000-000000001402')
+    is distinct from (select l.was from test.locked as l), 'the stamp was lost with the count';
+  assert test.sent() = (select l.sent from test.locked as l), format('%s, not %s', test.sent(), (select l.sent from test.locked as l));
+end $$;
+drop extension dblink;
+
 \echo case: New account closes ten before the limit and a reset three before it
 do $$ begin
   delete from public.mail_days;
