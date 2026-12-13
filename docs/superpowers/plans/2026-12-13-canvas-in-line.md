@@ -1,0 +1,96 @@
+# The design canvas draws what was built on purpose: implementation plan
+
+> **For agentic workers:** this plan is executed natively (superpowers:executing-plans), one page at a time. The owner looks at each published page before the next one starts. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Every stale reference strip on the design canvas shows its screen as built on `main`, with a line saying why it differs from the designer's drawing.
+
+**Architecture:** Python generators draw phone frames as HTML on the app's own metrics. A splice script swaps one strip's element in a freshly read canvas page, runs the checks and writes the page to publish. The repo itself changes only in DESIGN.md and CLAUDE.md, in one PR at the end.
+
+**Tech Stack:** Python 3 standard library, headless Chrome for checking, the artifact tools for reading and publishing.
+
+**Spec:** [docs/superpowers/specs/2026-12-11-canvas-in-line-design.md](../specs/2026-12-11-canvas-in-line-design.md)
+
+## Global Constraints
+
+- The canvas link, Supabase URLs, keys and real dive data never enter the repo, the PR or an issue.
+- A difference is redrawn as built only when DESIGN.md, a settled board or a `styles.ts` comment records it. Anything else goes to the owner.
+- Unbuilt targets stay drawn, dashed, with their issue: grouped search #165, *Log a dive here* #157, a centre's history #166, reviews #43.
+- A strip keeps its id, its place on the page, its languages and its example data.
+- Boards are not redrawn. Only a sentence that is now false changes.
+- No app code.
+
+## Review Focus
+
+- **Another session publishes the canvas between the read and the publish.** The publish names the version it read and is refused on a conflict; then read again and splice again.
+- **A screen changes on `main` after its strip is drawn** (#152–#163 are open). The note names the commit it was drawn from.
+- **Czech text is longer than English.** Every Czech frame is rendered and looked at; nothing is clipped or overlaps.
+- **Two elements share an id, or a clip path points at nothing.** The splice script refuses to write the page.
+- **A link to a strip breaks** (`#s03` and the nav pills). Ids stay the same, and the script checks that every in-page `href="#…"` resolves.
+
+## Files
+
+All drawing tools live in the main checkout's git-ignored `.superpowers/kept/issue-37/canvas/`:
+
+- `kit58.py`, `gen5.py`, `cat8_extra.json`, `gear58.json`: the existing kit, unchanged.
+- `kit37.py`: what the redraws share. It exports `strip37(sid, title, paras, changed, boards, frames)`, and the frame parts the kit lacks.
+- `gen_a.py` … `gen_g.py`, `gen_flows.py`: one per page. Each writes `out/<id>.html` per strip.
+- `splice37.py <live page> <out page> <id>…`: replaces each `div#<id>` with `out/<id>.html`, then checks.
+- `render.py <page> <id>…`: renders one strip to `png/<id>.png`.
+- `KEPT.md`: how to redraw one strip when a board settles.
+
+## The round, for every page task
+
+1. Read the screens on `main` (`src/screens`, `styles.ts`, `en.ts`, `cs.ts`) and the settled boards for each strip.
+2. Draw, render, and look at every frame beside the source.
+3. Read the canvas version again. If it moved, read the page again.
+4. Splice. Expected: `ids ok · refs ok · divs ok`, and only the named strips differ from the live page.
+5. Publish with `mode: patch` and `base_version`.
+6. Show the owner the page with a list of what changed. Wait for his word.
+
+---
+
+### Task 1: Tools, and page A (strips 03 and 04)
+
+- [ ] Write `kit37.py`, `splice37.py` and `KEPT.md`. Check the splice by replacing `s03` with itself: the output is byte-identical to the input.
+- [ ] 03: the whole detail in dark English and light Czech, one tall frame each, and the ⋯ sheet in both themes for a dive without a profile.
+- [ ] 04: the whole form in dark English and light Czech, with carried values, a focused field and a cleared Buddy.
+- [ ] The round.
+
+### Task 2: Page B (strips 05 and 06)
+
+- [ ] 05: *Choose a site* and *Choose a centre* with a word typed, both themes, and the list before typing.
+- [ ] 06: edit the existing frames. *Choose on map* solid, the subtitle, *Who sees it* in the footer, *Not set*, and one new frame for *Did you mean …?*.
+- [ ] The round.
+
+### Task 3: Page C (strips 09, 10 and 12)
+
+- [ ] 09: map frames composed over simulator captures. The map, a selected place with its sheet, the filter sheet, and a centre, in both themes.
+- [ ] 10: the phone search docked at the bottom. Dive results solid, site and centre groups dashed and marked #165. Wide frames marked *not v1*.
+- [ ] 12: the site page and the centre page as built. #157, #166 and #43 dashed. No kicker.
+- [ ] The round.
+
+### Task 4: Pages D and G (strips 14 and 21)
+
+- [ ] 14: the imported dive as built, with the RMV trace and the scrub readout.
+- [ ] 21: Settings as a guest, as built.
+- [ ] The round.
+
+### Task 5: Flows (01, 02, 03 and 05)
+
+- [ ] Replace the stale steps with the frames drawn in tasks 1–4. Flow 02 starts from Settings › Data import.
+- [ ] Mark 01's step 5, 03's filters and all of 04 *not v1*.
+- [ ] The round.
+
+### Task 6: Notes, marks, headers and the overview
+
+- [ ] Note lines on 01, 02, 13, 18, 19 and 20. The tab bar note on the overview.
+- [ ] *Not v1* marks on 07, 08, 11 and 15–17, and on the overview's cards B, C and E.
+- [ ] The false sentences the spec lists: b30, b5, the headers of C and G, card B's title, c39b.
+- [ ] Re-run the audit against the published pages: every strip is current, marked, or a target with its issue.
+- [ ] The round.
+
+### Task 7: The repo PR
+
+- [ ] DESIGN.md: the §0.6 paragraph, §0.6's *the canvas draws X* sentences made true, the §10 entry for #37, the lifted-mark entry marked superseded by #84, and the #37 sentence in the past tense.
+- [ ] CLAUDE.md, *The visual target* and *Design first*: when a board settles, the strip above it is redrawn as built in the same move.
+- [ ] Rebase on `main`, run CI's checks, and ask before pushing. The PR body says `Closes #37`.
