@@ -150,8 +150,8 @@ export {
  * nothing to invert into, and one treatment for all three is what makes a focused site and a
  * pressed place the same state.
  *
- * **A tap does not mean the same thing on all three** (M3e, M3f): a catalogue row goes to its page
- * and the diver's own dives open a sheet. The mark that opens a sheet is the one wearing a count.
+ * **A tap means the same thing on all three since #158**: it opens the place's sheet, which leads to
+ * its page. Until then a catalogue row went straight to its page (M3f).
  */
 
 /** A mark sits on its coordinate by its middle — see the `anchor` prop below. Hoisted out of

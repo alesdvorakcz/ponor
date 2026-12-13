@@ -2858,8 +2858,8 @@ function build(scheme: ColorScheme) {
     // A row since #5, so the line-size › or ↗ can follow the words (`MapPill`'s `mark`).
     mapDirectoryActionPill: { ...actionPill, flexDirection: 'row', alignItems: 'center' },
     mapDirectoryActionLabel: actionPillLabel,
-    // **The way from a place's sheet to that place's page** (M3f), drawn only where the catalogue
-    // knows the place the sheet is about. Same object as the two above, one screen region down:
+    // **The way from a place's sheet to that place's page** (M3f; every sheet's since #158), drawn only
+    // where the catalogue knows the place the sheet is about. Same object as the two above, one screen region down:
     // the sheet's own card rather than the header row, so it takes the sheet's padding instead of
     // the content inset.
     //

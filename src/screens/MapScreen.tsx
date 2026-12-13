@@ -106,16 +106,10 @@ import { type ColorScheme } from '../theme/tokens';
  *
  * **What the reversal cost, stated because M3c's argument for modes was that they cost nothing:**
  * a centre's mark needs a symbol inside it, a site a diver has dived would be drawn twice at one
- * coordinate if nothing stopped it (`sitesWithoutYourMark`, domain/mapSites.ts), and a tap means
- * two things depending on which mark it lands on. All three were the reasons not to mix; all three
- * are paid here rather than avoided.
- *
- * **The third of those is now a rule instead of an exception** (M3f). It read "a centre's mark
- * navigates and the other two open a sheet" because a site had no page to navigate to; `/site/[id]`
- * exists now, so it reads **a catalogue row goes to its page, your own dives open a sheet** — and
- * the mark says which, because the mark that opens a sheet is the one wearing a numeral. See
- * `pressMark` for the whole of it, including which sheet went with the change and why M3e's own
- * §4.1 argument is what removed it.
+ * coordinate if nothing stopped it (`sitesWithoutYourMark`, domain/mapSites.ts), and a tap meant
+ * two things depending on which mark it landed on. The first two are paid here. The third was a rule
+ * from M3f until #158 (*a catalogue row goes to its page, your own dives open a sheet*) and is gone:
+ * **every mark opens a sheet, and the sheet leads to the page** (`components/PlaceSheet.tsx`).
  */
 
 /**
@@ -395,7 +389,7 @@ function MapPill({
  *
  * It owns the filter, the selection, and which sentence each state deserves. Everything else
  * belongs to somebody: `domain/mapSites.ts` groups the dives, positions each mark, decides which
- * catalogue rows still need one and computes the region; `domain/logbookStats.ts` counts and
+ * catalogue rows still need one; `hooks/useOpeningView.ts` decides where the map opens; `domain/logbookStats.ts` counts and
  * finds the deepest, exactly as it does for the Dives header, so "how many dives" cannot mean two
  * things; `format/display.ts` writes every sentence with a figure in it and every mark's spoken
  * name; `components/DiveMap.tsx` draws the surface and owns the mark vocabulary, and is the only
@@ -419,11 +413,11 @@ function MapPill({
  * should do too; a second map screen would be every rule above written twice. **Four things
  * differ, and nothing else:**
  *
- *  1. it opens on the place (`focusRegion`) rather than framing every mark, and not until the reads
+ *  1. it opens on the place (`focusRegion`) rather than where the tab does, and not until the reads
  *     it needs have answered — a `MapView` reads its region once (M3l), so a map opened early on
  *     the wrong place could not be moved to the right one without a visible jump;
  *  2. the place's own kind of mark is switched on (`FOCUS_SHOWS`), and its mark starts selected,
- *     so a dive's place opens with its sheet already up;
+ *     so the place opens with its sheet already up; what is switched here is not remembered (#158);
  *  3. a `‹ Back` above the title, because this screen is pushed and the Map tab is not;
  *  4. a *Directions* pill, which hands the place to the device's maps app (`platform/mapsLink.ts`)
  *     — what #3's card did before it, kept one tap away rather than given up.
@@ -1147,7 +1141,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
  * half is setting a pin **from** the map, which is #30's *Choose on map*.
  * The shape it wants is a `MapView` `onPress`, whose event carries the tapped `coordinate`, and
  * the honest place for it is the site-creation flow rather than this screen: a tap on THIS map
- * has a meaning already (it deselects), and a map that sometimes moved a place's pin and
+ * has a meaning already (it picks a mark), and a map that sometimes moved a place's pin and
  * sometimes closed a sheet would be a control whose behaviour depends on what is open.
  *
  * So the seam is a *route*, not a mode: the creation screen pushes a picker map of its own,
@@ -1155,16 +1149,6 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
  * or in `components/DiveMap.tsx` is in the way of that — `DiveMap` takes its marks and its
  * region as props and holds no opinion about what a tap on the surface means, so a picker can
  * render the same component with one mark and its own handler.
- *
- * **A site's own page was what M3e left owed, and M3f built it.** That note asked for four things
- * and all four are here: the route (`/site/[id]`), the way in from the dive detail's *Site* row,
- * the directory at `/sites`, and a caller at last for §2.3's `search_sites`. What it got wrong was
- * the last sentence — *"the sheet is not a prototype of that page; both can exist"* — which is
- * true of the sheet a diver's OWN place opens and was not true of the community site's. That one
- * held `formatSiteFacts` and nothing else, which is a strict subset of the page's own cluster, so
- * it was the peek §4.1 refuses; it is gone and its mark navigates. The place sheet stays, because
- * it is about a group of dives rather than about a row, it exists for places the catalogue has
- * never heard of, and it now carries the way to the page for the ones it has.
  */
 
 type Assert<T extends true> = T;

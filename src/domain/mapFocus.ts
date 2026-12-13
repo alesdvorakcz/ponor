@@ -140,7 +140,7 @@ export function focusTarget(focus: MapFocus, sources: FocusSources): FocusTarget
 }
 
 /**
- * **How far south of the place the camera sits when a sheet will open over the map**, as a
+ * **How far south of the place the camera sits, under the sheet that opens over the map**, as a
  * fraction of the region's height.
  *
  * The place's sheet covers the bottom of the map (`mapSheet`, theme/styles.ts: up to half of the

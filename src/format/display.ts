@@ -679,9 +679,9 @@ export function formatCreatePlaceMeta(kind: PlaceKind, signedIn: boolean): strin
 }
 
 /**
- * **What the catalogue knows about a site**, as one middot line under its name on the Map
- * tab's community layer — `"Croatia · shore · salt · 24 m"`, or null when the row carries
- * nothing but a name.
+ * **What the catalogue knows about a site**, as one middot line in a list of many —
+ * `"HR · Shore · Salt · 24.0 m"`, or null when the row carries nothing but a name. The Map's sheets
+ * have a line of their own, `formatSiteGlance` below (#158).
  *
  * Every element is one of this module's existing formatters (§4.1: a site's `entry` reads the
  * same word here as on the dive that was logged there), and every one of them is omitted when
@@ -694,10 +694,8 @@ export function formatCreatePlaceMeta(kind: PlaceKind, signedIn: boolean): strin
  * why it comes last and carries no `deepest` — that word belongs to `formatSiteSummary`, where
  * the figure really is the deepest of something.
  *
- * **Research's mark leads it** (#93, strip 5) — `unconfirmed · Croatia · Boat` — on the Map's sheet
- * for a place the diver dived and, through `formatSiteRow`, in the Sites directory: one word, from
- * `listMark`, so a grave says nothing outside its page. An undived place's mark on the Map opens the
- * page itself, which has the card.
+ * **Research's mark leads it** (#93, strip 5) — `unconfirmed · HR · Boat` — through `formatSiteRow`, in
+ * the Sites directory: one word, from `listMark`, so a grave says nothing outside its page.
  */
 export function formatSiteFacts(
   site: SiteFactsSource,
@@ -1888,10 +1886,8 @@ export function formatCenterRow(
  * exactly the difference §6 draws between the two tables, and unifying them would mean picking one
  * table's facts for both.
  *
- * **The facts half is `formatSiteFacts` and is never re-listed here.** That function is the Map's
- * own line about a site, so a row in this directory and a place's card on the map cannot describe
- * one site in two vocabularies (§4.1) — what differs between the two surfaces is the diver's own
- * dive count, which a map sheet has its own better answer for.
+ * **The facts half is `formatSiteFacts` and is never re-listed here.** The Map's sheet says the same
+ * facts in a line for one place standing alone (`formatSiteGlance`), from the same words.
  *
  * **A site the diver has never dived shows no count, rather than `0 dives`** — this module's
  * standing rule (a figure with nothing behind it is omitted, never drawn as a placeholder) doing
