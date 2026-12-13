@@ -1242,6 +1242,22 @@ describe('the app content column', () => {
   // OUTER margin is the column, asserted below), a centred message's breathing room, the search
   // screen's bottom dock.
   const NOT_THE_COLUMN = [
+    // The admin area's own chrome (#56, web only): a rail beside the list, not a screen's content
+    // column. Its distances are inside the rail's 220 and a gate's centred sentence.
+    'adminRail',
+    'adminRailHead',
+    'adminRailRow',
+    'adminPill',
+    'adminGate',
+    'adminLineBox',
+    'adminListHead',
+    'adminChip',
+    'adminRow',
+    'adminPaneBody',
+    'adminTextAction',
+    // The place editor's overlays on a map (#56): a button and a readout inset 12 from the map's corner.
+    'adminEditorMove',
+    'adminReadout',
     'action',
     'centerFill',
     'searchDock',

@@ -20,7 +20,7 @@
 --                          is created, and this file creates `reports`): places in review, open
 --                          suggestions and open reports, with the filter's `flagged`
 --   hide_place, unhide_place, edit_place, close_report, suspend_diver, reinstate_diver
---                          the admin's six new actions, run in Studio until #56 — granted to nobody;
+--                          the admin's six new actions, run in Studio and, since #56, through file 13's wrappers — granted to nobody;
 --                          `edit_place` is also the write file 10's `apply_place_edit` goes through
 --   admin_summary()        what waits in the queue, as a mail's subject and text — null when nothing does
 --   send_admin_summary()   mails it to the admin through Resend, with pg_net and three Vault secrets;
@@ -439,7 +439,7 @@ revoke all on table public.review_queue from anon, authenticated;
 grant execute on function public.report_place(uuid, text, uuid, text, text) to authenticated;
 
 
--- ─── The admin's functions (Studio, until #56) ───────────────────────────────────────────
+-- ─── The admin's functions (Studio, and #56's wrappers) ──────────────────────────────────
 --
 -- Six beside file 10's six, written as those are: each runs as its owner and is granted to nobody,
 -- so only the owner — Studio — can run them; the three that take a kind (`hide_place`,
@@ -843,7 +843,7 @@ begin
       case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
            then 'Flagged: a word from the list is in its text.' end,
       '',
-      'Read them in Studio''s SQL editor: select * from public.review_queue;'));
+      'Open them at https://ponor.app/admin'));
 end;
 $$;
 

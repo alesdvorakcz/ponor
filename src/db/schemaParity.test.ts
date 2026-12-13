@@ -170,6 +170,7 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   review_settings: '#54: how many approvals make a diver trusted, the admin\'s. See UNSYNCED_TABLES.',
   reports: "#57: a diver's report on a place, filed by `report_place` and read by the admin. See UNSYNCED_TABLES.",
   flagged_words: "#57: the admin's word list, read by the filter as its owner. See UNSYNCED_TABLES.",
+  admins: '#56: who the admin is, one row per admin account. See UNSYNCED_TABLES.',
 };
 
 /**
@@ -182,10 +183,11 @@ const CLOSED_TABLES: Record<string, string> = {
   catalogue_provenance: "The import's and the admin's, as the owner; no client has a reason to read it.",
   dive_site_facts: "The admin's (#56), as the owner. Its quotes are evidence, never content.",
   dive_site_review_notes: "The admin's queue, as the owner.",
-  contributors: "The admin's, in Studio. A diver learns their own standing through `my_standing` (file 10) alone.",
-  review_settings: "The admin's, in Studio; `is_trusted` reads it as the owner.",
+  contributors: "The admin's (the area's *Divers*, or Studio). A diver learns their own standing through `my_standing` (file 10) alone.",
+  review_settings: "The admin's (the area's *Divers*, or Studio); `is_trusted` reads it as the owner.",
   reports: "Written by `report_place` (file 12) as its owner and read by the admin in Studio; no client reads a report, not even their own.",
   flagged_words: "The owner's, pasted whole from his private list; the filter reads it as its owner, so a diver cannot learn the list by asking.",
+  admins: '#56: who the admin is, one row per admin account, written in Studio by the owner; read only by `require_admin` and `caller_is_admin` as their owner.',
 };
 
 /**
@@ -272,6 +274,10 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
     action: 'set null',
     why: "#57: a report is about the place, not its author, and the admin may already have acted on it; " +
       'the place it points at is still there, so severing the reporter is the reversible choice.',
+  },
+  'admins.user_id': {
+    action: 'cascade',
+    why: "#56: an admin row is about the account alone, and an account that is gone has no power left to keep.",
   },
   'place_versions.user_id': {
     action: 'cascade',

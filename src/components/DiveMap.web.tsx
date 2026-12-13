@@ -82,7 +82,7 @@ const PRESS_SLOP = 4;
  * Until #26 this file was a sentence, *"the map is on the phone"*, because `react-native-maps` has
  * no web build: its marker modules call `codegenNativeCommands` at module scope and
  * `react-native-web` exports no such function, so importing it takes the whole bundle down (§9's
- * M2n note). The web app is now a product (DESIGN.md §9), and the admin area (#56) needs a map to
+ * M2n note). The web app is now a product (DESIGN.md §9), and the admin area (#56) uses it to
  * set a place's position, so the browser draws a real one. **Everything that is not cartography
  * is shared** (`mapMarks.tsx`): which marks are drawn, where their names go, how each is drawn. This
  * file only puts them on MapLibre's map and turns MapLibre's camera into a `MapRegion` and back.

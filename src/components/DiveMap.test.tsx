@@ -946,3 +946,23 @@ it('draws the marks near a camera Android reports across 180°, and hands on the
   expect(coordinates(t)).toEqual([taveuni.point]);
   expect(settled).toHaveBeenLastCalledWith({ ...reported, longitudeDelta: 4 });
 });
+
+/**
+ * **A place still in review draws hollow and dashed** (#56): the admin area's map shows a
+ * neighbouring place that is not published yet. The flag is the admin's alone, so it changes the
+ * look and nothing else — the Map tab's filter is still the three kinds.
+ */
+it.each([
+  ['a community site', { ...SITE, inReview: true }, 'mapDot', 'mapDotInReview'],
+  ['a dive centre', { ...CENTRE, inReview: true }, 'mapSquare', 'mapSquareInReview'],
+] as const)('draws %s in review hollow and dashed', async (_label, mark, base, review) => {
+  const styles = makeStyles('light') as unknown as Record<string, Record<string, unknown>>;
+  // The edge keeps the base shape's own `fg` width and colour; the flag only dashes it and hollows the fill.
+  expect(styles[review]).toMatchObject({ borderStyle: 'dashed', backgroundColor: themeFor('light').bg });
+  expect(styles[base]?.borderColor).toBe(themeFor('light').fg);
+  const hit = async (m: MapMark) => (await draw({ marks: [m], region: FRAMED })).root?.queryAll((n) => stylesOf(n).includes(styles[review])) ?? [];
+  expect(await hit(mark)).not.toHaveLength(0);
+  expect(await hit(mark.kind === 'community' ? SITE : CENTRE)).toHaveLength(0);
+  const t = await draw({ marks: [mark], region: FRAMED });
+  expect(t.root?.queryAll((n) => stylesOf(n).includes(styles[base])) ?? []).not.toHaveLength(0);
+});

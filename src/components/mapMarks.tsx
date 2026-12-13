@@ -93,10 +93,13 @@ export type MapMark = MapMarkRef & {
   point: MapPoint;
 } & (
     | { kind: 'mine'; badge: string }
-    | { kind: 'community' }
+    // `inReview`: a place not published yet, drawn hollow with a dashed edge (`mapDotInReview`,
+    // `mapSquareInReview`) — only the admin area's map sets it (#56), so it is not a fourth kind
+    // and the Map tab's filter does not see it.
+    | { kind: 'community'; inReview?: boolean }
     // `dived`: a centre the diver has dived with, filled (`mapSquareDived`) — the centre picker's
     // map draws it (#30); the Map tab never sets it.
-    | { kind: 'centers'; dived?: boolean }
+    | { kind: 'centers'; dived?: boolean; inReview?: boolean }
   );
 
 export interface DiveMapProps {
@@ -382,7 +385,14 @@ export function MarkDrawing({
           <Text style={[styles.mapCountLabel, chosen && styles.mapCountLabelChosen]}>{mark.badge}</Text>
         </View>
       ) : mark.kind === 'centers' ? (
-        <View style={[styles.mapSquare, mark.dived === true && styles.mapSquareDived, chosen && styles.mapSquareChosen]}>
+        <View
+          style={[
+            styles.mapSquare,
+            mark.dived === true && styles.mapSquareDived,
+            mark.inReview === true && styles.mapSquareInReview,
+            chosen && styles.mapSquareChosen,
+          ]}
+        >
           <SymbolView
             name={symbolName(CENTERS_GLYPH)}
             size={chosen ? MARK_GLYPH_SIZE_CHOSEN : MARK_GLYPH_SIZE}
@@ -390,8 +400,8 @@ export function MarkDrawing({
           />
         </View>
       ) : (
-        <View style={[styles.mapDot, chosen && styles.mapDotChosen]}>
-          <View style={styles.mapDotPip} />
+        <View style={[styles.mapDot, mark.inReview === true && styles.mapDotInReview, chosen && styles.mapDotChosen]}>
+          {mark.inReview !== true && <View style={styles.mapDotPip} />}
         </View>
       )}
     </View>

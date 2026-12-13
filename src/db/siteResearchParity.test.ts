@@ -15,6 +15,7 @@ import { matchParen, parseFunctionSql, qualifiedReferences, readMigrationFile, r
  */
 
 const FILE = '20260902090800_site_research.sql';
+const ADMIN_FILE = '20260902091200_admin.sql';
 const sql = parseFunctionSql(readMigrationFile(FILE));
 const statements = sql.statements.map((statement) => statement.toLowerCase());
 const schema = readMigrations();
@@ -148,8 +149,23 @@ describe('the tables file 9 keeps on the server (#91)', () => {
     expect(bodies.length).toBeGreaterThan(10);
     const erase = bodies.filter((statement) => statement.startsWith('create or replace function public.erase_place('));
     expect(erase).toHaveLength(1);
+    // The one other exception (#56): research's tables were made for the admin, and only the admin
+    // reaches them, so file 13's `admin_*` functions may name them. Each is a definer whose body
+    // runs `public.require_admin()` first, and each is granted to `authenticated` and nobody else
+    // (functionGrantsParity.test.ts keeps ADMIN_CALLABLE to exactly these).
+    const adminFile = readMigrationFile(ADMIN_FILE);
+    const adminFunctions = parseFunctionSql(adminFile).statements.filter((statement) =>
+      /^create or replace function public\.admin_/i.test(statement),
+    );
+    expect(adminFunctions.length).toBeGreaterThanOrEqual(11);
+    for (const statement of adminFunctions) {
+      const name = /^create or replace function (public\.admin_\w+)\(/i.exec(statement)?.[1] ?? '';
+      expect(statement).toMatch(/\bas \$\$\s*(declare[\s\S]*?)?begin\s+perform public\.require_admin\(\);/i);
+      expect(adminFile).toContain(`grant execute on function ${name}(`);
+    }
+    const adminBodies = bodies.filter((statement) => adminFunctions.includes(statement));
     for (const table of SERVER_ONLY) {
-      expect(bodies.filter((statement) => statement.includes(table) && !erase.includes(statement))).toEqual([]);
+      expect(bodies.filter((statement) => statement.includes(table) && !erase.includes(statement) && !adminBodies.includes(statement))).toEqual([]);
       const named = (erase[0] ?? '').split(';').filter((statement) => statement.includes(table));
       expect(named.every((statement) => statement.trim().startsWith(`delete from public.${table} as `))).toBe(true);
     }

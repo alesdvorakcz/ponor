@@ -27,6 +27,7 @@ import {
 import { currentUserId } from '../cloud/currentUser';
 import { localLogbook } from '../cloud/localLogbook';
 import { offersAccount } from '../cloud/accountOffer';
+import { isAdmin } from '../cloud/admin';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
@@ -174,6 +175,15 @@ jest.mock('../cloud/auth', () => ({
   deleteAccount: jest.fn(),
 }));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
+// #56: the admin's section. `ADMIN_AREA` is a platform constant (true on the web only), read here
+// through a getter so a test can say which platform this is; `isAdmin` is the server's answer.
+let mockAdminArea = false;
+jest.mock('../platform/adminArea', () => ({
+  get ADMIN_AREA() {
+    return mockAdminArea;
+  },
+}));
+jest.mock('../cloud/admin', () => ({ ...jest.requireActual('../cloud/admin'), isAdmin: jest.fn() }));
 
 const mockUseUnitSystem = useUnitSystem as jest.Mock;
 const mockUseDivesBefore = useDivesBefore as jest.Mock;
@@ -1338,6 +1348,67 @@ it('opens the account screen from the Account row', async () => {
   // The absolute path, which is what expo-router's typed routes check against the routes that
   // actually exist on disk.
   expect(mockPush).toHaveBeenCalledWith('/account');
+});
+
+// #56: the admin area's way in. Drawn for the admin, on the web, and for nobody else.
+describe('the admin section', () => {
+  const mockIsAdmin = isAdmin as jest.Mock;
+  const adminRow = (t: RenderResult) =>
+    t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Open the admin area') : [];
+
+  beforeEach(() => {
+    mockAdminArea = true;
+    stubSession({ session: SESSION });
+    mockIsAdmin.mockResolvedValue(true);
+  });
+  afterEach(() => {
+    mockAdminArea = false;
+    mockIsAdmin.mockReset();
+  });
+
+  it('shows the section and a page-mark row that opens /admin, for the admin on the web', async () => {
+    stubSettings();
+    const t = await render(<SettingsScreen />);
+    await waitFor(() => expect(adminRow(t).length).toBeGreaterThan(0));
+    expect(textIn(t)).toContain('Admin');
+    const [row] = adminRow(t);
+    await fireEvent.press(row!);
+    expect(mockPush).toHaveBeenCalledWith('/admin');
+  });
+
+  it('shows nothing on a build with no admin area', async () => {
+    mockAdminArea = false;
+    stubSettings();
+    const t = await render(<SettingsScreen />);
+    await waitFor(() => expect(textIn(t)).toContain('Account'));
+    expect(adminRow(t)).toHaveLength(0);
+    expect(mockIsAdmin).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing to someone who is not the admin, or when the server cannot say', async () => {
+    stubSettings();
+    mockIsAdmin.mockResolvedValue(false);
+    const first = await render(<SettingsScreen />);
+    await waitFor(() => expect(mockIsAdmin).toHaveBeenCalledTimes(1));
+    expect(adminRow(first)).toHaveLength(0);
+    await cleanup();
+
+    mockIsAdmin.mockRejectedValue(new Error('unreachable'));
+    const second = await render(<SettingsScreen />);
+    await waitFor(() => expect(mockIsAdmin).toHaveBeenCalledTimes(2));
+    expect(adminRow(second)).toHaveLength(0);
+  });
+
+  it('is in Czech too', async () => {
+    setActiveLanguage('cs');
+    stubSettings();
+    const t = await render(<SettingsScreen />);
+    await waitFor(() =>
+      expect(t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Otevřít správu').length).toBeGreaterThan(0),
+    );
+    await cleanup();
+    setActiveLanguage('en');
+  });
 });
 
 // §3's own words. A row labelled anything else would still navigate, and a diver looking for

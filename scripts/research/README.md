@@ -95,7 +95,7 @@ each covers:
 node scripts/research/regions.mjs
 ```
 
-Curate them into `regions.json`. Until the admin area (#56) exists this file is the master copy of the
+Curate them into `regions.json`. The admin area (#56) does not edit regions, so this file is the master copy of the
 region list, and the catalogue import loads it. An entry:
 
 ```json

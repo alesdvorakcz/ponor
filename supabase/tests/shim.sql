@@ -1,7 +1,7 @@
 -- Minimal Supabase shim for a plain postgis/postgis image.
 -- Fakes ONLY what the migration files reference (grep: auth.uid(), auth.users, roles
 -- anon + authenticated), plus the two grants Supabase itself ships that a security-invoker
--- function body needs to reach those objects at all, and `auth.users.email`, which the list
+-- function body needs to reach those objects at all, and `auth.users.email` and `created_at` (the admin area's reads show both), which the list
 -- query of supabase/README.md's *Applying #54* shows the owner (run.sh upgrade runs it), and an
 -- empty `cron.job`, which *Applying #57*'s check of the schedule reads.
 do $$ begin
@@ -12,7 +12,7 @@ end $$;
 create schema if not exists auth;
 grant usage on schema auth to anon, authenticated;            -- Supabase grants this
 
-create table if not exists auth.users (id uuid primary key, email text);
+create table if not exists auth.users (id uuid primary key, email text, created_at timestamptz not null default now());
 
 create or replace function auth.uid() returns uuid
   language sql stable
