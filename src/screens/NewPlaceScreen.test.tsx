@@ -32,6 +32,8 @@ import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { pressableStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { useKeyboardShown } from '../hooks/useKeyboardShown';
+import { drawnFields, walkedFields } from '../testing/walkFields';
 import NewPlaceScreen from './NewPlaceScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -3504,5 +3506,34 @@ describe('with nothing under the page', () => {
     expect(textIn(t)).toContain('Centre not found.');
     await press(t, 'Go back');
     leftFor('/center/gone');
+  });
+});
+
+// #154: the arrows over the keys visit every text field on the page, in the order it is drawn. A field
+// added to the page and not to its list would be stepped over without a word.
+describe('the arrows over the keys', () => {
+  beforeEach(() => (useKeyboardShown as jest.Mock).mockReturnValue(true));
+  afterEach(() => (useKeyboardShown as jest.Mock).mockReturnValue(false));
+
+  const walks = async (t: RenderResult, fields: string[]) => {
+    expect(drawnFields(t)).toEqual(fields);
+    expect(await walkedFields(t, 'Next field', 0)).toEqual(fields);
+    expect(await walkedFields(t, 'Previous field', fields.length - 1)).toEqual([...fields].reverse());
+  };
+
+  it('walk a new site’s fields, a wreck’s and its other names included', async () => {
+    const t = await showSite();
+    await walks(t, ['Name', 'Description']);
+    await expand(t, 'The site');
+    await press(t, 'Site type: Wreck');
+    await expand(t, 'Other names');
+    await press(t, 'Add another name');
+    await walks(t, ['Name', 'Description', 'Site depth', 'Altitude', 'Wreck name', 'Year sunk', 'Other name', 'Other name']);
+  });
+
+  it('walk a new centre’s fields', async () => {
+    const t = await showCenter();
+    await expand(t, 'Contact');
+    await walks(t, ['Name', 'Address', 'Description', 'Website', 'Phone', 'Email', 'Opening hours']);
   });
 });

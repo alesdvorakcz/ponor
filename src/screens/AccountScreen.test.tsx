@@ -39,6 +39,7 @@ import { useLinkFailedSince } from '../platform/linkTab';
 import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { makeStyles } from '../theme/styles';
+import { walkedFields } from '../testing/walkFields';
 import AccountScreen, { adoptionSentence, signOutBody, signOutTitle } from './AccountScreen';
 
 /**
@@ -1122,6 +1123,16 @@ describe('with the keyboard up', () => {
     expect(textIn(t)).toContain('Dives already on this phone come with you.');
     expect(textIn(t)).not.toContain('Your dives backed up as you log them');
     expect(t.root ? t.root.queryAll((n) => n.type === 'Image') : []).toHaveLength(0);
+  });
+
+  // #154: both buttons come right after the password, with the bar's arrows between the two rows.
+  it('ends the form with its two buttons, and walks its two rows', async () => {
+    mockKeyboardShown.mockReturnValue(true);
+    const t = await render(<AccountScreen />);
+
+    expect(controlsUnder(scrollOf(t))).toEqual(expect.arrayContaining(['Sign in', 'Create an account']));
+    expect(await walkedFields(t, 'Next field', 0)).toEqual(['Email', 'Password']);
+    expect(await walkedFields(t, 'Previous field', 1)).toEqual(['Password', 'Email']);
   });
 
   it('opens it again once the keyboard is down', async () => {

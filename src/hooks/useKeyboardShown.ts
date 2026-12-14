@@ -29,14 +29,14 @@ export function keyboardEventNames(platform: typeof Platform.OS): {
 }
 
 /**
- * **Whether a keyboard is currently covering the bottom of the screen** — read by the two
- * screens whose primary control the keyboard lifts, and by nothing else (M3m).
+ * **Whether a keyboard is currently covering the bottom of the screen** (M3m) — read by what has to
+ * stand elsewhere or differently then: a form's footer and the bar over the keys (`FormPage`, #154),
+ * the search page's dock, the sign-in page's head.
  *
  * It answers exactly one question and deliberately does not measure the keyboard: how far a
  * control moves is `KeyboardAvoidingView`'s answer, and a second opinion about it here is the
- * one-rule-in-two-places failure §4.1 names. All a caller wants to know is whether the home
- * indicator still needs clearing — see `liftedBottomInset` (theme/styles.ts), which owns what
- * to do with the answer.
+ * one-rule-in-two-places failure §4.1 names. Whether the home indicator still needs clearing is
+ * `liftedBottomInset`'s (theme/styles.ts), given this answer.
  *
  * `false` until told otherwise, which is the state a screen mounts in and the safe one: a
  * control that guessed "up" on arrival would drop its home-indicator clearance on a screen

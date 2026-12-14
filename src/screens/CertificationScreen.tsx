@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '../components/ActionButton';
 import { DateTimeField } from '../components/DateTimeField';
 import { FieldNote } from '../components/FieldNote';
-import { FormField } from '../components/FormField';
+import { FormPage } from '../components/FormPage';
+import { WalkField } from '../components/WalkField';
 import { OutlinePill, PillRow } from '../components/OutlinePill';
 import {
   createCertification,
@@ -305,13 +306,37 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
   };
 
   return (
-    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <BackControl styles={styles} />
-      <ScrollView
-        style={styles.formScroll}
-        contentContainerStyle={styles.formScrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
+    <FormPage
+      scheme={scheme}
+      top={<BackControl styles={styles} />}
+      walk={{ order: CERTIFICATION_FIELDS }}
+      scrollStyle={styles.formScroll}
+      contentStyle={styles.formScrollContent}
+      notice={
+        saveError !== null && (
+          <View style={styles.pageColumn}>
+            <View style={styles.certificationNotice}>
+              <Text style={styles.certificationNoticeText}>{saveError}</Text>
+            </View>
+          </View>
+        )
+      }
+      footer={
+        <ActionButton
+          kind="primary"
+          // Verb plus noun, naming what it writes — the shape `Save dive`
+          // already uses, and the same words in both modes because it is the same act.
+          label={t('certification.save')}
+          onPress={() => void save()}
+          // Written to the phone: nothing to wait for, so no ring (#153).
+          running={false}
+          // Disabled only while a write is in flight, never for validity: §1's "never block a
+          // save" binds the control itself, and a refusal here is a sentence next to the rows
+          // it is about rather than a control that does nothing.
+          disabled={busy}
+        />
+      }
+    >
         {/* What this screen is, not what the card is called: the agency and the course are
             editable fields two rows down, and a heading repeating them would go stale the
             moment they are typed over. `headingFor`'s own shape one screen over. */}
@@ -323,19 +348,22 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
             taking the middle one, because that is what §6 calls the column and what an agency
             prints on the card. The labels are literals for the reason §4.1 records (roughly
             twenty-five of them across the app, awaiting i18next). */}
-        <FormField
+        <WalkField
+          name="agency"
           label={t('certification.agency')}
           value={draft.agency ?? ''}
           onChange={(text) => edit('agency', text)}
           scheme={scheme}
         />
-        <FormField
+        <WalkField
+          name="course"
           label={t('certification.course')}
           value={draft.course ?? ''}
           onChange={(text) => edit('course', text)}
           scheme={scheme}
         />
-        <FormField
+        <WalkField
+          name="cardNumber"
           label={t('certification.cardNumberLabel')}
           value={draft.cardNumber ?? ''}
           onChange={(text) => edit('cardNumber', text)}
@@ -394,36 +422,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
             </PillRow>
           </>
         )}
-      </ScrollView>
-
-      {/* A sibling of the footer rather than scroll content, so it is visible without
-          scrolling exactly as the control that produced it is. */}
-      {saveError !== null && (
-        <View style={styles.pageColumn}>
-          <View style={styles.certificationNotice}>
-            <Text style={styles.certificationNoticeText}>{saveError}</Text>
-          </View>
-        </View>
-      )}
-
-      {/* §0.5: the primary action sits in the bottom third — a fixed footer outside the
-          scroll, the dive form's own arrangement. */}
-      <View style={[styles.formFooter, { paddingBottom: insets.bottom + 24 }]}>
-        <ActionButton
-          kind="primary"
-          // Verb plus noun, naming what it writes — the shape `Save dive`
-          // already uses, and the same words in both modes because it is the same act.
-          label={t('certification.save')}
-          onPress={() => void save()}
-          // Written to the phone: nothing to wait for, so no ring (#153).
-          running={false}
-          // Disabled only while a write is in flight, never for validity: §1's "never block a
-          // save" binds the control itself, and a refusal here is a sentence next to the rows
-          // it is about rather than a control that does nothing.
-          disabled={busy}
-        />
-      </View>
-    </View>
+    </FormPage>
   );
 }
 

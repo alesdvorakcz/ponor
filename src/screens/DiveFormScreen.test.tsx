@@ -70,6 +70,7 @@ import { makeStyles } from '../theme/styles';
 import { pressableStyleOf } from '../testing/pressableStyleOf';
 import { paint, paintOf } from '../testing/svgPaint';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { drawnFields, walkedFields } from '../testing/walkFields';
 import DiveFormScreen, {
   blankFormValues,
   CARRIED_WITHOUT_A_MARK,
@@ -7238,23 +7239,10 @@ async function openCylinderIn(t: RenderResult, label: string) {
 
 
 /**
- * **The precondition the keyboard lift stands on** (M3m).
- *
- * The form's root is a `KeyboardAvoidingView`, and what it lifts is whatever sits in flow
- * below the scroll — so the save footer riding above the keyboard depends entirely on the
- * footer still being a real sibling AFTER `formScroll`, not nested inside it and not
- * absolutely positioned. That is exactly the shape `searchDock` records for the same reason
- * one screen over, and `SearchScreen.test.tsx` pins it there with the same two assertions.
- *
- * **This is a guard, not the proof.** `KeyboardAvoidingView` consumes its own `behavior` prop
- * and renders a plain `View`, forwarding nothing a host-tree query can read — SearchScreen's
- * suite found that by writing the query first and watching it come back empty against a
- * correct screen. So no test here can see the lift itself; it was verified by using the app,
- * on the simulator, with the decimal pad up. What this test CAN do is redden the day someone
- * moves the footer inside the scroll or pins it absolutely, which is the one edit that would
- * silently switch the lift off again and leave `Save dive` back under the keyboard.
+ * §0.5's bottom third, while the keyboard is away: Save stands below the scroll, in flow, the last
+ * thing on the screen. (Where it goes while the keyboard is up is the next test but one's, #154.)
  */
-it('keeps the save control in flow below the scroll, which is what the keyboard lifts', async () => {
+it('keeps the save control in flow below the scroll while the keyboard is away', async () => {
   const t = await render(<DiveFormScreen mode="create" />);
   const save = findSaveControl(t);
   expect(save).toBeDefined();
@@ -7384,36 +7372,19 @@ describe('the swipe-back gesture on a form with unsaved work', () => {
 });
 
 /**
- * M3m's second wave, and the named cost of its first. The footer cleared the home indicator
- * whether or not anything was covering it, so with the keyboard up — which is most of the time
- * a diver spends on this form — the whole inset went on an indicator behind the keys and
- * `Save dive` floated that much above them. `liftedBottomInset` (theme/styles.ts) is the shared
- * owner now; `SearchScreen`'s dock, which had the same padding for the same reason, asks it too.
+ * #154, undoing M3m's lift: the keyboard has a way out now, so Save gives its room over the keys back to
+ * the form. It is the page's last thing while the keyboard is up, and back on the bottom edge after.
  */
-it('stops clearing the home indicator under Save once the keyboard is covering it', async () => {
-  const paddingWhileKeyboard = async (shown: boolean) => {
+it('moves Save to the end of the page while the keyboard is up', async () => {
+  const saveIsInTheScroll = async (shown: boolean) => {
     mockKeyboardShown.mockReturnValue(shown);
-    const t = await render(
-      <SafeAreaProvider
-        initialMetrics={{ frame: { x: 0, y: 0, width: 320, height: 640 }, insets: { top: 0, left: 0, right: 0, bottom: 34 } }}
-      >
-        <DiveFormScreen mode="create" />
-      </SafeAreaProvider>,
-    );
-    const save = findSaveControl(t);
-    if (!save) throw new Error('no Save control found');
-    const style = [save.parent?.props.style].flat(5).filter(Boolean) as Record<string, unknown>[];
-    return style.reduce(
-      (acc: number | undefined, s) => (typeof s.paddingBottom === 'number' ? s.paddingBottom : acc),
-      undefined,
-    );
+    const t = await render(<DiveFormScreen mode="create" />);
+    const [scroll] = t.container.queryAll((n) => n.props.contentContainerStyle !== undefined);
+    if (!scroll || findSaveControl(t) === undefined) throw new Error('the form has no scroll or no Save');
+    return scroll.queryAll((n) => n.props.accessibilityLabel === 'Save dive').length > 0;
   };
-
-  const keyboardDown = await paddingWhileKeyboard(false);
-  const keyboardUp = await paddingWhileKeyboard(true);
-  // The footer's own 24 pt survives — it is what keeps the button off the keys.
-  expect(keyboardUp).toBeGreaterThan(0);
-  expect(keyboardDown).toBe(keyboardUp! + 34);
+  expect(await saveIsInTheScroll(false)).toBe(false);
+  expect(await saveIsInTheScroll(true)).toBe(true);
 });
 
 /**
@@ -8057,21 +8028,15 @@ describe('Gas & cylinders (#44)', () => {
     expect(writtenPatch()).not.toHaveProperty('tanks');
   });
 
-  it('walks the return key from the start pressure to the end, then on down the form', async () => {
+  // #154: every text field on the form, the pressure slots included, in the order it is drawn. An empty
+  // logbook opens every group.
+  it('walks the arrows over the keys through every field of the form, both ways', async () => {
+    mockKeyboardShown.mockReturnValue(true);
     const t = await render(<DiveFormScreen mode="create" />);
-    const focus = (TextInput as unknown as { prototype: { focus: jest.Mock } }).prototype.focus;
-    const focusedAfter = async (label: string) => {
-      const input = findTextInput(t, label);
-      if (!input) throw new Error(`no ${label} field`);
-      expect(input.props.returnKeyType).toBe('next');
-      const before = focus.mock.calls.length;
-      await act(() => input.props.onSubmitEditing());
-      await waitFor(() => expect(focus.mock.calls.length).toBe(before + 1));
-      return (focus.mock.contexts.at(-1) as { props?: { accessibilityLabel?: string } } | undefined)?.props?.accessibilityLabel;
-    };
-    expect(await focusedAfter('Start pressure')).toBe('End pressure');
-    // An empty logbook opens every group, so the next text field is *Conditions*' first.
-    expect(await focusedAfter('End pressure')).toBe('Water temp');
+    const fields = drawnFields(t);
+    expect(fields).toEqual(expect.arrayContaining(['Max depth', 'Start pressure', 'End pressure', 'Water temp', 'Notes']));
+    expect(await walkedFields(t, 'Next field', 0)).toEqual(fields);
+    expect(await walkedFields(t, 'Previous field', fields.length - 1)).toEqual([...fields].reverse());
   });
 
   it('keeps Nitrox chosen while its O₂ is still empty', async () => {

@@ -25,8 +25,11 @@ import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { StyleSheet } from 'react-native';
 import { makeStyles } from '../theme/styles';
 import { themeFor } from '../theme/resolve';
+import { useKeyboardShown } from '../hooks/useKeyboardShown';
+import { drawnFields, walkedFields } from '../testing/walkFields';
 import CertificationScreen from './CertificationScreen';
 
+jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 // The question before something half-written is left, at its own seam: `useDiscardGuard.test.tsx` runs it
 // against the real router. What is this screen's is what counts as written, and when it may go freely.
@@ -721,5 +724,23 @@ describe('leaving it half-written', () => {
     mockBack.mockClear();
     await confirmDelete(await open(card()));
     expect(mockLeaveFreely).toHaveBeenCalledTimes(2);
+  });
+});
+
+// #154: the keyboard used to cover Save here, and nothing on the page closed it.
+const mockKeyboardShown = useKeyboardShown as jest.Mock;
+
+describe('with the keyboard up', () => {
+  beforeEach(() => mockKeyboardShown.mockReturnValue(true));
+  afterEach(() => mockKeyboardShown.mockReturnValue(false));
+
+  it('walks the card’s text fields and ends the page with Save', async () => {
+    const t = await render(<CertificationScreen mode="create" />);
+    const fields = ['Agency', 'Course', 'Card number'];
+    expect(drawnFields(t)).toEqual(fields);
+    expect(await walkedFields(t, 'Next field', 0)).toEqual(fields);
+    const [scroll] = t.container.queryAll((n) => n.props.contentContainerStyle !== undefined);
+    expect(scroll?.queryAll((n) => n.props.accessibilityLabel === 'Save certification')).not.toHaveLength(0);
+    expect(findControl(t, 'Done')).toBeDefined();
   });
 });

@@ -734,6 +734,13 @@ export const en = {
       ok: 'OK',
     },
 
+    /** The bar over the iPhone's keys (#154, `KeyboardBar`): *Done* is drawn, the arrows are spoken. */
+    keys: {
+      done: 'Done',
+      previous: 'Previous field',
+      next: 'Next field',
+    },
+
     /**
      * §0.6's one treatment for leaving, as words: a visible chevroned label and the fuller thing
      * a screen reader is told — *"says what leaving does, which is the half a diver cannot see

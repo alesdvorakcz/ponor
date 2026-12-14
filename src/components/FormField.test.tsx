@@ -7,6 +7,7 @@ import { setActiveLanguage } from '../i18n';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { CARET_WITH_FOCUS_MS } from './caretAtEnd';
 import { CARET_REPORT_MS, FormField, type FormFieldProps, type OfferedSuggestion } from './FormField';
 import { FormRevealContext } from './FormReveal';
 
@@ -1380,4 +1381,77 @@ describe('the caret of a block of text', () => {
     expect(copyOf(t)).toBeUndefined();
     Platform.OS = os;
   });
+});
+
+// #154: a press in the empty part of a right-aligned row lands before the value, and the platform says
+// so right after the focus. Typing then put the digits in front of the old ones.
+describe('the caret of a one-line field', () => {
+  const at = (start: number, end = start) => ({ nativeEvent: { selection: { start, end } } });
+  const moved = async (props: Partial<FormFieldProps>, reports: ReturnType<typeof at>[]) => {
+    const ref = createRef<TextInputInstance>();
+    const t = await render(<FormField ref={ref} label="Max depth" value="24.5" onChange={() => {}} scheme="light" {...props} />);
+    const input = inputsOf(t)[0];
+    if (!input || ref.current === null) throw new Error('no TextInput found');
+    const place = jest.fn();
+    ref.current.setSelection = place;
+    await fireEvent(input, 'focus');
+    for (const report of reports) await fireEvent(input, 'selectionChange', report);
+    const calls = place.mock.calls;
+    await cleanup();
+    return calls;
+  };
+
+  it('goes after the value when the press landed before it', async () => {
+    expect(await moved({}, [at(0)])).toEqual([[4, 4]]);
+    expect(await moved({ value: 'Petr N.' }, [at(0)])).toEqual([[7, 7]]);
+  });
+
+  it('stays where the diver pressed inside the value', async () => {
+    expect(await moved({ value: 'Petr N.' }, [at(4)])).toEqual([]);
+  });
+
+  // Only the report that comes with the focus: a later press at the start is meant.
+  it('is the diver’s own from the second report on', async () => {
+    expect(await moved({ value: 'Petr N.' }, [at(4), at(0)])).toEqual([]);
+    expect(await moved({ value: 'Petr N.' }, [at(0), at(7), at(0)])).toEqual([[7, 7]]);
+  });
+
+  // A press on the label focuses without a report, so the next one may come seconds later.
+  it('is the diver’s own once the focus is over, even as the first report', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValueOnce(1_000).mockReturnValue(1_000 + CARET_WITH_FOCUS_MS + 1);
+    expect(await moved({ value: 'Petr N.' }, [at(0)])).toEqual([]);
+    clock.mockRestore();
+  });
+
+  it('is left alone in a block of text, in an empty field and over a selection', async () => {
+    expect(await moved({ multiline: true }, [at(0)])).toEqual([]);
+    expect(await moved({ value: '' }, [at(0)])).toEqual([]);
+    expect(await moved({}, [at(0, 4)])).toEqual([]);
+  });
+});
+
+// #154: iOS 26 draws a floating *Next* over a number pad whose field asks for one. The bar over the keys
+// has the arrow, so the pads stop asking; Android's number pad keeps the key it has no bar for.
+it('asks for no Next on a number pad on the iPhone', async () => {
+  const keyOf = async (props: Partial<FormFieldProps>) => {
+    const t = await render(<FormField label="Max depth" value="" onChange={() => {}} scheme="light" returnKeyType="next" {...props} />);
+    const key = inputsOf(t)[0]?.props.returnKeyType;
+    await cleanup();
+    return key;
+  };
+  for (const keyboardType of ['decimal-pad', 'number-pad', 'phone-pad'] as const) {
+    expect(await keyOf({ keyboardType })).toBeUndefined();
+  }
+  expect(await keyOf({})).toBe('next');
+  const os = Platform.OS;
+  Platform.OS = 'android';
+  expect(await keyOf({ keyboardType: 'decimal-pad' })).toBe('next');
+  Platform.OS = os;
+});
+
+// #154, found on the simulator: a drag that begins and ends inside a note closed the keyboard, and React
+// Native then read it as a press on the note and opened it again. The note may hand its touch over.
+it.each([false, true])('lets the page take over a drag that begins in the field (multiline %p)', async (multiline) => {
+  const t = await render(<FormField label="Notes" value="" onChange={() => {}} scheme="light" multiline={multiline} />);
+  expect(inputsOf(t)[0]?.props.rejectResponderTermination).toBe(false);
 });

@@ -390,8 +390,7 @@ describe('in Czech', () => {
  * M3m's second wave. The dock cleared the home indicator whether or not anything was covering
  * it, so with the keyboard up — which on this screen is *always*, the field takes focus on
  * arrival — the whole inset was spent on an indicator behind the keys, and the dock rode that
- * much higher than it should. `liftedBottomInset` (theme/styles.ts) is the rule now, shared
- * with the dive form's footer, which had the same padding for the same reason.
+ * much higher than it should. `liftedBottomInset` (theme/styles.ts) is the rule now.
  */
 it('stops clearing the home indicator once the keyboard is covering it', async () => {
   stubDives(TWO_DIVES);

@@ -1,18 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 
 import { setNewPassword } from '../cloud/auth';
-import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t } from '../i18n';
 import { holdNewPassword, newPasswordSaved } from '../platform/newPasswordOwed';
-import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
+import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { AccountHead, ReadRow } from './AccountParts';
 import { ActionButton } from './ActionButton';
 import { FieldNote } from './FieldNote';
 import { FormField } from './FormField';
+import { FormPage } from './FormPage';
 
 interface NewPasswordFormProps {
   scheme: ColorScheme;
@@ -37,8 +36,6 @@ interface NewPasswordFormProps {
  */
 export function NewPasswordForm({ scheme, client, userId, email, back, onSaved, onHolding }: NewPasswordFormProps) {
   const styles = makeStyles(scheme);
-  const insets = useSafeAreaInsets();
-  const keyboardShown = useKeyboardShown();
   // Cleared the moment it is saved, for the sign-in form's own reason (`password`, AccountScreen.tsx).
   const [password, setPassword] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -76,12 +73,13 @@ export function NewPasswordForm({ scheme, client, userId, email, back, onSaved, 
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <FormPage
+      scheme={scheme}
+      top={back}
+      scrollStyle={styles.settingsScroll}
+      contentStyle={styles.formScrollContent}
+      footer={<ActionButton kind="primary" label={t('account.savePassword')} onPress={() => void save()} running={busy} scheme={scheme} />}
     >
-      {back}
-      <ScrollView style={styles.settingsScroll} contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
         <AccountHead styles={styles} scheme={scheme} title={t('account.newPasswordHeading')} />
         <View style={styles.accountBody}>
           <View style={styles.accountFieldCard}>
@@ -113,10 +111,6 @@ export function NewPasswordForm({ scheme, client, userId, email, back, onSaved, 
             <FieldNote grouped message={note ?? undefined} scheme={scheme} />
           </View>
         </View>
-      </ScrollView>
-      <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
-        <ActionButton kind="primary" label={t('account.savePassword')} onPress={() => void save()} running={busy} scheme={scheme} />
-      </View>
-    </KeyboardAvoidingView>
+    </FormPage>
   );
 }

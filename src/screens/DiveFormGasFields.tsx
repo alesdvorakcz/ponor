@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { Controller, useWatch, type FieldPath } from 'react-hook-form';
 
+import { useCaretAtEnd } from '../components/caretAtEnd';
 import { drawnIcon } from '../components/ConditionIcon';
 import { FieldNote } from '../components/FieldNote';
 import { useFocusChainStep } from '../components/FocusChain';
@@ -9,6 +10,7 @@ import { FieldLabel } from '../components/FieldLabel';
 import { FormField } from '../components/FormField';
 import { useKeepInView } from '../components/FormReveal';
 import { OptionChips } from '../components/OptionChips';
+import { returnKeyOn } from '../components/returnKey';
 import { GAS_KINDS, cylinderName, gasKind, namedCylinder, type GasKind, type NamedCylinderKey } from '../domain/cylinders';
 import {
   optionNote,
@@ -327,8 +329,7 @@ export function TankFigureField({
           keyboardType="decimal-pad"
           mono
           unit={unit}
-          returnKeyType={step?.returnKeyType}
-          onSubmitEditing={step?.onSubmitEditing}
+          {...step}
         />
       )}
     />
@@ -420,6 +421,7 @@ function PressureSlot({
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInputInstance | null>(null);
   const step = useFocusChainStep(name, true);
+  const atEnd = useCaretAtEnd(input);
   useEffect(() => {
     if (focusOnMount === true) input.current?.focus();
     // Once, as the row appears.
@@ -446,18 +448,23 @@ function PressureSlot({
             onChangeText={field.onChange}
             onFocus={() => {
               setFocused(true);
+              atEnd.onFocus();
+              step?.onFocus();
               onHold(true);
             }}
+            onSelectionChange={({ nativeEvent: { selection } }) => atEnd.onSelectionChange(selection, toInputString(field.value).length)}
             onBlur={() => {
               setFocused(false);
               onHold(false);
               field.onBlur();
             }}
             keyboardType="decimal-pad"
+            // A drag that begins here is the page's, as in `FormField`.
+            rejectResponderTermination={false}
             accessibilityLabel={label}
             selectionColor={styles.formFieldCaret.color}
             cursorColor={styles.formFieldCaret.color}
-            returnKeyType={step?.returnKeyType}
+            returnKeyType={returnKeyOn('decimal-pad', step?.returnKeyType)}
             onSubmitEditing={step?.onSubmitEditing}
             submitBehavior={step === undefined ? undefined : 'submit'}
           />

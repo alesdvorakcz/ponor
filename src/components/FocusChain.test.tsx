@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
-import { FocusChainProvider, nextInOrder, useFocusChainStep, type FocusChainStep } from './FocusChain';
+import { FocusChainProvider, nextInOrder, useFocusChainStep, useWalk, type FocusChainStep, type Walk } from './FocusChain';
 
 // The order is the form's own declared field order, which names every field — pickers and chip
 // rows included. Only the text fields that are on screen register, so the walk is over what a
@@ -45,11 +45,11 @@ it('moves focus to the next field on screen when a field’s return key is press
   );
   const site = steps.get('siteName');
   expect(site?.returnKeyType).toBe('next');
-  await act(() => site?.onSubmitEditing());
+  await act(() => site?.onSubmitEditing?.());
   expect(focus).toHaveBeenLastCalledWith('maxDepthM');
 
   // From the last field on screen there is nothing to step to, so the keyboard goes away.
-  await act(() => steps.get('maxDepthM')?.onSubmitEditing());
+  await act(() => steps.get('maxDepthM')?.onSubmitEditing?.());
   expect(end).toHaveBeenCalledTimes(1);
 });
 
@@ -64,8 +64,9 @@ it('lands on a field that takes no step of its own, without giving it a return k
       <Field name="notes" steps={steps} stepsOn={false} />
     </FocusChainProvider>,
   );
-  expect(steps.get('notes')).toBeUndefined();
-  await act(() => steps.get('buddy')?.onSubmitEditing());
+  expect(steps.get('notes')?.returnKeyType).toBeUndefined();
+  expect(steps.get('notes')?.onSubmitEditing).toBeUndefined();
+  await act(() => steps.get('buddy')?.onSubmitEditing?.());
   expect(focus).toHaveBeenLastCalledWith('notes');
 });
 
@@ -81,7 +82,7 @@ it('forgets a field once it leaves the screen', async () => {
   );
   const t = await render(tree(true));
   await t.rerender(tree(false));
-  await act(() => steps.get('siteName')?.onSubmitEditing());
+  await act(() => steps.get('siteName')?.onSubmitEditing?.());
   expect(focus).not.toHaveBeenCalled();
   expect(end).toHaveBeenCalledTimes(1);
 });
@@ -91,4 +92,84 @@ it('offers no step outside a chain', async () => {
   const steps = new Map<string, FocusChainStep | undefined>();
   await render(<Field name="siteName" steps={steps} />);
   expect(steps.get('siteName')).toBeUndefined();
+});
+
+// #154: the bar over the keys walks both ways, so the chain has to know which field the diver is in.
+describe('the walk the bar over the keys takes', () => {
+  const seen = new Map<'walk', Walk>();
+  const walk = () => {
+    const now = seen.get('walk');
+    if (!now) throw new Error('no bar rendered');
+    return now;
+  };
+  function Bar() {
+    seen.set('walk', useWalk());
+    return null;
+  }
+  const form = (names: readonly string[], steps: Map<string, FocusChainStep | undefined>, focus?: (name: string) => void) => (
+    <FocusChainProvider order={ORDER} focus={focus} onEnd={() => {}}>
+      {names.map((name) => (
+        <Field key={name} name={name} steps={steps} stepsOn={name !== 'notes'} />
+      ))}
+      <Bar />
+    </FocusChainProvider>
+  );
+
+  it('steps to the neighbours of the field the diver is in', async () => {
+    const focus = jest.fn();
+    const steps = new Map<string, FocusChainStep | undefined>();
+    await render(form(['siteName', 'maxDepthM', 'notes'], steps, focus));
+
+    await act(() => steps.get('maxDepthM')?.onFocus());
+    expect(walk()).toMatchObject({ canGoBack: true, canGoOn: true, alone: false });
+    walk().goBack();
+    expect(focus).toHaveBeenLastCalledWith('siteName');
+    // Notes takes no return key, and is a field like any other to the bar.
+    walk().goOn();
+    expect(focus).toHaveBeenLastCalledWith('notes');
+
+    await act(() => steps.get('siteName')?.onFocus());
+    expect(walk()).toMatchObject({ canGoBack: false, canGoOn: true });
+    await act(() => steps.get('notes')?.onFocus());
+    expect(walk()).toMatchObject({ canGoBack: true, canGoOn: false });
+    focus.mockClear();
+    walk().goOn();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('follows a group that opens or closes while the diver is in a field', async () => {
+    const steps = new Map<string, FocusChainStep | undefined>();
+    const t = await render(form(['siteName', 'maxDepthM'], steps));
+    await act(() => steps.get('maxDepthM')?.onFocus());
+    expect(walk().canGoOn).toBe(false);
+    await t.rerender(form(['siteName', 'maxDepthM', 'buddy'], steps));
+    expect(walk().canGoOn).toBe(true);
+    await t.rerender(form(['maxDepthM'], steps));
+    expect(walk()).toMatchObject({ canGoBack: false, canGoOn: false, alone: true });
+  });
+
+  // The pages that hold their fields themselves hand the chain each field's own focus.
+  it('moves into a field through the field itself where the page names no way', async () => {
+    const enter = jest.fn();
+    const steps = new Map<string, FocusChainStep | undefined>();
+    function Own() {
+      steps.set('buddy', useFocusChainStep('buddy', true, enter));
+      return null;
+    }
+    await render(
+      <FocusChainProvider order={ORDER}>
+        <Field name="siteName" steps={steps} />
+        <Own />
+        <Bar />
+      </FocusChainProvider>,
+    );
+    await act(() => steps.get('siteName')?.onFocus());
+    walk().goOn();
+    expect(enter).toHaveBeenCalledTimes(1);
+  });
+
+  it('has nowhere to go outside a chain', async () => {
+    await render(<Bar />);
+    expect(walk()).toMatchObject({ canGoBack: false, canGoOn: false, alone: true });
+  });
 });

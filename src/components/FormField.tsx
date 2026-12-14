@@ -6,11 +6,13 @@ import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useCaretAtEnd } from './caretAtEnd';
 import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
 import { ClearFieldControl } from './ClearFieldControl';
-import { caretLine, COPY_END, useKeepInView, type LaidLine } from './FormReveal';
+import { caretLine, COPY_END, useKeepInView, useListOpen, type LaidLine } from './FormReveal';
 import { FieldLabel } from './FieldLabel';
 import { type FieldInfoKey } from './InfoSheet';
+import { returnKeyOn } from './returnKey';
 
 /** How long a focused block waits to be told where its caret is (issue #136). The report comes in the
  * same breath as the focus when it comes at all, so this only has to outlast one queue. */
@@ -49,6 +51,8 @@ export interface FormFieldProps {
   value: string;
   onChange: (text: string) => void;
   onBlur?: () => void;
+  /** The diver is in this field now: the page's walk asks (`FocusChain`). */
+  onFocus?: () => void;
   scheme: ColorScheme;
   /**
    * Numeric fields get the decimal-pad keyboard (M1d task 4 brief); every other field
@@ -251,7 +255,8 @@ export interface FormFieldProps {
    * row). A caller that knows which field comes next passes `'next'` and moves focus in
    * `onSubmitEditing`; this component then keeps the keyboard up through the press
    * (`submitBehavior="submit"`) so it does not drop and rise again between two fields. A caller
-   * that passes neither leaves the platform's own key exactly as it was.
+   * that passes neither leaves the platform's own key exactly as it was. An iPhone's number pad
+   * has no such key and is asked for none (`returnKeyOn`).
    */
   returnKeyType?: 'next' | 'done' | 'go';
   onSubmitEditing?: () => void;
@@ -346,7 +351,7 @@ export interface FormFieldProps {
  * and typecheck gates.
  */
 export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function FormField(
-  { label, leading, info, value, onChange, onBlur, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
+  { label, leading, info, value, onChange, onBlur, onFocus, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
   ref,
 ) {
   const styles = makeStyles(scheme);
@@ -365,6 +370,8 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
     },
     [ref],
   );
+
+  const atEnd = useCaretAtEnd(inputRef);
 
   // The node the form keeps in view — the whole field, card AND list, since the list is what
   // has to fit above the keyboard.
@@ -429,6 +436,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // array draws nothing at all rather than an empty container: a field holding its carried
   // value matches nothing but itself, which is most of a logging session.
   const offered = focused && suggestions !== undefined ? suggestions : [];
+  useListOpen(offered.length > 0);
 
   const input = (
     <TextInput
@@ -438,6 +446,8 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       onChangeText={onChange}
       onFocus={() => {
         setFocused(true);
+        if (!stacked) atEnd.onFocus();
+        onFocus?.();
         hold(true);
       }}
       // All three, in this order: the row stops being the focused one, the form stops keeping
@@ -449,21 +459,22 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
         hold(false);
         onBlur?.();
       }}
-      // A caret only: the far end of a selection being dragged may be off the screen on purpose. A
-      // word picked by a long press is where the diver is, so it says the place if nothing else has.
+      // A block: the line its caret is on (`caret` above). A caret only: the far end of a selection
+      // being dragged may be off the screen on purpose. A word picked by a long press is where the
+      // diver is, so it says the place if nothing else has.
       onSelectionChange={
         stacked
           ? ({ nativeEvent: { selection } }) => {
               leftAt.current = selection.start;
               setCaret((was) => (selection.start === selection.end ? selection.end : (was ?? selection.start)));
             }
-          : undefined
+          : ({ nativeEvent: { selection } }) => atEnd.onSelectionChange(selection, value.length)
       }
       // Ink rather than the platform's blue (2026-11-14): see `formFieldCaret`. `cursorColor`
       // is Android's half of the same thing; iOS reads both from `selectionColor`.
       selectionColor={styles.formFieldCaret.color}
       cursorColor={styles.formFieldCaret.color}
-      returnKeyType={returnKeyType}
+      returnKeyType={returnKeyOn(keyboardType, returnKeyType)}
       onSubmitEditing={onSubmitEditing}
       textContentType={textContentType}
       autoComplete={autoComplete}
@@ -474,6 +485,9 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       // drop and rise again between two rows. Only where a caller handles the press.
       submitBehavior={onSubmitEditing === undefined ? undefined : 'submit'}
       keyboardType={keyboardType ?? 'default'}
+      // A drag that begins here is the page's (#154). By default the input keeps the touch, so a drag
+      // that also ended inside a tall note counted as a press on it and brought the keyboard back.
+      rejectResponderTermination={false}
       multiline={multiline}
       // Passed straight through, and only where a caller asked: `undefined` leaves React
       // Native's own default in place, so every field written before these existed renders

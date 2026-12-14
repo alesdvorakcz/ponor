@@ -166,12 +166,13 @@ export function sheetBottomInset(safeAreaBottom: number, gap: number): number {
 }
 
 /**
- * **The bottom clearance for a control the keyboard lifts** (M3m) — `SearchScreen`'s dock and
- * `DiveFormScreen`'s save footer, which are the same object seen twice: anchored to the bottom
- * of the screen, in flow, under a `KeyboardAvoidingView` that raises them with the keys.
+ * **The bottom clearance for a control that stands on the screen's bottom edge** (M3m):
+ * `SearchScreen`'s dock, which a `KeyboardAvoidingView` raises with the keys, and every page's
+ * footer. A form's footer no longer rises (#154): with the keyboard up it is the page's last thing,
+ * and `FormPage` asks this only while the keyboard is away.
  *
- * Both wrote `insets.bottom + <their own gap>` inline, and that is right with the keyboard
- * down and wrong with it up. **The device inset exists to clear a home indicator; while the
+ * The first two callers wrote `insets.bottom + <their own gap>` inline, and that is right with the
+ * keyboard down and wrong with it up. **The device inset exists to clear a home indicator; while the
  * keyboard is up the keyboard is covering the indicator**, so the inset buys nothing and the
  * control floats a whole inset above where it belongs — 34 pt of dead air between a button and
  * the keys, measured on an island phone, and named as an accepted cost in §9 before it was
@@ -5852,6 +5853,27 @@ function build(scheme: ColorScheme) {
       borderTopColor: theme.border,
       backgroundColor: theme.bg,
     },
+    // The footer as the page's last thing, while the keyboard is up (#154, `FormPage`): no hairline,
+    // which would cut it off from the page it ends, and no clearance of its own, since the content of
+    // every page with a footer ends with one (`FormPage.test.tsx` holds them to it). Composed over
+    // `formFooter`.
+    formFooterInPage: { borderTopWidth: 0, paddingTop: 20, paddingBottom: 0 },
+    // The bar over the iPhone's keys (#154, `KeyboardBar`): on the screen's own ground with the
+    // footer's hairline, 48 tall so each control is §0.5's floor by its box.
+    keyboardBar: {
+      height: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+      backgroundColor: theme.bg,
+    },
+    keyboardBarSteps: { flexDirection: 'row' },
+    keyboardBarStep: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+    keyboardBarStepShut: { opacity: 0.35 },
+    keyboardBarDone: { height: 48, paddingHorizontal: CONTENT_INSET, justifyContent: 'center' },
+    keyboardBarDoneLabel: { fontFamily: fonts['sans-semibold'], fontSize: 16, color: theme.fg },
     // M1d task 6: shown when createDive's own write rejects — §1's "never block a save"
     // cuts both ways, and this is the other one: a diver who thinks a dive logged and
     // later finds it missing is worse off than one told immediately. Sits between
@@ -7169,10 +7191,10 @@ function build(scheme: ColorScheme) {
     // The *New dive site / New dive centre* page (issue #19, `NewPlaceScreen`)
     // ------------------------------------------------------------------------------------
     // Pushed from the picker's *Create “…”* row, and written in the dive form's grammar: a way out
-    // pinned above a scroll of §0.6 rows, and the inverted save in `formFooter` beneath it, lifted
-    // with the keyboard. Its fields are the form's own (`formField*`, `OptionChips`), the position
-    // is the dive detail's place card, and the suggestion rows are the form's. What is the page's
-    // own is its header — the canvas's mono lines under the title — and the *POSITION* label.
+    // pinned above a scroll of §0.6 rows, and the inverted save in `formFooter` (`FormPage`). Its
+    // fields are the form's own (`formField*`, `OptionChips`), the position is the dive detail's place
+    // card, and the suggestion rows are the form's. What is the page's own is its header — the canvas's
+    // mono lines under the title — and the *POSITION* label.
     //
     // The way out: `backControl` on the column, exactly as the picker's `‹ Cancel` is.
     newPlaceBack: {

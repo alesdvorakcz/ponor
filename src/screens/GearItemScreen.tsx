@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme, type ColorValue } from 'react-native';
+import { Pressable, Text, View, useColorScheme, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '../components/ActionButton';
 import { ConditionIcon, gearIcon } from '../components/ConditionIcon';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
+import { FormPage } from '../components/FormPage';
 import { OptionChips } from '../components/OptionChips';
 import { OutlinePill, PillRow } from '../components/OutlinePill';
 import { db } from '../db/client';
@@ -244,13 +245,31 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
   const retiredFigures = (date: string) => t('gear.retiredOn', { date, count: dives });
 
   return (
-    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <BackControl styles={styles} onPress={cancel} />
-      <ScrollView
-        style={styles.formScroll}
-        contentContainerStyle={styles.formScrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
+    <FormPage
+      scheme={scheme}
+      top={<BackControl styles={styles} onPress={cancel} />}
+      scrollStyle={styles.formScroll}
+      contentStyle={styles.formScrollContent}
+      notice={
+        saveError !== null && (
+          <View style={styles.pageColumn}>
+            <View style={styles.gearNotice}>
+              <Text style={styles.gearNoticeText}>{saveError}</Text>
+            </View>
+          </View>
+        )
+      }
+      footer={
+        <ActionButton
+          kind="primary"
+          label={t(item === null ? 'gear.add' : 'gear.save')}
+          onPress={() => void save()}
+          // Written to the phone: nothing to wait for, so no ring (#153).
+          running={false}
+          disabled={busy}
+        />
+      }
+    >
         <Text style={styles.gearHeading}>{t(item === null ? 'gear.newHeading' : 'gear.editHeading')}</Text>
         <FormField
           label={t('gear.name')}
@@ -330,27 +349,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
             />
           </>
         )}
-      </ScrollView>
-
-      {saveError !== null && (
-        <View style={styles.pageColumn}>
-          <View style={styles.gearNotice}>
-            <Text style={styles.gearNoticeText}>{saveError}</Text>
-          </View>
-        </View>
-      )}
-
-      <View style={[styles.formFooter, { paddingBottom: insets.bottom + 24 }]}>
-        <ActionButton
-          kind="primary"
-          label={t(item === null ? 'gear.add' : 'gear.save')}
-          onPress={() => void save()}
-          // Written to the phone: nothing to wait for, so no ring (#153).
-          running={false}
-          disabled={busy}
-        />
-      </View>
-    </View>
+    </FormPage>
   );
 }
 
