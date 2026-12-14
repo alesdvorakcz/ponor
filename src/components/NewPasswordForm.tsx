@@ -77,7 +77,7 @@ export function NewPasswordForm({ scheme, client, userId, email, back, onSaved, 
       scheme={scheme}
       top={back}
       scrollStyle={styles.settingsScroll}
-      contentStyle={styles.settingsContent}
+      contentStyle={styles.formScrollContent}
       footer={<ActionButton kind="primary" label={t('account.savePassword')} onPress={() => void save()} running={busy} scheme={scheme} />}
     >
         <AccountHead styles={styles} scheme={scheme} title={t('account.newPasswordHeading')} />

@@ -1,13 +1,12 @@
-import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, type ScrollViewInstance, type ScrollViewProps, type ViewInstance } from 'react-native';
 
 /**
  * **What a focused field tells the form it sits in: "keep this node in view"** (2026-11-14,
- * found on a phone). With the keyboard up the dive form's save button rides on the keys, which
- * leaves roughly half the screen for the form — and nothing scrolled a focused field's
- * suggestion list into that half, so the fourth suggestion for "K" sat behind the button until
- * the diver thought to scroll. The design canvas states the rule the list broke: suggestions
- * "must fit above [the keyboard], never scroll under".
+ * found on a phone). The keyboard leaves roughly half the screen for the form, and nothing
+ * scrolled a focused field's suggestion list into that half, so the fourth suggestion for "K" sat
+ * behind what stood on the keys until the diver thought to scroll. The design canvas states the
+ * rule the list broke: suggestions "must fit above [the keyboard], never scroll under".
  *
  * A field cannot scroll the form, and the form cannot know which field is focused or how tall
  * its list just grew, so the two meet here: the field hands over the node that holds it and its
@@ -30,6 +29,23 @@ export const FormRevealContext = createContext<KeepInView>(() => {});
 
 export function useKeepInView(): KeepInView {
   return useContext(FormRevealContext);
+}
+
+const OpenListContext = createContext<(change: 1 | -1) => void>(() => {});
+
+/**
+ * **A field's suggestions are open** (#154), which the form has to know because a drag closes the
+ * keyboard: the field then loses its focus and the list goes with it. On a small iPhone the last of
+ * five names stand under the bar, and that drag is the way to them, so while a list is open a drag
+ * only scrolls.
+ */
+export function useListOpen(open: boolean): void {
+  const tell = useContext(OpenListContext);
+  useEffect(() => {
+    if (!open) return undefined;
+    tell(1);
+    return () => tell(-1);
+  }, [open, tell]);
 }
 
 /** Clear space kept between a revealed field and the visible edge it was brought to — enough
@@ -119,9 +135,12 @@ export function revealOffset(
  * The field is measured against the scroll's CONTENT view, so its position is the same number
  * whatever the scroll offset happens to be; the offset is tracked from the scroll's own events.
  * Every prop is passed through, and the two handlers it needs to see are called on to the
- * caller's own.
+ * caller's own. `keyboardDismissMode` alone steps back while a list is open (`useListOpen`).
  */
-export function RevealingScrollView({ children, onScroll, onLayout, ...rest }: ScrollViewProps & { children?: ReactNode }) {
+export function RevealingScrollView({ children, onScroll, onLayout, keyboardDismissMode, ...rest }: ScrollViewProps & { children?: ReactNode }) {
+  // Counted, not a yes or no: the old field's blur can arrive after the new field's focus.
+  const [openLists, setOpenLists] = useState(0);
+  const tellOpen = useCallback((change: 1 | -1) => setOpenLists((was) => was + change), []);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const held = useRef<ViewInstance | null>(null);
   const heldCaret = useRef<ViewInstance | null | undefined>(undefined);
@@ -170,23 +189,26 @@ export function RevealingScrollView({ children, onScroll, onLayout, ...rest }: S
 
   return (
     <FormRevealContext.Provider value={keep}>
-      <ScrollView
-        ref={scrollRef}
-        scrollEventThrottle={16}
-        scrollToOverflowEnabled
-        onScroll={(event) => {
-          offset.current = event.nativeEvent.contentOffset.y;
-          onScroll?.(event);
-        }}
-        onLayout={(event) => {
-          height.current = event.nativeEvent.layout.height;
-          reveal();
-          onLayout?.(event);
-        }}
-        {...rest}
-      >
-        {children}
-      </ScrollView>
+      <OpenListContext.Provider value={tellOpen}>
+        <ScrollView
+          ref={scrollRef}
+          scrollEventThrottle={16}
+          scrollToOverflowEnabled
+          onScroll={(event) => {
+            offset.current = event.nativeEvent.contentOffset.y;
+            onScroll?.(event);
+          }}
+          onLayout={(event) => {
+            height.current = event.nativeEvent.layout.height;
+            reveal();
+            onLayout?.(event);
+          }}
+          keyboardDismissMode={openLists > 0 ? 'none' : keyboardDismissMode}
+          {...rest}
+        >
+          {children}
+        </ScrollView>
+      </OpenListContext.Provider>
     </FormRevealContext.Provider>
   );
 }

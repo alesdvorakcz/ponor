@@ -36,8 +36,10 @@ export interface FormPageProps {
  * the keyboard away stands on them (`KeyboardBar`). The footer used to ride on the keys (M3m), because
  * then nothing could close a number pad and *Save* was behind it.
  *
- * A drag closes the keyboard, as on the search page and the pickers. `on-drag`, not `interactive`: the
- * bar cannot follow the finger, and hung over a hole until it let go.
+ * A drag closes the keyboard, as on the search page and the pickers, unless a list of suggestions is
+ * open (`useListOpen`). `on-drag`, not `interactive`: the bar cannot follow the finger, and hung over a
+ * hole until it let go. **Never in a browser**: `react-native-web` answers `on-drag` on every scroll,
+ * the browser's own to the field just focused included, and so took the focus out of it.
  */
 export function FormPage({ scheme, top, children, notice, footer, footerStyle, scrollStyle, contentStyle, walk }: FormPageProps) {
   const styles = makeStyles(scheme);
@@ -73,7 +75,7 @@ export function FormPage({ scheme, top, children, notice, footer, footerStyle, s
         style={scrollStyle}
         contentContainerStyle={contentStyle}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
       >
         {children}
         {keyboardShown && end}

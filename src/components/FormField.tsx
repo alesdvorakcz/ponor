@@ -9,7 +9,7 @@ import { type ColorScheme } from '../theme/tokens';
 import { useCaretAtEnd } from './caretAtEnd';
 import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
 import { ClearFieldControl } from './ClearFieldControl';
-import { caretLine, COPY_END, useKeepInView, type LaidLine } from './FormReveal';
+import { caretLine, COPY_END, useKeepInView, useListOpen, type LaidLine } from './FormReveal';
 import { FieldLabel } from './FieldLabel';
 import { type FieldInfoKey } from './InfoSheet';
 import { returnKeyOn } from './returnKey';
@@ -436,6 +436,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // array draws nothing at all rather than an empty container: a field holding its carried
   // value matches nothing but itself, which is most of a logging session.
   const offered = focused && suggestions !== undefined ? suggestions : [];
+  useListOpen(offered.length > 0);
 
   const input = (
     <TextInput

@@ -1,20 +1,24 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { render, type RenderResult } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { Platform, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { makeStyles } from '../theme/styles';
+import { FormField } from './FormField';
 import { FormPage } from './FormPage';
 
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 const keyboard = useKeyboardShown as jest.Mock;
-afterEach(() => keyboard.mockReturnValue(false));
+afterEach(() => {
+  keyboard.mockReturnValue(false);
+  jest.restoreAllMocks();
+});
 
 const styles = makeStyles('light');
-const at = async (shown: boolean, bottom = 34) => {
+const at = async (shown: boolean, bottom = 34, children = <Text>last field</Text>) => {
   keyboard.mockReturnValue(shown);
   return render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 402, height: 874 }, insets: { top: 62, left: 0, right: 0, bottom } }}>
@@ -26,7 +30,7 @@ const at = async (shown: boolean, bottom = 34) => {
         scrollStyle={styles.formScroll}
         contentStyle={styles.formScrollContent}
       >
-        <Text>last field</Text>
+        {children}
       </FormPage>
     </SafeAreaProvider>,
   );
@@ -72,6 +76,41 @@ it('closes the keyboard on a drag, and leaves it up for a press on a control', a
   expect(scroll(t).props.keyboardShouldPersistTaps).toBe('handled');
 });
 
+// `react-native-web` answers `on-drag` on every scroll, the browser's own to a focused field included,
+// and takes the focus out of it.
+it('asks for no drag in a browser', async () => {
+  jest.replaceProperty(Platform, 'OS', 'web');
+  expect(scroll(await at(false)).props.keyboardDismissMode).toBe('none');
+});
+
+// On a small iPhone five names run under the bar. The drag that reaches the last of them used to close
+// the keyboard, the field lost its focus, and the list went with it.
+it('lets a drag scroll an open list of suggestions, and closes the keyboard again once it is gone', async () => {
+  const names = (label: string, suggestions: { value: string; id: null }[]) => (
+    <FormField label={label} value="" onChange={() => {}} scheme="light" suggestions={suggestions} />
+  );
+  const t = await at(
+    true,
+    34,
+    <>
+      {names('Buddy', [{ value: 'Petr', id: null }])}
+      {names('Guide', [{ value: 'Ana', id: null }])}
+      {names('Title', [])}
+    </>,
+  );
+  const mode = () => scroll(t).props.keyboardDismissMode;
+  expect(mode()).toBe('on-drag');
+  await fireEvent(t.getByLabelText('Buddy'), 'focus');
+  expect(mode()).toBe('none');
+  // The old field's blur can come after the new one's focus.
+  await fireEvent(t.getByLabelText('Guide'), 'focus');
+  await fireEvent(t.getByLabelText('Buddy'), 'blur');
+  expect(mode()).toBe('none');
+  await fireEvent(t.getByLabelText('Guide'), 'blur');
+  await fireEvent(t.getByLabelText('Title'), 'focus');
+  expect(mode()).toBe('on-drag');
+});
+
 /**
  * **A page with a text field is a `FormPage`** (#154). The last rule about the keyboard was written
  * screen by screen, and the gear and certification pages never got it: their Save sat behind the keys
@@ -92,6 +131,15 @@ it('is the page of every screen with a text field', () => {
   expect(withFields.length).toBeGreaterThan(6);
   const pages = draws('FormPage');
   expect(withFields.filter((file) => !pages.includes(file))).toEqual([]);
+
+  // The footer ends the page while the keyboard is up, and leaves the clearance under it to the page
+  // (`formFooterInPage`), so a page with a footer has some.
+  const contents = sources
+    .filter(({ file, text }) => pages.includes(file) && /\bfooter=/.test(text))
+    .map(({ file, text }) => [file, /contentStyle=\{styles\.(\w+)\}/.exec(text)?.[1]] as const);
+  expect(contents.length).toBeGreaterThan(5);
+  const bottom = (name: string | undefined) => (styles[name as keyof typeof styles] as { paddingBottom?: number } | undefined)?.paddingBottom ?? 0;
+  expect(contents.filter(([, name]) => bottom(name) < 20)).toEqual([]);
 
   // The search pages lift a field of their own; nothing else answers the keyboard by itself.
   const SEARCHES = ['DiveCentersScreen.tsx', 'DiveSitesScreen.tsx', 'PlacePickerScreen.tsx', 'SearchScreen.tsx'];

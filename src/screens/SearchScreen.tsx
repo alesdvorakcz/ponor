@@ -149,9 +149,7 @@ export default function SearchScreen() {
           It used to be added unconditionally, and on this screen the keyboard is up from the
           moment it opens — the field autofocuses — so the whole inset went on clearing a home
           indicator the keys were already covering, and the dock rode that much higher than it
-          belonged. `liftedBottomInset` (theme/styles.ts) is the one owner of that rule now,
-          shared with DiveFormScreen's footer, which made the same composition for the same
-          reason and had the same fault. */}
+          belonged. `liftedBottomInset` (theme/styles.ts) is the one owner of that rule. */}
       <View style={[styles.searchDock, { paddingBottom: liftedBottomInset(insets.bottom, 12, keyboardShown) }]}>
         <SearchCapsule scheme={scheme} value={query} onChangeText={setQuery} autoFocus />
         <ActionCapsule scheme={scheme} actions={close} />

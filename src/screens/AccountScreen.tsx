@@ -801,7 +801,7 @@ export default function AccountScreen() {
       top={<BackControl styles={styles} />}
       walk={{ order: SIGN_IN_FIELDS }}
       scrollStyle={styles.settingsScroll}
-      contentStyle={styles.settingsContent}
+      contentStyle={styles.formScrollContent}
       footerStyle={styles.accountFooter}
       // **The first footer in the app with two children in it**, and the second is the mode
       // toggle — see `SWITCH_TO` above for why it is here rather than at the end of the content.
