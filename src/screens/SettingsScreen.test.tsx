@@ -2397,6 +2397,26 @@ describe('start over and delete account', () => {
       expect(textIn(t)).toContain(accountDeletedDeviceKept());
     });
 
+    /** Somebody else can sign in under the question: a mail's link below a phone's dialog, another tab in
+     * a browser. What the diver answers is about the account that was there when they were asked. */
+    it.each([
+      ['Delete account', () => mockDeleteAccount.mock.calls[0]?.[2]],
+      ['Start over', () => mockStartOver.mock.calls[0]?.[1]?.id],
+    ])('%s is for the account that was signed in when it was pressed', async (label, accountOf) => {
+      stubSettings();
+      stubSession();
+      const t = await render(<SettingsScreen />);
+      await pressRow(t, label);
+
+      stubSession({ session: { access_token: 'fake', user: { id: 'u2', email: 'petr@example.com' } } });
+      await act(async () => {
+        await t.rerender(<SettingsScreen />);
+      });
+      await confirmTheDialog();
+
+      expect(accountOf()).toBe('u1');
+    });
+
     it('deletes once even if the confirmation fires twice', async () => {
       stubSettings();
       stubSession();

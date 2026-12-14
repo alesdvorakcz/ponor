@@ -55,7 +55,7 @@ import {
 } from './auth';
 import { localLogbook, type LocalLogbook } from './localLogbook';
 import { forgetNewPassword, newPasswordSaved, oweNewPassword } from '../platform/newPasswordOwed';
-import { FakeSyncServer } from '../testing/fakeSyncServer';
+import { fakeRequest, FakeSyncServer } from '../testing/fakeSyncServer';
 
 // What the browser keeps and a phone does not (#173). Its own tests are `newPasswordOwed.web.test.ts`'s
 // and `linkTab.web.test.ts`'s; here it is when each is asked for.
@@ -110,6 +110,7 @@ interface FakeAuth {
   signInWithOtp: jest.Mock;
   exchangeCodeForSession: jest.Mock;
   updateUser: jest.Mock;
+  getSession: jest.Mock;
 }
 
 /** A client with the calls this module makes and nothing else — the three `auth` ones, and
@@ -125,11 +126,14 @@ function fakeClient(): { client: SupabaseClient; auth: FakeAuth; rpc: jest.Mock 
       .fn()
       .mockResolvedValue({ data: { session: SESSION, user: USER, redirectType: null }, error: null }),
     updateUser: jest.fn().mockResolvedValue({ data: { user: USER }, error: null }),
+    getSession: jest.fn().mockResolvedValue({ data: { session: SESSION }, error: null }),
   };
   const rpc = jest
     .fn()
     .mockResolvedValue({ data: { deleted: true, dive_sites_kept: 0, dive_centers_kept: 0 }, error: null });
-  return { client: { auth, rpc } as unknown as SupabaseClient, auth, rpc };
+  // As supabase-js hands a request back: a header may be put on it before it is awaited (#186).
+  const request = (...args: unknown[]) => fakeRequest(async () => rpc(...args));
+  return { client: { auth, rpc: request } as unknown as SupabaseClient, auth, rpc };
 }
 
 /** A wired seam whose ports are spies, so the order and the fact of each call can be asserted
@@ -815,7 +819,7 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
     const { client, auth, rpc } = fakeClient();
     const { logbook, startOver: sweep } = wiredLogbook();
 
-    await expect(startOver(logbook)).resolves.toEqual({ ok: true });
+    await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({ ok: true });
 
     expect(sweep).toHaveBeenCalledTimes(1);
     expect(auth.signOut).not.toHaveBeenCalled();
@@ -829,7 +833,7 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
   it('runs the start-over sequence and never the plain wipe', async () => {
     const { logbook, wipe, startOver: sweep } = wiredLogbook();
 
-    await startOver(logbook);
+    await startOver(logbook, { id: 'u1', email: null });
 
     expect(sweep).toHaveBeenCalledTimes(1);
     expect(wipe).not.toHaveBeenCalled();
@@ -850,7 +854,7 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
     // #74, in the owner's approved words, asserted as words: no cause named, and no promise a row
     // the server keeps refusing could break (the deletion goes up once a sync gets through, not on
     // the next one, which may be refused too).
-    await expect(startOver(logbook)).resolves.toEqual({
+    await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({
       ok: false,
       message: 'Deleted on this device. Your account hasn’t received the deletion yet — it goes up once a sync gets through.',
     });
@@ -862,12 +866,12 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
       startOver: jest.fn().mockRejectedValue(new Error('database is locked')),
     });
 
-    await expect(startOver(logbook)).resolves.toEqual({ ok: false, message: startOverFailed() });
+    await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({ ok: false, message: startOverFailed() });
     expect(startOverFailed()).not.toBe(startOverUnpushed());
   });
 
   it('refuses on a build whose seam is not wired', async () => {
-    await expect(startOver(UNWIRED)).resolves.toEqual({
+    await expect(startOver(UNWIRED, { id: 'u1', email: null })).resolves.toEqual({
       ok: false,
       message: startOverUnavailable(),
     });
@@ -896,10 +900,10 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     const { client, rpc } = fakeClient();
     const { logbook } = wiredLogbook();
 
-    await deleteAccount(client, logbook);
+    await deleteAccount(client, logbook, 'u1');
 
     expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc.mock.calls[0]).toEqual([DELETE_ACCOUNT_RPC]);
+    expect(rpc.mock.calls[0]).toEqual([DELETE_ACCOUNT_RPC, undefined]);
     expect(DELETE_ACCOUNT_RPC).toBe('delete_account');
   });
 
@@ -926,7 +930,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
       }),
     });
 
-    await deleteAccount(client, logbook);
+    await deleteAccount(client, logbook, 'u1');
 
     expect(order).toEqual(['rpc', 'erase', 'signOut']);
   });
@@ -942,7 +946,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     const { client } = fakeClient();
     const { logbook, erase, wipe } = wiredLogbook();
 
-    await deleteAccount(client, logbook);
+    await deleteAccount(client, logbook, 'u1');
 
     expect(erase).toHaveBeenCalledTimes(1);
     expect(wipe).not.toHaveBeenCalled();
@@ -960,7 +964,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     });
     const { logbook } = wiredLogbook();
 
-    await expect(deleteAccount(client, logbook)).resolves.toEqual({
+    await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'deleted',
       sitesKept: 3,
       centresKept: 1,
@@ -989,7 +993,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     const { client, rpc } = fakeClient();
     rpc.mockImplementation((name: string, args?: Record<string, unknown>) => server.call(name, args));
 
-    await expect(deleteAccount(client, wiredLogbook().logbook)).resolves.toEqual({
+    await expect(deleteAccount(client, wiredLogbook().logbook, 'u1')).resolves.toEqual({
       kind: 'deleted',
       sitesKept: 2,
       centresKept: 1,
@@ -1014,7 +1018,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
 
     for (const data of [null, 'true', { deleted: true }, { dive_sites_kept: 'lots' }, { dive_sites_kept: -2 }]) {
       rpc.mockResolvedValue({ data, error: null });
-      await expect(deleteAccount(client, logbook)).resolves.toEqual({
+      await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
         kind: 'deleted',
         sitesKept: 0,
         centresKept: 0,
@@ -1032,7 +1036,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'fetch failed', code: '08006' } });
     const { logbook, erase } = wiredLogbook();
 
-    await expect(deleteAccount(client, logbook)).resolves.toEqual({
+    await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: deleteAccountFailed(),
     });
@@ -1045,11 +1049,30 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     rpc.mockRejectedValue(new Error('storage exploded'));
     const { logbook, erase } = wiredLogbook();
 
-    await expect(deleteAccount(client, logbook)).resolves.toEqual({
+    await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: deleteAccountFailed(),
     });
     expect(erase).not.toHaveBeenCalled();
+  });
+
+  /** A token that ran out with no signal to renew it reads as nobody's session, and nobody has left
+   * (#189): the diver is told to try again later, and not that the account has changed. */
+  it('reports a session it could not renew for want of signal as out of reach', async () => {
+    const { client, auth, rpc } = fakeClient();
+    auth.getSession.mockResolvedValue({
+      data: { session: null },
+      error: new AuthRetryableFetchError('Failed to fetch', 0),
+    });
+    const { logbook, erase } = wiredLogbook();
+
+    await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
+      kind: 'failed',
+      message: deleteAccountFailed(),
+    });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(erase).not.toHaveBeenCalled();
+    expect(auth.signOut).not.toHaveBeenCalled();
   });
 
   /**
@@ -1065,7 +1088,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     });
     const { logbook } = wiredLogbook();
 
-    const outcome = await deleteAccount(client, logbook);
+    const outcome = await deleteAccount(client, logbook, 'u1');
 
     expect(outcome).toEqual({ kind: 'failed', message: deleteAccountFailed() });
     expect(JSON.stringify(outcome)).not.toContain('correct-horse-battery-staple');
@@ -1082,7 +1105,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
       erase: jest.fn().mockRejectedValue(new Error('database is locked')),
     });
 
-    await expect(deleteAccount(client, logbook)).resolves.toEqual({
+    await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: accountDeletedDeviceKept(),
     });
@@ -1100,7 +1123,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
   it('does not call the RPC at all on a build whose seam is not wired', async () => {
     const { client, rpc } = fakeClient();
 
-    await expect(deleteAccount(client, UNWIRED)).resolves.toEqual({
+    await expect(deleteAccount(client, UNWIRED, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: deleteAccountUnavailable(),
     });
@@ -1115,7 +1138,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     auth.signOut.mockRejectedValue(new Error('keychain refused'));
     const { logbook } = wiredLogbook();
 
-    await expect(deleteAccount(client, logbook)).resolves.toEqual({
+    await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'deleted',
       sitesKept: 0,
       centresKept: 0,

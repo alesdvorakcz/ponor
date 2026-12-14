@@ -194,3 +194,16 @@ export async function claimLogbook(db: Db, account: SessionAccount, mode: ClaimM
   await recordLogbookOwner(db, account);
   return { kind: 'replaced', previous: owner };
 }
+
+/**
+ * Whether the phone's logbook is `account`'s to start over (#189), and from here on it is: **one nobody
+ * has claimed is put down to the account the diver was asked about**. Without that the deletions would
+ * be nobody's, and whoever is signed in by the answer would be sent them, or adopt them at their claim.
+ * Another account's is left as it is, and no row is touched either way. Under the engine's lock, as
+ * `claimLogbook`.
+ */
+export async function claimToStartOver(db: Db, account: SessionAccount): Promise<boolean> {
+  const owner = await getLogbookOwner(db);
+  if (owner === null) await recordLogbookOwner(db, account);
+  return owner === null || owner.id === account.id;
+}
