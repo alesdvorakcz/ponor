@@ -16,6 +16,7 @@ import {
   type DeleteAccountOutcome,
   type StartOverOutcome,
 } from '../cloud/auth';
+import { sessionAccount, type SessionAccount } from '../cloud/claim';
 import { currentUserId } from '../cloud/currentUser';
 import { localLogbook } from '../cloud/localLogbook';
 import { cloud } from '../cloud/supabase';
@@ -804,9 +805,9 @@ export default function SettingsScreen() {
     })();
   };
 
-  const runStartOver = (accountId: string) =>
+  const runStartOver = (account: SessionAccount) =>
     runDestructive('startOver', async () => {
-      const outcome: StartOverOutcome = await startOver(localLogbook, accountId);
+      const outcome: StartOverOutcome = await startOver(localLogbook, account);
       return [outcome.ok ? t('settings.startOverDone') : outcome.message];
     });
 
@@ -828,13 +829,13 @@ export default function SettingsScreen() {
    * **Each takes the account as it is pressed**, and the act is for that one: somebody else can sign in
    * before the question is answered (`deleteAccount`, cloud/auth.ts).
    */
-  const confirmStartOver = (accountId: string) => {
+  const confirmStartOver = (account: SessionAccount) => {
     confirmDestructive({
       title: startOverTitle(),
       body: startOverBody(),
       confirmLabel: t('settings.startOver'),
       cancelLabel: t('common.cancel'),
-      onConfirm: () => runStartOver(accountId),
+      onConfirm: () => runStartOver(account),
     });
   };
 
@@ -1426,7 +1427,7 @@ export default function SettingsScreen() {
                 <PillRow scheme={scheme} turning={destructiveAct !== null}>
                   <OutlinePill
                     label={t('settings.startOver')}
-                    onPress={() => confirmStartOver(session.user.id)}
+                    onPress={() => confirmStartOver(sessionAccount(session))}
                     scheme={scheme}
                     destroys
                     disabled={acting}

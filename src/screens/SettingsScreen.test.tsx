@@ -2401,7 +2401,7 @@ describe('start over and delete account', () => {
      * a browser. What the diver answers is about the account that was there when they were asked. */
     it.each([
       ['Delete account', () => mockDeleteAccount.mock.calls[0]?.[2]],
-      ['Start over', () => mockStartOver.mock.calls[0]?.[1]],
+      ['Start over', () => mockStartOver.mock.calls[0]?.[1]?.id],
     ])('%s is for the account that was signed in when it was pressed', async (label, accountOf) => {
       stubSettings();
       stubSession();

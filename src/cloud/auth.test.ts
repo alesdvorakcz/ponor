@@ -819,7 +819,7 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
     const { client, auth, rpc } = fakeClient();
     const { logbook, startOver: sweep } = wiredLogbook();
 
-    await expect(startOver(logbook, 'u1')).resolves.toEqual({ ok: true });
+    await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({ ok: true });
 
     expect(sweep).toHaveBeenCalledTimes(1);
     expect(auth.signOut).not.toHaveBeenCalled();
@@ -833,7 +833,7 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
   it('runs the start-over sequence and never the plain wipe', async () => {
     const { logbook, wipe, startOver: sweep } = wiredLogbook();
 
-    await startOver(logbook, 'u1');
+    await startOver(logbook, { id: 'u1', email: null });
 
     expect(sweep).toHaveBeenCalledTimes(1);
     expect(wipe).not.toHaveBeenCalled();
@@ -854,7 +854,7 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
     // #74, in the owner's approved words, asserted as words: no cause named, and no promise a row
     // the server keeps refusing could break (the deletion goes up once a sync gets through, not on
     // the next one, which may be refused too).
-    await expect(startOver(logbook, 'u1')).resolves.toEqual({
+    await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({
       ok: false,
       message: 'Deleted on this device. Your account hasn’t received the deletion yet — it goes up once a sync gets through.',
     });
@@ -866,12 +866,12 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
       startOver: jest.fn().mockRejectedValue(new Error('database is locked')),
     });
 
-    await expect(startOver(logbook, 'u1')).resolves.toEqual({ ok: false, message: startOverFailed() });
+    await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({ ok: false, message: startOverFailed() });
     expect(startOverFailed()).not.toBe(startOverUnpushed());
   });
 
   it('refuses on a build whose seam is not wired', async () => {
-    await expect(startOver(UNWIRED, 'u1')).resolves.toEqual({
+    await expect(startOver(UNWIRED, { id: 'u1', email: null })).resolves.toEqual({
       ok: false,
       message: startOverUnavailable(),
     });

@@ -6,7 +6,7 @@ import { forgetTurnedAway, markLinkUsed, tellLinkFailed, type LinkFailure } from
 import { forgetNewPassword, oweNewPassword } from '../platform/newPasswordOwed';
 import { accountClient } from './accountClient';
 import { confirmationRedirect } from './authRedirect';
-import { sessionAccount } from './claim';
+import { sessionAccount, type SessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
 import { askedByOldReset, keepVerifier } from './linkVerifier';
 import { mailLimitReached, type LimitedMail } from './mailLimit';
@@ -1046,7 +1046,7 @@ export async function endSession(
  * lives — tombstone, push, confirm nothing is still owed, erase. This function is the session's
  * side of the same act, and the session's side is *nothing*: no sign-out, no token, no call.
  * That is the whole distinction between this and the two acts either side of it, and it is why
- * this takes no client. **`accountId` is the account the diver was asked about**, as for
+ * this takes no client. **`account` is the one the diver was asked about**, as for
  * `deleteAccount` below: a logbook that is somebody else's by the time they answer is not touched.
  *
  * **It is here, beside them, rather than called straight from the screen.** Two reasons, and
@@ -1056,12 +1056,12 @@ export async function endSession(
  * `WipeOutcome` means — which is exactly how sign-out's own refusal would come to be worded two
  * ways.
  */
-export async function startOver(logbook: LocalLogbook, accountId: string): Promise<StartOverOutcome> {
+export async function startOver(logbook: LocalLogbook, account: SessionAccount): Promise<StartOverOutcome> {
   if (!logbook.wired) return { ok: false, message: startOverUnavailable() };
 
   let outcome: WipeOutcome | 'anotherAccount';
   try {
-    outcome = await logbook.startOver(accountId);
+    outcome = await logbook.startOver(account);
   } catch {
     return { ok: false, message: startOverFailed() };
   }
