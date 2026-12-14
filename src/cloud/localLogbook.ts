@@ -4,7 +4,7 @@ import { db } from '../db/client';
 import { getLogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
 import { accountClient } from './accountClient';
-import { claimLogbook, eraseLocalLogbook, type ClaimOutcome, type SessionAccount } from './claim';
+import { claimLogbook, claimToStartOver, eraseLocalLogbook, type ClaimOutcome, type SessionAccount } from './claim';
 import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
 import { countUnsyncedRows, pushPendingRows, tombstonePersonalRows } from './sync';
@@ -151,16 +151,19 @@ export type LocalLogbook =
       /**
        * §7.4's **start over**: tombstones this diver's own rows, sends the tombstones, checks
        * that they arrived, and only then erases the device. Refuses in exactly the same shape
-       * the wipe does, and for a reason of its own — see the implementation.
+       * the wipe does, and for a reason of its own — see the implementation. **`account` is the one
+       * the diver was asked about**: a logbook that is another's by now is not touched, and the answer
+       * is `'anotherAccount'`.
        */
-      readonly startOver: () => Promise<WipeOutcome>;
+      readonly startOver: (account: SessionAccount) => Promise<WipeOutcome | 'anotherAccount'>;
       /**
        * The erase with no gate on it, for the caller whose rows are already gone from the server —
        * `deleteAccount` (cloud/auth.ts) — and, since #115, for the account screen's way out of a
-       * refused sign-in, whose diver has been told what it loses. Rejects if the erase could not
-       * run.
+       * refused sign-in, whose diver has been told what it loses. **The first names the account**, and
+       * then a logbook that is another's stays: its rows are not the ones that went. Rejects if the
+       * erase could not run.
        */
-      readonly erase: () => Promise<void>;
+      readonly erase: (accountId?: string) => Promise<void>;
     }
   | { readonly wired: false };
 
@@ -212,7 +215,8 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
    * Whose account the push before an erase is for (#186): the one the logbook belongs to, and not
    * whoever is signed in. If that is another account by now, nothing goes up, the rows stay flagged and
    * the count below refuses the erase. A logbook nobody has claimed yet, because the sign-in's claim
-   * failed and no cycle has run since, goes to the session, as a cycle would send it.
+   * failed and no cycle has run since, goes to the session, as a cycle would send it. Only a sign-out
+   * finds one: start over has named its account by then (`claimToStartOver`).
    */
   const pushesFor = async (client: SupabaseClient): Promise<string | null> => {
     const owner = await getLogbookOwner(deps.db);
@@ -343,12 +347,16 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * have gone stale against it. If a profile ever joins the protocol, this act joins the list
      * of things that has to have an opinion about it.
      */
-    startOver: () =>
+    startOver: (account) =>
       // The same lock, for the same reasons, and one more: a cycle landing between the
       // tombstones and the push would push them itself and clear their flags against a clock
       // this call is about to compare — the gate would then read zero for work it did not
       // watch happen.
       deps.exclusive(async () => {
+        // Asked under the lock, where no claim can change the answer. The platform's question does not
+        // stop the app on a phone, so a mail's link can have signed somebody else in below it, and the
+        // sweep would mark their whole logbook and send the deletions up.
+        if (!(await claimToStartOver(deps.db, account))) return 'anotherAccount';
         await tombstonePersonalRows(deps.db);
         return pushAndEraseIfNothingIsOwed();
       }),
@@ -375,7 +383,12 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * rather than as a flag on `wipe`, so a caller cannot reach the ungated erase by passing an
      * argument and no caller can acquire it by accident.
      */
-    erase: () => deps.exclusive(eraseEverything),
+    erase: (accountId) =>
+      deps.exclusive(async () => {
+        const owner = await getLogbookOwner(deps.db);
+        if (accountId !== undefined && owner !== null && owner.id !== accountId) return;
+        await eraseEverything();
+      }),
   };
 }
 
