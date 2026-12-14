@@ -1,5 +1,5 @@
-import { forwardRef, useCallback, useRef, useState, type ReactNode } from 'react';
-import { Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform, Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
 
 import { type Suggestion } from '../domain/suggest';
 import { t } from '../i18n';
@@ -8,9 +8,13 @@ import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
 import { ClearFieldControl } from './ClearFieldControl';
-import { useKeepInView } from './FormReveal';
+import { caretLine, COPY_END, useKeepInView, type LaidLine } from './FormReveal';
 import { FieldLabel } from './FieldLabel';
 import { type FieldInfoKey } from './InfoSheet';
+
+/** How long a focused block waits to be told where its caret is (issue #136). The report comes in the
+ * same breath as the focus when it comes at all, so this only has to outlast one queue. */
+export const CARET_REPORT_MS = 50;
 
 /**
  * A suggestion as the list draws it (2026-11-14, the design canvas): the suggestion itself, and
@@ -365,9 +369,36 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // The node the form keeps in view — the whole field, card AND list, since the list is what
   // has to fit above the keyboard.
   const fieldRef = useRef<ViewInstance | null>(null);
+  // ...and, for a block of text, the line its caret stands on (issue #136): a long note is taller than
+  // what the keyboard leaves, so the line being typed is what has to stay in view. `null` while the
+  // platform has not said where the caret is, which it does a moment after the focus. It says so only
+  // when the caret MOVES, though: press the very place it was left at and nothing comes, so after
+  // `CARET_REPORT_MS` the place it was left at stands, or the end of a text never edited here.
+  const caretRef = useRef<ViewInstance | null>(null);
+  const [caret, setCaret] = useState<number | null>(null);
+  const leftAt = useRef<number | null>(null);
+  const awaitingCaret = multiline === true && focused && caret === null;
+  const valueLength = value.length;
+  useEffect(() => {
+    if (!awaitingCaret) return undefined;
+    const timer = setTimeout(() => setCaret(leftAt.current ?? valueLength), CARET_REPORT_MS);
+    return () => clearTimeout(timer);
+  }, [awaitingCaret, valueLength]);
+  // The lines of the unseen copy below, as the platform laid them out. Not in a browser: it scrolls a
+  // block inside itself, so the block always fits, and React Native for the web reports no lines.
+  const [lines, setLines] = useState<readonly LaidLine[]>([]);
+  const copied = multiline === true && focused && caret !== null && Platform.OS !== 'web';
+  const line = useMemo(() => (copied && caret !== null ? caretLine(lines, value, caret) : null), [copied, lines, value, caret]);
   const hold = (holding: boolean) => {
-    if (fieldRef.current !== null) keepInView(fieldRef.current, holding);
+    if (fieldRef.current === null) return;
+    if (holding) keepInView(fieldRef.current, true, multiline === true ? caretRef.current : undefined);
+    else keepInView(fieldRef.current, false);
   };
+  // Asked once the caret's line stands where the caret moved to.
+  useLayoutEffect(() => {
+    if (line !== null) hold(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the caret's line is the one thing to follow
+  }, [line]);
 
   // **The tag is drawn only over a row that is actually empty**, and that guard belongs here
   // rather than only in the caller. `cleared` is a claim about a gesture; the tag is a
@@ -413,9 +444,21 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       // it in view, and the caller still hears about the blur it asked for.
       onBlur={() => {
         setFocused(false);
+        setCaret(null);
+        setLines([]);
         hold(false);
         onBlur?.();
       }}
+      // A caret only: the far end of a selection being dragged may be off the screen on purpose. A
+      // word picked by a long press is where the diver is, so it says the place if nothing else has.
+      onSelectionChange={
+        stacked
+          ? ({ nativeEvent: { selection } }) => {
+              leftAt.current = selection.start;
+              setCaret((was) => (selection.start === selection.end ? selection.end : (was ?? selection.start)));
+            }
+          : undefined
+      }
       // Ink rather than the platform's blue (2026-11-14): see `formFieldCaret`. `cursorColor`
       // is Android's half of the same thing; iOS reads both from `selectionColor`.
       selectionColor={styles.formFieldCaret.color}
@@ -571,6 +614,21 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
           <View>
             {input}
             {wordNode}
+            {/* The block's text again, unseen over its own in the same face and width, for the platform to
+                say where its lines are; the box stands on the caret's. */}
+            {copied && (
+              <View
+                style={styles.formFieldCaretMeasure}
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                <Text style={styles.formFieldCaretMeasureText} onTextLayout={({ nativeEvent }) => setLines(nativeEvent.lines)}>
+                  {`${value}${COPY_END}`}
+                </Text>
+                {line !== null && <View ref={caretRef} style={[styles.formFieldCaretMeasureLine, line]} />}
+              </View>
+            )}
           </View>
         )}
       </Pressable>
