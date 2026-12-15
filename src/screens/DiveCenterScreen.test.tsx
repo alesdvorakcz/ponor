@@ -433,20 +433,24 @@ it('offers the way out whether or not the centre is here', async () => {
  * (`logbookUnreadable`, domain/logbook.ts). The page still names the centre: what failed is the
  * half about the diver, not the half about the shop.
  */
+// With a dive in hand: `useLiveQuery` keeps its last rows when a later read fails, so a page can hold
+// dives and an error at once — and since #166 no dives draws no line anyway, so only a dive tests this.
+const SUMMARY = /\d+ dives? ·/;
+
 it('names the centre and reports the logbook failure under it', async () => {
-  mockUseDives.mockReturnValue(divesState([], { error: new Error('nope') }));
+  mockUseDives.mockReturnValue(divesState([withPonorka()], { error: new Error('nope') }));
   const text = textIn(await show());
   expect(text).toContain('Ponorka');
   expect(text).toContain(logbookUnreadable());
-  // No summary: "0 dives" over an unreadable logbook is a figure with nothing behind it.
-  expect(text).not.toContain('0 dives');
+  // No summary: a figure over an unreadable logbook has nothing behind it.
+  expect(text.join(' ')).not.toMatch(SUMMARY);
 });
 
 it('says nothing about a logbook it has not read yet', async () => {
-  mockUseDives.mockReturnValue(divesState([], { resolved: false }));
+  mockUseDives.mockReturnValue(divesState([withPonorka()], { resolved: false }));
   const text = textIn(await show());
   expect(text).toContain('Ponorka');
-  expect(text).not.toContain('0 dives');
+  expect(text.join(' ')).not.toMatch(SUMMARY);
 });
 
 // --- Naming, units and paint -----------------------------------------------------------------
