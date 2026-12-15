@@ -241,4 +241,40 @@ describe('what a sign-in left on the Dives list', () => {
     await t.rerender(<AuthLinks />);
     expect(signInNotice()).toBeNull();
   });
+
+  // Review of PR #195: a mail's link exchanged over a live session replaces it, with nobody signed out between.
+  it('ends when another account’s session takes this one’s place', async () => {
+    signedInAs('jana');
+    const t = await render(<AuthLinks />);
+    await settle();
+    leaveSignInNotice({ adopted: 3, replaced: null });
+    signedInAs('petr');
+    await t.rerender(<AuthLinks />);
+    expect(signInNotice()).toBeNull();
+  });
+
+  it('stays through the sign-in it is about, and while that session is renewed', async () => {
+    signedInAs(null);
+    const t = await render(<AuthLinks />);
+    await settle();
+    leaveSignInNotice({ adopted: 3, replaced: null });
+    signedInAs('jana');
+    await t.rerender(<AuthLinks />);
+    expect(signInNotice()).toEqual({ adopted: 3, replaced: null });
+    // A renewed session is a new object for the same account.
+    signedInAs('jana');
+    await t.rerender(<AuthLinks />);
+    expect(signInNotice()).toEqual({ adopted: 3, replaced: null });
+  });
+
+  // Not known yet is not nobody: the app may be opening in the tab whose link has just signed the diver in.
+  it('stays while the session has not been read', async () => {
+    signedInAs(null, false);
+    const t = await render(<AuthLinks />);
+    await settle();
+    leaveSignInNotice({ adopted: 3, replaced: null });
+    signedInAs('jana');
+    await t.rerender(<AuthLinks />);
+    expect(signInNotice()).toEqual({ adopted: 3, replaced: null });
+  });
 });

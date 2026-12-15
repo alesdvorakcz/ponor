@@ -1272,6 +1272,31 @@ describe('a forgotten password', () => {
     }
   });
 
+  // Review of PR #195: ‹ Back stays live while the mail is on its way, and the answer came after it.
+  it.each([
+    ['a refusal', { kind: 'failed', message: 'Enter your email address.', field: 'email' }],
+    ['a mail that went', { kind: 'resetSent', email: 'ales@example.com' }],
+  ] as const)('leaves %s unsaid once ‹ Back has taken the diver to the form', async (_what, answer) => {
+    let settle: ((outcome: ResetOutcome) => void) | undefined;
+    mockRequestReset.mockImplementation(
+      () =>
+        new Promise<ResetOutcome>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
+    await askForReset(t);
+    await pressControl(t, 'Go back');
+
+    await act(async () => settle?.(answer));
+
+    expect(screenText(t)).not.toContain('Check your email');
+    expect(screenText(t)).not.toContain('Enter your email address.');
+    expect(findField(t, 'Email').props.value).toBe('ales@example.com');
+    expect(buttonLabels(t)).toEqual(['Go back', 'Forgot password?', 'Sign in', 'Create an account']);
+  });
+
   it('offers the way back to the form once the mail has gone', async () => {
     const t = await render(<AccountScreen />);
     await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');

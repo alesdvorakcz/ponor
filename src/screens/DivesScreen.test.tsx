@@ -2341,8 +2341,10 @@ it('says so when a sync the diver asked for could not run, and lets them dismiss
   expect(textIn(t)).toContain(syncFailedMessage());
 
   const [dismiss] = t.root
-    ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Dismiss message')
+    ? t.root.queryAll((n) => n.props?.accessibilityHint === 'Dismiss message')
     : [];
+  // A screen reader hears the sentence, and putting it away after it (review of PR #195).
+  expect(dismiss?.props.accessibilityLabel).toBe(syncFailedMessage());
   await fireEvent.press(dismiss!);
   expect(textIn(t)).not.toContain(syncFailedMessage());
 });
@@ -2427,7 +2429,10 @@ describe('what a sign-in did (#152)', () => {
     // Above the list: before the first dive's row says anything.
     expect(said.indexOf(ADDED)).toBeLessThan(said.indexOf('Blue Hole'));
 
-    const [dismiss] = t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Dismiss message') : [];
+    const [dismiss] = t.root ? t.root.queryAll((n) => n.props?.accessibilityHint === 'Dismiss message') : [];
+    // Since #152 the only place these are said, so a screen reader hears them, not only *Dismiss message*
+    // (review of PR #195).
+    expect(dismiss?.props.accessibilityLabel).toBe(`${REMOVED} ${ADDED}`);
     await fireEvent.press(dismiss!);
     expect(textIn(t)).not.toContain(ADDED);
     expect(signInNotice()).toBeNull();
@@ -2460,7 +2465,7 @@ describe('what a sign-in did (#152)', () => {
     aLogbook();
     mockSignedIn();
     const t = await render(<DivesScreen />);
-    expect(t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Dismiss message') ?? []).toHaveLength(0);
+    expect(t.root?.queryAll((n) => n.props?.accessibilityHint === 'Dismiss message') ?? []).toHaveLength(0);
   });
 });
 

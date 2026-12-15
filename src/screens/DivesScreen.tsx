@@ -37,7 +37,7 @@ import { t, useT } from '../i18n';
 import { onTabAgain } from '../navigation/tabAgain';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
+import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 import DiveDetailScreen from './DiveDetailScreen';
 
 /**
@@ -532,18 +532,12 @@ export default function DivesScreen() {
   // empty logbook too, where a sign-in that removed another account's logbook may land.
   const signInNoticeCard =
     signInLines.length > 0 ? (
-      <Pressable
-        style={pressedStyle(styles, 'card', styles.syncNotice)}
+      <PinnedNotice
+        styles={styles}
+        lines={signInLines}
         onPress={dismissSignInNotice}
-        accessibilityRole="button"
-        accessibilityLabel={t('dives.dismiss')}
-      >
-        {signInLines.map((line) => (
-          <Text key={line} style={styles.syncNoticeText}>
-            {line}
-          </Text>
-        ))}
-      </Pressable>
+        kind="sync"
+      />
     ) : null;
 
   if (error) {
@@ -715,14 +709,12 @@ export default function DivesScreen() {
     <>
       <View style={styles.pageColumn}>
         {reorderMessage !== null && (
-          <Pressable
-            style={pressedStyle(styles, 'card', styles.reorderNotice)}
+          <PinnedNotice
+            styles={styles}
+            lines={[reorderMessage]}
             onPress={() => setReorderMessage(null)}
-            accessibilityRole="button"
-            accessibilityLabel={t('dives.dismiss')}
-          >
-            <Text style={styles.reorderNoticeText}>{reorderMessage}</Text>
-          </Pressable>
+            kind="reorder"
+          />
         )}
         {settingsError !== undefined && (
           // Not a Pressable, unlike reorderMessage above: this tracks useDives()'s live
@@ -750,14 +742,12 @@ export default function DivesScreen() {
             diver who has just pulled the list down is looking at the top of it. */}
         {signInNoticeCard}
         {syncMessage !== null && (
-          <Pressable
-            style={pressedStyle(styles, 'card', styles.syncNotice)}
+          <PinnedNotice
+            styles={styles}
+            lines={[syncMessage]}
             onPress={() => setSyncMessage(null)}
-            accessibilityRole="button"
-            accessibilityLabel={t('dives.dismiss')}
-          >
-            <Text style={styles.syncNoticeText}>{syncMessage}</Text>
-          </Pressable>
+            kind="sync"
+          />
         )}
       </View>
       {/* **The region the capsule floats in**, and it is a wrapper with one job: its top edge
@@ -944,4 +934,41 @@ function BackToList({ setChosen }: { setChosen: (chosen: null) => void }) {
     [navigation, back],
   );
   return null;
+}
+
+/**
+ * **A notice pinned above the list that a press puts away**: a reorder that could not take effect, a pull
+ * that could not run, what a sign-in did (#152). A screen reader hears what it says, and putting it away
+ * after it, as the hint. Labelled *Dismiss message* alone, as all three were, it said nothing else: since
+ * #152 that was the only place a sign-in's sentences are said (review of PR #195).
+ */
+function PinnedNotice({
+  styles,
+  lines,
+  onPress,
+  kind,
+}: {
+  styles: Styles;
+  lines: readonly string[];
+  onPress: () => void;
+  /** Which of the two looks: the reorder's, or the sync's, which a sign-in's shares. */
+  kind: 'reorder' | 'sync';
+}) {
+  const textStyle = kind === 'reorder' ? styles.reorderNoticeText : styles.syncNoticeText;
+  return (
+    <Pressable
+      // Named here rather than passed in, so the sweep of every control (styles.test.ts) can read it.
+      style={pressedStyle(styles, 'card', kind === 'reorder' ? styles.reorderNotice : styles.syncNotice)}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={lines.join(' ')}
+      accessibilityHint={t('dives.dismiss')}
+    >
+      {lines.map((line) => (
+        <Text key={line} style={textStyle}>
+          {line}
+        </Text>
+      ))}
+    </Pressable>
+  );
 }
