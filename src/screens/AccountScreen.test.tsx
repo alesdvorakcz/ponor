@@ -857,6 +857,28 @@ describe('signed in, the page it draws', () => {
     expect(textIn(t)).not.toContain(deleteAccountFailed());
   });
 
+  /**
+   * **The farewell is about the account that went** (#163, the owner's call of 15 Dec). From the guest's
+   * page drawn here, the card opens the sign-in form over it, and a sign-in that works comes back to this
+   * same screen: the next account's controls stand there, without the last one's farewell above them.
+   */
+  it('drops a deletion’s farewell when another account signs in', async () => {
+    stubSession({ session: SESSION });
+    const t = await render(<AccountScreen />);
+    await deleteFromHere(t, { kind: 'deleted', sitesKept: 0, centresKept: 0 });
+    await sessionEnds(t);
+    expect(textIn(t)).toContain('Your account is deleted, and its logbook with it.');
+
+    stubSession({ session: { access_token: 'fake', user: { id: 'u2', email: 'petr@example.com' } } });
+    await act(async () => {
+      await t.rerender(<AccountScreen />);
+    });
+
+    expect(textIn(t)).not.toContain('Your account is deleted, and its logbook with it.');
+    expect(textIn(t)).toContain('petr@example.com');
+    expect(buttonLabels(t)).toContain('Delete account');
+  });
+
   // The account went and only the phone's copy stayed: the page stays to say so, as after a deletion that worked.
   it('keeps the page, and what it says, when the account went and the phone could not be cleared', async () => {
     stubSession({ session: SESSION });

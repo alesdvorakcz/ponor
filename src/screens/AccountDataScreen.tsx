@@ -240,8 +240,38 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * `AccountScreen` records about §7.4's adoption sentence, where the count had to survive the
    * re-render the arriving session caused. And on `/account` the whole page would go with the
    * session, so the account screen is told a deletion has started (`onDeleting`) and keeps it.
+   *
+   * **And held with whose it is** (#163, the owner's call of 15 Dec): the page stays mounted as a
+   * guest's, and a sign-in from its card comes back to it, where a farewell kept in state would stand
+   * above the next account's controls. A notice saying the account is gone (`accountGone`) is the
+   * deleted account's, and is kept while nobody is signed in — that is what it is for — until a session
+   * appears for anyone else. Anything else said here (a start over, a refused deletion) is about an
+   * account still there and goes with the session it was said under, `signOutError`'s rule below: a
+   * start over's stands while that account is signed in. "Said under" and not "pressed under": when
+   * somebody else has signed in beneath the question (#189), *the signed-in account has changed* is
+   * said to the account there now (`sessionUserNow`).
    */
-  const [destructiveNotice, setDestructiveNotice] = useState<string[] | null>(null);
+  const [destructiveNotice, setDestructiveNotice] = useState<{
+    readonly lines: string[];
+    readonly userId: string | null;
+    readonly accountGone: boolean;
+  } | null>(null);
+  const sessionUser = session?.user.id ?? null;
+  // Who is signed in as an act answers, for the notice to be held with: the answer arrives in a
+  // closure made renders ago, so it reads the last session drawn rather than the one it was pressed with.
+  const sessionUserNow = useRef(sessionUser);
+  useEffect(() => {
+    sessionUserNow.current = sessionUser;
+  }, [sessionUser]);
+  // Set during render, as `signOutError` is dropped below: React draws the page again before anything
+  // is shown, so the next account never sees the last one's notice.
+  if (
+    destructiveNotice !== null &&
+    sessionUser !== destructiveNotice.userId &&
+    !(destructiveNotice.accountGone && sessionUser === null)
+  ) {
+    setDestructiveNotice(null);
+  }
   /**
    * §10's in-flight guard, in the half that enforces anything (`AccountScreen`): the ref is written and read synchronously, so the second
    * call of a double-confirm is turned away before it reaches the network, where
@@ -264,7 +294,11 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * this function decides is the *sentence*; the sequences themselves are `cloud/auth.ts`'s,
    * which is where their ordering arguments live.
    */
-  const runDestructive = (act: DestructiveAct, run: () => Promise<string[]>) => {
+  const runDestructive = (
+    act: DestructiveAct,
+    // What the act says, and the account it took, if it took one (`destructiveNotice`, above).
+    run: () => Promise<{ readonly lines: string[]; readonly gone: string | null }>,
+  ) => {
     if (destructiveRef.current) return;
     destructiveRef.current = true;
     setDestructiveAct(act);
@@ -273,7 +307,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     setDestructiveNotice(null);
     void (async () => {
       try {
-        setDestructiveNotice(await run());
+        const { lines, gone } = await run();
+        setDestructiveNotice({ lines, userId: gone ?? sessionUserNow.current, accountGone: gone !== null });
       } finally {
         // Released on both paths, so a refusal leaves controls a diver can press again rather
         // than ones that silently stopped working.
@@ -286,7 +321,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   const runStartOver = (account: SessionAccount) =>
     runDestructive('startOver', async () => {
       const outcome: StartOverOutcome = await startOver(localLogbook, account);
-      return [outcome.ok ? t('settings.startOverDone') : outcome.message];
+      // It keeps the account, so it takes none.
+      return { lines: [outcome.ok ? t('settings.startOverDone') : outcome.message], gone: null };
     });
 
   const runDeleteAccount = (client: NonNullable<typeof destructiveClient>, accountId: string) =>
@@ -300,8 +336,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
       // and the account screen goes back to drawing the form once nobody is signed in (#163).
       if (outcome.kind === 'failed' && !outcome.accountGone) onDeleting?.(false);
       return outcome.kind === 'deleted'
-        ? accountDeletedSentences(outcome.sitesKept, outcome.centresKept)
-        : [outcome.message];
+        ? { lines: accountDeletedSentences(outcome.sitesKept, outcome.centresKept), gone: accountId }
+        : { lines: [outcome.message], gone: outcome.accountGone ? accountId : null };
     });
 
   /**
@@ -742,7 +778,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
           looked.
 
           **The notice outlives the pills deliberately** — a successful deletion ends the
-          session, so the block that reported it would otherwise unmount in the same frame. */}
+          session, so the block that reported it would otherwise unmount in the same frame. It
+          stands while nobody is signed in, and goes when another account does (`destructiveNotice`). */}
       {(destructiveNotice !== null ||
         (session !== null && destructiveClient !== null)) && (
         <View>
@@ -773,7 +810,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
             {session !== null && destructiveClient !== null && (
               <Text style={styles.settingsCaptionText}>{t('settings.destructiveNote')}</Text>
             )}
-            {destructiveNotice?.map((line) => (
+            {destructiveNotice?.lines.map((line) => (
               <Text key={line} style={styles.settingsCaptionText}>
                 {line}
               </Text>

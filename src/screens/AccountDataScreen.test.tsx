@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import { Alert } from 'react-native';
 
 import {
+  accountChanged,
   accountDeletedDeviceKept,
   deleteAccount,
   deleteAccountFailed,
@@ -1344,6 +1345,113 @@ describe('start over and delete account', () => {
       expect(mockDeleteAccount).not.toHaveBeenCalled();
       // The second row is announced as unavailable too, not merely inert to a thumb.
       expect(findRow(t, 'Delete account')?.props.accessibilityState).toEqual({ disabled: true, busy: false });
+    });
+  });
+
+  /**
+   * **What one of them said is about one account** (#163, the owner's call of 15 Dec). The page stays
+   * mounted as a guest's after a deletion, and a sign-in from its card comes back to the same page: the
+   * farewell must not stand above the next account's controls. It is kept while nobody is signed in,
+   * which is what it is for; anything else said here goes with the session it was said under, as a
+   * sign-out's refusal does.
+   */
+  describe('whose a notice is', () => {
+    const FAREWELL = 'Your account is deleted, and its logbook with it.';
+    const STARTED_OVER = 'Your logbook is empty, here and in your account.';
+    const PETR = { access_token: 'fake', user: { id: 'u2', email: 'petr@example.com' } };
+
+    async function sessionIs(t: RenderResult, session: unknown) {
+      stubSession({ session });
+      await act(async () => {
+        await t.rerender(<AccountDataScreen />);
+      });
+    }
+
+    it('drops the farewell when another account signs in', async () => {
+      stubUnits();
+      stubSession();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Delete account');
+      await confirmTheDialog();
+      await sessionIs(t, null);
+      expect(textIn(t)).toContain(FAREWELL);
+
+      await sessionIs(t, PETR);
+
+      expect(textIn(t)).not.toContain(FAREWELL);
+      expect(textIn(t)).toContain('petr@example.com');
+      expect(controlLabels(t)).toContain('Delete account');
+    });
+
+    it('drops what was said about an account that went with its copy kept, when another signs in', async () => {
+      stubUnits();
+      stubSession();
+      mockDeleteAccount.mockImplementation(
+        async (): Promise<DeleteAccountOutcome> => ({ kind: 'failed', message: accountDeletedDeviceKept(), accountGone: true }),
+      );
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Delete account');
+      await confirmTheDialog();
+      await sessionIs(t, null);
+      expect(textIn(t)).toContain(accountDeletedDeviceKept());
+
+      await sessionIs(t, PETR);
+
+      expect(textIn(t)).not.toContain(accountDeletedDeviceKept());
+    });
+
+    // *Start over* keeps the account, and what it said stands while that account is signed in.
+    it('keeps a start over’s sentence while its account is signed in, and drops it for another', async () => {
+      stubUnits();
+      stubSession();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Start over');
+      await confirmTheDialog();
+      // A renewed session is a new object for the same account.
+      await sessionIs(t, { ...SESSION });
+      expect(textIn(t)).toContain(STARTED_OVER);
+
+      await sessionIs(t, PETR);
+
+      expect(textIn(t)).not.toContain(STARTED_OVER);
+    });
+
+    // A refusal is about an account that is still there: signed out, the page is a guest's, and the
+    // refusal no longer has anything to be about.
+    it.each([
+      ['a start over’s sentence', 'Start over', STARTED_OVER],
+      ['a refused deletion', 'Delete account', deleteAccountFailed()],
+    ])('drops %s with the session it was said under', async (_label, act_, said) => {
+      stubUnits();
+      stubSession();
+      mockDeleteAccount.mockImplementation(
+        async (): Promise<DeleteAccountOutcome> => ({ kind: 'failed', message: deleteAccountFailed(), accountGone: false }),
+      );
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, act_);
+      await confirmTheDialog();
+      expect(textIn(t)).toContain(said);
+
+      await sessionIs(t, null);
+
+      expect(textIn(t)).not.toContain(said);
+    });
+
+    // Somebody else signed in under the question (#189): what is said is about the account there now.
+    it('keeps saying the account changed under the question, to the account that is there now', async () => {
+      stubUnits();
+      stubSession();
+      mockDeleteAccount.mockImplementation(
+        async (): Promise<DeleteAccountOutcome> => ({ kind: 'failed', message: accountChanged(), accountGone: false }),
+      );
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Delete account');
+      await sessionIs(t, PETR);
+
+      await confirmTheDialog();
+
+      expect(textIn(t)).toContain(accountChanged());
+      expect(textIn(t)).toContain('petr@example.com');
     });
   });
 
