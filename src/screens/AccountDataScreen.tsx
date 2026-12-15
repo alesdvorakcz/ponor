@@ -1,0 +1,793 @@
+import { useRef, useState } from 'react';
+import { Text, View, useColorScheme } from 'react-native';
+import { router } from 'expo-router';
+
+import { AccountOfferCard } from '../components/AccountOfferCard';
+import { OutlinePill, PillRow } from '../components/OutlinePill';
+import { SettingsPage } from '../components/SettingsPage';
+import {
+  deleteAccount,
+  endSession,
+  startOver,
+  type DeleteAccountOutcome,
+  type StartOverOutcome,
+} from '../cloud/auth';
+import { setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
+import { sessionAccount, type SessionAccount } from '../cloud/claim';
+import { currentUserId } from '../cloud/currentUser';
+import { localLogbook } from '../cloud/localLogbook';
+import { adoptionSentence, replacedSentence } from '../cloud/signInNotice';
+import { cloud } from '../cloud/supabase';
+import { offersAccount } from '../cloud/accountOffer';
+import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
+import { useNewPassword } from '../cloud/useNewPassword';
+import { db } from '../db/client';
+import { readExportSource } from '../db/exportSource';
+import { importFiles, type ImportOutcome } from '../db/importDives';
+import { useUnitSystem } from '../db/useUnitSystem';
+import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../domain/dataExport';
+import { importerLabels } from '../domain/import/registry';
+import { type UnitSystem } from '../format/units';
+import { t, useT, type TranslationKey } from '../i18n';
+import { confirmDestructive } from '../platform/confirmDestructive';
+import { pickImportFiles } from '../platform/pickImportFiles';
+import { shareTextFile } from '../platform/shareFile';
+import { resolveScheme } from '../theme/resolve';
+import { makeStyles } from '../theme/styles';
+
+/**
+ * What the diver reads before the one destructive action in v1 (§7.4), and it is written to be
+ * read rather than dismissed.
+ *
+ * §7.4: "Signing out wipes the local logbook. The data is on the server, signing back in
+ * re-syncs it... So sign-out is a real erase, and the app must say so before it happens."
+ * Three things are load-bearing in three sentences. The **title asks**, so the buttons answer
+ * a question rather than confirming a statement. The body **names what goes and where it
+ * goes** — a body saying only "this can't be undone" would be true and would leave a diver
+ * believing their logbook was gone. And the reassurance is the *second* half, after the loss,
+ * because a diver who reads only the first sentence must not be reassured out of noticing it.
+ *
+ * Held as functions rather than inline for `deleteTitle`/`deleteBody`'s own reason
+ * (CertificationScreen.tsx): a test asserts on the same strings the diver reads.
+ */
+export function signOutTitle(): string {
+  return t('account.signOutTitle');
+}
+export function signOutBody(): string {
+  return t('account.signOutBody');
+}
+
+/**
+ * **What a diver reads before §7.4's other two destructive acts** — held as functions rather
+ * than inline for `signOutTitle`/`signOutBody`'s own reason (above): a test asserts
+ * on the same strings the diver reads, rather than on a substring somebody retyped.
+ *
+ * Each body says **what goes, what stays, and that there is no way back**, in that order.
+ * `account.signOutBody` established the shape and the reason — loss first, reassurance second,
+ * "because a diver who reads only the first sentence must not be reassured out of noticing it"
+ * — and these two have less to reassure with: a start over keeps the account and nothing else,
+ * and a deletion keeps nothing at all.
+ *
+ * **The deletion body states §5's permanence out loud**: the sites a departed diver contributed
+ * "become editable by nobody through the app — including the same person signing up again". It
+ * is the surprising half, it is irreversible by anyone, and afterwards there is no account left
+ * to be told it in.
+ */
+export function startOverTitle(): string {
+  return t('settings.startOverTitle');
+}
+export function startOverBody(): string {
+  return t('settings.startOverBody');
+}
+export function deleteAccountTitle(): string {
+  return t('settings.deleteAccountTitle');
+}
+export function deleteAccountBody(): string {
+  return t('settings.deleteAccountBody');
+}
+
+/**
+ * **What is said to a diver who no longer has an account**, from the two counts
+ * `delete_account` returns.
+ *
+ * §7.4's adoption sentence is the shape: a statement about what already happened, in the past
+ * tense, with nothing to dismiss and nothing gated behind it. And it is the same rule about
+ * nought — a count of zero is a true sentence about nothing, so the line is **absent** rather
+ * than reading "0 dive sites you added stay in the community catalogue".
+ *
+ * **Three sentences rather than one**, because Czech governs both nouns from their own counts
+ * (§0.5, and `account.adopted`'s note): *lokalita* is feminine and *centrum* is neuter, so one
+ * interpolated sentence would need one plural rule to serve two declensions. i18next picks each
+ * form, so nothing here compares a count with 1.
+ */
+export function accountDeletedSentences(sitesKept: number, centresKept: number): string[] {
+  const said = [t('settings.accountDeleted')];
+  if (sitesKept > 0) said.push(t('settings.accountDeletedSites', { count: sitesKept }));
+  if (centresKept > 0) said.push(t('settings.accountDeletedCentres', { count: centresKept }));
+  return said;
+}
+
+/** Which of the two acts is running, or `null` for neither — one value rather than a boolean
+ * each, for `ExportKind`'s own reason one section up: two of these at once is not a state this
+ * screen has, and they touch the same rows. */
+type DestructiveAct = 'startOver' | 'deleteAccount';
+
+/**
+ * **Which of §8's two files a press asks for**, and everything that differs between them.
+ *
+ * A `Record` keyed by the union rather than a pair of handlers or an `if`, on
+ * `LOCATION_ROW_KEYS`' own reasoning (`PreferencesScreen`, which keys its five permission states the same way): a third file added to
+ * `domain/dataExport.ts` cannot arrive here without a row label, because TypeScript requires
+ * every member. §4.1's "derive, or tie at compile time".
+ *
+ * The screen decides *which unit system* and hands it over — it never asks a formatter to look
+ * one up (`format/display.ts`'s own rule, kept here for the same reason). What it does not
+ * decide is anything about the files themselves: what goes in them, what the columns are called
+ * and which of the two carries the diver's units all belong to `domain/dataExport.ts`.
+ */
+type ExportKind = 'csv' | 'json';
+
+const EXPORT_KINDS: Record<
+  ExportKind,
+  { readonly label: TranslationKey; readonly build: (source: ExportSource, system: UnitSystem) => ExportFile }
+> = {
+  csv: { label: 'settings.exportCsv', build: csvExport },
+  json: { label: 'settings.exportJson', build: (source) => jsonExport(source) },
+};
+
+/** One failed *file*'s reason, read off `ImportOutcome` rather than retyped here — `EXPORT_KINDS`
+ * above ties a UI table to a domain union the same way, for the same reason: a fourth reason
+ * added to `db/importDives.ts` cannot leave this `Record` incomplete without TypeScript saying
+ * so. */
+type ImportFailureReason = ImportOutcome['failed'][number]['reason'];
+
+/**
+ * **Which sentence each import failure reason gets.** `db/importDives.ts`'s own docblock on
+ * `ImportOutcome['failed']` is the reason there are three rather than one: an unrecognised file
+ * is a diver's fixable mistake, an unreadable one is the file's own fault, and an unwritable one
+ * is this device's — three different things to read, not one failure with a footnote.
+ *
+ * Ordered below from the diver's own mistake to this device's, which `runImport` reports them
+ * in for the same reason `db/importDives.ts` lists them in that order: it is also the order a
+ * diver can act on them in, from "pick a different file" down to "nothing to do but retry".
+ */
+const IMPORT_FAILURE_KEYS: Record<ImportFailureReason, TranslationKey> = {
+  unrecognised: 'settings.importUnrecognised',
+  unreadable: 'settings.importFailed',
+  unwritable: 'settings.importUnwritable',
+};
+
+/**
+ * Account & data (#163): the page Settings' export, import and the two acts that delete moved to,
+ * and the account screen's signed-in half with them. Settings is a hub of rows that open pages, and
+ * this is the one whose rows are acts — *Data export*, *Data import*, and for a diver with an
+ * account *Sign out*, *Start over* and *Delete account* (§7.4). The page is `/account-data`, a thin
+ * re-export in `src/app/account-data.tsx`; `/account` stays the account screen's own route
+ * (`AccountScreen`), and once a diver is signed in that screen draws this page — so a mail link
+ * that signs a diver in says what it did here, on the page they know from the hub.
+ *
+ * **A guest has the account card at the top** (issue #24's `AccountOfferCard`, which the hub
+ * keeps at its top too), then export and import and no Delete: neither act
+ * exists without an account, and the reasoning is on the Delete section below. A diver with an
+ * account has, where the card would be, the account's own section — who is signed in, what a mail
+ * link just did, and *Sign out* — and every section below it.
+ *
+ * The units the export is written in are read here and only read; `PreferencesScreen` writes
+ * them, through `db/settings.ts` and nowhere else.
+ *
+ * **The route makes the session read, and the page goes by it** (`AccountDataPage`, below), so the
+ * account screen can hand the page its own (review of #163).
+ */
+export default function AccountDataScreen() {
+  return <AccountDataPage authSession={useAuthSession()} />;
+}
+
+/** What the page goes by: a session read, and — from the account screen — a word when a deletion
+ * starts. */
+export interface AccountDataPageProps {
+  /**
+   * **The one session read the page goes by, made by whoever draws it** (review of #163). The
+   * route makes its own; the account screen, which draws this page once a diver is signed in,
+   * hands in the read it already has. A second read there would start unanswered
+   * (`useAuthSession`), and for a frame the page would stand titled and empty under the
+   * *Account* the account screen had just drawn — and two reads can disagree, which is why
+   * `offersAccount` takes a screen's read rather than making one.
+   */
+  readonly authSession: AuthSessionState;
+  /**
+   * Told as a deletion is confirmed, before anything is sent (review of #163). A deletion ends
+   * the session before it answers (`deleteAccount`, cloud/auth.ts), and the account screen, which
+   * draws this page only while somebody is signed in, would trade it for the sign-in form in that
+   * moment — and the farewell with it. Told this, it keeps the page, a guest's now, as the route
+   * does.
+   */
+  readonly onDeleting?: () => void;
+}
+
+/** Account & data itself, for the route above and for the account screen signed in. */
+export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProps) {
+  // Re-renders the page when the language changes; the words themselves come from `t`.
+  useT();
+  const scheme = resolveScheme(useColorScheme());
+  const styles = makeStyles(scheme);
+  const units = useUnitSystem();
+  /**
+   * §3's **data export** (M3i). Which file is being prepared, or `null` for none — one value
+   * rather than a boolean per pill, because two exports at once is not a state this screen has:
+   * they read the same tables and would race each other's file names.
+   */
+  const [exporting, setExporting] = useState<ExportKind | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  /**
+   * §7.4's other two destructive acts (M3j), and **the whole block is gated on there being an
+   * account** — see the JSX below for why "nothing" is the answer for a guest.
+   *
+   * **This screen now reads the session, which reverses a decision it recorded** (M2e: "it says
+   * nothing about who is signed in, which is a decision and not a gap"). That decision was
+   * about a *row displaying* who is signed in, and its cost argument — a second live read on a
+   * screen opened at every launch — is what this weighs against: `useAuthSession` is still the
+   * one owner of the answer (§4.1 is about a second *implementation*, not a second caller), and
+   * the alternative is drawing *Delete account* to a diver who has none, which is the dead
+   * affordance §10 has an entry about. §7.5's pending indicator is the precedent: it "appears
+   * only when signed in", for the same shape of reason.
+   *
+   * The read itself is whoever draws the page's (`AccountDataPageProps.authSession`).
+   */
+  const { session, resolved: sessionResolved } = authSession;
+  // Issue #24: a guest's page opens with the offer card, where an account's block would be.
+  // Asked of the one read above, never of a second subscription (§4.1, the review of PR #52):
+  // two reads could disagree for a moment and draw both the card and the row, or neither.
+  const offerAccount = offersAccount(authSession);
+  // Narrowed once here rather than inside each handler, exactly as `AccountScreen` does with
+  // the same union: `cloud` is a module constant and the discriminated union is what makes
+  // `client` reachable at all (cloud/supabase.ts).
+  const destructiveClient = cloud.configured ? cloud.client : null;
+  // What the last link from a mail did (cloud/authLinkState.ts) and where a reset stands
+  // (cloud/useNewPassword.ts), for the account's section to say. Both are module state, so the
+  // account screen — which draws this page once signed in, and reads both for its own states — and
+  // this page always have one answer between them; the account they are asked about is this page's
+  // own session read's.
+  const link = useAuthLinkState();
+  const newPassword = useNewPassword(session?.user.id ?? null);
+  const [destructiveAct, setDestructiveAct] = useState<DestructiveAct | null>(null);
+  /**
+   * What the last one of them did, as the lines a diver reads — **held outside the signed-in
+   * branch on purpose**.
+   *
+   * A successful deletion ends the session, which unmounts the controls; a notice rendered
+   * beside them would vanish in the same frame that produced it. It is the mirror of the bug
+   * `AccountScreen` records about §7.4's adoption sentence, where the count had to survive the
+   * re-render the arriving session caused. And on `/account` the whole page would go with the
+   * session, so the account screen is told a deletion has started (`onDeleting`) and keeps it.
+   */
+  const [destructiveNotice, setDestructiveNotice] = useState<string[] | null>(null);
+  /**
+   * §10's in-flight guard, in the half that enforces anything (`AccountScreen`): the ref is written and read synchronously, so the second
+   * call of a double-confirm is turned away before it reaches the network, where
+   * `destructiveAct` is a render flag that by definition lags a render behind. It matters more
+   * here than anywhere else in the app — the second call of a doubled *Delete account* is a
+   * second `delete_account` against an account that no longer exists.
+   */
+  const destructiveRef = useRef(false);
+
+  /**
+   * Runs one of the two acts, and **reports its own outcome in every case**.
+   *
+   * §1: "never block", and every one of these has an offline case — a start over whose
+   * tombstones could not be sent, a deletion that could not reach the server at all. **Refusing
+   * is correct and silence is not** (M2e's sign-out refusal is the precedent), so both arms of
+   * both outcomes end in a sentence on this screen and neither ends in a dialog: §0.6 puts what
+   * went wrong in text, under the pills it belongs to.
+   *
+   * Neither act is retried, queued or hidden behind a spinner that outlives it. The one thing
+   * this function decides is the *sentence*; the sequences themselves are `cloud/auth.ts`'s,
+   * which is where their ordering arguments live.
+   */
+  const runDestructive = (act: DestructiveAct, run: () => Promise<string[]>) => {
+    if (destructiveRef.current) return;
+    destructiveRef.current = true;
+    setDestructiveAct(act);
+    // Cleared at the START of the attempt, never on a timer — the rule the export pills above
+    // follow too, so a sentence reads as "still true" for exactly as long as it still is.
+    setDestructiveNotice(null);
+    void (async () => {
+      try {
+        setDestructiveNotice(await run());
+      } finally {
+        // Released on both paths, so a refusal leaves controls a diver can press again rather
+        // than ones that silently stopped working.
+        destructiveRef.current = false;
+        setDestructiveAct(null);
+      }
+    })();
+  };
+
+  const runStartOver = (account: SessionAccount) =>
+    runDestructive('startOver', async () => {
+      const outcome: StartOverOutcome = await startOver(localLogbook, account);
+      return [outcome.ok ? t('settings.startOverDone') : outcome.message];
+    });
+
+  const runDeleteAccount = (client: NonNullable<typeof destructiveClient>, accountId: string) => {
+    // Before anything is sent: the session can end before the deletion answers, and whoever
+    // draws this page must know by then that it stays (`onDeleting`).
+    onDeleting?.();
+    runDestructive('deleteAccount', async () => {
+      const outcome: DeleteAccountOutcome = await deleteAccount(client, localLogbook, accountId);
+      return outcome.kind === 'deleted'
+        ? accountDeletedSentences(outcome.sitesKept, outcome.centresKept)
+        : [outcome.message];
+    });
+  };
+
+  /**
+   * The two confirmations, drawn by the platform and not by this app (§10: "a destructive
+   * confirmation is OS chrome; the app's own control stays muted"). §0.1 reserves colour for
+   * depth, so there is nothing here to make a destructive control look destructive — the weight
+   * goes into a dialog this app does not draw, and `platform/confirmDestructive.ts` owns which
+   * one, native and browser alike.
+   *
+   * **Each takes the account as it is pressed**, and the act is for that one: somebody else can sign in
+   * before the question is answered (`deleteAccount`, cloud/auth.ts).
+   */
+  const confirmStartOver = (account: SessionAccount) => {
+    confirmDestructive({
+      title: startOverTitle(),
+      body: startOverBody(),
+      confirmLabel: t('settings.startOver'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: () => runStartOver(account),
+    });
+  };
+
+  const confirmDeleteAccount = (client: NonNullable<typeof destructiveClient>, accountId: string) => {
+    confirmDestructive({
+      title: deleteAccountTitle(),
+      body: deleteAccountBody(),
+      confirmLabel: t('settings.deleteAccount'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: () => runDeleteAccount(client, accountId),
+    });
+  };
+
+  /**
+   * §7.4's sign-out, the first of its three destructive acts — here since #163, from the account
+   * screen, beside the other two. Non-null only while a sign-out attempt has failed and not yet been
+   * retried — cleared at the START of the next attempt, never on a timer, so it reads as "still true"
+   * for exactly as long as it still is (`CertificationScreen`'s own rule for its notices).
+   *
+   * **And dropped with the session it was about** (review of #163), so it carries whose that was. A
+   * sign-out at sea IS a sign-out: supabase-js removes the local session before it asks the server,
+   * and `endSession` still answers with a refusal. On the account screen the notice unmounted with
+   * the session; this page stays mounted as a guest's, and a sign-in from its card comes back to the
+   * same page — where a refusal kept in state would be drawn again, about a sign-out that happened.
+   * Dropped too when another account's session takes its place with nobody between (#186).
+   */
+  const [signOutError, setSignOutError] = useState<{ readonly message: string; readonly userId: string } | null>(
+    null,
+  );
+  // Set during render, the way the account screen drops its *Check your email* once a link has
+  // answered: React draws the page again before anything is shown, so the stale sentence never is.
+  if (signOutError !== null && signOutError.userId !== (session?.user.id ?? null)) setSignOutError(null);
+  // Whether a sign-out is on its way, for how it is shown (#153): its pill keeps its word and turns
+  // the ring, and every other act on the page dims.
+  const [signingOut, setSigningOut] = useState(false);
+  // §10's in-flight guard, `destructiveRef`'s kind and for its reason: written and read
+  // synchronously, so the second call of a double-confirm is turned away before it reaches the
+  // network, where `signingOut` is a render flag that lags a render behind.
+  const signOutRef = useRef(false);
+
+  const runSignOut = async (client: NonNullable<typeof destructiveClient>, userId: string) => {
+    if (signOutRef.current) return;
+    signOutRef.current = true;
+    setSigningOut(true);
+    setSignOutError(null);
+    // What the last link said was about the sign-in it made; it must not greet the next one.
+    setAuthLinkState({ kind: 'idle' });
+    try {
+      // `endSession` wipes first and ends the session only if the wipe succeeded — see its own
+      // docblock for why that order is a safety property rather than a preference. M2g wired the
+      // seam, so the refusal below is no longer the ordinary case: it now means the push left
+      // rows still owed, which is the one state in which wiping would lose them (§7.4).
+      const outcome = await endSession(client, localLogbook);
+      if (!outcome.ok) setSignOutError({ message: outcome.message, userId });
+    } finally {
+      signOutRef.current = false;
+      setSigningOut(false);
+    }
+  };
+
+  // A confirmation drawn by the platform, not by this app (§10: "a destructive confirmation is
+  // OS chrome"). §0.1 reserves colour for depth, so there is nothing here to make a destructive
+  // control look destructive — the control is a bordered pill like every act on this page (#5),
+  // never the filled primary, and the weight goes into a dialog this app does not draw;
+  // `platform/confirmDestructive.ts` owns which one. It takes the account as it is pressed, as the two
+  // below do: what a refusal says is about that one (`signOutError`).
+  const confirmSignOut = (client: NonNullable<typeof destructiveClient>, userId: string) => {
+    confirmDestructive({
+      title: signOutTitle(),
+      body: signOutBody(),
+      confirmLabel: t('account.signOut'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: () => void runSignOut(client, userId),
+    });
+  };
+
+  /**
+   * **Reads the logbook, builds one file, and hands it to the share sheet.**
+   *
+   * Three things about it are rules rather than plumbing.
+   *
+   * **Nothing is caught in the middle.** `readExportSource` fails as a whole (its own docblock
+   * says why), the build cannot half-succeed, and `shareTextFile` deletes what it wrote if the
+   * write failed — so every failure lands in the one `catch` below and the diver is told
+   * nothing was written. **A partial export that looks complete is the worst outcome available
+   * here**, because a diver keeps it and discards the original, and the way to not produce one
+   * is to have no path that reports success over less than everything.
+   *
+   * **Sharing being unavailable is not a failure**, and it gets its own sentence. §9 keeps the
+   * browser a testing target and `expo-sharing` there is `navigator.share`, which most desktop
+   * browsers do not have — a pill that silently did nothing on that platform is the dead-control
+   * shape §0.6 has recorded three times over.
+   *
+   * **It never blocks the screen** (§1). The reads are asynchronous, the state change is what
+   * turns the ring in the pill (#153), and a second press while one is in flight is ignored rather
+   * than queued — an export is idempotent and re-pressing it buys nothing but two share sheets.
+   */
+  const runExport = (kind: ExportKind) => {
+    if (exporting !== null) return;
+    setExporting(kind);
+    // Cleared at the start of the attempt, never on a timer, so the sentence stands for as long
+    // as it is still true and no longer.
+    setExportError(null);
+    void (async () => {
+      try {
+        // Asked once, here, rather than subscribed to — see `cloud/currentUser.ts` for why. The
+        // page reads the session live for its own sections (above); this answer decides which
+        // community sites and centres are this diver's, and nothing else.
+        const source = await readExportSource(db, await currentUserId());
+        const file = EXPORT_KINDS[kind].build(source, units);
+        const outcome = await shareTextFile(file.name, file.text);
+        if (outcome === 'unavailable') setExportError(t('settings.exportUnavailable'));
+      } catch {
+        setExportError(t('settings.exportFailed'));
+      } finally {
+        setExporting(null);
+      }
+    })();
+  };
+
+  /**
+   * §9's import (M3o — Task 7). Which file is being prepared has no equivalent here — a diver
+   * hands over a whole folder at once, not one of two named files — so `importing` is a plain
+   * flag and `importMessage` is the one line reporting what came of the last attempt, on
+   * `exportError`'s own shape one section above.
+   */
+  const [importing, setImporting] = useState(false);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
+
+  /**
+   * **Picks, reads and writes, and says what happened — never a merge screen, a preview or an
+   * undo** (this task's own boundary). §9's UDDF and the rest arrive by adding an importer to
+   * the registry, not by this screen learning a new shape.
+   *
+   * **Guarded the way `runExport` is** (`exporting !== null`, just above): a plain
+   * `if (importing) return;`, not a ref. Read what that actually protects against precisely —
+   * it turns away a second press once React has re-rendered with `importing: true`, and by
+   * that render `disabled={acting}` on the pill below has *already* refused the press before
+   * this line is ever reached. It is not a barrier against two presses landing in the same
+   * synchronous tick with no render between them: `importing` here is read from the closure
+   * `runImport` was created with at the last render, so a truly simultaneous second call would
+   * see the same `false` the first one did. `AccountScreen.tsx`'s `busyRef` is what a real
+   * barrier against that looks like when a screen actually needs one (its own test explains why
+   * a `useState` guard cannot be that barrier). This pill does not: a diver's thumb is not the
+   * system file picker, and this guard is `runExport`'s own kind — cheap consistency with every
+   * other busy flag here, not a load-bearing lock.
+   *
+   * **`pickImportFiles` can reject, and this `try` is where that is caught.** Its own docblock
+   * argues at length for rejecting — rather than resolving `'unavailable'` — when a chosen
+   * file's bytes fail to read: an iCloud download stalling, a permissions problem, a genuine
+   * and unexpected failure and not one of its two ordinary outcomes. `importFiles` does not
+   * reject on its own account (`db/importDives.ts`'s own docblock: every failure it meets, file
+   * by file and dive by dive, becomes an `ImportOutcome` entry instead), so in practice this
+   * `catch` exists for the picker's read failure alone — but it is written around both calls
+   * for the same reason `runExport`'s is around its own several awaits: the diver does not
+   * care which line threw, only that nothing was written and that trying again is the answer,
+   * which is exactly what `settings.importUnexpected` says and no more.
+   */
+  const runImport = async () => {
+    if (importing) return;
+    setImporting(true);
+    // What the last import said is about the last import; the ring in the pill says this one runs.
+    setImportMessage(null);
+    try {
+      const picked = await pickImportFiles();
+      // A cancelled picker is not a failure and says nothing at all — the diver already knows
+      // they backed out.
+      if (picked === 'cancelled') return;
+      if (picked === 'unavailable') return setImportMessage(t('settings.importUnavailable'));
+
+      const outcome = await importFiles(db, picked);
+      // The two counts only — `t()` takes a flat `{{key}}` dictionary, and `outcome.failed` is
+      // read below instead, grouped by reason rather than interpolated as a list.
+      const said = [t('settings.importDone', { imported: outcome.imported, alreadyThere: outcome.alreadyThere })];
+      // Grouped by reason and reported in `IMPORT_FAILURE_KEYS`' own order, never joined into
+      // one list: folding "picked the wrong file" in with "this file is damaged" would turn a
+      // fixable mistake into something as final-looking as one that is not. The order comes
+      // from that object itself rather than a second list beside it, the same `Object.keys`
+      // idiom the JSX below uses for `EXPORT_KINDS` — a fourth reason added there gets a
+      // required entry in `IMPORT_FAILURE_KEYS` (its `Record` type demands one) and is iterated
+      // here automatically, rather than silently never being reported.
+      for (const reason of Object.keys(IMPORT_FAILURE_KEYS) as ImportFailureReason[]) {
+        const files = outcome.failed.filter((file) => file.reason === reason).map((file) => file.name);
+        if (files.length > 0) said.push(t(IMPORT_FAILURE_KEYS[reason], { files: files.join(', ') }));
+      }
+      setImportMessage(said.join(' '));
+    } catch {
+      // Before this `catch` existed, a rejection here (see above) left `importing` released by
+      // the `finally` below — the pill looked pressable again — and the diver was told nothing at
+      // all. `runExport`'s own `catch { setExportError(t('settings.exportFailed')); }`,
+      // the handler immediately above this one, is this one's exact shape.
+      setImportMessage(t('settings.importUnexpected'));
+    } finally {
+      // Released on both paths, for the reason every busy flag in this app is: a control that
+      // silently stopped working is the failure, not the failure it was reporting.
+      setImporting(false);
+    }
+  };
+
+  // While any act runs every act pill is disabled: each handler already refuses a second press, and
+  // the pills say so (#5). *Sign out* is one of them (#163): one `acting` for the page.
+  const acting = signingOut || exporting !== null || importing || destructiveAct !== null;
+
+  // Every session this app can produce carries an address, because §5's one method is email
+  // and password. The branch exists because `Session`'s own type leaves `email` optional, and
+  // a row reading "Signed in as" with nothing after it would be a blank claim — §0.6 omits
+  // rather than drawing a dash for a figure with nothing behind it. The way out of the
+  // account stands either way, which is the half that matters.
+  const address = session?.user.email ?? null;
+  // What a sign-in made by a mail link did (cloud/authLinkState.ts). One made by the form has left
+  // the page by now and says it on the Dives list (#152, `cloud/signInNotice.ts`).
+  const adoption = adoptionSentence(link.kind === 'signedIn' ? link.adopted : 0);
+  const linkReplaced = link.kind === 'replaced' ? link.previous : link.kind === 'passwordChanged' ? link.replaced : undefined;
+  const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : (linkReplaced ?? null));
+  // What a mail link just did, said once on arrival: the address is confirmed, or the new
+  // password is saved. Statements, like §7.4's — nothing to dismiss.
+  const linkNews =
+    link.kind === 'signedIn' ? t('account.emailConfirmed') : newPassword === 'changed' ? t('account.passwordChanged') : null;
+
+  // Title and way out and nothing else until the session read has answered: M1f's rule, as
+  // `AccountScreen`'s own `!resolved` branch applies it — a page must not offer an account, or say
+  // who is signed in, before anything has looked. **And the page waits as a whole** (#163): drawn
+  // ahead of the read, export and import were pushed down a frame later by the card or the
+  // account's section arriving above them. The same shell as below, so the title stays put and
+  // the rest fills in under it. Once answered the read stays answered, a session that ends
+  // included, so a deletion's notice is never taken back to this.
+  if (!sessionResolved) return <SettingsPage title={t('settings.accountData')} scheme={scheme} />;
+
+  return (
+    <SettingsPage title={t('settings.accountData')} scheme={scheme}>
+      {/* **A guest's page opens with the account offer** (issue #24, the owner's call) — the
+          first-run screen's card, at the top. Whether it shows is `offersAccount`'s answer, the
+          same one the empty logbook and Settings read. Nothing to dismiss: signing in is what
+          takes it away. */}
+      {offerAccount && (
+        <View style={styles.settingsAccountOffer}>
+          <AccountOfferCard scheme={scheme} onPress={() => router.push('/account')} />
+        </View>
+      )}
+
+      {/* **The account, for a diver who has one** (#163, the account screen's signed-in half):
+          where a guest's card stands, above the logbook's own acts — who is signed in, what that
+          does, what a mail link just did, and the way out of the account, in a section of its
+          own. It is drawn once the session read has answered, as the whole page is (above). */}
+      {session !== null && destructiveClient !== null && (
+        <View>
+          <Text style={styles.settingsSectionTitle}>{t('account.heading')}</Text>
+          {/* A row that is read, never typed, in the form's own geometry (`formField`) as every row
+              on these pages is — not the account screen's grouped card, which is a form's. The
+              address in mono, as the hub's row sets it, on one line that ends in an ellipsis
+              rather than wrapping the row taller; the label stays whole beside it. */}
+          {address !== null && (
+            <View style={styles.formField}>
+              <View style={styles.formFieldRow}>
+                <Text style={[styles.formFieldLabel, styles.settingsHubLabel]}>{t('account.signedInAs')}</Text>
+                <Text numberOfLines={1} style={[styles.settingsHelpAddress, styles.settingsHubValue]}>
+                  {address}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* What the account does, then what a mail link just did and §7.4's adoption message:
+              statements about what already happened, in the app's own register, with nothing to
+              dismiss and nothing blocked behind them. */}
+          <View style={styles.settingsCaption}>
+            <Text style={styles.settingsCaptionText}>{t('account.signedInSub')}</Text>
+            {linkNews !== null && <Text style={styles.settingsCaptionText}>{linkNews}</Text>}
+            {replacement !== null && <Text style={styles.settingsCaptionText}>{replacement}</Text>}
+            {adoption !== null && <Text style={styles.settingsCaptionText}>{adoption}</Text>}
+          </View>
+
+          {/* Kept in this block on purpose. `signOut` removes the local session before
+              returning its error whenever the server refused or could not be reached, so a
+              diver signing out at sea IS signed out — and this page has already become a
+              guest's (and `/account` its form). A notice rendered outside the block would
+              outlive the state it is about and report a failure that did not happen. And it is
+              dropped with that session, not only hidden (`signOutError`, above): this page
+              stays mounted, and a sign-in from its card comes back to it. */}
+          {signOutError !== null && (
+            <View style={styles.accountSignOutNotice}>
+              <Text style={styles.accountNoticeText}>{signOutError.message}</Text>
+            </View>
+          )}
+
+          {/* Last in its section, a reach after what is said about the account, and never in a
+              footer: signing out is not this page's primary action (it has none), and the slot
+              §0.5 reserves for one would make a destructive control the easiest thing to hit. A
+              bordered pill like every act here (#5), its words in ink — #5's muted words (pick
+              5 B) are for *Start over* and *Delete account* below, which take the logbook off the
+              server too, and this leaves it there; the platform's own dialog is still where the
+              weight goes. Disabled while any act runs, and only its own act turns its ring (#153). */}
+          <PillRow scheme={scheme} turning={signingOut}>
+            <OutlinePill
+              label={t('account.signOut')}
+              onPress={() => confirmSignOut(destructiveClient, session.user.id)}
+              scheme={scheme}
+              disabled={acting}
+              running={signingOut}
+            />
+          </PillRow>
+        </View>
+      )}
+
+      {/* §3's **data export**, in the place §3 lists it: after account & sync, and before
+          the two destructive acts below (M3j).
+
+          **It lands before account deletion deliberately** — an app must never be able to
+          destroy a diver's data before it can hand them a copy.
+
+          **A section of two pills and one caption** (#5: an act is a pill, §0.6). Two because
+          §8 names two files with two different jobs and `expo-sharing` hands over one file
+          per sheet; a single *Export* would have to open two sheets in a row, which reads as
+          the first one having failed. One caption for the pair rather than one under each,
+          because two captions between two adjacent pills read as two sections.
+
+          The pills announce what pressing them does, as every other control on this screen
+          does. */}
+      <View>
+        <Text style={styles.settingsSectionTitle}>{t('settings.exportSection')}</Text>
+        <PillRow scheme={scheme} turning={exporting !== null}>
+          {/* Disabled while any act runs: `runExport` refuses a second press, and this is that
+              refusal said to the screen reader as well as to the thumb. Only the pill that was
+              pressed turns the ring (#153): one on both would claim the app is doing two things. */}
+          {(Object.keys(EXPORT_KINDS) as ExportKind[]).map((kind) => (
+            <OutlinePill
+              key={kind}
+              label={t(EXPORT_KINDS[kind].label)}
+              onPress={() => runExport(kind)}
+              scheme={scheme}
+              disabled={acting}
+              running={exporting === kind}
+            />
+          ))}
+        </PillRow>
+        <View style={styles.settingsCaption}>
+          <Text style={styles.settingsCaptionText}>{t('settings.exportContents')}</Text>
+          <Text style={styles.settingsCaptionText}>{t('settings.exportFiles')}</Text>
+          {exportError !== null && (
+            <Text style={styles.settingsCaptionText}>{exportError}</Text>
+          )}
+        </View>
+      </View>
+
+      {/* §9's import (M3o — Task 7), below data export: the diver takes a copy out before
+          this app ever brings one in, and the section name leaves room for UDDF and the rest
+          without renaming anything.
+
+          **The caption's format list is generated, not typed out** — `importerLabels()` reads
+          `domain/import/registry.ts`, so a format added there without a label cannot leave
+          this sentence quietly out of date, `EXPORT_KINDS`' own reasoning one section up.
+
+          **One pill, not two** — unlike export's CSV/JSON pair, a diver hands over a folder of
+          files in one picker press, and `db/importDives.ts` works out what each one is. A pill
+          and not a row, because it *does* something rather than holding a value (#5, §0.6).
+
+          **`importMessage` already carries all three failure sentences when it needs to**
+          (`runImport`, above) — this section draws whatever it is handed rather than choosing
+          among them, so the JSX here does not repeat the reasoning for why there are three. */}
+      <View>
+        <Text style={styles.settingsSectionTitle}>{t('settings.importSection')}</Text>
+        <PillRow scheme={scheme} turning={importing}>
+          <OutlinePill
+            label={t('settings.importLabel')}
+            onPress={runImport}
+            scheme={scheme}
+            disabled={acting}
+            running={importing}
+          />
+        </PillRow>
+        <View style={styles.settingsCaption}>
+          <Text style={styles.settingsCaptionText}>
+            {t('settings.importFormats', { formats: importerLabels().join(', ') })}
+          </Text>
+          {importMessage !== null && (
+            <Text style={styles.settingsCaptionText}>{importMessage}</Text>
+          )}
+        </View>
+      </View>
+
+      {/* §7.4's other two destructive acts (M3j), in the place §3 lists the second of them:
+          "account & sync, data export (CSV + JSON), **delete account**", in that order. The
+          adjacency is the point rather than the layout — §8 pairs Art. 20 with Art. 17 in one
+          sentence, and this is the app never being able to destroy a diver's logbook on a
+          screen that cannot also hand them a copy. The two export pills are the section
+          directly above, which is what makes *"export your logbook first"* a thing a diver
+          can act on rather than a reference to somewhere else.
+
+          **This is the end of the content, where §0.6 puts a deliberate act** — "where it
+          takes a reach". Nothing follows it.
+
+          ── A guest gets nothing here, and that is the answer rather than a gap ───────────
+
+          Neither act exists without an account: there is no account to start over on, and
+          none to delete. What a guest *could* have been offered is a bulk erase of the local
+          logbook, and it is refused on three grounds. §7.4 has already ruled out the third
+          act for a diver who has one — "a local-only clear that keeps the account is a no-op
+          with extra steps" — and for a guest the same control is the opposite extreme: the
+          logbook exists **nowhere else**, so it would be the one act in this app with no undo
+          of any kind. §7.4's whole gate is built to never destroy rows the server has not
+          got, and for a guest *every* row is such a row, so the rule applied honestly refuses
+          always — a control that can only ever refuse is the dead affordance §10 has an entry
+          about. And the diver is not without a way: dives delete one at a time already, and
+          since M3i they can take a copy first from the pills above.
+
+          **The pills wait for the session read** — the whole page does (`sessionResolved`, the
+          early return above), which is M1f's rule as `AccountScreen` and `DiveDetailScreen`
+          both apply it: a screen must not answer "you are not signed in" before anything has
+          looked.
+
+          **The notice outlives the pills deliberately** — a successful deletion ends the
+          session, so the block that reported it would otherwise unmount in the same frame. */}
+      {(destructiveNotice !== null ||
+        (session !== null && destructiveClient !== null)) && (
+        <View>
+          <Text style={styles.settingsSectionTitle}>{t('settings.destructiveSection')}</Text>
+          {session !== null && destructiveClient !== null && (
+            <>
+              <PillRow scheme={scheme} turning={destructiveAct !== null}>
+                <OutlinePill
+                  label={t('settings.startOver')}
+                  onPress={() => confirmStartOver(sessionAccount(session))}
+                  scheme={scheme}
+                  destroys
+                  disabled={acting}
+                  running={destructiveAct === 'startOver'}
+                />
+                <OutlinePill
+                  label={t('settings.deleteAccount')}
+                  onPress={() => confirmDeleteAccount(destructiveClient, session.user.id)}
+                  scheme={scheme}
+                  destroys
+                  disabled={acting}
+                  running={destructiveAct === 'deleteAccount'}
+                />
+              </PillRow>
+            </>
+          )}
+          <View style={styles.settingsCaption}>
+            {session !== null && destructiveClient !== null && (
+              <Text style={styles.settingsCaptionText}>{t('settings.destructiveNote')}</Text>
+            )}
+            {destructiveNotice?.map((line) => (
+              <Text key={line} style={styles.settingsCaptionText}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
+    </SettingsPage>
+  );
+}

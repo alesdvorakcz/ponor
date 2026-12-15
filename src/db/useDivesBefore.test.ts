@@ -7,8 +7,8 @@ import { useLiveQuery } from './useLiveQuery';
 
 /**
  * The hook's own wiring, which nothing else could reach: the one screen that reads it
- * (`SettingsScreen`) `jest.mock`s the whole module, so both fields it returns were completely
- * undefended — replacing `resolved: isResolved(rows)` with `true` left all 34 Settings tests
+ * (`PreferencesScreen`) `jest.mock`s the whole module, so both fields it returns were completely
+ * undefended — replacing `resolved: isResolved(rows)` with `true` left that screen's tests
  * green while the field went straight back to showing a `0` nobody had entered and overwriting
  * whatever was typed over it.
  *

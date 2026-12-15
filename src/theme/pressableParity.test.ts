@@ -295,6 +295,8 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/screens/PlacePickerScreen.tsx': 'a list: the picker’s rows pick and close, and its + row makes a place (pick 2 B)',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
       'src/components/place/PlaceStateSection.tsx': 'a sheet row: the confirm sheet’s Make an account',
+      'src/screens/AccountDataScreen.tsx': 'the guest’s account offer (#24): its button is a control on the card, and the page’s other presses are acts',
+      'src/screens/SettingsScreen.tsx': 'the hub (#163): its rows are `SettingsHubRow`s, which draw the › themselves (pinned in its own suite); the account card’s button is a control on the card',
       'src/screens/AdminScreen.tsx': 'the gate’s buttons, Sign in and Back to your logbook: controls on a page of their own, not rows',
       'src/screens/AddProfileScreen.tsx': 'an alert’s Show dive #n replaces the page: the platform’s button, not a row',
     };
@@ -353,8 +355,8 @@ describe('every Pressable says what a press does (#5)', () => {
   });
 
   // *Contact us* (#57) hands the mail app its address: the guard has to see that press as leaving.
-  it('sees Settings’ Contact us leave Ponor', () => {
-    const contact = pressablesIn('src/screens/SettingsScreen.tsx').filter(({ tag }) => tag.includes('settings.contactUs'));
+  it('sees About’s Contact us leave Ponor', () => {
+    const contact = pressablesIn('src/screens/AboutScreen.tsx').filter(({ tag }) => tag.includes('settings.contactUs'));
     expect(contact).toHaveLength(1);
     expect(leaves(contact[0]!.tag).opens).toBe(true);
   });
@@ -414,14 +416,13 @@ const MARK_HOSTS: readonly {
   { file: 'src/screens/DiveFormScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: { grows: ['formFieldPlace'] } },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'formSuggestion', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'newPlacePositionRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
-  { file: 'src/screens/SettingsScreen.tsx', row: 'settingsMarkedRow', size: 'row', after: 10 },
-  { file: 'src/screens/SettingsScreen.tsx', row: 'settingsGearRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
-  { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
-  // *Contact us* (#57): the address and its ↗ in the same trailing group as *Location access*.
-  { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
-  { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: 'ends' },
-  // *Open the admin area* (#56): the same row as *Account & sync*, one section below it.
-  { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: 'ends' },
+  // A card of the wallet (#163: on Certifications since it left Settings): the › ends the row and the row centres it.
+  { file: 'src/screens/CertificationsScreen.tsx', row: 'settingsMarkedRow', size: 'row', after: 10 },
+  { file: 'src/screens/GearScreen.tsx', row: 'settingsGearRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  // *Location access*, on Preferences since #163: the status and its ↗ in one trailing group.
+  { file: 'src/screens/PreferencesScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
+  // *Contact us* (#57), on About since #163: the address and its ↗ in the same trailing group as *Location access*.
+  { file: 'src/screens/AboutScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
   { file: 'src/screens/MapScreen.tsx', row: 'mapDirectoryActionPill', size: 'line', after: 6 },
   { file: 'src/components/MapCard.tsx', row: 'detailMapCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
@@ -430,6 +431,8 @@ const MARK_HOSTS: readonly {
   // A diver's page lists the places and suggestions they sent (#56): a text column and its ›.
   { file: 'src/components/admin/DiverContributions.tsx', row: 'adminMiniRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/OutlinePill.tsx', row: 'outlinePillShape', size: 'line', after: 6 },
+  // A Settings hub row (#163): its value and › travel together, as in *Location access*.
+  { file: 'src/components/SettingsHubRow.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
 ];
 
 describe('a mark stands where the rule puts it (#5)', () => {

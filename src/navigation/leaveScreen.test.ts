@@ -1,6 +1,16 @@
 import { router } from 'expo-router';
 
-import { backToCenters, backToDives, backToMap, backToPlace, backToPlaces, backToSettings, backToSites } from './leaveScreen';
+import {
+  backToCenters,
+  backToCertifications,
+  backToDives,
+  backToGear,
+  backToMap,
+  backToPlace,
+  backToPlaces,
+  backToSettings,
+  backToSites,
+} from './leaveScreen';
 
 // The same expo-router shape both screen tests already mock — `router` is a plain object of
 // functions, so the whole module is replaced rather than any one method spied on.
@@ -28,6 +38,10 @@ beforeEach(() => {
 const exits = [
   ['backToDives', backToDives, '/'],
   ['backToSettings', backToSettings, '/settings'],
+  // #163: Settings is a hub of pages, and each editor sits on the page that lists what it edits —
+  // a card on *Certifications*, an item on *My gear* — one level under the hub.
+  ['backToCertifications', backToCertifications, '/certifications'],
+  ['backToGear', backToGear, '/gear'],
   // The two M3c added: the centres directory sits on §3's Map tab, where the centre layer is,
   // and one centre's page sits on the directory. Each is here rather than only in the screen
   // that calls it, for the reason above — and each names a DIFFERENT route, which is what makes
@@ -54,8 +68,8 @@ it.each(exits)('%s pops the navigation stack when there is history to go back to
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
-// The one thing the two exits differ in, and the reason the fallback is a parameter: a diver
-// who deep-linked into the certification editor belongs back on Settings, where the wallet is,
+// The one thing the exits differ in, and the reason the fallback is a parameter: a diver who
+// deep-linked into the certification editor belongs back on *Certifications*, where the wallet is,
 // not on the logbook.
 it.each(exits)('%s replaces to its own screen for a cold deep link with no history', (_name, leave, fallback) => {
   mockCanGoBack.mockReturnValue(false);

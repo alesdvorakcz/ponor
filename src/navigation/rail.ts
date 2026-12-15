@@ -31,8 +31,12 @@ const FAMILY: Readonly<Record<string, TabName>> = {
   center: 'map',
   centers: 'map',
   regions: 'map',
+  about: 'settings',
+  certifications: 'settings',
   account: 'settings',
+  'account-data': 'settings',
   gear: 'settings',
+  preferences: 'settings',
   certification: 'settings',
 };
 
@@ -54,7 +58,8 @@ export function railTab(pages: readonly RootPage[]): TabName {
 /** The pages that are filled in rather than read: each ends in an inverted button of its own. */
 const TASKS: readonly RegExp[] = [
   /\/(new|edit|fill|profile|suggest|report)$/,
-  /^(gear|certification|pick)\//,
+  // `gear/index` is the list of gear (#163), read like Certifications; the editor beside it is a task.
+  /^(gear|certification|pick)\/(?!index$)/,
   /^account$/,
 ];
 

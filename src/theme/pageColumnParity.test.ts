@@ -22,6 +22,8 @@ const OTHER_MEASURE = ['AdminScreen.tsx', 'MapScreen.tsx'];
 const FILES = readdirSync(SCREENS).filter((file) => /Screen\.tsx$/.test(file) && !OTHER_MEASURE.includes(file));
 /** A screen's page drawn by a component, read as a screen is: every dive at a site or with a centre (#166). */
 const PAGES = [join('..', 'components', 'place', 'PlaceDivesPage.tsx')];
+/** The shell of the hub's pages (#163): it draws their root, so its own column is read here as a screen's is. */
+const SHELLS = [join(__dirname, '..', 'components', 'SettingsPage.tsx')];
 
 /** The styles that carry the column, asked of the sheet rather than written down here. */
 const COLUMNED = new Set(
@@ -35,6 +37,7 @@ const SCROLLS = new Set(['ScrollView', 'RevealingScrollView', 'FlatList', 'Secti
 /** What may stand outside the column, each with its reason. A component by its name, a view by its style. */
 const OUTSIDE: Record<string, string> = {
   ActionsSheet: 'a sheet, over the page',
+  BackControl: 'moved to its own file (#163): its root wears `formBack`, which is the column',
   FocusChainProvider: 'draws nothing of its own',
   PairingSheet: 'a sheet, over the page',
   PickerMap: 'its own root wears `pickerMap`, which is the column',
@@ -112,9 +115,11 @@ function outside(node: ts.JsxElement | ts.JsxSelfClosingElement, file: ts.Source
 
 /** What a page draws beside its root that stands outside the column. `FormPage` (#154) draws its root, the
  * scroll and the footer itself, so a screen answers for what it hands over: the content's style, and
- * what stands over the scroll and over the footer. */
+ * what stands over the scroll and over the footer. A `SettingsPage` (#163) is handed nothing but what
+ * stands in its scroll's content, whose column is the shell's own and is read in its file (`SHELLS`). */
 function strays(root: ts.JsxElement, file: ts.SourceFile): string[] {
   const tag = root.openingElement;
+  if (tag.tagName.getText() === 'SettingsPage') return [];
   if (tag.tagName.getText() !== 'FormPage') {
     return root.children.flatMap((child) => drawn(child, file)).flatMap((node) => outside(node, file));
   }
@@ -126,13 +131,17 @@ function strays(root: ts.JsxElement, file: ts.SourceFile): string[] {
   return [...content, ...handed('top'), ...handed('notice')];
 }
 
-/** Every element that is a screen's root: it wears `styles.screen`, by itself or through `root`, or is a `FormPage`. */
+/** The components that draw a screen's root for it. */
+const PAGE_COMPONENTS = new Set(['FormPage', 'SettingsPage']);
+
+/** Every element that is a screen's root: it wears `styles.screen`, by itself or through `root`, or is a page component
+ * that draws one. */
 function roots(file: ts.SourceFile): ts.JsxElement[] {
   const found: ts.JsxElement[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isJsxElement(node)) {
       const style = attribute(node.openingElement, 'style');
-      if (node.openingElement.tagName.getText() === 'FormPage' || /\bstyles\.screen\b/.test(style) || (/\{root\}/.test(style) && /\bstyles\.screen\b/.test(declared('root', file)?.getText() ?? ''))) found.push(node);
+      if (PAGE_COMPONENTS.has(node.openingElement.tagName.getText()) || /\bstyles\.screen\b/.test(style) || (/\{root\}/.test(style) && /\bstyles\.screen\b/.test(declared('root', file)?.getText() ?? ''))) found.push(node);
     }
     ts.forEachChild(node, visit);
   };
@@ -150,11 +159,22 @@ it('finds the screens and their roots', () => {
 });
 
 it('stands everything a screen draws in the column', () => {
-  const found = [...FILES, ...PAGES].flatMap((name) => {
-    const file = read(name, readFileSync(join(SCREENS, name), 'utf8'));
+  const found = [...[...FILES, ...PAGES].map((name) => join(SCREENS, name)), ...SHELLS].flatMap((path) => {
+    const file = read(path, readFileSync(path, 'utf8'));
     return roots(file).flatMap((root) => strays(root, file));
   });
   expect([...new Set(found)]).toEqual([]);
+});
+
+// The shell answers for the pages that hand it their rows, so it is read as a screen is: a root, and
+// a scroll whose content is the column.
+it('reads the shell of the hub’s pages as a screen', () => {
+  for (const path of SHELLS) {
+    const file = read(path, readFileSync(path, 'utf8'));
+    expect([path, roots(file).length]).toEqual([path, 1]);
+  }
+  const bare = read('x.tsx', 'const x = <View style={styles.screen}><ScrollView contentContainerStyle={styles.screen}>{children}</ScrollView></View>;');
+  expect(roots(bare).flatMap((root) => strays(root, bare))).toHaveLength(1);
 });
 
 // The guard's own witnesses: lines the next screen could hold.

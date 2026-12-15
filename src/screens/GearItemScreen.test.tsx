@@ -223,14 +223,14 @@ describe('a new item', () => {
     expect(onAdded).not.toHaveBeenCalled();
   });
 
-  it('with a token a browser’s reload has lost, leaves for Settings', async () => {
+  it('with a token a browser’s reload has lost, leaves for My gear', async () => {
     (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
     const t = await render(<GearItemScreen mode="create" token="lost-to-a-browser-reload" />);
     await typeName(t, 'Spare regulator');
     await press(t, 'Add item');
 
     expect(mockCreate).toHaveBeenCalledTimes(1);
-    expect(router.replace).toHaveBeenCalledWith('/settings');
+    expect(router.replace).toHaveBeenCalledWith('/gear');
     expect(mockBack).not.toHaveBeenCalled();
   });
 

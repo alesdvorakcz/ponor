@@ -50,8 +50,13 @@ describe('which tab the rail marks (#143)', () => {
     ['center/[id]/edit', 'map'],
     ['centers', 'map'],
     ['regions', 'map'],
+    ['about', 'settings'],
+    ['certifications', 'settings'],
     ['account', 'settings'],
+    ['account-data', 'settings'],
+    ['gear/index', 'settings'],
     ['gear/[id]', 'settings'],
+    ['preferences', 'settings'],
     ['certification/new', 'settings'],
   ] as const)('marks %s as %s when it was opened by itself', (name, tab) => {
     expect(railTab([page(name)])).toBe(tab);
@@ -74,12 +79,17 @@ describe('which tab the rail marks (#143)', () => {
  * added later is on neither list, and the sweep below fails until somebody says which it is.
  */
 const KEEPS_NEW_DIVE = [
+  'about',
+  'account-data',
   'center/[id]',
   'center/[id]/dives',
   'center/[id]/map',
   'centers',
+  'certifications',
   'dive/[id]',
   'dive/[id]/map',
+  'gear/index',
+  'preferences',
   'regions',
   'search',
   'site/[id]',

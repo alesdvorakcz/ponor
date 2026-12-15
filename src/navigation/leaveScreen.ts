@@ -37,12 +37,13 @@ import type { PlaceKind } from '../domain/placePicker';
  * still Settings, for a cold deep link. **Nothing in this module changed**; the routes were right
  * all along and it was the words that were wrong.
  *
- * **`fallback` is the screen this one sits on top of, and it is the only thing the two exits
- * below differ in.** It was `/` outright while every stacked screen sat on the dives list;
- * §3's certification editor sits on Settings, and sending a diver who deep-linked into it back to
- * the logbook would answer a question they did not ask. Parameterised rather than copied for
- * the reason this module exists at all — and the two named exits stay, so no call site has to
- * know a route and none can pick a fallback by accident.
+ * **`fallback` is the screen this one sits on top of, and it is the only thing the exits below
+ * differ in.** It was `/` outright while every stacked screen sat on the dives list; §3's
+ * certification editor sat on Settings (and since #163 on *Certifications*, one of the hub's
+ * pages), and sending a diver who deep-linked into it back to the logbook would answer a question
+ * they did not ask. Parameterised rather than copied for the reason this module exists at all —
+ * and the named exits stay, so no call site has to know a route and none can pick a fallback by
+ * accident.
  */
 export function leaveTo(fallback: Href): void {
   if (router.canGoBack()) {
@@ -58,10 +59,32 @@ export function backToDives(): void {
   leaveTo('/');
 }
 
-/** The way out of a screen stacked on Settings — §3's certification editor, which is
- * reached from the wallet on that screen and belongs back on it. */
+/**
+ * The way out of a screen stacked on Settings: the hub's pages — *Account & data*, *Preferences*,
+ * *Certifications*, *My gear* and *About* (#163) — and the account screen, which every mail link
+ * opens and whose card and row are on the hub. `BackControl`'s press, unless a screen hands it
+ * another.
+ */
 export function backToSettings(): void {
   leaveTo('/settings');
+}
+
+/**
+ * The way out of §3's certification editor: the *Certifications* page, which lists the wallet the
+ * editor was opened from (#163). Not the hub — on a cold deep link that would land the diver one
+ * level above the card they were editing, on a page that does not show it.
+ */
+export function backToCertifications(): void {
+  leaveTo('/certifications');
+}
+
+/**
+ * The way out of a gear item's page (#58): the *My gear* page, which lists the item (#163) —
+ * `backToCertifications`' twin. Opened from the dive form for a new item, the pop goes back there;
+ * the fallback names only where a page with nothing under it lands.
+ */
+export function backToGear(): void {
+  leaveTo('/gear');
 }
 
 /**

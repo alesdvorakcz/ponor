@@ -349,7 +349,7 @@ export const en = {
       issued: 'issued {{date}}',
       expires: 'expires {{date}}',
       expired: 'expired {{date}}',
-      // #144: a card that does not expire, on its Settings row, where a date would go.
+      // #144: a card that does not expire, on its row on *Certifications* (#163), where a date would go.
       noExpiry: 'doesn’t expire',
       addHeading: 'Add certification',
       editHeading: 'Edit certification',
@@ -565,9 +565,6 @@ export const en = {
       divesBeforeNote: 'Dives you logged before Ponor. Your dive numbers start after it.',
       divesBeforeUnreadable: "Your saved count couldn't be read. Type it again to replace it.",
       divesBeforeInvalid: 'Whole dives only, 0 or more — nothing was saved.',
-      /** M3n: its own section, so the location control does not read as part of whatever
-       * sits above it. */
-      locationSection: 'Location',
       locationLabel: 'Location access',
       locationUnread: 'Checking…',
       locationUnreachable: 'Couldn’t open Settings from here — open it yourself and find Ponor.',
@@ -595,11 +592,6 @@ export const en = {
       locationUnknown: 'Unknown',
       locationUnknownNote: 'Ponor couldn’t check where this stands. Settings will show it.',
       certificationsSection: 'Certifications',
-      /** M3n, on `locationSection`'s reasoning: *Account & sync* was rendering under the
-       * certifications heading. The section is named for what it holds rather than for the one
-       * row in it today — §3 puts sync's own state here, and the destructive acts already sit
-       * a section further down. */
-      accountSection: 'Account',
       addCertification: '+ Add a certification',
       addCertificationSpoken: 'Add a certification',
       editCertification: 'Edit certification {{name}}',
@@ -611,8 +603,15 @@ export const en = {
       gearDives_one: '{{type}} · {{count, figure}} dive',
       gearDives_other: '{{type}} · {{count, figure}} dives',
       editGear: 'Edit {{name}}',
-      account: 'Account & sync',
-      openAccount: 'Open account & sync',
+      accountData: 'Account & data',
+      preferences: 'Preferences',
+      about: 'About',
+      notSignedIn: 'Not signed in',
+      openAccountData: 'Open account & data',
+      openPreferences: 'Open preferences',
+      openCertifications: 'Open certifications',
+      openGear: 'Open my gear',
+      openAbout: 'Open about',
       adminSection: 'Admin',
       openAdmin: 'Open the admin area',
       /**
@@ -673,11 +672,9 @@ export const en = {
       importUnavailable: 'No file picker is available on this device.',
 
       /**
-       * Help (#57, §6.7): after Data import and before Delete — and so, for a guest, last. One
-       * row, the address as its value (the address itself is `SUPPORT_EMAIL`, never spelled in
-       * the words), and one caption naming what it is for.
+       * Help (#57, §6.7), on the About page: one row, the address as its value (the address itself
+       * is `SUPPORT_EMAIL`, never spelled in the words), and one caption naming what it is for.
        */
-      helpSection: 'Help',
       contactUs: 'Contact us',
       helpNote: 'Questions, problems, or something in the catalogue that shouldn’t be there.',
 
@@ -1351,7 +1348,7 @@ export const en = {
       severalTitle_one: 'This file holds {{count, figure}} dive',
       severalTitle_other: 'This file holds {{count, figure}} dives',
       severalBody:
-        'A file with several dives goes in through Settings › Data import, where each becomes a dive of its own. Nothing was saved.',
+        'A file with several dives goes in through Settings › Account & data, where each becomes a dive of its own. Nothing was saved.',
       otherFileTitle: 'This dive came from another file',
       otherFileBody: 'Only the file this dive was imported from can add its profile.',
       goneTitle: 'This dive was deleted',

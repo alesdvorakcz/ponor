@@ -13,6 +13,7 @@ import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-conte
 import { AccountHead, ReadRow } from '../components/AccountParts';
 import { ActionButton } from '../components/ActionButton';
 import { ActLabel } from '../components/ActLabel';
+import { BackControl } from '../components/BackControl';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
 import { FormPage } from '../components/FormPage';
@@ -22,7 +23,6 @@ import { NoNewAccounts } from '../components/NoNewAccounts';
 import {
   authenticate,
   credentialRefusal,
-  endSession,
   keptLogbookRefused,
   linkExpired,
   linkFailure,
@@ -32,7 +32,7 @@ import {
 } from '../cloud/auth';
 import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { localLogbook } from '../cloud/localLogbook';
-import { adoptionSentence, leaveSignInNotice, replacedSentence } from '../cloud/signInNotice';
+import { leaveSignInNotice } from '../cloud/signInNotice';
 import { cloud } from '../cloud/supabase';
 import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -41,7 +41,6 @@ import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePendingChanges } from '../cloud/usePendingChanges';
 import type { LogbookOwner } from '../db/syncState';
 import { t, useT, type TranslationKey } from '../i18n';
-import { backToSettings } from '../navigation/leaveScreen';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { useLinkFailedSince } from '../platform/linkTab';
 import { resolveScheme } from '../theme/resolve';
@@ -49,13 +48,15 @@ import { type ColorScheme } from '../theme/tokens';
 import { useBackPress } from '../hooks/useDismiss';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
+import { backToSettings } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { AccountDataPage } from './AccountDataScreen';
 
 /** The screen's acts that go to the network or the database, each shown on its own control while
  * it is on its way (#151): the primary button's (sign in, create the account, save the password),
- * *Forgot password?*, *Remove it from this phone* and *Sign out*. */
-type AccountAct = 'action' | 'forgot' | 'removeKept' | 'signOut';
+ * *Forgot password?* and *Remove it from this phone*. *Sign out* is *Account & data*'s since #163. */
+type AccountAct = 'action' | 'forgot' | 'removeKept';
 
 /**
  * **What the form is doing, as its heading** (2026-11-14). Both modes used to sit under
@@ -129,21 +130,6 @@ function otherMode(mode: AuthMode): AuthMode {
 }
 
 /**
- * What the diver reads before the one destructive action in v1 (§7.4), and it is written to be
- * read rather than dismissed.
- *
- * §7.4: "Signing out wipes the local logbook. The data is on the server, signing back in
- * re-syncs it... So sign-out is a real erase, and the app must say so before it happens."
- * Three things are load-bearing in three sentences. The **title asks**, so the buttons answer
- * a question rather than confirming a statement. The body **names what goes and where it
- * goes** — a body saying only "this can't be undone" would be true and would leave a diver
- * believing their logbook was gone. And the reassurance is the *second* half, after the loss,
- * because a diver who reads only the first sentence must not be reassured out of noticing it.
- *
- * Held as functions rather than inline for `deleteTitle`/`deleteBody`'s own reason
- * (CertificationScreen.tsx): a test asserts on the same strings the diver reads.
- */
-/**
  * **The line under the heading on sign in and new account** (#115). Today's — the dives on this
  * phone come with you — unless the phone keeps an account's logbook and nobody is signed in: then
  * it says whose, and either that another account replaces it here or that changes in it are
@@ -162,13 +148,6 @@ export function removeKeptBody(pending: number, owner: LogbookOwner | null): str
   const rest =
     owner?.email != null ? t('account.removeKeptRest', { account: owner.email }) : t('account.removeKeptRestUnnamed');
   return `${t('account.removeKeptBody', { count: pending })} ${rest}`;
-}
-
-export function signOutTitle(): string {
-  return t('account.signOutTitle');
-}
-export function signOutBody(): string {
-  return t('account.signOutBody');
 }
 
 /**
@@ -196,17 +175,19 @@ function noBackendMessage(): string {
 }
 
 /**
- * The account screen (DESIGN.md §5's auth bullet and §7.4) — signing in, creating an account,
- * and signing out. Route `/account` via a thin re-export in `src/app/account.tsx`; this file
- * lives outside expo-router's swept `src/app/` tree so its colocated test is not bundled into
- * the app, the same shape every other screen here has.
+ * The account screen (DESIGN.md §5's auth bullet and §7.4) — signing in and creating an account;
+ * once signed in, it draws *Account & data* (#163), where signing out is. Route `/account` via a
+ * thin re-export in `src/app/account.tsx`; this file lives outside expo-router's swept `src/app/`
+ * tree so its colocated test is not bundled into the app, the same shape every other screen here
+ * has.
  *
  * **It is a stacked screen, not a tab and not a gate.** §1 is the constraint that shapes the
  * whole thing: "an account is only needed to back up, sync a second device, and contribute named
  * sites", and M1 shipped a complete logbook with no backend in existence. So there is no launch
  * screen and nothing to dismiss. Two ways in since issue #24: the offer card a guest meets on the
- * empty logbook and at the top of Settings, and Settings' *Account & sync* row for everyone else.
- * The way out is `‹ Back`, present in every state including the ones that have nothing else on
+ * empty logbook and at the top of Settings, and — for everyone else — the hub's *Account & data*
+ * row, which opens `AccountDataScreen`, the page this one renders once a diver is signed in
+ * (#163). The way out is `‹ Back`, present in every state including the ones that have nothing else on
  * them.
  *
  * **Nothing here is a login-screen idiom.** §0.6 exists because a screen was once "built to
@@ -230,8 +211,10 @@ function noBackendMessage(): string {
  * 4. *Signed up, not confirmed* — the owner switched email confirmation on (M2e), so creating
  *    an account does not sign anybody in. This state is what says so, and shows the address
  *    back.
- * 5. *Signed in* — who, §7.4's adoption sentence if there is one, and the way out of the
- *    account.
+ * 5. *Signed in* — *Account & data* (`AccountDataScreen`, #163): who, §7.4's adoption sentence
+ *    if there is one, and the way out of the account, with the logbook's own acts under them.
+ *    It goes by this screen's session read, and it stays once a deletion asked for on it has
+ *    ended the session — a guest's page then, saying the account is gone.
  *
  * **And four more since 2026-11-14**, for the reset and the mail links (cloud/AuthLinks.tsx,
  * cloud/authLinkState.ts): *reset sent* — the reset's own "check your email", the confirmation
@@ -248,13 +231,12 @@ function noBackendMessage(): string {
  * mandatory once Google is offered). Password reset arrived on 2026-11-14 with the `ponor://`
  * link handling it was waiting for — see `forgotPassword` below and DESIGN.md §5.
  *
- * **And no *start over* and no *delete account*, which is a placement rather than a gap**
- * (M3j). §7.4 groups all three destructive acts in one table and this screen holds only the
- * first of them, because §3 puts the other two on Settings — "account & sync, data export
- * (CSV + JSON), delete account", in that order, and that adjacency is §8 pairing Art. 20 with
- * Art. 17. A screen that can erase a diver's logbook should be the screen that can hand them a
- * copy of it, and the export rows are M3i's, on Settings. Sign-out stays here because it is
- * the session's own control and it destroys nothing that is not on the server.
+ * **And no *start over* and no *delete account* of its own, which is a placement rather than a
+ * gap** (M3j). §7.4 groups all three destructive acts in one table, and since #163 they stand
+ * together on *Account & data* — "account & sync, data export (CSV + JSON), delete account", §3's
+ * order, and that adjacency is §8 pairing Art. 20 with Art. 17. A screen that can erase a diver's
+ * logbook should be the screen that can hand them a copy of it, and the export pills are on that
+ * page; this screen reaches all three only by drawing it once the diver is signed in.
  */
 export default function AccountScreen() {
   // The subscription that repaints this screen when the diver changes the language (src/i18n) —
@@ -267,8 +249,10 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   // The one live read of who is signed in (`cloud/useAuthSession.ts`). `resolved` alongside
   // the session for the reason that module's own docblock gives: a `null` session cannot say
-  // whether it means "nobody" or "the keychain has not answered".
-  const { session, resolved } = useAuthSession();
+  // whether it means "nobody" or "the keychain has not answered". Handed whole to *Account &
+  // data* when this screen draws it, so the page never makes a second read (review of #163).
+  const authSession = useAuthSession();
+  const { session, resolved } = authSession;
   // Whose logbook the phone keeps, and how much of it is unsent (#115): the line under the heading
   // and the way out read them. Before every early return below, because hooks cannot follow one.
   const owner = useLogbookOwner();
@@ -322,10 +306,10 @@ export default function AccountScreen() {
   // the claim does, and a refused one leaves again a moment later: the form stays on screen in
   // between, rather than "Signed in as" flashing up for an account the phone then turns away.
   const [signingIn, setSigningIn] = useState(false);
-  // Non-null only while a sign-out attempt has failed and not yet been retried — cleared at the
-  // START of the next attempt, never on a timer, so it reads as "still true" for exactly as
-  // long as it still is (`CertificationScreen`'s own rule for its notices).
-  const [signOutError, setSignOutError] = useState<string | null>(null);
+  // True once a deletion has been asked for on *Account & data* drawn here (review of #163). It
+  // ends the session, and the page has to stay — a guest's now — to say the account is gone, as it
+  // does on its own route; the sign-in form taking its place would take the farewell with it.
+  const [deletionAsked, setDeletionAsked] = useState(false);
 
   // §10's in-flight guard, in the two halves that must not be confused (CertificationScreen.tsx):
   // the ref is written and read synchronously, so the second tap of a double-tap is turned away
@@ -610,41 +594,6 @@ export default function AccountScreen() {
     setResetPage(true);
   };
 
-  const runSignOut = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setRunning('signOut');
-    setSignOutError(null);
-    // What the last link said was about the sign-in it made; it must not greet the next one.
-    setAuthLinkState({ kind: 'idle' });
-    try {
-      // `endSession` wipes first and ends the session only if the wipe succeeded — see its own
-      // docblock for why that order is a safety property rather than a preference. M2g wired the
-      // seam, so the refusal below is no longer the ordinary case: it now means the push left
-      // rows still owed, which is the one state in which wiping would lose them (§7.4).
-      const outcome = await endSession(client, localLogbook);
-      if (!outcome.ok) setSignOutError(outcome.message);
-    } finally {
-      busyRef.current = false;
-      setRunning(null);
-    }
-  };
-
-  // A confirmation drawn by the platform, not by this app (§10: "a destructive confirmation is
-  // OS chrome"). §0.1 reserves colour for depth, so there is nothing here to make a destructive
-  // control look destructive — the control is the plain outlined button since issue #24, never
-  // the filled primary, and the weight goes into a dialog this app does not draw;
-  // `platform/confirmDestructive.ts` owns which one.
-  const confirmSignOut = () => {
-    confirmDestructive({
-      title: signOutTitle(),
-      body: signOutBody(),
-      confirmLabel: t('account.signOut'),
-      cancelLabel: t('common.cancel'),
-      onConfirm: () => void runSignOut(),
-    });
-  };
-
   if (!resolved) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
@@ -687,89 +636,13 @@ export default function AccountScreen() {
     );
   }
 
-  if (session !== null && !signingIn) {
-    // Every session this app can produce carries an address, because §5's one method is email
-    // and password. The branch exists because `Session`'s own type leaves `email` optional, and
-    // a row reading "Signed in as" with nothing after it would be a blank claim — §0.6 omits
-    // rather than drawing a dash for a figure with nothing behind it. The way out of the
-    // account stands either way, which is the half that matters.
-    const address = session.user.email ?? null;
-    // What a sign-in made by a mail link did (cloud/authLinkState.ts). One made by the form has left
-    // the page by now and says it on the Dives list (#152, `cloud/signInNotice.ts`).
-    const adoption = adoptionSentence(link.kind === 'signedIn' ? link.adopted : 0);
-    const linkReplaced = link.kind === 'replaced' ? link.previous : link.kind === 'passwordChanged' ? link.replaced : undefined;
-    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : (linkReplaced ?? null));
-    // What a mail link just did, said once on arrival: the address is confirmed, or the new
-    // password is saved. Statements, like §7.4's — nothing to dismiss.
-    const linkNews =
-      link.kind === 'signedIn' ? t('account.emailConfirmed') : newPassword === 'changed' ? t('account.passwordChanged') : null;
-    return (
-      <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-        <BackControl styles={styles} />
-        <ScrollView
-          style={styles.settingsScroll}
-          contentContainerStyle={styles.settingsContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <AccountHead styles={styles} scheme={scheme} title={t('account.heading')} sub={t('account.signedInSub')} />
-
-          <View style={styles.accountBody}>
-            {address !== null && (
-              <View style={styles.accountFieldCard}>
-                <ReadRow styles={styles} label={t('account.signedInAs')} value={address} />
-              </View>
-            )}
-
-            {/* What a mail link just did, and §7.4's adoption message: statements about what
-                already happened, in the app's own register, with nothing to dismiss and nothing
-                blocked behind them. */}
-            {(linkNews !== null || replacement !== null || adoption !== null) && (
-              <View style={styles.accountCaption}>
-                {linkNews !== null && <Text style={styles.accountCaptionText}>{linkNews}</Text>}
-                {replacement !== null && <Text style={styles.accountCaptionText}>{replacement}</Text>}
-                {adoption !== null && <Text style={styles.accountCaptionText}>{adoption}</Text>}
-              </View>
-            )}
-          </View>
-
-          {/* Kept in this branch on purpose. `signOut` removes the local session before
-              returning its error whenever the server refused or could not be reached, so a
-              diver signing out at sea IS signed out — and this screen has already switched to
-              the form. A notice rendered outside the branch would outlive the state it is
-              about and report a failure that did not happen. */}
-          {signOutError !== null && (
-            <View style={styles.accountNotice}>
-              <Text style={styles.accountNoticeText}>{signOutError}</Text>
-            </View>
-          )}
-
-          {/* At the END of the content — the position *Delete dive* and *Delete certification*
-              occupy, for the reason those record: the one act that removes something should
-              take a deliberate reach. There is no footer on this branch, because signing out
-              is not this screen's primary action and putting it in the slot §0.5 reserves for
-              one would make the destructive control the easiest thing to hit. Outlined since
-              issue #24, like every second button on this screen; the platform's own dialog is
-              still where the weight goes. */}
-          <View style={styles.accountBody}>
-            <Pressable
-              style={pressedStyle(styles, 'pill', styles.accountSignOut)}
-              onPress={confirmSignOut}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel={t('account.signOut')}
-              accessibilityState={{ disabled: busy, busy: running === 'signOut' }}
-            >
-              <ActLabel
-                styles={styles}
-                running={running === 'signOut'}
-                labelStyle={styles.secondaryActionLabel}
-                label={t('account.signOut')}
-              />
-            </Pressable>
-          </View>
-        </ScrollView>
-      </View>
-    );
+  // **Signed in, this route is *Account & data*** (#163): who, what a mail link just did, the way
+  // out of the account, and the logbook's own acts, on the page a signed-in diver knows from
+  // Settings rather than on a second one. Every mail link lands here, so what it did is said there.
+  // It goes by this screen's read, so it is whole on its first frame; and after a deletion asked
+  // for on it, it outlives the session, as on its own route, so the farewell is said here too.
+  if ((session !== null && !signingIn) || deletionAsked) {
+    return <AccountDataPage authSession={authSession} onDeleting={() => setDeletionAsked(true)} />;
   }
 
   if (confirmationSentTo !== null) {
@@ -1063,41 +936,10 @@ export default function AccountScreen() {
   );
 }
 
-/**
- * The way out (§0.6: "Leaving a screen has one treatment everywhere") — `formBack`, the
- * definition the dive form's `‹ Cancel` and the dive detail's `‹ Back` already share, so this
- * cannot invent a second treatment for the same kind of object. Rendered in **every** state,
- * including the two that have nothing else on them: a screen with no backend, and one waiting
- * on a session read, are exactly the ones a diver most needs to leave.
- *
- * **It says `‹ Back`, and no longer `‹ Settings`** (issue #24). M3k's rule is that a way out names
- * a destination only when the screen has exactly one way in, and the first-run card is a second
- * one: a diver who came from the empty logbook and read *‹ Settings* would be told the wrong
- * place. The pop goes wherever they came from.
- *
- * It writes NOTHING. `backToSettings` (navigation/leaveScreen.ts) pops the stack — to the Dives
- * list or to Settings, whichever opened it — or, for a cold deep link with no history, replaces
- * to Settings, where the account row lives.
- */
-function BackControl({ styles, onPress = backToSettings }: { styles: Styles; onPress?: () => void }) {
-  return (
-    <Pressable
-      style={pressedStyle(styles, 'dim', styles.formBack)}
-      onPress={onPress}
-      accessibilityRole="button"
-      // Says what leaving does, and deliberately free of the words that name this screen's own
-      // controls, so it can never be mistaken — by a screen reader or by a test query — for
-      // *Sign in* or *Sign out*.
-      accessibilityLabel={t('back.anyLabel')}
-    >
-      <Text style={styles.formBackLabel}>{t('back.any')}</Text>
-    </Pressable>
-  );
-}
-
-/** *Remove it from this phone* (#115) — outlined, as *Sign out* is; the dialog behind it is the
- * platform's (`confirmRemoveKept`). Held, it fills by what it stands on (#5): `surface` under the
- * form's card, `border` inside the link's notice, which is `surface` already (`onSurface`). */
+/** *Remove it from this phone* (#115) — outlined, as this screen's second buttons are; the dialog
+ * behind it is the platform's (`confirmRemoveKept`). Held, it fills by what it stands on (#5):
+ * `surface` under the form's card, `border` inside the link's notice, which is `surface` already
+ * (`onSurface`). */
 function RemoveKept({
   styles,
   running,

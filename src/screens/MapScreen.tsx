@@ -524,7 +524,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * yes, so both of those draw no dot — which is the same outcome the platform would produce
    * anyway, decided here rather than left to it.
    *
-   * No `catch`, for the reason SettingsScreen's own read gives: that module answers `unknown` on
+   * No `catch`, for the reason PreferencesScreen's own read gives: that module answers `unknown` on
    * every failure of its own, so a rejection here is not a state this screen can be in, and §10
    * declines a guard nothing could catch failing.
    */
