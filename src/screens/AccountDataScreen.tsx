@@ -27,6 +27,7 @@ import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
 import { importFiles } from '../db/importDives';
 import { dismissImportNotice, importSaid, leaveImportNotice, logbookChanges, type ImportReport } from '../db/importNotice';
+import { beginLogbookAct, useLogbookAct, type LogbookAct } from '../db/logbookAct';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../domain/dataExport';
 import { importerLabels } from '../domain/import/registry';
@@ -137,10 +138,10 @@ export function noBackendMessage(): string {
   return t('account.noBackendMissing', { missing: cloud.missing.join(' and ') });
 }
 
-/** Which of the two acts is running, or `null` for neither — one value rather than a boolean
- * each, for `ExportKind`'s own reason one section up: two of these at once is not a state this
- * screen has, and they touch the same rows. */
-type DestructiveAct = 'startOver' | 'deleteAccount';
+/** The two acts of the Delete section — of the app's one act on the logbook (`db/logbookAct.ts`), so
+ * two of them at once, or one beside an export or an import, is not a state this screen has: they
+ * touch the same rows. */
+type DestructiveAct = Extract<LogbookAct, 'startOver' | 'deleteAccount'>;
 
 /**
  * **Which of §8's two files a press asks for**, and everything that differs between them.
@@ -159,10 +160,15 @@ type ExportKind = 'csv' | 'json';
 
 const EXPORT_KINDS: Record<
   ExportKind,
-  { readonly label: TranslationKey; readonly build: (source: ExportSource, system: UnitSystem) => ExportFile }
+  {
+    readonly label: TranslationKey;
+    readonly build: (source: ExportSource, system: UnitSystem) => ExportFile;
+    /** The act it is while it runs (`db/logbookAct.ts`). */
+    readonly act: LogbookAct;
+  }
 > = {
-  csv: { label: 'settings.exportCsv', build: csvExport },
-  json: { label: 'settings.exportJson', build: (source) => jsonExport(source) },
+  csv: { label: 'settings.exportCsv', build: csvExport, act: 'exportCsv' },
+  json: { label: 'settings.exportJson', build: (source) => jsonExport(source), act: 'exportJson' },
 };
 
 /**
@@ -222,11 +228,20 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   const styles = makeStyles(scheme);
   const units = useUnitSystem();
   /**
+   * **Which act on the logbook is running, wherever it was started** (`db/logbookAct.ts`; review 2 of
+   * PR #201): one value for the whole app rather than a flag per act on this mount, because one act at
+   * a time is the rule (#153) and since #163 this page can be left while its act runs and opened
+   * again, or drawn twice — on `/account-data` and, by a mail's link, on `/account` over it. Every
+   * mount reads it, so the running act's pill turns its ring and the rest dim on all of them, and
+   * every handler starts through `beginLogbookAct`, which refuses while anything runs.
+   */
+  const running = useLogbookAct();
+  /**
    * §3's **data export** (M3i). Which file is being prepared, or `null` for none — one value
    * rather than a boolean per pill, because two exports at once is not a state this screen has:
    * they read the same tables and would race each other's file names.
    */
-  const [exporting, setExporting] = useState<ExportKind | null>(null);
+  const exporting = (Object.keys(EXPORT_KINDS) as ExportKind[]).find((kind) => EXPORT_KINDS[kind].act === running) ?? null;
   const [exportError, setExportError] = useState<string | null>(null);
 
   /**
@@ -261,7 +276,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   // own session read's.
   const link = useAuthLinkState();
   const newPassword = useNewPassword(session?.user.id ?? null);
-  const [destructiveAct, setDestructiveAct] = useState<DestructiveAct | null>(null);
+  const destructiveAct: DestructiveAct | null = running === 'startOver' || running === 'deleteAccount' ? running : null;
   /**
    * What the last one of them did, as the lines a diver reads — **held outside the signed-in
    * branch on purpose**.
@@ -304,15 +319,6 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     setDestructiveNotice(null);
   }
   /**
-   * §10's in-flight guard, in the half that enforces anything (`AccountScreen`): the ref is written and read synchronously, so the second
-   * call of a double-confirm is turned away before it reaches the network, where
-   * `destructiveAct` is a render flag that by definition lags a render behind. It matters more
-   * here than anywhere else in the app — the second call of a doubled *Delete account* is a
-   * second `delete_account` against an account that no longer exists.
-   */
-  const destructiveRef = useRef(false);
-
-  /**
    * Runs one of the two acts, and **reports its own outcome in every case**.
    *
    * §1: "never block", and every one of these has an offline case — a start over whose
@@ -330,9 +336,13 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     // What the act says, and the account it took, if it took one (`destructiveNotice`, above).
     run: () => Promise<{ readonly lines: string[]; readonly gone: string | null }>,
   ) => {
-    if (destructiveRef.current) return;
-    destructiveRef.current = true;
-    setDestructiveAct(act);
+    // §10's in-flight guard, in the half that enforces anything: synchronous, so the second call of
+    // a double-confirm is turned away before it reaches the network — the second call of a doubled
+    // *Delete account* would be a second `delete_account` against an account that no longer exists.
+    // And held for the app, not this mount (`db/logbookAct.ts`): a page opened again, or drawn twice,
+    // refuses too.
+    const end = beginLogbookAct(act);
+    if (end === null) return;
     // Cleared at the START of the attempt, never on a timer — the rule the export pills above
     // follow too, so a sentence reads as "still true" for exactly as long as it still is.
     setDestructiveNotice(null);
@@ -343,8 +353,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
       } finally {
         // Released on both paths, so a refusal leaves controls a diver can press again rather
         // than ones that silently stopped working.
-        destructiveRef.current = false;
-        setDestructiveAct(null);
+        end();
       }
     })();
   };
@@ -422,17 +431,14 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   // answered: React draws the page again before anything is shown, so the stale sentence never is.
   if (signOutError !== null && signOutError.userId !== (session?.user.id ?? null)) setSignOutError(null);
   // Whether a sign-out is on its way, for how it is shown (#153): its pill keeps its word and turns
-  // the ring, and every other act on the page dims.
-  const [signingOut, setSigningOut] = useState(false);
-  // §10's in-flight guard, `destructiveRef`'s kind and for its reason: written and read
-  // synchronously, so the second call of a double-confirm is turned away before it reaches the
-  // network, where `signingOut` is a render flag that lags a render behind.
-  const signOutRef = useRef(false);
+  // the ring, and every other act on the page dims — on every mount of it (`running`, above).
+  const signingOut = running === 'signOut';
 
   const runSignOut = async (client: NonNullable<typeof destructiveClient>, userId: string) => {
-    if (signOutRef.current) return;
-    signOutRef.current = true;
-    setSigningOut(true);
+    // §10's in-flight guard, `runDestructive`'s kind and for its reason: synchronous, so the second
+    // call of a double-confirm is turned away before it reaches the network, and held for the app.
+    const end = beginLogbookAct('signOut');
+    if (end === null) return;
     setSignOutError(null);
     // What the last link said was about the sign-in it made; it must not greet the next one.
     setAuthLinkState({ kind: 'idle' });
@@ -444,8 +450,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
       const outcome = await endSession(client, localLogbook);
       if (!outcome.ok) setSignOutError({ message: outcome.message, userId });
     } finally {
-      signOutRef.current = false;
-      setSigningOut(false);
+      end();
     }
   };
 
@@ -482,13 +487,13 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * browsers do not have — a pill that silently did nothing on that platform is the dead-control
    * shape §0.6 has recorded three times over.
    *
-   * **It never blocks the screen** (§1). The reads are asynchronous, the state change is what
-   * turns the ring in the pill (#153), and a second press while one is in flight is ignored rather
+   * **It never blocks the screen** (§1). The reads are asynchronous, the act it starts is what
+   * turns the ring in the pill (#153), and a press while any act is in flight is ignored rather
    * than queued — an export is idempotent and re-pressing it buys nothing but two share sheets.
    */
   const runExport = (kind: ExportKind) => {
-    if (exporting !== null) return;
-    setExporting(kind);
+    const end = beginLogbookAct(EXPORT_KINDS[kind].act);
+    if (end === null) return;
     // Cleared at the start of the attempt, never on a timer, so the sentence stands for as long
     // as it is still true and no longer.
     setExportError(null);
@@ -504,7 +509,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
       } catch {
         setExportError(t('settings.exportFailed'));
       } finally {
-        setExporting(null);
+        end();
       }
     })();
   };
@@ -512,11 +517,11 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   /**
    * §9's import (M3o — Task 7). Which file is being prepared has no equivalent here — a diver
    * hands over a whole folder at once, not one of two named files — so `importing` is a plain
-   * flag and `importReport` is what came of the last attempt, on `exportError`'s own shape one
-   * section above. The outcome rather than its sentence (`db/importNotice.ts`), so a change of
-   * language says it in the new one.
+   * flag, read off the act running (`running`, above), and `importReport` is what came of the last
+   * attempt this mount started, on `exportError`'s own shape one section above. The outcome rather
+   * than its sentence (`db/importNotice.ts`), so a change of language says it in the new one.
    */
-  const [importing, setImporting] = useState(false);
+  const importing = running === 'import';
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   /**
    * **Whether the page is still on screen when an import answers** (#163, the owner's call of 15 Dec).
@@ -544,18 +549,13 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * undo** (this task's own boundary). §9's UDDF and the rest arrive by adding an importer to
    * the registry, not by this screen learning a new shape.
    *
-   * **Guarded the way `runExport` is** (`exporting !== null`, just above): a plain
-   * `if (importing) return;`, not a ref. Read what that actually protects against precisely —
-   * it turns away a second press once React has re-rendered with `importing: true`, and by
-   * that render `disabled={acting}` on the pill below has *already* refused the press before
-   * this line is ever reached. It is not a barrier against two presses landing in the same
-   * synchronous tick with no render between them: `importing` here is read from the closure
-   * `runImport` was created with at the last render, so a truly simultaneous second call would
-   * see the same `false` the first one did. `AccountScreen.tsx`'s `busyRef` is what a real
-   * barrier against that looks like when a screen actually needs one (its own test explains why
-   * a `useState` guard cannot be that barrier). This pill does not: a diver's thumb is not the
-   * system file picker, and this guard is `runExport`'s own kind — cheap consistency with every
-   * other busy flag here, not a load-bearing lock.
+   * **Guarded as every act here is, and the guard is load-bearing** (`beginLogbookAct`,
+   * db/logbookAct.ts; review 2 of PR #201). It used to be a render flag of this mount's, which only
+   * turned a press away once the pill had been drawn disabled — and since #163 the page can be left
+   * while an import runs and opened again idle, or drawn twice. A second import of the same folder
+   * beside the first is not harmless: `importFiles` reads, then writes, across awaits, so the two
+   * can each miss the other's dive and write it twice. The guard is synchronous and held for the
+   * app, so a second start is refused on any page, in the same frame or later.
    *
    * **`pickImportFiles` can reject, and this `try` is where that is caught.** Its own docblock
    * argues at length for rejecting — rather than resolving `'unavailable'` — when a chosen
@@ -573,8 +573,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * (`importSaid`, db/importNotice.ts), from the counts, then each reason a file failed.
    */
   const runImport = async () => {
-    if (importing) return;
-    setImporting(true);
+    const end = beginLogbookAct('import');
+    if (end === null) return;
     // What the last import said is about the last import; the ring in the pill says this one runs.
     // On the Dives list too, where it waits if this page was left before it answered.
     setImportReport(null);
@@ -597,13 +597,14 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     } finally {
       // Released on both paths, for the reason every busy flag in this app is: a control that
       // silently stopped working is the failure, not the failure it was reporting.
-      setImporting(false);
+      end();
     }
   };
 
   // While any act runs every act pill is disabled: each handler already refuses a second press, and
-  // the pills say so (#5). *Sign out* is one of them (#163): one `acting` for the page.
-  const acting = signingOut || exporting !== null || importing || destructiveAct !== null;
+  // the pills say so (#5). *Sign out* is one of them (#163): one `acting` for the page — for every
+  // mount of it, since the act is the app's (`running`, above).
+  const acting = running !== null;
 
   // Every session this app can produce carries an address, because §5's one method is email
   // and password. The branch exists because `Session`'s own type leaves `email` optional, and

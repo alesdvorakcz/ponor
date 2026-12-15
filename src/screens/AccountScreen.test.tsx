@@ -37,6 +37,7 @@ import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePendingChanges } from '../cloud/usePendingChanges';
+import { forgetLogbookAct } from '../db/logbookAct';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { setActiveLanguage, t as t0 } from '../i18n';
@@ -162,6 +163,8 @@ afterEach(() => {
   mockEndSession.mockReset();
   mockUseAuthSession.mockReset();
   alertSpy.mockClear();
+  // The act running on *Account & data* is module state (`db/logbookAct.ts`).
+  forgetLogbookAct();
   (router.back as jest.Mock).mockClear();
   (router.replace as jest.Mock).mockClear();
 });

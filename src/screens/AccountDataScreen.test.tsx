@@ -5,7 +5,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import {
   accountChanged,
@@ -39,6 +39,7 @@ import {
   leaveImportNotice,
   logbookChanged,
 } from '../db/importNotice';
+import { forgetLogbookAct } from '../db/logbookAct';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { type ExportSource } from '../domain/dataExport';
 import { dive } from '../domain/diveFixture';
@@ -225,8 +226,10 @@ afterEach(() => {
   mockEndSession.mockReset();
   mockSetNewPassword.mockReset();
   mockUseAuthSession.mockReset();
-  // What an import left for the Dives list is module state (`db/importNotice.ts`).
+  // What an import left for the Dives list is module state (`db/importNotice.ts`), and so is the act
+  // running (`db/logbookAct.ts`), which a test may hold on a promise that never settles.
   dismissImportNotice();
+  forgetLogbookAct();
   jest.restoreAllMocks();
 });
 
@@ -1726,20 +1729,11 @@ describe('data import', () => {
   });
 
   /**
-   * **Documents the intended, visible behaviour — and does not prove `runImport`'s own
-   * `if (importing) return;` guard.** `pressRow` awaits each press through its own `act()`, so
-   * a render lands between the two: by the second one, `disabled={importing}` on the row has
-   * *already* refused the press before `runImport` is ever called, which is why `mockPick`
-   * below stays at one even with the guard deleted. Proving the guard itself needs the shape
-   * `AccountScreen.test.tsx`'s "sends one request for a double tap" spells out and uses
-   * (`doubleTap`): both presses with no render between them, so the second reaches a control
-   * still reporting itself enabled — and even then, a `useState` guard (unlike that test's
-   * `busyRef`) would not turn it away, because `importing` inside `runImport` is read from the
-   * closure the last render captured, the same closure both presses would share, not a mutable
-   * cell one press's own call could update before the other reads it. This screen's guard is
-   * `runExport`'s own kind: defensive consistency with every other busy flag here, not a
-   * load-bearing lock — and this test is about the row a diver actually sees, not about which
-   * mechanism kept `mockPick` at one.
+   * **Documents the intended, visible behaviour.** `pressRow` awaits each press through its own
+   * `act()`, so a render lands between the two: by the second one the row is already drawn disabled.
+   * The guard itself — synchronous, and held for the app rather than this mount (`db/logbookAct.ts`,
+   * review 2 of PR #201) — is proven where a press cannot reach it: `logbookAct.test.ts` for two starts
+   * in one frame, and *whichever page started it* below for two pages.
    */
   it('says it is importing, and ignores a second press until it is done', async () => {
     stubUnits();
@@ -2081,6 +2075,122 @@ describe('the acts as pills (#5)', () => {
       expect(textIn(t)).toEqual(said);
     });
 
+    /**
+     * **One act at a time across pages, not only on one** (review 2 of PR #201). Since #163 the page is on
+     * a stack: ‹ Back unmounts it while its act runs on, and a mail's link can open `/account`, which
+     * draws this page too, over a mounted `/account-data`. An act held by one mount let the next start a
+     * second import of the same folder beside the first — and `importFiles` reads, then writes, so the
+     * two can each miss the other's dive and write it twice.
+     */
+    describe('whichever page started it', () => {
+      const SIGNED_IN = { session: SESSION, resolved: true } as unknown as AuthSessionState;
+
+      it.each(ACTS)('$label: a page opened again while it runs shows it, and dims the rest', async ({ label, hold, press }) => {
+        stubUnits();
+        stubSession();
+        hold();
+        const left = await render(<AccountDataScreen />);
+        await press(left);
+        await left.unmount();
+
+        const again = await render(<AccountDataScreen />);
+
+        for (const act of ACT_LABELS) {
+          const own = act === label;
+          expect([act, ringsIn(actRow(again, act)), actRow(again, act).props.accessibilityState]).toEqual([
+            act,
+            own ? 1 : 0,
+            { disabled: true, busy: own },
+          ]);
+        }
+      });
+
+      it('gives the pills back to a page opened again once the import ends', async () => {
+        stubUnits();
+        let answer: (outcome: ImportOutcome) => void = () => {};
+        mockPick.mockResolvedValue([{ name: 'a.json', bytes: new Uint8Array() }]);
+        mockImportFiles.mockImplementation(() => new Promise<ImportOutcome>((resolve) => (answer = resolve)));
+        const left = await render(<AccountDataScreen />);
+        await pressRow(left, 'Import dives');
+        await left.unmount();
+        const again = await render(<AccountDataScreen />);
+        expect(actRow(again, 'Import dives').props.accessibilityState).toEqual({ disabled: true, busy: true });
+
+        await act(async () => answer({ imported: 1, alreadyThere: 0, failed: [] }));
+
+        expect(actRow(again, 'Import dives').props.accessibilityState).toEqual({ disabled: false, busy: false });
+        expect(ringsIn(actRow(again, 'Import dives'))).toBe(0);
+      });
+
+      /** `/account` draws this page over a mounted `/account-data` when a mail's link lands: both are on
+       * screen at once. One tree, as the app's stack holds them: a second `render` would leave the first
+       * unreachable. */
+      async function twoPages() {
+        stubUnits();
+        stubSession();
+        const t = await render(
+          <View>
+            <View testID="account-data">
+              <AccountDataScreen />
+            </View>
+            <View testID="account">
+              <AccountDataPage authSession={SIGNED_IN} />
+            </View>
+          </View>,
+        );
+        const pillOn = (page: string, label: string) => {
+          const [root] = t.root!.queryAll((n) => n.props?.testID === page);
+          const [pill] = root!.queryAll((n) => n.props?.accessibilityLabel === label && n.props?.accessibilityRole === 'button');
+          if (!pill) throw new Error(`no "${label}" on ${page}`);
+          return pill;
+        };
+        const press = async (page: string, label: string) => {
+          await act(async () => {
+            fireEvent.press(pillOn(page, label));
+          });
+        };
+        return { pillOn, press };
+      }
+
+      it.each([
+        ['the same act', 'Import dives', 'Import dives'],
+        ['two acts', 'Export as CSV', 'Import dives'],
+      ])('lets two pages on screen at once start one act between them: %s', async (_label, first, second) => {
+        const never = () => new Promise<never>(() => undefined);
+        mockPick.mockImplementation(never);
+        mockShareTextFile.mockImplementation(never);
+        const { pillOn, press } = await twoPages();
+
+        await press('account-data', first);
+        await press('account', second);
+
+        // One start: an import asks the picker, an export asks who is signed in.
+        expect(mockPick.mock.calls.length + mockCurrentUserId.mock.calls.length).toBe(1);
+        expect(ringsIn(pillOn('account', first))).toBe(1);
+        expect(pillOn('account', second).props.accessibilityState.disabled).toBe(true);
+      });
+
+      // The handlers refuse too, not only the pills: both pages' dialogs stand open, asked before either
+      // act began, and both are answered.
+      it('starts one of two acts confirmed on two pages', async () => {
+        mockStartOver.mockImplementation(() => new Promise<StartOverOutcome>(() => {}));
+        const { press } = await twoPages();
+        await press('account-data', 'Start over');
+        await press('account', 'Delete account');
+        const confirmations = alertSpy.mock.calls.map(
+          (call) => ((call[2] ?? []) as { style?: string; onPress?: () => void }[]).find((button) => button.style === 'destructive')!,
+        );
+        expect(confirmations).toHaveLength(2);
+
+        await act(async () => {
+          for (const confirm of confirmations) confirm.onPress?.();
+        });
+
+        expect(mockStartOver).toHaveBeenCalledTimes(1);
+        expect(mockDeleteAccount).not.toHaveBeenCalled();
+      });
+    });
+
     // #163: one `acting` for the page, *Sign out* in it — an export on its way dims the way out of
     // the account, and a sign-out on its way dims every act the logbook has.
     it('dims Sign out while an export runs, and the export while signing out', async () => {
@@ -2092,7 +2202,8 @@ describe('the acts as pills (#5)', () => {
         return [actRow(t, act).props.accessibilityState, [pill.props.style].flat(5).includes(styles.outlinePillDisabled)];
       };
 
-      mockShareTextFile.mockImplementation(never);
+      let shared: (outcome: 'shared') => void = () => {};
+      mockShareTextFile.mockImplementation(() => new Promise((resolve) => (shared = resolve)));
       const exporting = await render(<AccountDataScreen />);
       await pressRow(exporting, 'Export as CSV');
       expect(dimmed(exporting, 'Sign out')).toEqual([{ disabled: true, busy: false }, true]);
@@ -2100,6 +2211,8 @@ describe('the acts as pills (#5)', () => {
       // Turned away, not merely drawn dim: no dialog opens.
       await pressRow(exporting, 'Sign out');
       expect(alertSpy).not.toHaveBeenCalled();
+      // Ended before the next page, which would otherwise show it still running (review 2 of PR #201).
+      await act(async () => shared('shared'));
       await exporting.unmount();
       // The held export above made its read; what follows is about this page's.
       mockReadExportSource.mockClear();
