@@ -24,10 +24,10 @@ A diver can say that a card does not expire, and Ponor keeps that apart from a c
 **Stored.** `never_expires` is NOT NULL, default false, on both sides, and **never true beside a date: wherever the two arrive together, the date wins.**
 - *Phone:* a column in `certifications` (`integer`, `mode: 'boolean'`) and migration `0022` from `drizzle-kit generate`. `Certification.neverExpires: boolean`. The repository's one write path (`db/certifications.ts`) clears the flag when a date is written beside it.
 - *Server:* file 2 declares the column, and file 4's `push_changes` writes it as `coalesce(incoming.never_expires, false) and incoming.expires_on is null`, in the insert and in the update. A push from a build before #144 leaves the key out, so the merge over the held row keeps the server's value (#91). If that build writes a date on such a card, the date wins and the flag goes, so an old build can never leave both set. `pull_changes` renders the row with `to_jsonb` and needs nothing.
-- *Sync:* `toWireRow` / `fromWireRow` carry the column with no new code. `fromWireRow` refuses a response without it, so the server paste goes in before the build, as with every *Applying* section.
+- *Sync:* `toWireRow` / `fromWireRow` carry the column with no new code. `fromWireRow` refuses a response without it, so the server paste goes in **before the merge**: ponor.app goes out from `main` at the merge, and the phone build comes later.
 - *`fakeSyncServer`* keeps the same date-wins rule. `schemaParity` and `syncRpcParity` hold the two sides together.
 - *Export:* the JSON's certifications carry `neverExpires` from the row. `EXPORT_VERSION` goes to 5, because in a file of version 4 or lower an empty `expiresOn` could mean either state.
-- *`supabase/README.md`:* an *Applying #144* section. In one `begin … commit` it holds `alter table public.certifications add column if not exists never_expires boolean not null default false;` and the whole of file 4. It is pasted before installing the build, and it can be pasted again. Two runs are not logged in *Applied* yet; they get their lines in the same change (below).
+- *`supabase/README.md`:* an *Applying #144* section. In one `begin … commit` it holds `alter table public.certifications add column if not exists never_expires boolean not null default false;` and the whole of file 4. It is pasted before the merge, and it can be pasted again. Two runs are not logged in *Applied* yet; they get their lines in the same change (below).
 
 **Domain** (`domain/certifications.ts`).
 - `CertificationFields` gains `neverExpires`.
@@ -87,7 +87,8 @@ A diver can say that a card does not expire, and Ponor keeps that apart from a c
 - *Applying #144*.
 - In *Applied*: the twentieth run (#14's *Applying #14*, 2026-12-13, pasted before its merge) and #176's *Magic link* template (2026-12-13), the two runs whose lines are still owed. This happens after the owner confirms what went up.
 
+**Before the merge:** the owner pastes *Applying #144*, and his run is logged in *Applied* in the same PR.
+
 **After the merge**
-- The owner pastes *Applying #144* before the next TestFlight build.
 - Board b144 moves to page G beside strip 21 (Settings), and the strip is redrawn as built. The certification page gets its first as-built frames from the same render.
 - #22 is ticked.
