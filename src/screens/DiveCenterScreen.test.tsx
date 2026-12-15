@@ -237,7 +237,7 @@ it('is worth opening for a centre that has nothing but a name', async () => {
   const text = textIn(t);
   expect(text).toContain('Ponorka');
   expect(text).toContain('2 dives · deepest 18.2 m · 21–24 °C');
-  expect(text).toContain('Your dives');
+  expect(text).toContain('Your dives with them · 2');
   // ...and the dives themselves, not merely a count of them.
   expect(text).toContain('18.2');
 });
@@ -323,12 +323,44 @@ it('counts a dive that named the centre by hand', async () => {
   expect(textIn(await show())).toContain('1 dive · deepest 9.4 m');
 });
 
-// A page opened to ask "what did I do with this shop" answers even when the answer is none —
-// the one place this screen deliberately differs from `formatCenterRow`, which omits a nought.
-it('says 0 dives rather than nothing at all', async () => {
+// #166: a centre never dived with has no line, as a site's page since #93 — most centres at release
+// are ones the diver has never been to, and *0 dives* under each name said nothing.
+it('says nothing about dives at a centre never dived with', async () => {
   const text = textIn(await show());
-  expect(text).toContain('0 dives');
-  expect(text).not.toContain('Your dives');
+  expect(text.join(' ')).not.toMatch(/0 dives|Your dives/);
+});
+
+it('says nothing about dives once the last one is deleted', async () => {
+  mockUseDives.mockReturnValue(divesState([withPonorka()]));
+  const t = await show();
+  expect(textIn(t)).toContain('1 dive · deepest 18.2 m · 21 °C');
+  mockUseDives.mockReturnValue(divesState([]));
+  await t.rerender(<DiveCenterScreen />);
+  expect(textIn(t).join(' ')).not.toMatch(/dive/);
+});
+
+/**
+ * **Your dives with them, as a site's page has its own** (#166, the owner's call of 2026-12-15): the
+ * two latest, newest first, then from the third a row to the page of them all.
+ */
+const seven = () =>
+  Array.from({ length: 7 }, (_, i) => withPonorka({ id: `p${i}`, date: `2026-05-${String(18 - i).padStart(2, '0')}` }));
+const diveRows = (t: RenderResult) => allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').diveRow));
+
+it('shows the two latest dives with them and a row to all seven', async () => {
+  mockUseDives.mockReturnValue(divesState(seven()));
+  const t = await show();
+  expect(textIn(t)).toContain('Your dives with them · 7');
+  expect(diveRows(t)).toHaveLength(2);
+  await fireEvent.press(t.getByText('All 7 dives with them'));
+  expect(router.push).toHaveBeenCalledWith('/center/c1/dives');
+});
+
+it('shows two dives and no row to all of them', async () => {
+  mockUseDives.mockReturnValue(divesState(seven().slice(0, 2)));
+  const t = await show();
+  expect(diveRows(t)).toHaveLength(2);
+  expect(t.queryByText(/^All 2/)).toBeNull();
 });
 
 it('opens a dive from its row', async () => {
@@ -343,11 +375,12 @@ it('opens a dive from its row', async () => {
 });
 
 /**
- * **The dives stand against each other, each on its own hairline** (#169), as they do on a site's page
- * and the Dives list. The page is a `FlatList`, so a `gap` in its content falls between every dive:
- * the 20 that parts the groups of Settings and the form stood between these rows until #169.
+ * **The page's parts stand against each other in the column** (#169): its head, its dives' section and
+ * its credit. A `gap` in its content would part them: the 20 that parts the groups of Settings and the
+ * form stood between the dives here until #169. The dives' own rows are `PlaceDivesSection`'s to keep
+ * together, and its suite says so for both kinds of place.
  */
-it('puts no gap between the dives', async () => {
+it('stands the page’s parts in the column with no gap, its title on the screens’ line', async () => {
   mockUseDives.mockReturnValue(divesState([withPonorka(), withPonorka({ date: '2026-08-02' })]));
   const t = await show();
   const [list] = allNodes(t).filter((n) => n.props?.contentContainerStyle !== undefined);
@@ -401,20 +434,25 @@ it('offers the way out whether or not the centre is here', async () => {
  * (`logbookUnreadable`, domain/logbook.ts). The page still names the centre: what failed is the
  * half about the diver, not the half about the shop.
  */
+// With a dive in hand: `useLiveQuery` keeps its last rows when a later read fails, so a page can hold
+// dives and an error at once — and since #166 no dives draws no line anyway, so only a dive tests this.
+const SUMMARY = /\d+ dives? ·/;
+
 it('names the centre and reports the logbook failure under it', async () => {
-  mockUseDives.mockReturnValue(divesState([], { error: new Error('nope') }));
+  mockUseDives.mockReturnValue(divesState([withPonorka()], { error: new Error('nope') }));
   const text = textIn(await show());
   expect(text).toContain('Ponorka');
   expect(text).toContain(logbookUnreadable());
-  // No summary: "0 dives" over an unreadable logbook is a figure with nothing behind it.
-  expect(text).not.toContain('0 dives');
+  // No summary line: its figures would add up a logbook that could not be read. The section keeps
+  // the rows it last read, under their count, as a site's page has done since #93.
+  expect(text.join(' ')).not.toMatch(SUMMARY);
 });
 
 it('says nothing about a logbook it has not read yet', async () => {
-  mockUseDives.mockReturnValue(divesState([], { resolved: false }));
+  mockUseDives.mockReturnValue(divesState([withPonorka()], { resolved: false }));
   const text = textIn(await show());
   expect(text).toContain('Ponorka');
-  expect(text).not.toContain('0 dives');
+  expect(text.join(' ')).not.toMatch(SUMMARY);
 });
 
 // --- Naming, units and paint -----------------------------------------------------------------
@@ -492,6 +530,19 @@ describe('in Czech', () => {
     expect(said).toContain('Web');
     expect(said).toContain('‹ Zpět');
     expect(said).not.toContain('Website');
+  });
+
+  it('names its dives and the row to all of them in Czech', async () => {
+    mockUseDives.mockReturnValue(divesState(seven()));
+    const said = textIn(await show());
+    expect(said).toContain('Vaše ponory · 7');
+    expect(said).toContain('Všech 7 ponorů s nimi');
+  });
+
+  // Czech counts 2–4 in a form of their own (*few*), as the site's row does (`site.allDivesHere`).
+  it('says all three dives in Czech’s own form for two to four', async () => {
+    mockUseDives.mockReturnValue(divesState(seven().slice(0, 3)));
+    expect(textIn(await show())).toContain('Všechny 3 ponory s nimi');
   });
 
   it('says a centre it cannot find is not there, in Czech', async () => {
@@ -655,7 +706,7 @@ it('lists contact, then services and agencies as lines of text', async () => {
   mockUseDiveCenters.mockReturnValue(catalogueState([nautica()]));
   mockUseDives.mockReturnValue(divesState([withPonorka({ centerName: 'Nautica Vis' })]));
   const lines = textIn(await show());
-  const order = ['Contact', 'Services', 'Your dives'].map((heading) => lines.indexOf(heading));
+  const order = ['Contact', 'Services', 'Your dives with them · 1'].map((heading) => lines.indexOf(heading));
   expect(order.every((i) => i >= 0)).toBe(true);
   expect(order).toEqual([...order].sort((a, b) => a - b));
   expect(lines).toEqual(expect.arrayContaining(['Air · Nitrox', 'PADI · Other', 'Agencies']));

@@ -284,9 +284,6 @@ export const en = {
       unnamedCenter: 'Unnamed centre',
       siteMark: '{{name}}, dive site',
       centerMark: '{{name}}, dive centre',
-      /** The heading over the diver's own dives on a site's page and on a centre's — one
-       * sentence about one relation, said on two screens about two tables. */
-      yourDives: 'Your dives',
       /** A centre's two groups of facts (#31): on the create page, and on its own page. */
       contact: 'Contact',
       services: 'Services',
@@ -1554,6 +1551,12 @@ export const en = {
 
     /** A dive centre's own page (§3, M3c) and the directory that lists them. */
     centre: {
+      /** The diver's own dives with this centre, as a site's page has its own (#166): the section, the
+       * row under its two latest dives, and the page of them all. */
+      yourDivesWithThemCount: 'Your dives with them · {{count, figure}}',
+      allDivesWithThem_one: '{{count, figure}} dive with them',
+      allDivesWithThem_other: 'All {{count, figure}} dives with them',
+      yourDivesWithThem: 'Your dives with them',
       heading: 'Dive centres',
       notFound: 'Centre not found.',
       /** What a press on a centre's address, number or email says it will do (#31). */

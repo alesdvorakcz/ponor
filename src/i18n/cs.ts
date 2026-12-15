@@ -257,7 +257,6 @@ export const cs = {
       unnamedCenter: 'Nepojmenované centrum',
       siteMark: '{{name}}, potápěčská lokalita',
       centerMark: '{{name}}, potápěčské centrum',
-      yourDives: 'Vaše ponory',
       contact: 'Kontakt',
       services: 'Služby',
       moreActions: 'Další akce',
@@ -1292,6 +1291,13 @@ export const cs = {
     },
 
     centre: {
+      /** The board's own words (#166): the site page's title, and *s nimi* where it says *tady*. */
+      yourDivesWithThemCount: 'Vaše ponory · {{count, figure}}',
+      allDivesWithThem_one: '{{count, figure}} ponor s nimi',
+      allDivesWithThem_few: 'Všechny {{count, figure}} ponory s nimi',
+      allDivesWithThem_many: 'Všech {{count, figure}} ponorů s nimi',
+      allDivesWithThem_other: 'Všech {{count, figure}} ponorů s nimi',
+      yourDivesWithThem: 'Vaše ponory',
       heading: 'Potápěčská centra',
       notFound: 'Centrum nenalezeno.',
       showAddress: 'Ukázat {{address}} na mapě',

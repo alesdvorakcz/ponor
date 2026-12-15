@@ -1244,7 +1244,7 @@ function build(scheme: ColorScheme) {
     paddingBottom: 16,
   };
   // A named group on any of the four — a centre page's *Contact* and *Services*, a site page's
-  // *The site*, either page's *Your dives*, and a directory's own heading. `settingsSectionTitle`'s composition of `clusterLabel`, which is
+  // *The site*, either page's own dives (`PlaceDivesSection`), and a directory's own heading. `settingsSectionTitle`'s composition of `clusterLabel`, which is
   // §0.6's one treatment for a group header wherever it appears. **`paddingTop` where
   // `settingsSectionTitle` has none, and it was found by looking.** On Settings a section heading
   // always follows a row, so the row's own hairline and height give it air; here the first
@@ -6372,7 +6372,9 @@ function build(scheme: ColorScheme) {
     // `paddingBottom` composed at the call site from `screenBottomInset`, exactly as
     // `settingsContent` leaves it: both of these screens are pushed OVER the tab bar, so their
     // scrolls run to the bottom of the display and the last row would otherwise sit under the
-    // Liquid Glass. Both are lists of rows, so they take the column with no gap.
+    // Liquid Glass. The directory is a list of rows; the centre's page, one scroll since #166, stacks
+    // its head, its dives' section and its credit, which stand against each other. Both take the
+    // column with no gap.
     centerContent: rowListContent,
     centersContent: rowListContent,
     // The centre's name, and the directory's own title. `screenHeading` plus the row inset —
@@ -6398,8 +6400,9 @@ function build(scheme: ColorScheme) {
     // at a centre is a claim no single band is true of (§0.6's own argument for the Dives
     // header, and §10 has now ruled it three times).
     centerSummary: catalogueSummary,
-    // A named group on either screen — the centre page's *What the catalogue knows* and *Your
-    // dives*, and the directory's own heading. `settingsSectionTitle`'s composition of
+    // A named group on either screen — the centre page's *Contact* and *Services*, and the
+    // directory's own heading. *Your dives with them* is drawn by `PlaceDivesSection` in
+    // `siteSectionTitle`, the same definition (#166). `settingsSectionTitle`'s composition of
     // `clusterLabel`, which is §0.6's one treatment for a group header wherever it appears.
     // **`paddingTop` where `settingsSectionTitle` has none, and it was found by looking.** On
     // Settings a section heading always follows a row, so the row's own hairline and height give
@@ -6467,7 +6470,8 @@ function build(scheme: ColorScheme) {
     // §2.1's site defaults, and the note that says which is `siteFactsNote` below.
     siteScroll: rowScroll,
     // A site's page is one scroll of one child, so the column's `gap` never shows on it, where a
-    // centre's page is a list of its dives (#169) and takes the column without, as both directories do.
+    // centre's page stacks its parts against each other (#169, #166) and takes the column without, as
+    // both directories do.
     siteContent: rowScrollContent,
     sitesContent: rowListContent,
     siteHeading: {
@@ -6888,8 +6892,9 @@ function build(scheme: ColorScheme) {
       borderTopColor: theme.border,
     },
     allRowLabel: settingsRowInk,
-    // The page of every dive at a place (`SiteDivesScreen`): the title and the name line on the
-    // column, then the rows edge to edge, each on its own hairline, with no gap between.
+    // The page of every dive at a place (`PlaceDivesPage`: `/site/[id]/dives` and, since #166,
+    // `/center/[id]/dives`): the title and the name line on the column, then the rows edge to edge,
+    // each on its own hairline, with no gap between.
     siteDivesContent: rowListContent,
     siteDivesHead: {
       gap: 6,

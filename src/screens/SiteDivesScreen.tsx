@@ -1,20 +1,19 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { FlatList, Pressable, Text, View, useColorScheme } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DiveRow } from '../components/DiveRow';
+import { PlaceDivesBack, PlaceDivesPage } from '../components/place/PlaceDivesPage';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
-import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
+import { catalogueUnreadable } from '../domain/logbook';
 import { divesAtSite } from '../domain/siteDives';
 import { unnamedSite } from '../format/display';
 import { t, useT } from '../i18n';
 import { leaveTo } from '../navigation/leaveScreen';
-import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
+import { makeStyles, screenTopInset } from '../theme/styles';
 
 /**
  * **Every dive at one place** (`/site/[id]/dives`, #93 strip 10's pick A) — what the site page's
@@ -47,9 +46,7 @@ export default function SiteDivesScreen({ id: idProp }: { id?: string } = {}) {
   const back = () => leaveTo(id === undefined ? '/sites' : `/site/${id}`);
   const backButton = (
     <View style={styles.pageColumn}>
-      <Pressable style={pressedStyle(styles, 'dim', styles.detailBack)} onPress={back} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
-        <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
-      </Pressable>
+      <PlaceDivesBack styles={styles} onPress={back} />
     </View>
   );
 
@@ -69,35 +66,18 @@ export default function SiteDivesScreen({ id: idProp }: { id?: string } = {}) {
     );
   }
 
-  const header = (
-    <View style={styles.siteDivesHead}>
-      <Text style={styles.siteHeading}>{t('site.yourDivesHere')}</Text>
-      <Text style={styles.siteSummary}>{site.name ?? unnamedSite()}</Text>
-      {logbookError !== undefined && <Text style={styles.siteSummary}>{logbookUnreadable()}</Text>}
-    </View>
-  );
-
   return (
-    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      {backButton}
-      <FlatList
-        style={styles.siteScroll}
-        data={divesAtSite(dives, site)}
-        keyExtractor={(dive) => dive.id}
-        ListHeaderComponent={header}
-        renderItem={({ item }) => (
-          <DiveRow
-            dive={item}
-            number={numbers.get(item.id)}
-            points={shapes.get(item.id)}
-            scheme={scheme}
-            units={units}
-            onPress={(diveId) => router.push(`/dive/${diveId}`)}
-          />
-        )}
-        // Pushed over the tab bar, so the list runs to the bottom of the display (`screenBottomInset`).
-        contentContainerStyle={[styles.siteDivesContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
-      />
-    </View>
+    <PlaceDivesPage
+      title={t('site.yourDivesHere')}
+      name={site.name ?? unnamedSite()}
+      dives={divesAtSite(dives, site)}
+      numbers={numbers}
+      shapes={shapes}
+      logbookError={logbookError}
+      scheme={scheme}
+      units={units}
+      styles={styles}
+      backButton={backButton}
+    />
   );
 }

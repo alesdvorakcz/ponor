@@ -290,7 +290,7 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/components/AppRail.tsx': 'the rail (#143): the tabs themselves and New dive, controls as the bar’s tabs and the list’s + are',
       'src/screens/DivesScreen.tsx': 'a list (pick 2 B); the capsule’s search glyph, the + and the account offer’s button are controls',
       'src/screens/SearchScreen.tsx': 'a list: what the search found (pick 2 B)',
-      'src/screens/SiteDivesScreen.tsx': 'a list: every dive at a place (pick 2 B)',
+      'src/components/place/PlaceDivesPage.tsx': 'a list: every dive at a place, a site’s or a centre’s (pick 2 B)',
       'src/screens/DiveCentersScreen.tsx': 'a list: the centres directory (pick 2 B)',
       'src/screens/PlacePickerScreen.tsx': 'a list: the picker’s rows pick and close, and its + row makes a place (pick 2 B)',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
@@ -409,7 +409,8 @@ const MARK_HOSTS: readonly {
     spread: { grows: ['centerFactValue', 'centerFactFigure'] },
   },
   { file: 'src/screens/DiveSiteScreen.tsx', row: 'siteRegionRow', size: 'line', after: 6 },
-  { file: 'src/screens/DiveSiteScreen.tsx', row: 'allRow', size: 'row', after: 10, spread: 'ends' },
+  // *All N dives here* and, since #166, *All N dives with them*: one row for a site's page and a centre's.
+  { file: 'src/components/place/PlaceDivesSection.tsx', row: 'allRow', size: 'row', after: 10, spread: 'ends' },
   { file: 'src/screens/DiveFormScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: { grows: ['formFieldPlace'] } },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'formSuggestion', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'newPlacePositionRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },

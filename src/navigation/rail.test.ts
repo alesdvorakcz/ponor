@@ -75,6 +75,7 @@ describe('which tab the rail marks (#143)', () => {
  */
 const KEEPS_NEW_DIVE = [
   'center/[id]',
+  'center/[id]/dives',
   'center/[id]/map',
   'centers',
   'dive/[id]',
