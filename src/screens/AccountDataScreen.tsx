@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View, useColorScheme } from 'react-native';
 import { router } from 'expo-router';
 
@@ -23,7 +23,8 @@ import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
 import { useNewPassword } from '../cloud/useNewPassword';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
-import { importFiles, type ImportOutcome } from '../db/importDives';
+import { importFiles } from '../db/importDives';
+import { dismissImportNotice, importSaid, leaveImportNotice, type ImportReport } from '../db/importNotice';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../domain/dataExport';
 import { importerLabels } from '../domain/import/registry';
@@ -133,28 +134,6 @@ const EXPORT_KINDS: Record<
 > = {
   csv: { label: 'settings.exportCsv', build: csvExport },
   json: { label: 'settings.exportJson', build: (source) => jsonExport(source) },
-};
-
-/** One failed *file*'s reason, read off `ImportOutcome` rather than retyped here — `EXPORT_KINDS`
- * above ties a UI table to a domain union the same way, for the same reason: a fourth reason
- * added to `db/importDives.ts` cannot leave this `Record` incomplete without TypeScript saying
- * so. */
-type ImportFailureReason = ImportOutcome['failed'][number]['reason'];
-
-/**
- * **Which sentence each import failure reason gets.** `db/importDives.ts`'s own docblock on
- * `ImportOutcome['failed']` is the reason there are three rather than one: an unrecognised file
- * is a diver's fixable mistake, an unreadable one is the file's own fault, and an unwritable one
- * is this device's — three different things to read, not one failure with a footnote.
- *
- * Ordered below from the diver's own mistake to this device's, which `runImport` reports them
- * in for the same reason `db/importDives.ts` lists them in that order: it is also the order a
- * diver can act on them in, from "pick a different file" down to "nothing to do but retry".
- */
-const IMPORT_FAILURE_KEYS: Record<ImportFailureReason, TranslationKey> = {
-  unrecognised: 'settings.importUnrecognised',
-  unreadable: 'settings.importFailed',
-  unwritable: 'settings.importUnwritable',
 };
 
 /**
@@ -461,11 +440,30 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   /**
    * §9's import (M3o — Task 7). Which file is being prepared has no equivalent here — a diver
    * hands over a whole folder at once, not one of two named files — so `importing` is a plain
-   * flag and `importMessage` is the one line reporting what came of the last attempt, on
-   * `exportError`'s own shape one section above.
+   * flag and `importReport` is what came of the last attempt, on `exportError`'s own shape one
+   * section above. The outcome rather than its sentence (`db/importNotice.ts`), so a change of
+   * language says it in the new one.
    */
   const [importing, setImporting] = useState(false);
-  const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  /**
+   * **Whether the page is still on screen when an import answers** (#163, the owner's call of 15 Dec).
+   * A diver can leave while the files are read and written; the dives are written all the same, and
+   * what came of it is then said on the Dives list (`leaveImportNotice`) rather than lost with the
+   * page. A ref, because the answer arrives in a closure made renders ago, and set in the effect, not
+   * at first render, so a mount that is undone and done again (React's strict mode) still reads true.
+   */
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
+  const sayImport = (report: ImportReport) => {
+    if (onScreen.current) setImportReport(report);
+    else leaveImportNotice(report);
+  };
 
   /**
    * **Picks, reads and writes, and says what happened — never a merge screen, a preview or an
@@ -495,41 +493,32 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * for the same reason `runExport`'s is around its own several awaits: the diver does not
    * care which line threw, only that nothing was written and that trying again is the answer,
    * which is exactly what `settings.importUnexpected` says and no more.
+   *
+   * **What it says goes to the page, or to the Dives list if the page has gone** (`sayImport`,
+   * above; #163, the owner's call of 15 Dec). The sentences are made in one place for both
+   * (`importSaid`, db/importNotice.ts), from the counts, then each reason a file failed.
    */
   const runImport = async () => {
     if (importing) return;
     setImporting(true);
     // What the last import said is about the last import; the ring in the pill says this one runs.
-    setImportMessage(null);
+    // On the Dives list too, where it waits if this page was left before it answered.
+    setImportReport(null);
+    dismissImportNotice();
     try {
       const picked = await pickImportFiles();
       // A cancelled picker is not a failure and says nothing at all — the diver already knows
       // they backed out.
       if (picked === 'cancelled') return;
-      if (picked === 'unavailable') return setImportMessage(t('settings.importUnavailable'));
+      if (picked === 'unavailable') return sayImport({ kind: 'unavailable' });
 
-      const outcome = await importFiles(db, picked);
-      // The two counts only — `t()` takes a flat `{{key}}` dictionary, and `outcome.failed` is
-      // read below instead, grouped by reason rather than interpolated as a list.
-      const said = [t('settings.importDone', { imported: outcome.imported, alreadyThere: outcome.alreadyThere })];
-      // Grouped by reason and reported in `IMPORT_FAILURE_KEYS`' own order, never joined into
-      // one list: folding "picked the wrong file" in with "this file is damaged" would turn a
-      // fixable mistake into something as final-looking as one that is not. The order comes
-      // from that object itself rather than a second list beside it, the same `Object.keys`
-      // idiom the JSX below uses for `EXPORT_KINDS` — a fourth reason added there gets a
-      // required entry in `IMPORT_FAILURE_KEYS` (its `Record` type demands one) and is iterated
-      // here automatically, rather than silently never being reported.
-      for (const reason of Object.keys(IMPORT_FAILURE_KEYS) as ImportFailureReason[]) {
-        const files = outcome.failed.filter((file) => file.reason === reason).map((file) => file.name);
-        if (files.length > 0) said.push(t(IMPORT_FAILURE_KEYS[reason], { files: files.join(', ') }));
-      }
-      setImportMessage(said.join(' '));
+      sayImport({ kind: 'done', outcome: await importFiles(db, picked) });
     } catch {
       // Before this `catch` existed, a rejection here (see above) left `importing` released by
       // the `finally` below — the pill looked pressable again — and the diver was told nothing at
       // all. `runExport`'s own `catch { setExportError(t('settings.exportFailed')); }`,
       // the handler immediately above this one, is this one's exact shape.
-      setImportMessage(t('settings.importUnexpected'));
+      sayImport({ kind: 'unexpected' });
     } finally {
       // Released on both paths, for the reason every busy flag in this app is: a control that
       // silently stopped working is the failure, not the failure it was reporting.
@@ -694,9 +683,9 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
           files in one picker press, and `db/importDives.ts` works out what each one is. A pill
           and not a row, because it *does* something rather than holding a value (#5, §0.6).
 
-          **`importMessage` already carries all three failure sentences when it needs to**
-          (`runImport`, above) — this section draws whatever it is handed rather than choosing
-          among them, so the JSX here does not repeat the reasoning for why there are three. */}
+          **`importSaid` already carries all three failure sentences when it needs to**
+          (db/importNotice.ts) — this section draws what it says rather than choosing among
+          them, so the JSX here does not repeat the reasoning for why there are three. */}
       <View>
         <Text style={styles.settingsSectionTitle}>{t('settings.importSection')}</Text>
         <PillRow scheme={scheme} turning={importing}>
@@ -712,8 +701,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
           <Text style={styles.settingsCaptionText}>
             {t('settings.importFormats', { formats: importerLabels().join(', ') })}
           </Text>
-          {importMessage !== null && (
-            <Text style={styles.settingsCaptionText}>{importMessage}</Text>
+          {importReport !== null && (
+            <Text style={styles.settingsCaptionText}>{importSaid(importReport)}</Text>
           )}
         </View>
       </View>

@@ -29,6 +29,7 @@ import { useAuthSession } from '../cloud/useAuthSession';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
+import { dismissImportNotice, importNotice, importSaid, leaveImportNotice } from '../db/importNotice';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { type ExportSource } from '../domain/dataExport';
 import { dive } from '../domain/diveFixture';
@@ -1581,6 +1582,89 @@ describe('data import', () => {
       await pressRow(t, 'Importovat ponory');
 
       expect(textIn(t).join(' ')).toContain('Naimportováno 4, 1 už ve vašem deníku.');
+    });
+  });
+
+  /**
+   * **An import that answers after the page was left says what it did on the Dives list** (#163, the
+   * owner's call of 15 Dec). The dives are written either way; the sentences about them were lost with
+   * the page. Still on screen, the page says them itself, and nothing waits on the list.
+   */
+  describe('when the page has gone before it answers', () => {
+    const PICKED = [{ name: 'a.json', bytes: new Uint8Array() }];
+    const OUTCOME = {
+      imported: 3,
+      alreadyThere: 1,
+      failed: [{ name: 'junk.json', reason: 'unreadable' }],
+    } satisfies ImportOutcome;
+    const SAID = "3 imported, 1 already in your logbook. Couldn't read: junk.json.";
+
+    /** An import whose write answers when the test says so. */
+    function importOnHold() {
+      let answer: (outcome: ImportOutcome) => void = () => {};
+      let refuse: (error: Error) => void = () => {};
+      mockPick.mockResolvedValue(PICKED);
+      mockImportFiles.mockImplementation(
+        () =>
+          new Promise<ImportOutcome>((resolve, reject) => {
+            answer = resolve;
+            refuse = reject;
+          }),
+      );
+      return { answer: (outcome: ImportOutcome) => answer(outcome), refuse: (error: Error) => refuse(error) };
+    }
+
+    afterEach(() => {
+      dismissImportNotice();
+    });
+
+    it('leaves what it said for the Dives list', async () => {
+      stubUnits();
+      const hold = importOnHold();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Import dives');
+
+      await t.unmount();
+      await act(async () => hold.answer(OUTCOME));
+
+      expect(importNotice()).toEqual({ kind: 'done', outcome: OUTCOME });
+      expect(importSaid(importNotice()!)).toBe(SAID);
+    });
+
+    it('leaves an import that could not complete there too', async () => {
+      stubUnits();
+      const hold = importOnHold();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Import dives');
+
+      await t.unmount();
+      await act(async () => hold.refuse(new Error('disk full')));
+
+      expect(importNotice()).toEqual({ kind: 'unexpected' });
+    });
+
+    it('says it on the page alone while the page is still there', async () => {
+      stubUnits();
+      const hold = importOnHold();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Import dives');
+
+      await act(async () => hold.answer(OUTCOME));
+
+      expect(textIn(t)).toContain(SAID);
+      expect(importNotice()).toBeNull();
+    });
+
+    // What the last import said is about the last import, on the list as on the page.
+    it('puts the last import’s notice away when the next import starts', async () => {
+      stubUnits();
+      leaveImportNotice({ kind: 'done', outcome: OUTCOME });
+      importOnHold();
+      const t = await render(<AccountDataScreen />);
+
+      await pressRow(t, 'Import dives');
+
+      expect(importNotice()).toBeNull();
     });
   });
 });
