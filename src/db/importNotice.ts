@@ -22,9 +22,10 @@ import type { ImportOutcome } from './importDives';
  * notice's reason: the writer is a page that is gone by the time the reader draws. It lives for the
  * app's run and no longer, and it is about this phone's logbook, so it ends when the account on the
  * phone changes — signed out (which erases the logbook), or another account in its place
- * (`AuthLinks.tsx`, beside the sign-in's) — and when *Start over* empties that logbook
- * (`AccountDataScreen.tsx`): `logbookChanged`, below, which also keeps an import still on its way
- * from leaving a notice about the logbook it started in.
+ * (`AuthLinks.tsx`, beside the sign-in's) — and whenever that logbook is erased (`eraseLocalLogbook`,
+ * cloud/claim.ts): a start over, a deletion, and a sign-in that replaces another account's logbook
+ * among them. `logbookChanged`, below, which also keeps an import still on its way from leaving a
+ * notice about the logbook it started in.
  *
  * **What is kept is the outcome, not its sentences**, which are made at the draw: a change of language
  * says them in the new one, as `signInNoticeLines` does.
@@ -110,7 +111,7 @@ export function dismissImportNotice(): void {
 
 /**
  * **This phone's logbook is no longer the one an import's notice is about**: the account on the phone
- * changed (`AuthLinks.tsx`), or the logbook was emptied by a start over (`AccountDataScreen.tsx`). The
+ * changed (`AuthLinks.tsx`), or the logbook is being erased (`eraseLocalLogbook`, cloud/claim.ts). The
  * notice standing goes, and an import still on its way leaves none (`leaveImportNotice`'s `since`).
  */
 export function logbookChanged(): void {

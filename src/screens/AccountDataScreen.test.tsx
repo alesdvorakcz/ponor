@@ -38,7 +38,6 @@ import {
   importSaid,
   leaveImportNotice,
   logbookChanged,
-  type ImportReport,
 } from '../db/importNotice';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { type ExportSource } from '../domain/dataExport';
@@ -1169,29 +1168,6 @@ describe('start over and delete account', () => {
     });
 
     /**
-     * **What an import left on the Dives list goes with the logbook it was about** (#163): a start over
-     * empties this phone's logbook, so "3 imported" would stand over an empty list. One that was refused
-     * emptied nothing, and the notice is still true. (A deletion ends the session, which puts it away in
-     * `AuthLinks`.)
-     */
-    it.each([
-      ['puts away', { ok: true }, null],
-      ['keeps', { ok: false, message: startOverUnpushed() }, 'kept'],
-    ] as const)('%s an import’s notice on the Dives list when it ends as %j', async (_verb, outcome, kept) => {
-      const IMPORTED = { kind: 'done', outcome: { imported: 3, alreadyThere: 0, failed: [] } } satisfies ImportReport;
-      leaveImportNotice(IMPORTED);
-      stubUnits();
-      stubSession();
-      mockStartOver.mockImplementation(async (): Promise<StartOverOutcome> => outcome);
-      const t = await render(<AccountDataScreen />);
-      await pressRow(t, 'Start over');
-
-      await confirmTheDialog();
-
-      expect(importNotice()).toEqual(kept === null ? null : IMPORTED);
-    });
-
-    /**
      * §1's "never block" has an offline case here, and **refusing is correct while silence is
      * not** (M2e's sign-out refusal is the precedent). The sentence is the module's own, so
      * this cannot drift into asserting the screen's idea of it.
@@ -1913,7 +1889,8 @@ describe('data import', () => {
     /**
      * **Not when this phone's logbook changed while it ran** (review of PR #201): signed out, another
      * account in its place, a logbook erased to make room, or a start over. The answer is about a logbook
-     * that is gone or someone else's, and would be pinned for whoever is there now.
+     * that is gone or someone else's, and would be pinned for whoever is there now. Which acts change it
+     * is `AuthLinks.test.tsx`'s and `cloud/claim.test.ts`'s (the erase) to show.
      */
     it('leaves nothing when the logbook changed while it ran', async () => {
       stubUnits();
@@ -1923,23 +1900,6 @@ describe('data import', () => {
       await t.unmount();
 
       logbookChanged();
-      await act(async () => hold.answer(OUTCOME));
-
-      expect(importNotice()).toBeNull();
-    });
-
-    it('leaves nothing after a start over that finished while it ran', async () => {
-      stubUnits();
-      stubSession();
-      const hold = importOnHold();
-      const left = await render(<AccountDataScreen />);
-      await pressRow(left, 'Import dives');
-      await left.unmount();
-      // The diver opens the page again and starts over while the import still runs.
-      const again = await render(<AccountDataScreen />);
-      await pressRow(again, 'Start over');
-      await confirmTheDialog();
-
       await act(async () => hold.answer(OUTCOME));
 
       expect(importNotice()).toBeNull();

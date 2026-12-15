@@ -52,8 +52,9 @@ export function AuthLinks() {
   // #195): a mail's link is exchanged over a live session, which replaces it. What the last sign-in left on
   // the Dives list was about the first account, so it goes then too, and so does what an import left there
   // (#163): the logbook it was about was that account's. A sign-in from nobody keeps both: that is the
-  // sign-in the one is about, and a guest's imported dives go into the account it makes (§7.4). A renewed
-  // session is the same account's.
+  // sign-in the one is about, and a guest's imported dives go into the account it makes (§7.4) — unless
+  // it removed a logbook kept for another account (#115), whose erase takes the import's notice itself
+  // (`eraseLocalLogbook`, cloud/claim.ts). A renewed session is the same account's.
   const account = resolved ? (session?.user.id ?? null) : undefined;
   const lastAccount = useRef<string | null | undefined>(undefined);
   useEffect(() => {

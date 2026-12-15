@@ -26,14 +26,7 @@ import { useNewPassword } from '../cloud/useNewPassword';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
 import { importFiles } from '../db/importDives';
-import {
-  dismissImportNotice,
-  importSaid,
-  leaveImportNotice,
-  logbookChanged,
-  logbookChanges,
-  type ImportReport,
-} from '../db/importNotice';
+import { dismissImportNotice, importSaid, leaveImportNotice, logbookChanges, type ImportReport } from '../db/importNotice';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../domain/dataExport';
 import { importerLabels } from '../domain/import/registry';
@@ -359,12 +352,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   const runStartOver = (account: SessionAccount) =>
     runDestructive('startOver', async () => {
       const outcome: StartOverOutcome = await startOver(localLogbook, account);
-      // It empties this phone's logbook, so what an import left on the Dives list is about rows that
-      // are gone (#163), and one still on its way leaves nothing (review of PR #201). A deletion needs
-      // no line here: it ends the session, and `AuthLinks` says so then. One that was refused emptied
-      // nothing, and the notice still holds.
-      if (outcome.ok) logbookChanged();
-      // It keeps the account, so it takes none.
+      // It keeps the account, so it takes none. (What an import left on the Dives list goes with the
+      // logbook it empties, in the erase itself: `eraseLocalLogbook`, cloud/claim.ts.)
       return { lines: [outcome.ok ? t('settings.startOverDone') : outcome.message], gone: null };
     });
 
