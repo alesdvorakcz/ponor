@@ -247,17 +247,14 @@ it('opens a card that holds only one field, with the rest empty', async () => {
 });
 
 /**
- * **The two date rows read differently when empty, and that is a fact rather than a
- * placeholder.** §6 gives `expires_on` to "(O₂, first aid)", so most cards genuinely do not
- * expire — a null there means *this card does not expire*, where a null issue date means
- * nobody has typed one.
+ * **An empty expiry is *Not set*, like an empty issue date** (#144, the owner's call of 10 Dec): a null
+ * date is no date entered, and *Doesn't expire* is a value of its own, offered as a pill under the row.
  */
-it('says an empty expiry does not expire, and an empty issue date is simply not set', async () => {
+it('reads an empty expiry and an empty issue date both as Not set', async () => {
   const t = await open(card({ issuedOn: null, expiresOn: null }));
 
-  const said = textIn(t).join(' ');
-  expect(said).toContain('Not set');
-  expect(said).toContain('Doesn’t expire');
+  expect(findControl(t, 'Issued: Not set')).toBeDefined();
+  expect(findControl(t, 'Expires: Not set')).toBeDefined();
 });
 
 it('opens create mode empty, and calls itself by a different name', async () => {
@@ -665,9 +662,10 @@ describe('the page’s acts (#5)', () => {
     for (const label of ['Agency', 'Course', 'Card number']) {
       expect([label, findField(t, label)?.props?.accessibilityValue]).toEqual([label, { text: 'Not set' }]);
     }
-    // The three typed rows, and *Issued*'s picker, which read it already; *Expires* says its fact.
-    expect(textIn(t).filter((line) => line === 'Not set')).toHaveLength(4);
-    expect(textIn(t)).toContain('Doesn’t expire');
+    // The three typed rows and both pickers: since #144 an empty *Expires* is no answer either, and
+    // *Doesn't expire* is the pill under it.
+    expect(textIn(t).filter((line) => line === 'Not set')).toHaveLength(5);
+    expect(findControl(t, 'Doesn’t expire')).toBeDefined();
   });
 
   // One look for "nothing yet" (#5): *Issued*'s picker read it in mono beside the typed rows'
@@ -677,10 +675,131 @@ describe('the page’s acts (#5)', () => {
     const t = await openNew();
     const texts = t.root!.queryAll((n) => n.type === 'Text');
     const words = texts.filter((n) => n.children[0] === 'Not set');
-    expect(words).toHaveLength(4);
+    // Agency, Course, Card number, Issued and Expires (#144: no longer *Doesn't expire* when empty).
+    expect(words).toHaveLength(5);
     for (const word of words) expect([word.props.style].flat(5)).toContain(styles.formFieldNotSet);
-    const expires = texts.find((n) => n.children[0] === 'Doesn’t expire')!;
-    expect(expires.props.style).toBe(styles.formFieldNotSet);
+  });
+});
+
+/**
+ * **#144, the owner's pick 1 A: *Doesn't expire* is a pill under *Expires*** while the row holds
+ * nothing; pressed, it is the row's value, in ink with ×. A date replaces it. Never both: the date wins.
+ */
+describe('a card that does not expire (#144)', () => {
+  const PILL = 'Doesn’t expire';
+
+  /** The row's value in words, and its face. */
+  function stated(t: RenderResult) {
+    return t.root!.queryAll((n) => n.type === 'Text').find((n) => n.children[0] === PILL && n.props.style === makeStyles('light').formFieldPickerWords);
+  }
+
+  async function pickExpiry(t: RenderResult, day: Date) {
+    const trigger = buttonsOf(t).find((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Expires:'));
+    if (!trigger) throw new Error('no Expires row');
+    await act(async () => {
+      fireEvent.press(trigger);
+    });
+    const picker = t.root!.queryAll((n) => n.type === 'RNDateTimePicker')[0];
+    if (!picker) throw new Error('Expires opened no picker');
+    await act(async () => {
+      fireEvent(picker, 'change', { nativeEvent: { timestamp: day.getTime(), utcOffset: -day.getTimezoneOffset() } });
+    });
+  }
+
+  it('offers the pill under an empty Expires, and the row reads Not set', async () => {
+    const t = await openNew();
+
+    expect(findControl(t, PILL)).toBeDefined();
+    expect(findControl(t, 'Expires: Not set')).toBeDefined();
+  });
+
+  it('puts Doesn’t expire in the row when the pill is pressed, and the pill goes', async () => {
+    const t = await openNew();
+
+    await press(t, PILL);
+
+    expect(findControl(t, `Expires: ${PILL}`)).toBeDefined();
+    expect(stated(t)).toBeDefined();
+    expect(findControl(t, PILL)).toBeUndefined();
+  });
+
+  it('saves Doesn’t expire with no date, and a card holding only that is a card', async () => {
+    const t = await openNew();
+
+    await press(t, PILL);
+    await press(t, 'Save certification');
+
+    expect(written()).toMatchObject({ neverExpires: true, expiresOn: null });
+  });
+
+  it('brings back Not set and the pill with ×', async () => {
+    const t = await openNew();
+    await press(t, PILL);
+
+    await press(t, 'Clear Expires');
+
+    expect(findControl(t, 'Expires: Not set')).toBeDefined();
+    expect(findControl(t, PILL)).toBeDefined();
+  });
+
+  it('replaces Doesn’t expire with a picked date, and saves the date alone', async () => {
+    const t = await open(card({ neverExpires: true }));
+    expect(findControl(t, `Expires: ${PILL}`)).toBeDefined();
+
+    await pickExpiry(t, new Date(2027, 6, 14, 12, 0));
+    await press(t, 'Save certification');
+
+    expect(findControl(t, 'Expires: 14 Jul 2027')).toBeDefined();
+    expect(written()).toMatchObject({ neverExpires: false, expiresOn: '2027-07-14' });
+  });
+
+  it('offers no pill on a card with a date', async () => {
+    const t = await open(card({ expiresOn: '2027-07-14' }));
+
+    expect(findControl(t, PILL)).toBeUndefined();
+  });
+
+  /** A row holding both comes from no client of ours; it opens on its date, which is what Settings
+   * shows too, and saving it stores the date alone. */
+  it('opens a row holding both on its date, with no pill', async () => {
+    const t = await open(card({ expiresOn: '2027-07-14', neverExpires: true }));
+
+    expect(findControl(t, 'Expires: 14 Jul 2027')).toBeDefined();
+    expect(stated(t)).toBeUndefined();
+    expect(findControl(t, PILL)).toBeUndefined();
+  });
+
+  it('has something to lose once the pill is pressed, and nothing once × undoes it', async () => {
+    const t = await openNew();
+    expect(guard().dirty).toBe(false);
+
+    await press(t, PILL);
+    expect(guard().dirty).toBe(true);
+
+    await press(t, 'Clear Expires');
+    expect(guard().dirty).toBe(false);
+  });
+
+  it('has something to lose when a card that does not expire loses it', async () => {
+    const t = await open(card({ neverExpires: true }));
+    expect(guard().dirty).toBe(false);
+
+    await press(t, 'Clear Expires');
+
+    expect(guard().dirty).toBe(true);
+  });
+
+  it('says the pill and the value in Czech', async () => {
+    setActiveLanguage('cs');
+    try {
+      const t = await openNew();
+      await press(t, 'Nevyprší');
+      expect(findControl(t, 'Platí do: Nevyprší')).toBeDefined();
+    } finally {
+      // As the Czech block does: the page goes before the language changes back under it.
+      await cleanup();
+      setActiveLanguage('en');
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 import { type CSSProperties, useState } from 'react';
-import { StyleSheet, View, type TextStyle } from 'react-native';
+import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
@@ -37,13 +37,19 @@ import type { DateTimeField as NativeDateTimeField, DateTimeFieldProps } from '.
  * here rather than being shown as it stands, because an `<input type="date">` has nowhere to
  * put it. `placeholder` is unused for the same reason: browsers ignore it on these inputs
  * and draw their own `dd/mm/yyyy` hint instead.
+ *
+ * **`stated`, a value in words (#144), stands where the input is** while the field holds no date:
+ * an `<input type="date">` cannot show *Doesn't expire* either. So the words are a `Text` in the
+ * input's slot, in the native field's face, with the ×, and a date is typed after the × has
+ * emptied them — a press on the words opens nothing.
  */
-export function DateTimeField({ label, info, value, onChange, mode, scheme, onClear }: DateTimeFieldProps) {
+export function DateTimeField({ label, info, value, onChange, mode, scheme, onClear, stated }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
   const [focused, setFocused] = useState(false);
 
   const stored = value ?? '';
   const recorded = stored.trim() !== '';
+  const said = !recorded && stated !== undefined;
 
   // The row's typography, read off the one place tokens meet style properties rather than
   // written again here — the ink and the face are whatever `styles.ts` says they are, and a
@@ -83,27 +89,33 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, onCl
       <View style={[styles.formFieldRow, styles.formFieldCard, focused && styles.formFieldCardFocused]}>
         <FieldLabel label={label} scheme={scheme} info={info} />
         <View style={styles.formFieldPicker}>
-          <input
-            type={mode}
-            value={stored}
-            aria-label={label}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onChange={(event) => {
-              const next = event.target.value;
-              // Emptying the control is not the same gesture as clearing the field, and on a
-              // required field it is not a gesture this form has: the native file's `commit`
-              // ignores a picker that hands back nothing and leaves the row exactly as it
-              // was, and so does this. Clearing stays the `×` below, which a required field
-              // never renders — so a date cannot be emptied here any more than it can be
-              // mistyped, which is the whole of what §10 asked a picker for.
-              if (next === '' && onClear === undefined) return;
-              onChange(next);
-            }}
-            style={inputStyle}
-          />
+          {said ? (
+            <Text style={styles.formFieldPickerWords} accessibilityLabel={t('field.labelValue', { label, value: stated })}>
+              {stated}
+            </Text>
+          ) : (
+            <input
+              type={mode}
+              value={stored}
+              aria-label={label}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onChange={(event) => {
+                const next = event.target.value;
+                // Emptying the control is not the same gesture as clearing the field, and on a
+                // required field it is not a gesture this form has: the native file's `commit`
+                // ignores a picker that hands back nothing and leaves the row exactly as it
+                // was, and so does this. Clearing stays the `×` below, which a required field
+                // never renders — so a date cannot be emptied here any more than it can be
+                // mistyped, which is the whole of what §10 asked a picker for.
+                if (next === '' && onClear === undefined) return;
+                onChange(next);
+              }}
+              style={inputStyle}
+            />
+          )}
         </View>
-        {onClear !== undefined && recorded && (
+        {onClear !== undefined && (recorded || said) && (
           <ClearFieldControl
             // `''`, never a value derived from what this field currently holds — see
             // `FormField.onClear`'s own docblock, and DESIGN.md §10's coercion contract.

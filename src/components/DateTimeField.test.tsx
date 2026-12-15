@@ -121,20 +121,51 @@ it('says a field is not recorded rather than showing an invented value', async (
   expect(unset?.props?.style).toBe(styles.formFieldNotSet);
 });
 
-it('keeps a recorded value in mono figures, and a placeholder that means something in the Not set face', async () => {
+it('keeps a recorded value in mono figures', async () => {
   const styles = makeStyles('light');
   const set = await render(<DateTimeField label="Issued" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   expect(textNodesOf(set).find((n) => String(n.children[0] ?? '') === '31 Aug 2026')?.props?.style).toBe(
     styles.formFieldPickerText,
   );
-  // *Expires*' *Doesn't expire* (§6: a null expiry is a card that does not expire) takes the
-  // *Not set* face like every empty row (the owner's call, #5).
-  const fact = await render(
-    <DateTimeField label="Expires" value={null} onChange={noop} mode="date" scheme="light" placeholder="Doesn’t expire" />,
-  );
-  expect(textNodesOf(fact).find((n) => String(n.children[0] ?? '') === 'Doesn’t expire')?.props?.style).toBe(
-    styles.formFieldNotSet,
-  );
+});
+
+/**
+ * **A value in words** (#144): *Doesn't expire* is something the diver set, so it reads as a value —
+ * in ink, in Archivo because it is words — and never in the *Not set* face an empty row wears.
+ */
+describe('a value in words (#144)', () => {
+  const words = (t: RenderResult) => textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Doesn’t expire');
+
+  it('stands where the empty word would, in ink and in words, and is what a screen reader hears', async () => {
+    const styles = makeStyles('light');
+    const t = await render(
+      <DateTimeField label="Expires" value={null} onChange={noop} onClear={noop} mode="date" scheme="light" placeholder="Not set" stated="Doesn’t expire" />,
+    );
+
+    expect(textIn(t)).not.toContain('Not set');
+    expect(words(t)?.props?.style).toBe(styles.formFieldPickerWords);
+    expect(triggerOf(t, 'Expires')?.props?.accessibilityLabel).toBe('Expires: Doesn’t expire');
+  });
+
+  it('can be cleared, and clearing hands back the empty string', async () => {
+    const onClear = jest.fn();
+    const t = await render(
+      <DateTimeField label="Expires" value={null} onChange={noop} onClear={onClear} mode="date" scheme="light" stated="Doesn’t expire" />,
+    );
+
+    fireEvent.press(clearOf(t, 'Expires') as never);
+
+    expect(onClear).toHaveBeenCalledWith('');
+  });
+
+  it('gives way to a date the field holds', async () => {
+    const t = await render(
+      <DateTimeField label="Expires" value="2027-07-14" onChange={noop} onClear={noop} mode="date" scheme="light" stated="Doesn’t expire" />,
+    );
+
+    expect(textIn(t)).toContain('14 Jul 2027');
+    expect(words(t)).toBeUndefined();
+  });
 });
 
 it('opens a real platform picker on the field, and closes it again', async () => {

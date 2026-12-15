@@ -45,9 +45,16 @@ export interface DateTimeFieldProps {
   /** What a field holding nothing at all reads as. Given even for a required field, whose
    * value should never be empty but whose control must still say something if it ever is —
    * an empty box reads as a control that failed to load rather than as an empty field. It is the
-   * empty word, *Not set* (#5), drawn as `FormField`'s is (`formFieldNotSet`) — and so is
-   * *Expires*' *Doesn't expire* (§6, a null expiry is a card that does not expire). */
+   * empty word, *Not set* (#5), drawn as `FormField`'s is (`formFieldNotSet`). */
   placeholder?: string;
+  /**
+   * **A value in words**, for a field that holds no date and still has an answer (#144): *Expires*'
+   * *Doesn't expire*, which the diver set. Drawn while the field holds nothing, in its place and in
+   * ink (`formFieldPickerWords`), with the × when `onClear` is given; a screen reader hears it as the
+   * value. A date the field holds wins over it. The caller says what the × and a picked date do to
+   * it; this component only draws it.
+   */
+  stated?: string;
   /**
    * Fired with `''` when the diver taps the `×`, exactly as `FormField.onClear` is — see
    * that component for why the literal empty string and never a value derived from what the
@@ -103,7 +110,7 @@ export interface DateTimeFieldProps {
  * paper logbooks, so it is routinely far in the past. A clamp to "today" would make
  * planning a dive impossible; there is no range to enforce here.
  */
-export function DateTimeField({ label, info, value, onChange, mode, scheme, placeholder, onClear, day }: DateTimeFieldProps) {
+export function DateTimeField({ label, info, value, onChange, mode, scheme, placeholder, onClear, day, stated }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
   const [open, setOpen] = useState(false);
   // Whether a finger is down on the value — the row's held fill (#5).
@@ -117,6 +124,8 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
   // the schema has to say about it, rather than replaced by "not recorded" — which would be
   // this component quietly claiming a field is empty when it is not.
   const recorded = stored.trim() !== '';
+  // A value in words (#144), said only while there is no date to show.
+  const said = !recorded && stated !== undefined;
 
   // What the diver reads. Neither branch formats anything here: a date goes through
   // `formatDiveDate` (format/display.ts owns turning a stored date into "31 Aug 2026"), and
@@ -128,7 +137,9 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
     ? mode === 'date'
       ? formatDiveDate(stored)
       : (normaliseTimeOfDay(stored) ?? stored)
-    : (placeholder ?? '');
+    : said
+      ? stated
+      : (placeholder ?? '');
 
   // Seeded with the stored value, or with now when there is none to read — never with an
   // invented value the field would then be showing without having stored it. A time is
@@ -215,10 +226,12 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
           accessibilityLabel={t('field.labelValue', { label, value: displayText })}
           accessibilityState={{ expanded: open }}
         >
-          {/* A value in mono figures; nothing yet in the one look every empty row has (#5). */}
-          <Text style={recorded ? styles.formFieldPickerText : styles.formFieldNotSet}>{displayText}</Text>
+          {/* A value in mono figures; a value in words in ink (#144); nothing yet in the one look every empty row has (#5). */}
+          <Text style={recorded ? styles.formFieldPickerText : said ? styles.formFieldPickerWords : styles.formFieldNotSet}>
+            {displayText}
+          </Text>
         </Pressable>
-        {onClear !== undefined && recorded && (
+        {onClear !== undefined && (recorded || said) && (
           <ClearFieldControl
             // `''`, never a value derived from what this field currently holds — see
             // `FormField.onClear`'s own docblock, and DESIGN.md §10's coercion contract.
