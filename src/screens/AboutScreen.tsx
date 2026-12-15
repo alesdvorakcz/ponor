@@ -38,12 +38,13 @@ export default function AboutScreen() {
           accessibilityRole="button"
           accessibilityLabel={`${t('settings.contactUs')}, ${SUPPORT_EMAIL}`}
         >
-          <View style={styles.formFieldRow}>
+          <View style={[styles.formFieldRow, styles.settingsValueRow]}>
             <Text style={styles.settingsHelpLabel}>{t('settings.contactUs')}</Text>
             {/* The mail app is outside Ponor, so the row ends in ↗ (#5), travelling with the
-                address as *Location access*'s does with its status — and only when it opens. */}
-            <View style={styles.settingsValueEnd}>
-              <Text style={styles.settingsHelpAddress}>{SUPPORT_EMAIL}</Text>
+                address as *Location access*'s does with its status — and only when it opens. Both
+                move under the label when they do not fit beside it (`settingsValueRow`). */}
+            <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
+              <Text style={[styles.settingsHelpAddress, styles.settingsValueText]}>{SUPPORT_EMAIL}</Text>
               {supportHref !== null && <RowMark kind="out" scheme={scheme} />}
             </View>
           </View>

@@ -587,13 +587,13 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
           <Text style={styles.settingsSectionTitle}>{t('account.heading')}</Text>
           {/* A row that is read, never typed, in the form's own geometry (`formField`) as every row
               on these pages is — not the account screen's grouped card, which is a form's. The
-              address in mono, as the hub's row sets it, on one line that ends in an ellipsis
-              rather than wrapping the row taller; the label stays whole beside it. */}
+              address in mono, as the hub's row sets it, and like it (`settingsValueRow`): beside the
+              label while both fit, on a line of its own under it when they do not. */}
           {address !== null && (
             <View style={styles.formField}>
-              <View style={styles.formFieldRow}>
-                <Text style={[styles.formFieldLabel, styles.settingsHubLabel]}>{t('account.signedInAs')}</Text>
-                <Text numberOfLines={1} style={[styles.settingsHelpAddress, styles.settingsHubValue]}>
+              <View style={[styles.formFieldRow, styles.settingsValueRow]}>
+                <Text style={styles.formFieldLabel}>{t('account.signedInAs')}</Text>
+                <Text numberOfLines={1} style={[styles.settingsHelpAddress, styles.settingsValueText]}>
                   {address}
                 </Text>
               </View>

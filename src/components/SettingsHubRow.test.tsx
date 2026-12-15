@@ -40,14 +40,21 @@ it('draws only the mark when there is no value', async () => {
   expect(t.root!.queryAll((n) => n.props?.accessibilityElementsHidden === true).length).toBeGreaterThan(0);
 });
 
-it('keeps the label whole and gives the value one line', async () => {
+// At a large text size *Not signed in* beside *Account & data* was cut to *N…* (#163's simulator pass):
+// the row wraps, so a value that does not fit moves under the label, at the trailing edge with its mark.
+it('moves a value that does not fit under the label, at the trailing edge, and gives it one line', async () => {
   const t = await render(
     <SettingsHubRow label="Account & data" value="a-very-long-address@example.com" announce="Open account & data" onPress={() => {}} scheme="dark" />,
   );
-  expect(textNamed(t, 'a-very-long-address@example.com').props.numberOfLines).toBe(1);
-  expect(flat(textNamed(t, 'a-very-long-address@example.com').props.style).flexShrink).toBe(1);
-  expect(textNamed(t, 'Account & data').props.numberOfLines).toBeUndefined();
-  expect(flat(textNamed(t, 'Account & data').props.style).flexShrink).toBe(0);
+  const value = textNamed(t, 'a-very-long-address@example.com');
+  const label = textNamed(t, 'Account & data');
+  const row = label.parent as unknown as { props: { style: unknown } };
+  const end = value.parent as unknown as { props: { style: unknown } };
+  expect(flat(row.props.style).flexWrap).toBe('wrap');
+  expect(flat(end.props.style).marginLeft).toBe('auto');
+  expect(value.props.numberOfLines).toBe(1);
+  expect(flat(value.props.style).flexShrink).toBe(1);
+  expect(label.props.numberOfLines).toBeUndefined();
 });
 
 it('announces what pressing does, then the value', async () => {

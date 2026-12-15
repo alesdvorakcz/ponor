@@ -815,7 +815,7 @@ it('reads as a setting with a value rather than as a destination', async () => {
   };
 
   expect(styleOf('Location access')).toBe(styles.formFieldLabel);
-  expect(styleOf('Allowed')).toBe(styles.settingsLocationStatus);
+  expect([styleOf('Allowed')].flat()).toEqual([styles.settingsLocationStatus, styles.settingsValueText]);
   expect(styles.settingsLocationStatus).not.toBe(styles.settingsLocationStatusUnread);
 });
 
@@ -828,7 +828,7 @@ it('draws the unread placeholder in the muted ink an answer never takes', async 
 
   const [text] = t.root ? t.root.queryAll((n) => n.type === 'Text' && n.children.includes('Checking…')) : [];
   if (!text) throw new Error('PreferencesScreen rendered no unread placeholder');
-  expect(text.props.style).toBe(makeStyles('light').settingsLocationStatusUnread);
+  expect([text.props.style].flat()).toEqual([makeStyles('light').settingsLocationStatusUnread, makeStyles('light').settingsValueText]);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -910,6 +910,18 @@ it('ends Location access in ↗', async () => {
   const node = t.root!.queryAll((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Location access'))[0]!;
   expect(marksIn(node, 'row-mark-out')).toHaveLength(1);
   expect(marksIn(node, 'row-mark-page')).toHaveLength(0);
+});
+
+// At a large text size *Not allowed* wrapped beside the label and pushed ↗ off the screen (#163's
+// large-text pass): the row wraps, so the state and ↗ move under the label together instead.
+it('moves Location access\'s state and ↗ under the label when they do not fit beside it', async () => {
+  stubSettings();
+  const t = await render(<PreferencesScreen />);
+  const styles = makeStyles('light');
+  const node = t.root!.queryAll((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Location access'))[0]!;
+  const [mark] = marksIn(node, 'row-mark-out') as unknown as { parent: { props: { style: unknown }; parent: { props: { style: unknown } } } }[];
+  expect([mark!.parent.props.style].flat()).toEqual(expect.arrayContaining([styles.settingsValueEnd, styles.settingsValueEndWrap]));
+  expect([mark!.parent.parent.props.style].flat()).toEqual(expect.arrayContaining([styles.formFieldRow, styles.settingsValueRow]));
 });
 
 // ---------------------------------------------------------------------------------------

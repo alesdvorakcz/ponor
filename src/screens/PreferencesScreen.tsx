@@ -494,14 +494,16 @@ export default function PreferencesScreen() {
             status: locationText?.status ?? locationUnread(),
           })}
         >
-          <View style={styles.formFieldRow}>
+          <View style={[styles.formFieldRow, styles.settingsValueRow]}>
             <Text style={styles.formFieldLabel}>{locationLabel()}</Text>
-            {/* Value and ↗ travel together, so the mark stands 10 pt after the value (#5). */}
-            <View style={styles.settingsValueEnd}>
+            {/* Value and ↗ travel together, so the mark stands 10 pt after the value (#5), and
+                together they move under the label when they do not fit beside it (`settingsValueRow`). */}
+            <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
               <Text
-                style={
-                  locationText === null ? styles.settingsLocationStatusUnread : styles.settingsLocationStatus
-                }
+                style={[
+                  locationText === null ? styles.settingsLocationStatusUnread : styles.settingsLocationStatus,
+                  styles.settingsValueText,
+                ]}
               >
                 {locationText?.status ?? locationUnread()}
               </Text>

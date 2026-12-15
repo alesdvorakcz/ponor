@@ -11,8 +11,10 @@ import { RowMark } from './RowMark';
  * sync* row's grammar with the *Location access* row's value in front of the mark — value and
  * mark travel together in `settingsValueEnd`, so the › stands the same 10 pt after it as there.
  *
- * **The label stays whole and the value gives way**: a diver's address or a long summary ends in
- * an ellipsis on one line, never wrapping the row taller or pushing the name out. `mono` sets a
+ * **The label stays whole, and a value that does not fit beside it moves under it** (`settingsValueRow`):
+ * at a large text size *Not signed in* is read whole on a line of its own, still at the trailing
+ * edge with its mark, rather than cut to *N…*. Only a value wider than the whole row ends in an
+ * ellipsis. `mono` sets a
  * count or an address in the mono face, as the screen's other figures are; a summary of words
  * stays in sans. `announce` is what a screen reader says pressing does (*Open account & data*),
  * followed by the value — the label alone would only say what the row is called.
@@ -40,13 +42,13 @@ export function SettingsHubRow({
       accessibilityRole="button"
       accessibilityLabel={value ? `${announce}, ${value}` : announce}
     >
-      <View style={styles.formFieldRow}>
-        <Text style={[styles.settingsAccountLabel, styles.settingsHubLabel]}>{label}</Text>
-        <View style={styles.settingsValueEnd}>
+      <View style={[styles.formFieldRow, styles.settingsValueRow]}>
+        <Text style={styles.settingsAccountLabel}>{label}</Text>
+        <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
           {value ? (
             <Text
               numberOfLines={1}
-              style={[mono ? styles.settingsHelpAddress : styles.settingsLocationStatus, styles.settingsHubValue]}
+              style={[mono ? styles.settingsHelpAddress : styles.settingsLocationStatus, styles.settingsValueText]}
             >
               {value}
             </Text>

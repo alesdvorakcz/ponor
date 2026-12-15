@@ -432,10 +432,10 @@ describe('signed in', () => {
 
   /**
    * **A read row in the form's own geometry**, the hub row's address on its page: the address in
-   * mono, as the hub sets it (`settingsHelpAddress`), on one line that ends in an ellipsis rather
-   * than wrapping the row taller, and the label kept whole beside it.
+   * mono, as the hub sets it (`settingsHelpAddress`), on one line, beside the label while both fit
+   * and on a line of its own under it when they do not, as a hub row's value (#163's large-text pass).
    */
-  it('sets the address in mono on one line, and keeps the label whole', async () => {
+  it('sets the address in mono on one line, under the label when it does not fit beside it', async () => {
     stubUnits();
     stubSession({ session: { ...SESSION, user: { id: 'u1', email: 'a.very.long.address.indeed@example.com' } } });
 
@@ -447,9 +447,11 @@ describe('signed in', () => {
     expect([address?.props.style].flat()).toContain(styles.settingsHelpAddress);
     const [label] = t.root!.queryAll((n) => n.type === 'Text' && n.children.includes('Signed in as'));
     expect([label?.props.style].flat()).toContain(styles.formFieldLabel);
-    expect(flat(label?.props.style).flexShrink).toBe(0);
-    // The row is the form's: a hairline row at the content inset, the label and value on one line.
+    // The row is the form's: a hairline row at the content inset, wrapping as a hub row does, so an
+    // address that does not fit beside the label moves under it, at the trailing edge.
     expect([address?.parent?.props.style].flat()).toContain(styles.formFieldRow);
+    expect(flat(address?.parent?.props.style).flexWrap).toBe('wrap');
+    expect(flat(address?.props.style).marginLeft).toBe('auto');
     expect([address?.parent?.parent?.props.style].flat()).toContain(styles.formField);
   });
 

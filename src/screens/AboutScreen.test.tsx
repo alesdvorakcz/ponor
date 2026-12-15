@@ -66,8 +66,23 @@ describe('About', () => {
     expect(marks('row-mark-out')).toHaveLength(1);
     expect(marks('row-mark-page')).toHaveLength(0);
     const group = mark!.parent!;
-    expect(group.props.style).toBe(makeStyles('light').settingsValueEnd);
+    expect([group.props.style].flat()).toContain(makeStyles('light').settingsValueEnd);
     expect(group.children[group.children.length - 1]).toBe(mark);
     expect(group.queryAll((n: any) => n.type === 'Text').map((n: any) => n.props.children)).toEqual(['support@ponor.app']);
+  });
+
+  // At a large text size the row broke as *Conta / ct us* and *support@po / nor.app*, its ↗ off the
+  // screen (#163's large-text pass): the row wraps, so the address and ↗ move under the label instead.
+  it('moves the address and its ↗ under the label when they do not fit beside it', async () => {
+    const t = await render(<AboutScreen />);
+    const styles = makeStyles('light');
+    const node = t.root!.queryAll((n) => n.props?.accessibilityLabel === 'Contact us, support@ponor.app')[0]!;
+    const [mark] = node.queryAll((n: any) => n.props?.testID === 'row-mark-out');
+    const group = mark!.parent!;
+    expect([group.props.style].flat()).toContain(styles.settingsValueEndWrap);
+    expect([group.parent!.props.style].flat()).toEqual(expect.arrayContaining([styles.formFieldRow, styles.settingsValueRow]));
+    // Centred in the row's 48 floor while it is one line, as the row was before it could wrap.
+    expect(styles.settingsValueRow).toEqual({ flexWrap: 'wrap', alignContent: 'center' });
+    expect(styles.settingsValueEndWrap).toEqual({ marginLeft: 'auto' });
   });
 });

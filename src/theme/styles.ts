@@ -6009,12 +6009,21 @@ function build(scheme: ColorScheme) {
     settingsMarkedRow: { flexDirection: 'row', alignItems: 'center' },
     // A value and its mark travel together, so the mark's own 10 pt margin is what stands between them.
     settingsValueEnd: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
-    // A Settings hub row (#163): the label keeps its whole width and the value, which may be a
-    // diver's address or a long summary, is what gives way — to an ellipsis on one line. Text does
-    // not shrink by default in React Native, and `settingsAccountLabel` does (`settingsRowInk`
-    // carries `flexShrink: 1`), so the two are set here the other way round.
-    settingsHubLabel: { flexShrink: 0 },
-    settingsHubValue: { flexShrink: 1 },
+    // **A Settings row that carries a value** (#163): a hub row, *Signed in as*, *Location access*,
+    // *Contact us*. The label and the value share the line while both fit, and a value that does not
+    // fit beside the label moves to a line of its own under it, still at the trailing edge with its
+    // mark — so at a large text size *Not signed in* is read whole rather than as *N…*, and *Contact
+    // us* is not broken as *Conta / ct us* with its ↗ pushed off the screen (#163's large-text pass).
+    // The wrap decides on the natural widths, so the label never shares a line it would have to
+    // shrink on; alone on its line it may wrap. The value's text gives way to its mark
+    // (`settingsValueText`), so a value wider than the whole row — the support address at the
+    // largest sizes — wraps, right-aligned, beside a ↗ that stays on the screen; a hub row's value
+    // keeps to one line and ends in an ellipsis instead.
+    // `alignContent` keeps a one-line row centred in its 48 floor: a wrapping row's lines otherwise
+    // stack from the top, which moved *Contact us* up its row at the normal text size.
+    settingsValueRow: { flexWrap: 'wrap', alignContent: 'center' },
+    settingsValueEndWrap: { marginLeft: 'auto' },
+    settingsValueText: { flexShrink: 1, marginLeft: 'auto', textAlign: 'right' },
     settingsGearName: settingsRowInk,
     // A retired item's name: muted, as the spec's fold lists them, the ink its drawing
     // (`settingsGearIconRetired`) and its second line wear, so the whole row steps back.
