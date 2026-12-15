@@ -79,7 +79,7 @@ function deleteBody(): string {
 }
 
 /**
- * The five fields as text, plus the card they came from.
+ * The five fields as text and *Doesn't expire* (#144), plus the card they came from.
  *
  * **Keyed on the id, not on the object**, for this reason:
  * `useCertifications` hands back a fresh array of fresh objects whenever the query re-runs,
@@ -144,7 +144,7 @@ export interface CertificationScreenProps {
  *
  * **It is not react-hook-form**: that library buys a
  * thirty-field form per-field validation, dirty tracking and a resolver, and this is five text
- * boxes with no coercion at all — the dates are the platform's picker's and are canonicalised
+ * boxes and one pill with no coercion at all — the dates are the platform's picker's and are canonicalised
  * by `db/certifications.ts` (§4.1), and the three text fields are trimmed by
  * `certificationRefusal` (domain/certifications.ts). A second Zod schema here would be a rule
  * written twice.

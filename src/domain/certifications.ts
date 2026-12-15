@@ -108,7 +108,7 @@ export function certificationRefusal(fields: CertificationFields): Certification
     course: storedText(fields.course),
     cardNumber: storedText(fields.cardNumber),
     // The dates are trimmed and blanked here too, so that "is this card empty" is asked of
-    // the same five values that would be written. Canonicalising them is `db/certifications.ts`'
+    // the same values that would be written. Canonicalising them is `db/certifications.ts`'
     // job through `storedOptionalCalendarDate`, and it agrees with this on the blank case.
     issuedOn: storedText(fields.issuedOn),
     expiresOn: storedText(fields.expiresOn),

@@ -48,7 +48,7 @@ type ImmutableField = (typeof IMMUTABLE_FIELDS)[number];
 
 /**
  * Anything a caller may set, and **nothing is required** — unlike a dive, which keeps its
- * date. §6 makes every column here nullable and
+ * date. §6 makes every value column here nullable (and `neverExpires` defaults to false), and
  * `Certification`'s own docblock says why: there is no one field the others are meaningless
  * without.
  *
@@ -60,10 +60,10 @@ type ImmutableField = (typeof IMMUTABLE_FIELDS)[number];
 export type NewCertificationInput = Partial<Omit<Certification, ImmutableField>>;
 
 /**
- * What `updateCertification` accepts: any of the five fields, each either a new value or
- * `null` to clear it.
+ * What `updateCertification` accepts: any of the six fields, each either a new value or
+ * `null` to clear it (`neverExpires`: `false`).
  *
- * **The untouched/cleared distinction.** Every column here is nullable, so `null` has to mean *clear this* and
+ * **The untouched/cleared distinction.** Every value column here but `neverExpires` is nullable, so `null` has to mean *clear this* and
  * a carried `undefined` has to mean *leave it alone* — which is exactly `DivePatch`'s
  * contract, enforced below by the same `withoutUndefinedFields` rule (see `db/dives.ts` for
  * the entry time this silently erased before that rule existed).
@@ -151,7 +151,7 @@ function withoutImmutableFields<T extends object>(patch: T): Omit<T, ImmutableFi
 
 /**
  * Drops keys carried with `undefined`, keeping keys set to `null` — `db/dives.ts`'s rule, and
- * the failure it records is exactly reachable here: every column is nullable, so a carried
+ * the failure it records is exactly reachable here: the value columns are nullable, so a carried
  * `undefined` written through would ERASE a field the caller never mentioned, with no error
  * and a resolved promise.
  */
@@ -234,13 +234,13 @@ export async function listCertifications(db: Db): Promise<Certification[]> {
 }
 
 /**
- * Edits a card: any of its five fields, `null` to clear one.
+ * Edits a card: any of its six fields, `null` to clear one (`false` for `neverExpires`).
  *
  * **A write that changes nothing must not advance `updated_at`.** §7 is whole-row
  * last-write-wins keyed on that column, so a no-op write makes the device that did nothing
  * win the conflict against the device that did something. `updateDive` closes this by diffing
  * in the domain before it is ever called; this one has no diff to be handed, so it needs
- * the stricter form of it: the editor hands over **all five fields every time** (it has no dirty tracking —
+ * the stricter form of it: the editor hands over **all six fields every time** (it has no dirty tracking —
  * see `CertificationScreen`), so an unchanged Save arrives as a full patch that is not empty
  * and would write. The comparison is therefore per field, against the row as it stands, over
  * the values as they will actually be stored — dates already canonicalised, because

@@ -616,7 +616,7 @@ describe('0022: a card says it does not expire (#144)', () => {
 
     const sqlite = new Database(':memory:');
     for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
-    const stamp = '2026-12-15T09:00:00.000Z';
+    const stamp = '2026-12-14T09:00:00.000Z';
     sqlite.exec(
       `insert into certifications (id, course, expires_on, created_at, updated_at, dirty) values
          ('c1', 'Rescue Diver', null, '${stamp}', '${stamp}', 0),
@@ -632,7 +632,59 @@ describe('0022: a card says it does not expire (#144)', () => {
       { id: 'c1', expires_on: null, never_expires: 0, dirty: 0 },
       { id: 'c2', expires_on: '2027-07-14', never_expires: 0, dirty: 1 },
     ]);
-    // No watermark reset: every card on the server is false at the paste, so a pull has nothing to bring.
+    // A watermark from before the paste could have dropped nothing, so it stays.
     expect(sqlite.prepare('select last_pulled_at from sync_state').all()).toEqual([{ last_pulled_at: stamp }]);
+  });
+
+  /**
+   * §10's rule for a pulled column (#91's entry), narrowed. ponor.app goes out with #144 at the merge and
+   * the phone build later, so a diver can mark a card on the web while the phone still runs a build without
+   * the column: it pulls the card, drops `never_expires` and moves its watermark past it. Upgraded, a delta
+   * pull would never send it again, and the card would read *Not set* until an edit here pushed `false` over
+   * the server's `true`. A flag can be true only after *Applying #144*, pasted on or after 2026-12-15, so 0022
+   * moves the account's watermark back to that instant (never forward), forgets its position, and stamps the
+   * clean cards since then at the epoch, so the server's copies win. Not 0016's whole reset: since #115
+   * `sync_state` also says whose logbook this is, and a missing watermark reads as *never downloaded*.
+   */
+  it('moves the account’s watermark back to the paste and re-stamps the clean cards since, so one pull brings the flag', async () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0022_'));
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const OWNER = new FakeSyncServer().uid;
+    const before = '2026-12-01T09:00:00.000Z';
+    const after = '2026-12-18T09:00:00.000Z';
+    sqlite.exec(
+      `insert into certifications (id, course, created_at, updated_at, dirty) values
+         ('old', 'Open Water', '${before}', '${before}', 0),
+         ('marked', 'Advanced Open Water', '${after}', '${after}', 0),
+         ('mine', 'Rescue Diver', '${after}', '${after}', 1);
+       insert into sync_state (id, last_pulled_at, position, user_id, email) values
+         ('sync_state', '2026-12-20T08:00:00.000Z', 'opaque-position', '${OWNER}', 'diver@example.com'),
+         ('guest_catalogue', '2026-12-20T07:00:00.000Z', null, null, null)`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select id, last_pulled_at, position, user_id, email from sync_state order by id').all()).toEqual([
+      { id: 'guest_catalogue', last_pulled_at: '2026-12-20T07:00:00.000Z', position: null, user_id: null, email: null },
+      { id: 'sync_state', last_pulled_at: '2026-12-15T00:00:00.000Z', position: null, user_id: OWNER, email: 'diver@example.com' },
+    ]);
+    // A card this phone still owes keeps its stamp: the push sends it, and its answer is the server's row.
+    expect(sqlite.prepare('select id, updated_at, dirty from certifications order by id').all()).toEqual([
+      { id: 'marked', updated_at: '1970-01-01T00:00:00.000Z', dirty: 0 },
+      { id: 'mine', updated_at: after, dirty: 1 },
+      { id: 'old', updated_at: before, dirty: 0 },
+    ]);
+
+    // The pull that follows, against a server holding the card the web marked.
+    const server = new FakeSyncServer({ startAt: '2026-12-21T00:00:00.000Z' });
+    server.seed('certifications', { id: 'marked', course: 'Advanced Open Water', never_expires: true, created_at: after, updated_at: after });
+    const db = drizzle(sqlite, { schema });
+    await pullChanges(db, fakeSupabaseClient(server) as unknown as ProtocolClient);
+
+    expect(sqlite.prepare(`select never_expires, updated_at from certifications where id = 'marked'`).get()).toEqual({
+      never_expires: 1,
+      updated_at: after,
+    });
   });
 });

@@ -280,9 +280,10 @@ export const dives = sqliteTable('dives', {
  * since M2b; this is the SQLite side they had nowhere to land in, so until M3b a diver could
  * neither enter a card nor receive one.
  *
- * **Every column nullable**, which is §6's rule and not laxity: a diver who remembers only
- * that they are an SSI Open Water diver must be able to say that and nothing else, and a card
- * arriving from another device may legitimately carry any subset.
+ * **Every value column nullable** but `neverExpires`, which is §6's rule and not laxity: a diver
+ * who remembers only that they are an SSI Open Water diver must be able to say that and nothing
+ * else, and a card arriving from another device may legitimately carry any subset. `neverExpires`
+ * (#144) is a yes or no, false when nothing was said, so it needs no null.
  *
  * **`agency` is free text, not a vocabulary** (M3b). §6 writes it `PADI·SSI·CMAS·…` and the
  * ellipsis is the whole point — BSAC, NAUI, SDI/TDI, RAID, GUE, IANTD, FFESSM, AIDA,

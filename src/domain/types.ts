@@ -433,8 +433,8 @@ export interface Dive {
  * One card in the diver's certification wallet (DESIGN.md §3, §6). Mirrors the
  * `certifications` table, which mirrors the Postgres one.
  *
- * **Every field nullable, and this one really does mean every field** — unlike a dive, which
- * keeps its `date`. §6 says so, and the reason
+ * **Every field nullable but the yes-or-no `neverExpires` (#144), which is false when nothing was
+ * said** — unlike a dive, which keeps its `date`. §6 says so, and the reason
  * is what a wallet is for: a diver transcribing a plastic card may have the agency and the
  * course and no number, or a number and no dates, and there is no one field the others are
  * meaningless without. What a card may not be is *entirely* empty, and that is a rule about a
