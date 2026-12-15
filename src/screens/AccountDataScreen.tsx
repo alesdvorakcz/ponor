@@ -3,6 +3,8 @@ import { Text, View, useColorScheme } from 'react-native';
 import { router } from 'expo-router';
 
 import { AccountOfferCard } from '../components/AccountOfferCard';
+import { BackControl } from '../components/BackControl';
+import { NewPasswordForm } from '../components/NewPasswordForm';
 import { OutlinePill, PillRow } from '../components/OutlinePill';
 import { SettingsPage } from '../components/SettingsPage';
 import {
@@ -12,7 +14,7 @@ import {
   type DeleteAccountOutcome,
   type StartOverOutcome,
 } from '../cloud/auth';
-import { setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
+import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { sessionAccount, type SessionAccount } from '../cloud/claim';
 import { currentUserId } from '../cloud/currentUser';
 import { localLogbook } from '../cloud/localLogbook';
@@ -224,7 +226,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   // `client` reachable at all (cloud/supabase.ts).
   const destructiveClient = cloud.configured ? cloud.client : null;
   // What the last link from a mail did (cloud/authLinkState.ts) and where a reset stands
-  // (cloud/useNewPassword.ts), for the account's section to say. Both are module state, so the
+  // (cloud/useNewPassword.ts), for the account's section to say — or, while a new password is still
+  // to be set, for the page to ask for it (review of PR #201). Both are module state, so the
   // account screen — which draws this page once signed in, and reads both for its own states — and
   // this page always have one answer between them; the account they are asked about is this page's
   // own session read's.
@@ -594,6 +597,25 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   // the rest fills in under it. Once answered the read stays answered, a session that ends
   // included, so a deletion's notice is never taken back to this.
   if (!sessionResolved) return <SettingsPage title={t('settings.accountData')} scheme={scheme} />;
+
+  // **A reset link's new password, while it is still to be set** (review of PR #201): the account
+  // screen's own form, with the same parts, so this page and `/account` ask for it alike. Before #163
+  // the hub's account row opened the account screen, which asks for it; the row opens this page now,
+  // and a diver who left the form — ‹ Back, or a reload in a browser, where the record of it survives
+  // (`useNewPassword`) — must find it here too, rather than *Sign out* and no way to set it. Once saved,
+  // the page is back, saying so (`linkNews`).
+  if (session !== null && destructiveClient !== null && newPassword === 'ask') {
+    return (
+      <NewPasswordForm
+        scheme={scheme}
+        client={destructiveClient}
+        userId={session.user.id}
+        email={session.user.email}
+        back={<BackControl styles={styles} />}
+        onSaved={() => setAuthLinkState(passwordSaved(authLinkState()))}
+      />
+    );
+  }
 
   return (
     <SettingsPage title={t('settings.accountData')} scheme={scheme}>

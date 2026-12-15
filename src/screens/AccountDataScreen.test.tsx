@@ -13,6 +13,7 @@ import {
   deleteAccount,
   deleteAccountFailed,
   endSession,
+  setNewPassword,
   signOutFailed,
   signOutUnavailable,
   startOver,
@@ -102,6 +103,7 @@ jest.mock('../cloud/auth', () => ({
   startOver: jest.fn(),
   deleteAccount: jest.fn(),
   endSession: jest.fn(),
+  setNewPassword: jest.fn(),
 }));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 
@@ -115,6 +117,7 @@ const mockImportFiles = importFiles as jest.Mock;
 const mockStartOver = startOver as unknown as jest.Mock;
 const mockDeleteAccount = deleteAccount as unknown as jest.Mock;
 const mockEndSession = endSession as unknown as jest.Mock;
+const mockSetNewPassword = setNewPassword as unknown as jest.Mock;
 const mockUseAuthSession = useAuthSession as unknown as jest.Mock;
 const mockOffersAccount = offersAccount as unknown as jest.Mock;
 
@@ -195,6 +198,7 @@ beforeEach(() => {
     async (): Promise<DeleteAccountOutcome> => ({ kind: 'deleted', sitesKept: 0, centresKept: 0 }),
   );
   mockEndSession.mockImplementation(async (): Promise<SignOutOutcome> => ({ ok: true }));
+  mockSetNewPassword.mockImplementation(async () => ({ ok: true }));
   // What the last mail link did is module state (`cloud/authLinkState.ts`): nothing, unless a test
   // says otherwise.
   setAuthLinkState({ kind: 'idle' });
@@ -213,6 +217,7 @@ afterEach(() => {
   mockStartOver.mockReset();
   mockDeleteAccount.mockReset();
   mockEndSession.mockReset();
+  mockSetNewPassword.mockReset();
   mockUseAuthSession.mockReset();
   jest.restoreAllMocks();
 });
@@ -499,6 +504,44 @@ describe('signed in', () => {
     const quiet = await render(<AccountDataScreen />);
     expect(textIn(quiet)).not.toContain(t0('account.emailConfirmed'));
     expect(textIn(quiet)).not.toContain(t0('account.passwordChanged'));
+  });
+
+  /**
+   * **A password still to be set is set here too** (review of PR #201). Before #163 the hub's account
+   * row opened the account screen, which asks for it while a reset link's sign-in waits for one; the row
+   * opens this page now. A diver who left the form — ‹ Back, or a reload in a browser, where the record
+   * of it survives — and came back through Settings found *Sign out* and no way to set it.
+   */
+  describe('with a new password still to set', () => {
+    const newPasswordField = (t: RenderResult) =>
+      t.root?.queryAll((n) => n.type === 'TextInput' && n.props?.accessibilityLabel === 'New password')[0];
+
+    beforeEach(() => {
+      stubUnits();
+      stubSession();
+      setAuthLinkState({ kind: 'recovery', adopted: 0, replaced: null });
+    });
+
+    it('asks for it, as the account screen does, with the way back', async () => {
+      const t = await render(<AccountDataScreen />);
+      expect(newPasswordField(t)).toBeDefined();
+      expect(controlLabels(t)).toEqual(expect.arrayContaining(['Save password', 'Go back']));
+      expect(controlLabels(t)).not.toContain('Sign out');
+    });
+
+    it('saves it, then is the page, saying the password is changed', async () => {
+      const t = await render(<AccountDataScreen />);
+      await act(async () => {
+        fireEvent.changeText(newPasswordField(t)!, 'correct horse');
+      });
+      await pressRow(t, 'Save password');
+
+      expect(mockSetNewPassword).toHaveBeenCalledWith(CLIENT, 'correct horse');
+      expect(authLinkState()).toEqual({ kind: 'passwordChanged' });
+      expect(newPasswordField(t)).toBeUndefined();
+      expect(textIn(t)).toContain(t0('account.passwordChanged'));
+      expect(controlLabels(t)).toContain('Sign out');
+    });
   });
 });
 
