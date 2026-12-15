@@ -379,6 +379,7 @@ describe('jsonExport', () => {
     cardNumber: '12345',
     issuedOn: '2020-05-01',
     expiresOn: null,
+    neverExpires: false,
     createdAt: '2026-08-01T00:00:00.000Z',
     updatedAt: '2026-08-01T00:00:00.000Z',
     deletedAt: null,

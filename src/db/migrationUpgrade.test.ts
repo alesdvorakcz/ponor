@@ -607,3 +607,32 @@ describe('0021: reports wait on the phone (#57)', () => {
     ]);
   });
 });
+
+describe('0022: a card says it does not expire (#144)', () => {
+  it('adds never_expires, false on every card already kept, and keeps every row', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0022_'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0021_report_queue');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-15T09:00:00.000Z';
+    sqlite.exec(
+      `insert into certifications (id, course, expires_on, created_at, updated_at, dirty) values
+         ('c1', 'Rescue Diver', null, '${stamp}', '${stamp}', 0),
+         ('c2', 'Oxygen Provider', '2027-07-14', '${stamp}', '${stamp}', 1);
+       insert into sync_state (id, last_pulled_at) values ('sync_state', '${stamp}')`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    // False on both: Ponor cannot tell a card that does not expire from one whose date nobody entered,
+    // so it guesses neither, and an empty *Expires* reads *Not set* (the owner's pick 2 A).
+    expect(sqlite.prepare('select id, expires_on, never_expires, dirty from certifications order by id').all()).toEqual([
+      { id: 'c1', expires_on: null, never_expires: 0, dirty: 0 },
+      { id: 'c2', expires_on: '2027-07-14', never_expires: 0, dirty: 1 },
+    ]);
+    // No watermark reset: every card on the server is false at the paste, so a pull has nothing to bring.
+    expect(sqlite.prepare('select last_pulled_at from sync_state').all()).toEqual([{ last_pulled_at: stamp }]);
+  });
+});

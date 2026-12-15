@@ -448,8 +448,8 @@ export interface Dive {
  *
  * **`issuedOn` and `expiresOn` are `YYYY-MM-DD` calendar dates**, never timestamps — the
  * strings `domain/datetime.ts` owns (§4.1). Most cards never expire; §6 names the two kinds
- * that do, "(O₂, first aid)", which is why the column exists and why a null in it means "this
- * card does not expire" rather than "nobody has typed it yet".
+ * that do, "(O₂, first aid)". A null `expiresOn` is no date entered, nothing more: a card that does
+ * not expire says so in `neverExpires` (#144).
  */
 export interface Certification {
   id: string;
@@ -458,6 +458,8 @@ export interface Certification {
   cardNumber: string | null;
   issuedOn: string | null;
   expiresOn: string | null;
+  /** *Doesn't expire* (#144): a value the diver set, never true beside an `expiresOn`. */
+  neverExpires: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

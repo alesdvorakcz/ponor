@@ -25,6 +25,7 @@ const card = (over: Partial<Certification> = {}): Certification => ({
   cardNumber: null,
   issuedOn: null,
   expiresOn: null,
+  neverExpires: false,
   createdAt: '2026-08-16T00:00:00.000Z',
   updatedAt: '2026-08-16T00:00:00.000Z',
   deletedAt: null,

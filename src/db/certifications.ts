@@ -92,8 +92,8 @@ export type MutualCertification = Assert<
 const liveCertifications = liveRows(certifications);
 
 function toCertification(row: typeof certifications.$inferSelect): Certification {
-  // A plain widening, unlike `toDive`: every column here is `text` or the
-  // boolean flag, so there is no JSON blob to re-check `Array.isArray` on and no integer
+  // A plain widening, unlike `toDive`: every column here is `text` or one of the two
+  // booleans (`neverExpires`, `dirty`), so there is no JSON blob to re-check `Array.isArray` on and no integer
   // affinity to round. `MutualCertification` above is what makes it sound.
   return row;
 }
@@ -118,6 +118,22 @@ function withNormalisedDates<T extends object>(input: T): T {
   const out = { ...input } as Record<string, unknown>;
   if (out.issuedOn !== undefined) out.issuedOn = storedOptionalCalendarDate(out.issuedOn);
   if (out.expiresOn !== undefined) out.expiresOn = storedOptionalCalendarDate(out.expiresOn);
+  return out as T;
+}
+
+/**
+ * **A card never holds a date and *Doesn't expire* at once, and where both arrive the date wins**
+ * (#144) — the rule `push_changes` applies on the server, so a phone and the server cannot read one
+ * card two ways. Only what the write carries is looked at: a non-null `expiresOn` clears the flag,
+ * and a flag set with no `expiresOn` key empties the date. A key the write does not carry stays out,
+ * so a patch about something else touches neither.
+ *
+ * Applied after `withNormalisedDates`, so a blank date has already become the null it means.
+ */
+function withOneExpiry<T extends object>(input: T): T {
+  const out = { ...input } as Record<string, unknown>;
+  if (out.expiresOn !== undefined && out.expiresOn !== null) out.neverExpires = false;
+  else if (out.neverExpires === true && out.expiresOn === undefined) out.expiresOn = null;
   return out as T;
 }
 
@@ -157,7 +173,7 @@ export async function createCertification(
   const stamp = stampLocalWrite();
   const id = newId();
   const row = {
-    ...withNormalisedDates(withoutUndefinedFields(withoutImmutableFields(input))),
+    ...withOneExpiry(withNormalisedDates(withoutUndefinedFields(withoutImmutableFields(input)))),
     id,
     createdAt: stamp.updatedAt,
     ...stamp,
@@ -260,11 +276,12 @@ export async function updateCertification(
   const current = await getCertification(db, id);
   if (current === null) throw new Error(`updateCertification: certification not found: ${id}`);
 
-  const safe = withNormalisedDates(withoutUndefinedFields(named)) as Record<string, unknown>;
+  const safe = withOneExpiry(withNormalisedDates(withoutUndefinedFields(named))) as Record<string, unknown>;
   // Every field that would be written back exactly as it already stands is dropped, so what is
-  // left is the real edit or nothing at all. Compared with `!==` over `string | null` values,
-  // which is the whole domain of these five columns — there is no object here for identity to
-  // give the wrong answer about, which is why this needs nothing like `sameTanks`.
+  // left is the real edit or nothing at all. Compared with `!==` over `string | null` values and
+  // one boolean (#144's `neverExpires`), which is the whole domain of these six columns — there is
+  // no object here for identity to give the wrong answer about, which is why this needs nothing
+  // like `sameTanks`.
   const stored = current as unknown as Record<string, unknown>;
   const changes = Object.fromEntries(
     Object.entries(safe).filter(([key, value]) => value !== stored[key]),

@@ -270,6 +270,7 @@ const certification = (over: Partial<Certification> = {}): Certification => ({
   cardNumber: null,
   issuedOn: null,
   expiresOn: null,
+  neverExpires: false,
   createdAt: '2026-08-16T00:00:00.000Z',
   updatedAt: '2026-08-16T00:00:00.000Z',
   // Never written by the repository, so never flagged (§7.1) — `diveFixture`'s reasoning.
