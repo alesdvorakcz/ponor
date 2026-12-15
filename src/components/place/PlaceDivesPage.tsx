@@ -79,13 +79,12 @@ export function PlaceDivesPage({
   );
 }
 
-/** The way back from either page: *Back*, popping to where the page was opened from. */
+/** The way back from either page: *Back*, popping to where the page was opened from. The screen stands
+ * it in the column (`pageColumn`), where `pageColumnParity` can see it. */
 export function PlaceDivesBack({ styles, onPress }: { styles: Styles; onPress: () => void }) {
   return (
-    <View style={styles.pageColumn}>
-      <Pressable style={pressedStyle(styles, 'dim', styles.detailBack)} onPress={onPress} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
-        <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
-      </Pressable>
-    </View>
+    <Pressable style={pressedStyle(styles, 'dim', styles.detailBack)} onPress={onPress} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
+      <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
+    </Pressable>
   );
 }

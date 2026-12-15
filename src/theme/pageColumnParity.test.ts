@@ -20,6 +20,8 @@ const SCREENS = join(__dirname, '..', 'screens');
 /** Two screens read at another measure: the admin area has a layout of its own (#56), and a map takes the whole pane. */
 const OTHER_MEASURE = ['AdminScreen.tsx', 'MapScreen.tsx'];
 const FILES = readdirSync(SCREENS).filter((file) => /Screen\.tsx$/.test(file) && !OTHER_MEASURE.includes(file));
+/** A screen's page drawn by a component, read as a screen is: every dive at a site or with a centre (#166). */
+const PAGES = [join('..', 'components', 'place', 'PlaceDivesPage.tsx')];
 
 /** The styles that carry the column, asked of the sheet rather than written down here. */
 const COLUMNED = new Set(
@@ -142,13 +144,13 @@ const read = (name: string, source: string) => ts.createSourceFile(name, source,
 
 it('finds the screens and their roots', () => {
   expect(FILES.length).toBeGreaterThan(17);
-  for (const name of FILES) {
+  for (const name of [...FILES, ...PAGES]) {
     expect([name, roots(read(name, readFileSync(join(SCREENS, name), 'utf8'))).length > 0]).toEqual([name, true]);
   }
 });
 
 it('stands everything a screen draws in the column', () => {
-  const found = FILES.flatMap((name) => {
+  const found = [...FILES, ...PAGES].flatMap((name) => {
     const file = read(name, readFileSync(join(SCREENS, name), 'utf8'));
     return roots(file).flatMap((root) => strays(root, file));
   });

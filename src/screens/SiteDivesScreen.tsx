@@ -44,7 +44,11 @@ export default function SiteDivesScreen({ id: idProp }: { id?: string } = {}) {
   const { shapes } = useDiveSampleShapes();
 
   const back = () => leaveTo(id === undefined ? '/sites' : `/site/${id}`);
-  const backButton = <PlaceDivesBack styles={styles} onPress={back} />;
+  const backButton = (
+    <View style={styles.pageColumn}>
+      <PlaceDivesBack styles={styles} onPress={back} />
+    </View>
+  );
 
   const site = catalogue.sites.find((row) => row.id === id);
 

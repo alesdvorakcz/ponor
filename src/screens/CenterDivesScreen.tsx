@@ -41,7 +41,11 @@ export default function CenterDivesScreen({ id: idProp }: { id?: string } = {}) 
   // The rows' sparklines, read beside the dives and never blanking them (`DiveCenterScreen`'s reason).
   const { shapes } = useDiveSampleShapes();
 
-  const backButton = <PlaceDivesBack styles={styles} onPress={() => leaveTo(id === undefined ? '/centers' : `/center/${id}`)} />;
+  const backButton = (
+    <View style={styles.pageColumn}>
+      <PlaceDivesBack styles={styles} onPress={() => leaveTo(id === undefined ? '/centers' : `/center/${id}`)} />
+    </View>
+  );
   const center = catalogue.centers.find((row) => row.id === id);
 
   if (center === undefined) {
