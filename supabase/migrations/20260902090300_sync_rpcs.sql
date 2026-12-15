@@ -461,19 +461,24 @@ begin
       left join public.certifications as held on held.id = (pushed.value->>'id')::uuid
       cross join lateral jsonb_populate_record(null::public.certifications, coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged
   ),
+  -- `never_expires` (#144) is never true beside a date, and the date wins: a build from before #144
+  -- sends dates and no flag, so a date it writes onto a card that does not expire has to clear the
+  -- flag, and a push that leaves the flag out keeps the held one (the merge above).
   upserted as (
     insert into public.certifications as t (
-      id, user_id, agency, course, card_number, issued_on, expires_on,
+      id, user_id, agency, course, card_number, issued_on, expires_on, never_expires,
       created_at, updated_at, deleted_at
     )
     select
       incoming.id, v_uid, incoming.agency, incoming.course, incoming.card_number,
       incoming.issued_on, incoming.expires_on,
+      coalesce(incoming.never_expires, false) and incoming.expires_on is null,
       coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
     from incoming
     on conflict (id) do update set
       agency = excluded.agency, course = excluded.course, card_number = excluded.card_number,
       issued_on = excluded.issued_on, expires_on = excluded.expires_on,
+      never_expires = excluded.never_expires,
       updated_at = v_now, deleted_at = excluded.deleted_at
     returning t.*
   )
