@@ -2624,3 +2624,7 @@ around it. The checks answered as the section says.
 **#176's template, 2026-12-13.** Not a numbered run, because it is no SQL:
 [Applying #176](#applying-176-to-a-project-that-already-has-14s-mails)'s *Magic link* template, pasted by the
 owner after its PR merged, with the switch for the current password off. A reset on ponor.app then worked for him.
+
+**The twenty-first run, 2026-12-15 (#144).** [Applying #144](#applying-144-to-a-project-that-already-has-files-114),
+pasted by the owner before its PR merged: the `alter` and file 4 in one transaction, built from the PR's
+branch. The check answered as the section says: **boolean, NO, false, 0**.
