@@ -1186,6 +1186,81 @@ describe('a forgotten password', () => {
 });
 
 /**
+ * **A refusal is said once, and stays put** (#152, found by the owner on an iPhone: pressing with an
+ * empty row made the screen flicker). The note was cleared before each request and set again after
+ * it, and since it stands inside the field's card, the card shrank and grew on every press.
+ */
+describe('pressing again with the same refusal', () => {
+  const emptyEmail = async (_c: unknown, _m: unknown, credentials: Credentials): Promise<AuthOutcome> => {
+    const refusal = credentialRefusal(credentials);
+    return refusal === null ? { kind: 'signedIn', adopted: 0, replaced: null } : { kind: 'failed', message: refusal.message, field: refusal.field };
+  };
+
+  it('refuses an empty row of the pair on the spot: no request, no ring, nothing dimmed', async () => {
+    mockAuthenticate.mockImplementation(emptyEmail);
+    const t = await render(<AccountScreen />);
+
+    await pressControl(t, 'Sign in');
+    await pressControl(t, 'Sign in');
+
+    expect(mockAuthenticate).not.toHaveBeenCalled();
+    expect(textIn(t).filter((line) => line === emailRequired())).toHaveLength(1);
+    expect(findControl(t, 'Sign in')?.queryAll((n) => n.props?.testID === 'busy-ring')).toHaveLength(0);
+    expect(findControl(t, 'Create an account')?.props.accessibilityState).toEqual({ disabled: false, busy: false });
+  });
+
+  it('asks for the password the same way once the address is there', async () => {
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
+
+    await pressControl(t, 'Sign in');
+
+    expect(mockAuthenticate).not.toHaveBeenCalled();
+    expect(textIn(t)).toContain('Enter your password.');
+  });
+
+  it('keeps a reset’s refusal on screen while the next request is answered', async () => {
+    let settle: ((outcome: ResetOutcome) => void) | undefined;
+    mockRequestReset.mockImplementation(
+      () =>
+        new Promise<ResetOutcome>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Forgot password?');
+    await act(async () => settle?.({ kind: 'failed', message: emailRequired(), field: 'email' }));
+    expect(textIn(t)).toContain(emailRequired());
+
+    // Asked again: the day's mails are the server's to say (#14), so this one waits, and the sentence
+    // stands while it does rather than leaving and coming back.
+    await pressControl(t, 'Forgot password?');
+    expect(textIn(t)).toContain(emailRequired());
+    await act(async () => settle?.({ kind: 'failed', message: emailRequired(), field: 'email' }));
+    expect(textIn(t).filter((line) => line === emailRequired())).toHaveLength(1);
+  });
+
+  it('still clears the last refusal once the pair is worth sending', async () => {
+    const settle = (() => {
+      let done: ((outcome: AuthOutcome) => void) | undefined;
+      mockAuthenticate.mockImplementation(() => new Promise<AuthOutcome>((resolve) => (done = resolve)));
+      return (outcome: AuthOutcome) => done?.(outcome);
+    })();
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Sign in');
+    expect(textIn(t)).toContain(emailRequired());
+
+    await typeCredentials(t, 'ales@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    expect(mockAuthenticate).toHaveBeenCalledTimes(1);
+    expect(screenText(t)).not.toContain(emailRequired());
+    await act(async () => settle({ kind: 'failed', message: credentialsRejected() }));
+    expect(textIn(t)).toContain(credentialsRejected());
+  });
+});
+
+/**
  * **On a day whose mails are used up, New account says so in place of its form** (#14, the owner's
  * pick B): nobody fills in a form that cannot work.
  */

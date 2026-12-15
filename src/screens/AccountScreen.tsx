@@ -21,6 +21,7 @@ import { NewPasswordForm } from '../components/NewPasswordForm';
 import { NoNewAccounts } from '../components/NoNewAccounts';
 import {
   authenticate,
+  credentialRefusal,
   endSession,
   keptLogbookRefused,
   linkExpired,
@@ -474,12 +475,22 @@ export default function AccountScreen() {
 
   const submit = async () => {
     if (busyRef.current) return;
+    setRefusedPending(null);
+    forgetFailedLink();
+    // **A row this app asks for itself is asked for on the spot** (#152): `credentialRefusal`, the rule
+    // `authenticate` starts with, needs no server, so there is no ring for a wait that isn't one, and the
+    // note is replaced rather than cleared first. Cleared before an await, it left the field's card for
+    // a frame and came back, and the card shrank and grew on every press with a row still empty.
+    const refusal = credentialRefusal({ email, password });
+    if (refusal !== null) {
+      setNote({ message: refusal.message, field: refusal.field });
+      return;
+    }
     busyRef.current = true;
     setRunning('action');
     setSigningIn(true);
+    // The pair is on its way, so what was said about the last one goes; the ring says the rest.
     setNote(null);
-    setRefusedPending(null);
-    forgetFailedLink();
     try {
       await attempt(null);
     } finally {
@@ -567,15 +578,18 @@ export default function AccountScreen() {
     if (busyRef.current) return;
     busyRef.current = true;
     setRunning('forgot');
-    setNote(null);
     forgetFailedLink();
     const asked = Date.now();
     try {
+      // The note stands until the answer replaces it (#152). The day's mails are asked about before
+      // the address (#14), so even an empty row waits for the server here, and a note cleared first
+      // left the card and came back with the same words.
       const outcome = await requestPasswordReset(client, email);
       if (outcome.kind === 'failed') {
         setNote({ message: outcome.message, field: outcome.field ?? 'email' });
         return;
       }
+      setNote(null);
       setPassword('');
       setAskedAt(asked);
       setResetSentTo(outcome.email);
