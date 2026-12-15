@@ -4,6 +4,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { cleanup, fireEvent, render } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { StyleSheet } from 'react-native';
 
 import { dive } from '../../domain/diveFixture';
 import { type Dive } from '../../domain/types';
@@ -65,6 +66,14 @@ it('shows the two latest of three, and a row that opens all of them', async () =
   expect(r.queryByText('Site 2')).toBeNull();
   await fireEvent.press(r.getByText('All 3 dives here'));
   expect(router.push).toHaveBeenCalledWith('/site/s1/dives');
+});
+
+// #169: the dives stand against each other, each on its own hairline, on a site's page and a centre's.
+it('puts no gap between the dives', async () => {
+  const r = await show(log(3));
+  const style = StyleSheet.flatten(r.root?.props.style) as Record<string, unknown> | undefined;
+  expect(style?.gap).toBeUndefined();
+  expect(style?.rowGap).toBeUndefined();
 });
 
 it('opens a dive from its row', async () => {

@@ -379,7 +379,7 @@ it('opens a dive from its row', async () => {
  * and the Dives list. A `gap` in the page's content would fall between its sections and its dives: the
  * 20 that parts the groups of Settings and the form stood between these rows until #169.
  */
-it('puts no gap between the dives', async () => {
+it('stands the page’s parts in the column with no gap, its title on the screens’ line', async () => {
   mockUseDives.mockReturnValue(divesState([withPonorka(), withPonorka({ date: '2026-08-02' })]));
   const t = await show();
   const [list] = allNodes(t).filter((n) => n.props?.contentContainerStyle !== undefined);
@@ -442,7 +442,8 @@ it('names the centre and reports the logbook failure under it', async () => {
   const text = textIn(await show());
   expect(text).toContain('Ponorka');
   expect(text).toContain(logbookUnreadable());
-  // No summary: a figure over an unreadable logbook has nothing behind it.
+  // No summary line: its figures would add up a logbook that could not be read. The section keeps
+  // the rows it last read, under their count, as a site's page has done since #93.
   expect(text.join(' ')).not.toMatch(SUMMARY);
 });
 
