@@ -2453,6 +2453,10 @@ export const en = {
       nothingArrives:
         'Nothing arrives? The address may be wrong, or it may already have an account — try signing in.',
       backToSignIn: 'Back to sign in',
+      /** #152: the page *Forgot password?* opens, which says where the mail goes before it is sent. */
+      resetHeading: 'Reset password',
+      resetSub: 'We’ll email you a link to choose a new password. Open it on this phone.',
+      sendLink: 'Send link',
       noBackendRefused: 'This build’s Supabase settings were refused: {{cause}}',
       noBackendMissing:
         'This build has no backend, so there is nothing to sign in to. Missing: {{missing}}.',

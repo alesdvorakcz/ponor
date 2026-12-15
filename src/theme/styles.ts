@@ -6239,9 +6239,6 @@ function build(scheme: ColorScheme) {
       marginTop: 4,
     },
     accountForgotPill: actionPill,
-    // The pill and, while its mail is on its way, the ring beside it: the pill is too small to hold
-    // the ring before its word as a button does (#151).
-    accountForgotRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     accountForgotLabel: actionPillLabel,
     // The form's footer holds the primary and the outlined mode switch under it; the gap is
     // what keeps two bordered-and-filled boxes from reading as one. Composed over `formFooter`.

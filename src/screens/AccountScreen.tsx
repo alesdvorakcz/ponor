@@ -13,14 +13,15 @@ import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-conte
 import { AccountHead, ReadRow } from '../components/AccountParts';
 import { ActionButton } from '../components/ActionButton';
 import { ActLabel } from '../components/ActLabel';
-import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
+import { FormField } from '../components/FormField';
 import { FormPage } from '../components/FormPage';
 import { WalkField } from '../components/WalkField';
 import { NewPasswordForm } from '../components/NewPasswordForm';
 import { NoNewAccounts } from '../components/NoNewAccounts';
 import {
   authenticate,
+  credentialRefusal,
   endSession,
   keptLogbookRefused,
   linkExpired,
@@ -31,6 +32,7 @@ import {
 } from '../cloud/auth';
 import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { localLogbook } from '../cloud/localLogbook';
+import { adoptionSentence, leaveSignInNotice, replacedSentence } from '../cloud/signInNotice';
 import { cloud } from '../cloud/supabase';
 import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -44,6 +46,7 @@ import { confirmDestructive } from '../platform/confirmDestructive';
 import { useLinkFailedSince } from '../platform/linkTab';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
+import { useBackPress } from '../hooks/useDismiss';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { pressedStyle } from '../theme/pressed';
@@ -126,32 +129,6 @@ function otherMode(mode: AuthMode): AuthMode {
 }
 
 /**
- * §7.4's adoption sentence, or `null` when there is nothing to say.
- *
- * "The app **states what it did** afterwards rather than asking first: a prompt at sign-in is
- * a wall in front of the one flow §1 promises is optional, and the answer it collects is one
- * the diver can give better by looking at the list." So this is a statement, in the past
- * tense, with no control attached and nothing to dismiss — §7.4's own example wording, which
- * is where the shape of the sentence comes from.
- *
- * **Zero returns `null` rather than a sentence.** "0 dives from this phone were added to your
- * logbook" is a true sentence about nothing, and a diver signing in on a fresh phone has no
- * use for it. It is also what an adoption that could not run reports (`AuthOutcome.adopted`),
- * so silence is the honest answer in both cases.
- *
- * Exported so its own test reads the string the diver reads. The plural is spelled out rather
- * than bolted on with an `s`, because the verb moves too and "1 dives ... were added" is the
- * kind of sentence that makes an app look unfinished.
- */
-export function adoptionSentence(count: number): string | null {
-  if (count <= 0) return null;
-  // i18next picks the form, so nothing here compares a count with 1: English moves its verb
-  // (*was* / *were*) and Czech moves the participle with the noun as well (*byl přidán* ·
-  // *byly přidány* · *bylo přidáno*), which is four branches rather than two.
-  return t('account.adopted', { count });
-}
-
-/**
  * What the diver reads before the one destructive action in v1 (§7.4), and it is written to be
  * read rather than dismissed.
  *
@@ -178,15 +155,6 @@ export function keptLogbookLine(owner: LogbookOwner | null, pending: number): st
   return pending > 0
     ? t('account.keptLogbookUnsent', { count: pending, account: owner.email })
     : t('account.keptLogbook', { account: owner.email });
-}
-
-/** Said once signed in, where the adoption count stands, when another account's logbook was
- * erased to make room (#115) — what was done, in the past tense, with nothing to dismiss. */
-export function replacedSentence(previous: LogbookOwner | null): string | null {
-  if (previous === null) return null;
-  return previous.email === null
-    ? t('account.replacedLogbookUnnamed')
-    : t('account.replacedLogbook', { account: previous.email });
 }
 
 /** The way out's dialog (#115): what would be lost, then where the rest is. */
@@ -338,13 +306,9 @@ export default function AccountScreen() {
   // The address a confirmation mail went to, and the whole of state 4. Non-null only between a
   // successful sign-up and the diver leaving or going back to the form.
   const [confirmationSentTo, setConfirmationSentTo] = useState<string | null>(null);
-  // §7.4's count, kept so the sentence survives the re-render that the arriving session causes:
-  // the sign-in that produced the number is what switches this screen to state 5, so a number
-  // held anywhere less durable than state would be gone before it was drawn.
-  const [adopted, setAdopted] = useState(0);
-  // Whose logbook was erased to make room for this sign-in (#115), for the sentence beside the
-  // count — kept in state for the count's own reason.
-  const [replaced, setReplaced] = useState<LogbookOwner | null>(null);
+  // True while *Reset password* stands in the form's place (#152, pick 1 A on the board b152): the
+  // address the mail goes to, said and put right before anything is sent.
+  const [resetPage, setResetPage] = useState(false);
   // Non-null while the last attempt was refused over another account's unsent rows (#115): the
   // way out stands under the card until the diver types, tries again, or takes it.
   const [refusedPending, setRefusedPending] = useState<number | null>(null);
@@ -409,6 +373,15 @@ export default function AccountScreen() {
     mode,
     typedHere,
   });
+  // A mail's link answered while *Reset password* stood: what it says is over the form, or it signed in.
+  if (mailAnswered && resetPage) setResetPage(false);
+  // ‹ Back on *Reset password* is the sign-in form again, with what was typed in it, and so is
+  // Android's Back: the page is this screen's own state, which the router knows nothing of.
+  const closeReset = () => {
+    setResetPage(false);
+    setNote(null);
+  };
+  useBackPress(resetPage, closeReset);
 
   if (!cloud.configured) {
     return (
@@ -443,51 +416,68 @@ export default function AccountScreen() {
    * One attempt with what is in the fields. `removed` is whose logbook the way out has just erased
    * (#115), said once signed in as `replaced` is. `as` is the mode the attempt is made in — the
    * form's, except for the way out, which always signs in: a refused sign-up made the account.
+   *
+   * **True when it signed in, and the page is on its way out** (#152, pick 2 A on the board b152): a
+   * sign-in that works lands back where the page was opened from, and what it did waits on the Dives
+   * list (`cloud/signInNotice.ts`). The caller keeps the form and its ring as the page goes, rather
+   * than *Signed in as* flashing up on its way out.
    */
-  const attempt = async (removed: LogbookOwner | null, as: AuthMode = mode) => {
+  const attempt = async (removed: LogbookOwner | null, as: AuthMode = mode): Promise<boolean> => {
     const asked = Date.now();
     const outcome = await authenticate(client, as, { email, password }, localLogbook);
     if (outcome.kind === 'failed') {
       setNote({ message: outcome.message, field: outcome.field });
-      return;
+      return false;
     }
     if (outcome.kind === 'refused') {
       // Under the password row, where the server's refusals land: it is about the pair. The
       // fields are kept, so the way out can sign in with them once it has erased the logbook.
       setNote({ message: outcome.message });
       setRefusedPending(outcome.pending);
-      return;
+      return false;
     }
-    // Both successes end the diver's typing, so the secret goes. It is cleared here rather
-    // than on unmount because this screen does not unmount on success — the session arrives
-    // through `useAuthSession` and re-renders this same component into state 5, with whatever
-    // is in this variable still in it.
+    // Both successes end the diver's typing, so the secret goes, now rather than when the page
+    // unmounts: a sign-up that sent a confirmation stays here.
     setPassword('');
     if (outcome.kind === 'confirmationSent') {
       setAskedAt(asked);
       setConfirmationSentTo(outcome.email);
-      return;
+      return false;
     }
-    setAdopted(outcome.adopted);
-    setReplaced(outcome.replaced ?? removed);
+    leaveSignInNotice({ adopted: outcome.adopted, replaced: outcome.replaced ?? removed });
+    backToSettings();
+    return true;
   };
 
   const submit = async () => {
     if (busyRef.current) return;
+    setRefusedPending(null);
+    forgetFailedLink();
+    // **A row this app asks for itself is asked for on the spot** (#152): `credentialRefusal`, the rule
+    // `authenticate` starts with, needs no server, so there is no ring for a wait that isn't one, and the
+    // note is replaced rather than cleared first. Cleared before an await, it left the field's card for
+    // a frame and came back, and the card shrank and grew on every press with a row still empty.
+    const refusal = credentialRefusal({ email, password });
+    if (refusal !== null) {
+      setNote({ message: refusal.message, field: refusal.field });
+      return;
+    }
     busyRef.current = true;
     setRunning('action');
     setSigningIn(true);
+    // The pair is on its way, so what was said about the last one goes; the ring says the rest.
     setNote(null);
-    setRefusedPending(null);
-    forgetFailedLink();
+    let left = false;
     try {
-      await attempt(null);
+      left = await attempt(null);
     } finally {
-      // Released on both paths, so a failed attempt leaves a control the diver can press again
-      // rather than one that silently stopped working.
-      busyRef.current = false;
-      setRunning(null);
-      setSigningIn(false);
+      // Released on every path but the page leaving, so a failed attempt leaves a control the diver
+      // can press again rather than one that silently stopped working.
+      if (!left) {
+        busyRef.current = false;
+        setRunning(null);
+        setSigningIn(false);
+      }
     }
   };
 
@@ -516,6 +506,7 @@ export default function AccountScreen() {
     const previous = owner;
     // Read before `forgetFailedLink` clears it below.
     const refusedLink = link.kind === 'refused' ? link : null;
+    let left = false;
     try {
       try {
         await localLogbook.erase();
@@ -528,16 +519,19 @@ export default function AccountScreen() {
       forgetFailedLink();
       setMode('signIn');
       if (email.trim() !== '' && password !== '') {
-        await attempt(previous, 'signIn');
+        // Lands like any other sign-in (#152).
+        left = await attempt(previous, 'signIn');
       } else if (refusedLink !== null) {
         if (refusedLink.email !== null) setEmail(refusedLink.email);
         if (refusedLink.recovery) setAuthLinkState({ kind: 'failed', message: linkExpired() });
       }
       void syncEngine.request();
     } finally {
-      busyRef.current = false;
-      setRunning(null);
-      setSigningIn(false);
+      if (!left) {
+        busyRef.current = false;
+        setRunning(null);
+        setSigningIn(false);
+      }
     }
   };
 
@@ -558,31 +552,48 @@ export default function AccountScreen() {
   /**
    * **The way back from a forgotten password** (2026-11-14). Sends the reset mail to whatever is
    * in the address row — the diver has usually just typed it and been told the password is
-   * wrong — and switches to the reset's own "check your email" state. A refusal is about the
-   * address, so it lands under the address row — except the two no address would change, the day's
-   * mails used up and a mail the server could not send (#14), which name the pair themselves and
-   * stand under it.
+   * wrong — and switches to the reset's own "check your email" state.
+   *
+   * **Only from *Reset password*, and only when *Send link* is pressed** (#152, pick 1 A on the board
+   * b152): *Forgot password?* used to send at once, so a typo in the address showed only as a mail that
+   * never came. The page has the one row, so every refusal stands under it, the two no address would
+   * change (#14) as well.
    */
   const forgotPassword = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
     setRunning('forgot');
-    setNote(null);
     forgetFailedLink();
     const asked = Date.now();
     try {
+      // The note stands until the answer replaces it (#152). The day's mails are asked about before
+      // the address (#14), so even an empty row waits for the server here, and a note cleared first
+      // left the card and came back with the same words.
       const outcome = await requestPasswordReset(client, email);
       if (outcome.kind === 'failed') {
         setNote({ message: outcome.message, field: outcome.field ?? 'email' });
         return;
       }
+      setNote(null);
       setPassword('');
       setAskedAt(asked);
+      setResetPage(false);
       setResetSentTo(outcome.email);
     } finally {
       busyRef.current = false;
       setRunning(null);
     }
+  };
+
+  // *Forgot password?* (#152): the page that asks, with the form's address in its row. What was said
+  // about the pair goes, and the way out goes with it, as on a switch of mode: neither is about the
+  // reset. A failed link's sentence goes too, since this is the diver asking for a new one.
+  const openReset = () => {
+    if (busyRef.current) return;
+    setNote(null);
+    setRefusedPending(null);
+    forgetFailedLink();
+    setResetPage(true);
   };
 
   const runSignOut = async () => {
@@ -669,11 +680,11 @@ export default function AccountScreen() {
     // rather than drawing a dash for a figure with nothing behind it. The way out of the
     // account stands either way, which is the half that matters.
     const address = session.user.email ?? null;
-    // A sign-in made by a mail link reports its own count (cloud/authLinkState.ts); one made by
-    // the form reports `adopted`. Never both: a link that signs in replaces whatever the form did.
-    const adoption = adoptionSentence(link.kind === 'signedIn' ? link.adopted : adopted);
+    // What a sign-in made by a mail link did (cloud/authLinkState.ts). One made by the form has left
+    // the page by now and says it on the Dives list (#152, `cloud/signInNotice.ts`).
+    const adoption = adoptionSentence(link.kind === 'signedIn' ? link.adopted : 0);
     const linkReplaced = link.kind === 'replaced' ? link.previous : link.kind === 'passwordChanged' ? link.replaced : undefined;
-    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : (linkReplaced ?? replaced));
+    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : (linkReplaced ?? null));
     // What a mail link just did, said once on arrival: the address is confirmed, or the new
     // password is saved. Statements, like §7.4's — nothing to dismiss.
     const linkNews =
@@ -792,6 +803,58 @@ export default function AccountScreen() {
           setNote(null);
         }}
       />
+    );
+  }
+
+  if (resetPage) {
+    // **Reset password** (#152, pick 1 A on the board b152): what the mail does, the address it goes to
+    // — held over from the form, and put right here — and *Send link*, where *Sign in* stands. The
+    // head does not fold: with no perks under it, the row and the button have the room.
+    return (
+      <FormPage
+        scheme={scheme}
+        top={<BackControl styles={styles} onPress={closeReset} />}
+        scrollStyle={styles.settingsScroll}
+        contentStyle={styles.formScrollContent}
+        footerStyle={styles.accountFooter}
+        footer={
+          <ActionButton
+            kind="primary"
+            label={t('account.sendLink')}
+            onPress={() => void forgotPassword()}
+            running={running === 'forgot'}
+            busy={busy}
+          />
+        }
+      >
+        <AccountHead styles={styles} scheme={scheme} title={t('account.resetHeading')} sub={t('account.resetSub')} />
+        <View style={styles.accountBody}>
+          <View style={styles.accountFieldCard}>
+            <FormField
+              grouped
+              label={t('account.email')}
+              emptyWord={null}
+              value={email}
+              onChange={(text) => {
+                setNote(null);
+                setTypedHere(true);
+                setEmail(text);
+              }}
+              scheme={scheme}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="username"
+              autoComplete="email"
+              returnKeyType="go"
+              onSubmitEditing={() => void forgotPassword()}
+            />
+            {/* The page's one row, so every refusal stands under it: the address's own, and the two
+                no address would change (#14). */}
+            <FieldNote grouped message={note?.message} scheme={scheme} />
+          </View>
+        </View>
+      </FormPage>
     );
   }
 
@@ -955,22 +1018,20 @@ export default function AccountScreen() {
               password to forget. **§0.6's quiet pill since issue #24**: as a muted label it
               read as a third row, and a control has to look like one. Left-aligned on the
               content column, §0.6's rule for a control inside a left-aligned block. */}
+          {/* It sends nothing itself since #152: it opens *Reset password*, where the address is said
+              before *Send link* sends, and the ring turns on that button. */}
           {mode === 'signIn' && (
             <Pressable
-              style={waitingIf(styles, styles.accountForgot, busy && running !== 'forgot')}
-              onPress={() => void forgotPassword()}
+              style={waitingIf(styles, styles.accountForgot, busy)}
+              onPress={openReset}
               disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={t('account.forgotPassword')}
-              accessibilityState={{ disabled: busy, busy: running === 'forgot' }}
+              accessibilityState={{ disabled: busy }}
             >
               {(state) => (
-                // The pill is too small to hold the ring, so it turns beside it (#151).
-                <View style={styles.accountForgotRow}>
-                  <View style={pressedStyle(styles, 'pill', styles.accountForgotPill)(state)}>
-                    <Text style={styles.accountForgotLabel}>{t('account.forgotPassword')}</Text>
-                  </View>
-                  {running === 'forgot' && <BusyRing size={18} />}
+                <View style={pressedStyle(styles, 'pill', styles.accountForgotPill)(state)}>
+                  <Text style={styles.accountForgotLabel}>{t('account.forgotPassword')}</Text>
                 </View>
               )}
             </Pressable>
@@ -1004,11 +1065,11 @@ export default function AccountScreen() {
  * list or to Settings, whichever opened it — or, for a cold deep link with no history, replaces
  * to Settings, where the account row lives.
  */
-function BackControl({ styles }: { styles: Styles }) {
+function BackControl({ styles, onPress = backToSettings }: { styles: Styles; onPress?: () => void }) {
   return (
     <Pressable
       style={pressedStyle(styles, 'dim', styles.formBack)}
-      onPress={backToSettings}
+      onPress={onPress}
       accessibilityRole="button"
       // Says what leaving does, and deliberately free of the words that name this screen's own
       // controls, so it can never be mistaken — by a screen reader or by a test query — for

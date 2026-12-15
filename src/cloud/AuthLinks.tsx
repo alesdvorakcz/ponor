@@ -7,6 +7,7 @@ import { completeAuthLink, isAuthLink } from './auth';
 import { endSignInNews, setAuthLinkState } from './authLinkState';
 import { linkPage } from './linkPage';
 import { localLogbook } from './localLogbook';
+import { dismissSignInNotice } from './signInNotice';
 import { cloud } from './supabase';
 import { useAuthSession } from './useAuthSession';
 
@@ -38,7 +39,10 @@ export function AuthLinks() {
   const { session, resolved } = useAuthSession();
   const signedOut = resolved && session === null;
   useEffect(() => {
-    if (signedOut) endSignInNews();
+    if (!signedOut) return;
+    endSignInNews();
+    // And what the form's sign-in left on the Dives list (#152): it was about this session.
+    dismissSignInNotice();
   }, [signedOut]);
 
   useEffect(() => {

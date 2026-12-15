@@ -8,13 +8,14 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Alert, StyleSheet, TextInput } from 'react-native';
+import { Alert, BackHandler, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
   authenticate,
   credentialRefusal,
   credentialsRejected,
+  emailMalformed,
   emailRequired,
   endSession,
   mailsUsedUp,
@@ -40,7 +41,8 @@ import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { makeStyles } from '../theme/styles';
 import { walkedFields } from '../testing/walkFields';
-import AccountScreen, { adoptionSentence, signOutBody, signOutTitle } from './AccountScreen';
+import { adoptionSentence, dismissSignInNotice, signInNotice, signInNoticeLines } from '../cloud/signInNotice';
+import AccountScreen, { signOutBody, signOutTitle } from './AccountScreen';
 
 /**
  * **No real sign-in has ever been performed from this tree.** There are no credentials for the
@@ -141,6 +143,7 @@ beforeEach(() => {
   mockErase.mockImplementation(async () => undefined);
   mockSyncRequest.mockClear();
   setAuthLinkState({ kind: 'idle' });
+  dismissSignInNotice();
 });
 
 afterEach(() => {
@@ -194,6 +197,12 @@ function findField(t: RenderResult, label: string) {
 async function typeCredentials(t: RenderResult, email: string, password: string) {
   await fireEvent.changeText(findField(t, 'Email'), email);
   await fireEvent.changeText(findField(t, 'Password'), password);
+}
+
+/** *Forgot password?*, then *Send link* on the page it opens (#152): what used to be one press. */
+async function askForReset(t: RenderResult) {
+  await pressControl(t, 'Forgot password?');
+  await pressControl(t, 'Send link');
 }
 
 /** The buttons the platform Alert was actually asked to show — the third argument of the one
@@ -669,34 +678,54 @@ describe('signed in', () => {
   });
 
   /**
-   * §7.4's adoption message end to end: the sign-in that produced the count is what switches
-   * this screen into the signed-in state, so the number has to survive that re-render.
+   * **A sign-in that works closes the page** (#152, the owner's pick A on the board b152): back where
+   * it was opened from. The form stays as the page goes, ring and all, so *Signed in as* never flashes
+   * up on the way out.
    */
-  it('states what the sign-in did with this phone’s dives, afterwards and without blocking', async () => {
+  it('closes the page once a sign-in works, the form going with it', async () => {
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'ales@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    expect(router.back).toHaveBeenCalledTimes(1);
+    // The session arrives through `useAuthSession`, exactly as it does in the app.
+    stubSession({ session: SESSION });
+    await t.rerender(<AccountScreen />);
+    expect(screenText(t)).not.toContain('Signed in as');
+    expect(findControl(t, 'Sign in')?.queryAll((n) => n.props?.testID === 'busy-ring')).toHaveLength(1);
+  });
+
+  it('stays, and says why, when the sign-in did not work', async () => {
+    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'failed', message: credentialsRejected() }));
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'ales@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    expect(router.back).not.toHaveBeenCalled();
+    expect(textIn(t)).toContain(credentialsRejected());
+  });
+
+  /** §7.4's adoption message, which the page that closed can no longer say: the Dives list does. */
+  it('leaves what the sign-in did with this phone’s dives for the Dives list, without blocking', async () => {
     mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 4, replaced: null }));
     const t = await render(<AccountScreen />);
     await typeCredentials(t, 'ales@example.com', 'hunter2');
     await pressControl(t, 'Sign in');
 
-    // The session arrives through `useAuthSession`, exactly as it does in the app.
-    stubSession({ session: SESSION });
-    await t.rerender(<AccountScreen />);
-
-    expect(textIn(t)).toContain('4 dives from this phone were added to your logbook.');
+    expect(signInNotice()).toEqual({ adopted: 4, replaced: null });
+    expect(signInNoticeLines(signInNotice()!)).toEqual(['4 dives from this phone were added to your logbook.']);
     // A statement, not a dialog (§7.4).
     expect(alertSpy).not.toHaveBeenCalled();
-    expect(buttonLabels(t)).toEqual(['Go back', 'Sign out']);
   });
 
-  it('says nothing about adoption when there was nothing to adopt', async () => {
+  it('leaves nothing when there was nothing to adopt', async () => {
     mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0, replaced: null }));
     const t = await render(<AccountScreen />);
     await typeCredentials(t, 'ales@example.com', 'hunter2');
     await pressControl(t, 'Sign in');
-    stubSession({ session: SESSION });
-    await t.rerender(<AccountScreen />);
 
-    expect(screenText(t)).not.toContain('added to your logbook');
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(signInNotice()).toBeNull();
   });
 
   /**
@@ -1143,11 +1172,28 @@ describe('with the keyboard up', () => {
   });
 });
 
+/**
+ * **The reset mail has a page of its own** (#152, the owner's pick A on the board b152). *Forgot
+ * password?* used to send at once, to whatever the row held, so a typo showed only as a mail that never
+ * came.
+ */
 describe('a forgotten password', () => {
-  it('sends the reset mail to the address in the email row, and says where it went', async () => {
+  it('opens *Reset password* with the form’s address in its row, and sends nothing yet', async () => {
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
+    await pressControl(t, 'Forgot password?');
+
+    expect(mockRequestReset).not.toHaveBeenCalled();
+    expect(textIn(t)).toContain('Reset password');
+    expect(screenText(t)).toContain('We’ll email you a link to choose a new password. Open it on this phone.');
+    expect(findField(t, 'Email').props.value).toBe('ales@example.com');
+    expect(buttonLabels(t)).toEqual(['Go back', 'Send link']);
+  });
+
+  it('sends the reset mail to the address in its row on *Send link*, and says where it went', async () => {
     const t = await render(<AccountScreen />);
     await fireEvent.changeText(findField(t, 'Email'), ' ales@example.com ');
-    await pressControl(t, 'Forgot password?');
+    await askForReset(t);
 
     expect(mockRequestReset).toHaveBeenCalledWith(CLIENT, ' ales@example.com ');
     expect(screenText(t)).toContain('Check your email');
@@ -1157,31 +1203,156 @@ describe('a forgotten password', () => {
     expect(screenText(t)).toContain('If that address has an account');
   });
 
-  it('puts a refusal about the address under the email row', async () => {
-    mockRequestReset.mockImplementation(async (): Promise<ResetOutcome> => ({ kind: 'failed', message: emailRequired(), field: 'email' }));
+  it('lets the address be put right before the mail goes, and sends from the return key too', async () => {
     const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@exmaple.com');
     await pressControl(t, 'Forgot password?');
-    expect(screenText(t)).toContain(emailRequired());
-    expect(screenText(t)).not.toContain('Check your email');
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
+
+    const row = findField(t, 'Email');
+    expect(row.props.returnKeyType).toBe('go');
+    await act(() => row.props.onSubmitEditing());
+
+    expect(mockRequestReset).toHaveBeenCalledWith(CLIENT, 'ales@example.com');
   });
 
-  // #14: today's limit and a mail that failed are about neither row, so they stand where everything
-  // the server says does, under the second one.
-  it('puts a refusal that no address would change under the pair', async () => {
-    const asked = mailsUsedUp('reset');
-    mockRequestReset.mockImplementation(async (): Promise<ResetOutcome> => ({ kind: 'failed', message: asked, field: 'password' }));
+  // The page has one row, so the two refusals no address would change (#14) stand under it as well.
+  it.each([
+    ['about the address', emailRequired(), 'email'],
+    ['no address would change', mailsUsedUp('reset'), 'password'],
+  ] as const)('says a refusal %s under its one row, and stays', async (_why, message, field) => {
+    mockRequestReset.mockImplementation(async (): Promise<ResetOutcome> => ({ kind: 'failed', message, field }));
     const t = await render(<AccountScreen />);
-    await pressControl(t, 'Forgot password?');
+    await askForReset(t);
+
     const said = screenText(t);
-    expect(said.indexOf(asked)).toBeGreaterThan(said.indexOf('Password'));
+    expect(said.indexOf(message)).toBeGreaterThan(said.indexOf('Email'));
+    expect(said).not.toContain('Check your email');
+    expect(buttonLabels(t)).toEqual(['Go back', 'Send link']);
   });
 
-  it('offers the way back to the form', async () => {
+  it('goes back to the form on *‹ Back*, with what was typed in it, and leaves nothing said', async () => {
+    mockRequestReset.mockImplementation(async (): Promise<ResetOutcome> => ({ kind: 'failed', message: emailMalformed(), field: 'email' }));
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'ales@', 'hunter2');
+    await askForReset(t);
+    expect(textIn(t)).toContain(emailMalformed());
+
+    await pressControl(t, 'Go back');
+
+    expect(router.back).not.toHaveBeenCalled();
+    expect(findField(t, 'Email').props.value).toBe('ales@');
+    expect(findField(t, 'Password').props.value).toBe('hunter2');
+    expect(screenText(t)).not.toContain(emailMalformed());
+    expect(buttonLabels(t)).toEqual(['Go back', 'Forgot password?', 'Sign in', 'Create an account']);
+  });
+
+  // The page is the screen's own state, which the router knows nothing of: Android's Back would have
+  // left the account page from under it.
+  it('goes back to the form on Android’s Back too, and only while the page is up', async () => {
+    const held: (() => boolean)[] = [];
+    const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+      held.push(handler as () => boolean);
+      return { remove: () => held.splice(held.indexOf(handler as () => boolean), 1) } as never;
+    });
+    try {
+      const t = await render(<AccountScreen />);
+      expect(held).toHaveLength(0);
+      await pressControl(t, 'Forgot password?');
+      expect(held).toHaveLength(1);
+
+      await act(async () => {
+        expect(held[0]?.()).toBe(true);
+      });
+
+      expect(buttonLabels(t)).toContain('Sign in');
+      expect(held).toHaveLength(0);
+    } finally {
+      listen.mockRestore();
+    }
+  });
+
+  it('offers the way back to the form once the mail has gone', async () => {
     const t = await render(<AccountScreen />);
     await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
-    await pressControl(t, 'Forgot password?');
+    await askForReset(t);
     await pressControl(t, 'Back to sign in');
     expect(findField(t, 'Password')).toBeDefined();
+  });
+});
+
+/**
+ * **A refusal is said once, and stays put** (#152, found by the owner on an iPhone: pressing with an
+ * empty row made the screen flicker). The note was cleared before each request and set again after
+ * it, and since it stands inside the field's card, the card shrank and grew on every press.
+ */
+describe('pressing again with the same refusal', () => {
+  const emptyEmail = async (_c: unknown, _m: unknown, credentials: Credentials): Promise<AuthOutcome> => {
+    const refusal = credentialRefusal(credentials);
+    return refusal === null ? { kind: 'signedIn', adopted: 0, replaced: null } : { kind: 'failed', message: refusal.message, field: refusal.field };
+  };
+
+  it('refuses an empty row of the pair on the spot: no request, no ring, nothing dimmed', async () => {
+    mockAuthenticate.mockImplementation(emptyEmail);
+    const t = await render(<AccountScreen />);
+
+    await pressControl(t, 'Sign in');
+    await pressControl(t, 'Sign in');
+
+    expect(mockAuthenticate).not.toHaveBeenCalled();
+    expect(textIn(t).filter((line) => line === emailRequired())).toHaveLength(1);
+    expect(findControl(t, 'Sign in')?.queryAll((n) => n.props?.testID === 'busy-ring')).toHaveLength(0);
+    expect(findControl(t, 'Create an account')?.props.accessibilityState).toEqual({ disabled: false, busy: false });
+  });
+
+  it('asks for the password the same way once the address is there', async () => {
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
+
+    await pressControl(t, 'Sign in');
+
+    expect(mockAuthenticate).not.toHaveBeenCalled();
+    expect(textIn(t)).toContain('Enter your password.');
+  });
+
+  it('keeps a reset’s refusal on screen while the next request is answered', async () => {
+    let settle: ((outcome: ResetOutcome) => void) | undefined;
+    mockRequestReset.mockImplementation(
+      () =>
+        new Promise<ResetOutcome>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    const t = await render(<AccountScreen />);
+    await askForReset(t);
+    await act(async () => settle?.({ kind: 'failed', message: emailRequired(), field: 'email' }));
+    expect(textIn(t)).toContain(emailRequired());
+
+    // Asked again: the day's mails are the server's to say (#14), so this one waits, and the sentence
+    // stands while it does rather than leaving and coming back.
+    await pressControl(t, 'Send link');
+    expect(textIn(t)).toContain(emailRequired());
+    await act(async () => settle?.({ kind: 'failed', message: emailRequired(), field: 'email' }));
+    expect(textIn(t).filter((line) => line === emailRequired())).toHaveLength(1);
+  });
+
+  it('still clears the last refusal once the pair is worth sending', async () => {
+    const settle = (() => {
+      let done: ((outcome: AuthOutcome) => void) | undefined;
+      mockAuthenticate.mockImplementation(() => new Promise<AuthOutcome>((resolve) => (done = resolve)));
+      return (outcome: AuthOutcome) => done?.(outcome);
+    })();
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Sign in');
+    expect(textIn(t)).toContain(emailRequired());
+
+    await typeCredentials(t, 'ales@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    expect(mockAuthenticate).toHaveBeenCalledTimes(1);
+    expect(screenText(t)).not.toContain(emailRequired());
+    await act(async () => settle({ kind: 'failed', message: credentialsRejected() }));
+    expect(textIn(t)).toContain(credentialsRejected());
   });
 });
 
@@ -1331,7 +1502,9 @@ describe('an act on its way (#151)', () => {
     expect(dimmed(t, 'Forgot password?')).toBe(false);
   });
 
-  it('turns the ring beside *Forgot password?* while the mail is on its way, and dims the buttons', async () => {
+  // Since #152 *Forgot password?* sends nothing itself: the ring turns in *Send link*, a button that holds
+  // it before its word, on the page that asks.
+  it('turns the ring in *Send link* while the mail is on its way', async () => {
     let settle: ((outcome: ResetOutcome) => void) | undefined;
     mockRequestReset.mockImplementation(
       () =>
@@ -1341,14 +1514,15 @@ describe('an act on its way (#151)', () => {
     );
     const t = await render(<AccountScreen />);
     await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
-
     await pressControl(t, 'Forgot password?');
+    expect(ringsIn(findControl(t, 'Send link'))).toBe(0);
 
-    expect(ringsIn(findControl(t, 'Forgot password?'))).toBe(1);
-    expect(ringsIn(findControl(t, 'Sign in'))).toBe(0);
-    expect(dimmed(t, 'Forgot password?')).toBe(false);
-    expect(dimmed(t, 'Sign in')).toBe(true);
-    expect(dimmed(t, 'Create an account')).toBe(true);
+    await pressControl(t, 'Send link');
+
+    expect(ringsIn(findControl(t, 'Send link'))).toBe(1);
+    expect(textIn(t)).toContain('Send link');
+    expect(dimmed(t, 'Send link')).toBe(false);
+    expect(findControl(t, 'Send link')?.props.accessibilityState).toEqual({ disabled: true, busy: true });
 
     await act(async () => {
       settle?.({ kind: 'resetSent', email: 'ales@example.com' });
@@ -1431,7 +1605,8 @@ describe('a link from one of the mails', () => {
     if (act_ === 'Create account') await pressControl(t, 'Create an account');
     await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
     if (act_ === 'Create account') await fireEvent.changeText(findField(t, 'Password'), 'correct horse');
-    await pressControl(t, act_);
+    if (act_ === 'Forgot password?') await askForReset(t);
+    else await pressControl(t, act_);
     expect(screenText(t)).toContain('Check your email');
     await act(async () => setAuthLinkState({ kind: 'working' }));
     await act(async () => setAuthLinkState(failed));
@@ -1455,7 +1630,7 @@ describe('a link from one of the mails', () => {
     const t = await render(<AccountScreen />);
     expect(failedSince).toHaveBeenLastCalledWith(null);
     await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
-    await pressControl(t, 'Forgot password?');
+    await askForReset(t);
     expect(screenText(t)).toContain('Check your email');
     // Since before the mail was asked for: it can be read before the answer is.
     expect(failedSince.mock.lastCall[0]).toBeGreaterThanOrEqual(before);
@@ -1471,7 +1646,7 @@ describe('a link from one of the mails', () => {
   it('does not go back to *Check your email* when the diver the link signed in signs out', async () => {
     const t = await render(<AccountScreen />);
     await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
-    await pressControl(t, 'Forgot password?');
+    await askForReset(t);
     expect(screenText(t)).toContain('Check your email');
     stubSession({ session: SESSION });
     await act(async () => setAuthLinkState({ kind: 'signedIn', adopted: 0, replaced: null }));
@@ -1739,7 +1914,7 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     expect(mockErase).not.toHaveBeenCalled();
   });
 
-  it('erases once confirmed, signs in with what is in the fields, and says whose logbook went', async () => {
+  it('erases once confirmed, signs in with what is in the fields, and leaves whose logbook went for the Dives list', async () => {
     mockLogbookOwner.mockImplementation(() => JANA);
     mockAuthenticate.mockImplementationOnce(async () => REFUSED);
     const t = await render(<AccountScreen />);
@@ -1757,9 +1932,9 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     expect(mockAuthenticate.mock.calls[1]?.[2]).toEqual({ email: 'petr@example.com', password: 'hunter2' });
     // The catalogue went with the logbook; a cycle brings it back whatever the sign-in did.
     expect(mockSyncRequest).toHaveBeenCalledTimes(1);
-    stubSession({ session: SESSION });
-    await t.rerender(<AccountScreen />);
-    expect(screenText(t)).toContain('The logbook of jana@example.com was removed from this phone. It stays in that account.');
+    // It lands like any other sign-in (#152).
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(signInNotice()).toEqual({ adopted: 0, replaced: JANA });
   });
 
   /**
@@ -1817,16 +1992,16 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     expect(alertSpy.mock.calls[0]?.[1]).toBe('4 changes in it were never sent and will be lost. The rest stays in the account of jana@example.com.');
   });
 
-  it('says whose logbook was erased to make room, where the adoption count stands', async () => {
-    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0, replaced: JANA }));
+  it('leaves whose logbook was erased to make room for the Dives list, beside the adoption count', async () => {
+    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 2, replaced: JANA }));
     const t = await render(<AccountScreen />);
     await typeCredentials(t, 'petr@example.com', 'hunter2');
     await pressControl(t, 'Sign in');
-    stubSession({ session: SESSION });
-    await t.rerender(<AccountScreen />);
 
-    expect(screenText(t)).toContain('The logbook of jana@example.com was removed from this phone. It stays in that account.');
-    expect(screenText(t)).not.toContain('added to your logbook');
+    expect(signInNoticeLines(signInNotice()!)).toEqual([
+      'The logbook of jana@example.com was removed from this phone. It stays in that account.',
+      '2 dives from this phone were added to your logbook.',
+    ]);
   });
 
   /**
@@ -1912,7 +2087,7 @@ describe('a phone that keeps an account’s logbook (#115)', () => {
     mockLogbookOwner.mockImplementation(() => JANA);
     const t = await render(<AccountScreen />);
     await fireEvent.changeText(findField(t, 'Email'), 'petr@example.com');
-    await pressControl(t, 'Forgot password?');
+    await askForReset(t);
     expect(screenText(t)).toContain('Check your email');
 
     await act(async () => setAuthLinkState({ kind: 'refused', previous: JANA, pending: 1, email: 'petr@example.com', recovery: false }));
