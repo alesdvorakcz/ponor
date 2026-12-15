@@ -9,8 +9,8 @@ import { useAuthSession } from '../cloud/useAuthSession';
 import { useIsAdmin } from '../hooks/useIsAdmin';
 import { useCertifications } from '../db/useCertifications';
 import { useGearItems } from '../db/useGearItems';
-import { useLanguagePreference } from '../db/useLanguage';
-import { useUnitSystem } from '../db/useUnitSystem';
+import { useLanguagePreferenceRead } from '../db/useLanguage';
+import { useUnitSystemRead } from '../db/useUnitSystem';
 import { offeredGear } from '../domain/gear';
 import { formatUnitSystem } from '../format/display';
 import { languageLabel, resolveLanguage, t, useT } from '../i18n';
@@ -40,7 +40,7 @@ import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
  * is a decision rather than a milestone boundary.
  *
  * **The hub only reads.** The units and the language preference come through the live reads
- * `useUnitSystem` and `useLanguagePreference`; writing them is `PreferencesScreen`'s, through
+ * `useUnitSystemRead` and `useLanguagePreferenceRead`; writing them is `PreferencesScreen`'s, through
  * `db/settings.ts` and nowhere else, on that module's own one-writer reasoning.
  */
 export default function SettingsScreen() {
@@ -57,9 +57,11 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   // Two live reads, so the Preferences row says what is actually stored (#163) — the units, and
   // §3's language as the diver's PREFERENCE, which `resolveLanguage` turns into the language it
-  // means (*Device* into the device's own). Both are only read here; the page writes them.
-  const units = useUnitSystem();
-  const language = useLanguagePreference();
+  // means (*Device* into the device's own). Both are only read here; the page writes them. With
+  // whether each has answered (review of PR #201): until both have, the row says nothing after its
+  // name, rather than the stand-ins the reads degrade to (*Metric*, the device's language).
+  const { units, resolved: unitsResolved } = useUnitSystemRead();
+  const { language, resolved: languageResolved } = useLanguagePreferenceRead();
   // §3's certification wallet (M3b), from its own hook so that a failed read of this list
   // cannot blank anything else on the screen. Only the count reaches this screen now (#163);
   // the cards are `CertificationsScreen`'s.
@@ -179,11 +181,16 @@ export default function SettingsScreen() {
         {/* Preferences says the two settings a diver most wants to see at a glance, the units and
             the language in force. The language is the one in force (`resolveLanguage`), so *Device*
             reads as the language it lands on rather than as a word that says nothing here; each
-            is named as its own chip names it. */}
+            is named as its own chip names it. **Nothing until both reads have answered**, as the
+            *Account & data* row waits for the session read (M1f). */}
         <View>
           <SettingsHubRow
             label={t('settings.preferences')}
-            value={`${formatUnitSystem(units)} · ${languageLabel(resolveLanguage(language))}`}
+            value={
+              unitsResolved && languageResolved
+                ? `${formatUnitSystem(units)} · ${languageLabel(resolveLanguage(language))}`
+                : undefined
+            }
             announce={t('settings.openPreferences')}
             onPress={() => router.push('/preferences')}
             scheme={scheme}

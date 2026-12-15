@@ -1,5 +1,6 @@
 import { type LanguagePreference } from '../i18n';
 import { db } from './client';
+import { isResolved } from './liveQuery';
 import { languageQuery, readLanguage } from './settings';
 import { useLiveQuery } from './useLiveQuery';
 
@@ -25,6 +26,15 @@ import { useLiveQuery } from './useLiveQuery';
  * field exists to prevent.
  */
 export function useLanguagePreference(): LanguagePreference {
+  return useLanguagePreferenceRead().language;
+}
+
+/**
+ * **The same read, and whether it has answered** (review of PR #201), for `useUnitSystemRead`'s one
+ * caller and its reason: Settings' *Preferences* row names the language in force, and before the row
+ * lands that would be the device's, about a diver who may have chosen another.
+ */
+export function useLanguagePreferenceRead(): { readonly language: LanguagePreference; readonly resolved: boolean } {
   const rows = useLiveQuery(languageQuery(db));
-  return readLanguage(rows.data);
+  return { language: readLanguage(rows.data), resolved: isResolved(rows) };
 }

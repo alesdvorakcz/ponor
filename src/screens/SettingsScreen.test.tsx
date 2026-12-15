@@ -19,8 +19,8 @@ import { isAdmin } from '../cloud/admin';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useCertifications } from '../db/useCertifications';
 import { useGearItems } from '../db/useGearItems';
-import { useLanguagePreference } from '../db/useLanguage';
-import { useUnitSystem } from '../db/useUnitSystem';
+import { useLanguagePreferenceRead } from '../db/useLanguage';
+import { useUnitSystemRead } from '../db/useUnitSystem';
 import { type Certification, type GearItem } from '../domain/types';
 import { setActiveLanguage, type LanguagePreference } from '../i18n';
 import { makeStyles, screenBottomInset } from '../theme/styles';
@@ -37,10 +37,10 @@ import SettingsScreen from './SettingsScreen';
 // file's rather than the value's: a stub that models "one frozen answer forever" is the wrong
 // shape to reach for at all, and this screen genuinely repaints when its reads change.
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
-jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn() }));
+jest.mock('../db/useUnitSystem', () => ({ useUnitSystemRead: jest.fn() }));
 // §3's language preference (M3g), mocked per module for the reason the others are — it is a
 // database read, and this screen must render against any of the three preferences without one.
-jest.mock('../db/useLanguage', () => ({ useLanguagePreference: jest.fn() }));
+jest.mock('../db/useLanguage', () => ({ useLanguagePreferenceRead: jest.fn() }));
 // §3's certification wallet (M3b), whose count the hub says: mocked per module for the same
 // reason — it is a database read, and this screen must render against any wallet, and against a
 // read that failed, without one.
@@ -64,8 +64,8 @@ jest.mock('../platform/adminArea', () => ({
 }));
 jest.mock('../cloud/admin', () => ({ ...jest.requireActual('../cloud/admin'), isAdmin: jest.fn() }));
 
-const mockUseUnitSystem = useUnitSystem as jest.Mock;
-const mockUseLanguagePreference = useLanguagePreference as jest.Mock;
+const mockUseUnitSystem = useUnitSystemRead as jest.Mock;
+const mockUseLanguagePreference = useLanguagePreferenceRead as jest.Mock;
 const mockUseCertifications = useCertifications as jest.Mock;
 const mockUseGearItems = useGearItems as jest.Mock;
 const mockPush = router.push as jest.Mock;
@@ -144,6 +144,8 @@ function stubSettings({
   gear = [],
   gearError,
   gearResolved = true,
+  unitsResolved = true,
+  languageResolved = true,
 }: {
   units?: string;
   certifications?: Certification[];
@@ -153,11 +155,15 @@ function stubSettings({
   gear?: GearItem[];
   gearError?: Error;
   gearResolved?: boolean;
+  unitsResolved?: boolean;
+  languageResolved?: boolean;
 } = {}) {
-  mockUseUnitSystem.mockImplementation(() => units);
+  // The two preference reads default to *answered*, as the other reads here do (#163: the row says
+  // them only once both have).
+  mockUseUnitSystem.mockImplementation(() => ({ units, resolved: unitsResolved }));
   // Defaults to `'system'` — the state a diver who has never opened this row is in, and what
   // `readLanguage` degrades an absent row to (db/settings.ts).
-  mockUseLanguagePreference.mockImplementation(() => language);
+  mockUseLanguagePreference.mockImplementation(() => ({ language, resolved: languageResolved }));
   // The certification and gear reads default to *answered* — the state most cases are about.
   // A fresh array per call, for the reason `stubDives` (DiveFormScreen.test.tsx) records: the real hook builds its
   // list with `rows.map(...).sort(...)`, so a stub handing back one referentially-stable array
@@ -562,6 +568,24 @@ describe('preferences', () => {
     stubSession();
     const t = await render(<SettingsScreen />);
     expect(textIn(t)).toContain(value);
+  });
+
+  /**
+   * **Nothing after the name until both reads have answered** (review of PR #201): before they had, the
+   * row said *Metric* and the device's language — the stand-ins the reads degrade to — about a diver who
+   * may have chosen otherwise. M1f's rule, as the *Account & data* row waits for the session read.
+   */
+  it.each([
+    ['the units', { unitsResolved: false }],
+    ['the language', { languageResolved: false }],
+  ])('says nothing after its name while the read of %s has not answered', async (_label, unread) => {
+    stubSettings({ units: 'imperial', language: 'cs', ...unread });
+    stubSession();
+    const t = await render(<SettingsScreen />);
+    expect(textIn(t).join(' ')).not.toContain('·');
+    mockPush.mockClear();
+    await pressRow(t, 'Open preferences');
+    expect(mockPush).toHaveBeenCalledWith('/preferences');
   });
 
   // The value is words, not a figure: sans, where the counts beside it are mono.

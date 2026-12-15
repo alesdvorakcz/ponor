@@ -1,5 +1,6 @@
 import { type UnitSystem } from '../format/units';
 import { db } from './client';
+import { isResolved } from './liveQuery';
 import { readUnitSystem, unitSystemQuery } from './settings';
 import { useLiveQuery } from './useLiveQuery';
 
@@ -48,6 +49,18 @@ import { useLiveQuery } from './useLiveQuery';
  * function of its props that a test can render in either system without a database.
  */
 export function useUnitSystem(): UnitSystem {
+  return useUnitSystemRead().units;
+}
+
+/**
+ * **The same read, and whether it has answered** (review of PR #201) — for the one caller that puts
+ * the system into words, and so would state *Metric* about a diver who chose imperial for the frames
+ * before the row lands: Settings' *Preferences* row, which says nothing after its name until then
+ * (M1f). Every other caller takes `useUnitSystem`, above, on its argued position: a figure drawn in
+ * metric for a frame is repainted when the answer arrives, and says nothing false about a choice.
+ * One read for both, so the value and whether it is the answer can never disagree.
+ */
+export function useUnitSystemRead(): { readonly units: UnitSystem; readonly resolved: boolean } {
   const rows = useLiveQuery(unitSystemQuery(db));
-  return readUnitSystem(rows.data);
+  return { units: readUnitSystem(rows.data), resolved: isResolved(rows) };
 }
