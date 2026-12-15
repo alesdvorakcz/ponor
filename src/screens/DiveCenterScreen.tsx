@@ -1,12 +1,12 @@
 import { type ReactNode } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
-import { FlatList, Pressable, Text, View, useColorScheme } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DiveRow } from '../components/DiveRow';
 import { MapCard } from '../components/MapCard';
 import { CreditLines } from '../components/site/CreditLines';
 import { OwnVersionLine, publicPositionLine, publicValueLine } from '../components/place/OwnVersionLine';
+import { PlaceDivesSection } from '../components/place/PlaceDivesSection';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
 import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
@@ -24,7 +24,7 @@ import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { logbookStats } from '../domain/logbookStats';
 import { pointOf, waterTempRange } from '../domain/mapSites';
 import { heldEmpty, type OwnField } from '../domain/ownVersion';
-import { creditLines } from '../domain/sitePage';
+import { creditLines, diveSummaryShown } from '../domain/sitePage';
 import { type DiveCenter } from '../domain/types';
 import { formatCoordinates, formatPlaceTokens, formatRegionLine, formatSiteSummary, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
@@ -313,12 +313,11 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
    * `formatSiteSummary` (format/display.ts) is reused rather than reimplemented: it is §3's
    * *depth/temp* pair said about a set of dives, which is exactly this question asked of a shop
    * instead of a rock, and `logbookStats` and `waterTempRange` are the same two owners the Map
-   * tab's site sheet asks. **It always states the count, `0 dives` included**, which is what a
-   * page opened to ask "what did I do with this centre" has to answer even when the answer is
-   * none — and is the one place this page deliberately differs from `formatCenterRow`, where a
-   * nought would be noise on every row of a community directory.
+   * tab's site sheet asks. **Since #166 it is absent at a centre with no dives**, where it said
+   * *0 dives*, as a site's page since #93 (`diveSummaryShown`): most centres at release are ones the
+   * diver has never been to (the owner's call, 2026-12-15).
    */
-  const summary = logbookError || !logbookResolved
+  const summary = logbookError || !logbookResolved || !diveSummaryShown(myDives.length)
     ? null
     : formatSiteSummary(logbookStats(myDives), waterTempRange(myDives), units);
 
@@ -471,7 +470,6 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           )}
         </View>
       )}
-      {myDives.length > 0 && <Text style={styles.centerSectionTitle}>{t('place.yourDives')}</Text>}
     </View>
   );
 
@@ -491,33 +489,33 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           />
         </View>
       </View>
-      <FlatList
+      {/* The device's own clearance rather than a constant (`screenBottomInset`, theme/styles.ts): this
+          screen is pushed OVER the tab bar, so its scroll runs to the bottom of the display and the last
+          row would otherwise sit under the Liquid Glass. */}
+      <ScrollView
         style={styles.centerScroll}
-        data={myDives}
-        keyExtractor={(dive) => dive.id}
-        ListHeaderComponent={header}
-        // **The credit at the page's foot** (#93, the owner's call: in this PR): OpenStreetMap's line
-        // for a centre imported from it — the site page's component and rule (`creditLines`), told by
-        // the server-authored `source`, never by a missing creator. A centre has no research and no
-        // saved copy, so that is the only line it can earn; a diver's own centre draws none.
-        ListFooterComponent={
-          <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null })} styles={styles} />
-        }
-        renderItem={({ item }) => (
-          <DiveRow
-            dive={item}
-            number={numbers.get(item.id)}
-            points={shapes.get(item.id)}
-            scheme={scheme}
-            units={units}
-            onPress={(diveId) => router.push(`/dive/${diveId}`)}
-          />
-        )}
-        // The device's own clearance rather than a constant (`screenBottomInset`, theme/
-        // styles.ts): this screen is pushed OVER the tab bar, so its list runs to the bottom of
-        // the display and the last dive would otherwise scroll under the Liquid Glass.
         contentContainerStyle={[styles.centerContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
-      />
+      >
+        {header}
+        {/* **Your dives with them** (#166, the owner's call of 2026-12-15): as a site's page ends —
+            the two latest and, from the third, a row to the page of them all. */}
+        <PlaceDivesSection
+          dives={myDives}
+          numbers={numbers}
+          shapes={shapes}
+          scheme={scheme}
+          units={units}
+          styles={styles}
+          title={t('centre.yourDivesWithThemCount', { count: myDives.length })}
+          allLabel={t('centre.allDivesWithThem', { count: myDives.length })}
+          allHref={`/center/${center.id}/dives`}
+        />
+        {/* **The credit at the page's foot** (#93, the owner's call: in this PR): OpenStreetMap's line
+            for a centre imported from it — the site page's component and rule (`creditLines`), told by
+            the server-authored `source`, never by a missing creator. A centre has no research and no
+            saved copy, so that is the only line it can earn; a diver's own centre draws none. */}
+        <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null })} styles={styles} />
+      </ScrollView>
     </View>
   );
 }
