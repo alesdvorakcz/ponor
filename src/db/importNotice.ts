@@ -22,7 +22,8 @@ import type { ImportOutcome } from './importDives';
  * notice's reason: the writer is a page that is gone by the time the reader draws. It lives for the
  * app's run and no longer, and it is about this phone's logbook, so it ends when the account on the
  * phone changes — signed out (which erases the logbook), or another account in its place
- * (`AuthLinks.tsx`, beside the sign-in's).
+ * (`AuthLinks.tsx`, beside the sign-in's) — and when *Start over* empties that logbook
+ * (`AccountDataScreen.tsx`).
  *
  * **What is kept is the outcome, not its sentences**, which are made at the draw: a change of language
  * says them in the new one, as `signInNoticeLines` does.
@@ -91,7 +92,8 @@ export function leaveImportNotice(report: ImportReport): void {
   set(report);
 }
 
-/** Pressed away on the Dives list, put away as the next import starts, or ended with the account. */
+/** Pressed away on the Dives list, put away as the next import starts or by a start over, or ended
+ * with the account. */
 export function dismissImportNotice(): void {
   if (current !== null) set(null);
 }

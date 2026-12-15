@@ -351,6 +351,10 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   const runStartOver = (account: SessionAccount) =>
     runDestructive('startOver', async () => {
       const outcome: StartOverOutcome = await startOver(localLogbook, account);
+      // It empties this phone's logbook, so what an import left on the Dives list is about rows that
+      // are gone (#163). A deletion needs no line here: it ends the session, and `AuthLinks` puts the
+      // notice away then. One that was refused emptied nothing, and the notice still holds.
+      if (outcome.ok) dismissImportNotice();
       // It keeps the account, so it takes none.
       return { lines: [outcome.ok ? t('settings.startOverDone') : outcome.message], gone: null };
     });

@@ -32,7 +32,7 @@ import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
-import { dismissImportNotice, importNotice, importSaid, leaveImportNotice } from '../db/importNotice';
+import { dismissImportNotice, importNotice, importSaid, leaveImportNotice, type ImportReport } from '../db/importNotice';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { type ExportSource } from '../domain/dataExport';
 import { dive } from '../domain/diveFixture';
@@ -219,6 +219,8 @@ afterEach(() => {
   mockEndSession.mockReset();
   mockSetNewPassword.mockReset();
   mockUseAuthSession.mockReset();
+  // What an import left for the Dives list is module state (`db/importNotice.ts`).
+  dismissImportNotice();
   jest.restoreAllMocks();
 });
 
@@ -1157,6 +1159,29 @@ describe('start over and delete account', () => {
       await confirmTheDialog();
 
       expect(textIn(t)).toContain('Your logbook is empty, here and in your account.');
+    });
+
+    /**
+     * **What an import left on the Dives list goes with the logbook it was about** (#163): a start over
+     * empties this phone's logbook, so "3 imported" would stand over an empty list. One that was refused
+     * emptied nothing, and the notice is still true. (A deletion ends the session, which puts it away in
+     * `AuthLinks`.)
+     */
+    it.each([
+      ['puts away', { ok: true }, null],
+      ['keeps', { ok: false, message: startOverUnpushed() }, 'kept'],
+    ] as const)('%s an import’s notice on the Dives list when it ends as %j', async (_verb, outcome, kept) => {
+      const IMPORTED = { kind: 'done', outcome: { imported: 3, alreadyThere: 0, failed: [] } } satisfies ImportReport;
+      leaveImportNotice(IMPORTED);
+      stubUnits();
+      stubSession();
+      mockStartOver.mockImplementation(async (): Promise<StartOverOutcome> => outcome);
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Start over');
+
+      await confirmTheDialog();
+
+      expect(importNotice()).toEqual(kept === null ? null : IMPORTED);
     });
 
     /**
