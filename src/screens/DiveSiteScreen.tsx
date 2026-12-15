@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionButton } from '../components/ActionButton';
 import { conditionIconFor } from '../components/ConditionIcon';
 import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles';
-import { DiveRow } from '../components/DiveRow';
+import { PlaceDivesSection } from '../components/place/PlaceDivesSection';
 import { MapCard } from '../components/MapCard';
 import { ConditionsSection } from '../components/site/ConditionsSection';
 import { FactRow } from '../components/site/FactRow';
@@ -38,7 +38,6 @@ import { type SiteDetails } from '../domain/siteDetails';
 import { divesAtSite } from '../domain/siteDives';
 import {
   creditLines,
-  DIVES_SHOWN,
   diveSummaryShown,
   knownSources,
   markCards,
@@ -46,7 +45,6 @@ import {
   ownRows,
   regionLineParts,
   sectionSources,
-  showsAllDivesRow,
   showsQuietLine,
   variantsFor,
   withoutOwnRows,
@@ -657,34 +655,19 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           />
         </View>
       )}
-      {/* **Your dives here** (#93, strip 10's pick A): the two latest as today's rows, newest first
-          (the logbook's own order), and from the third dive on a row to all of them. */}
-      {myDives.length > 0 && (
-        <View>
-          <Text style={styles.siteSectionTitle}>{t('site.yourDivesHereCount', { count: myDives.length })}</Text>
-          {myDives.slice(0, DIVES_SHOWN).map((dive) => (
-            <DiveRow
-              key={dive.id}
-              dive={dive}
-              number={numbers.get(dive.id)}
-              points={shapes.get(dive.id)}
-              scheme={scheme}
-              units={units}
-              onPress={(diveId) => router.push(`/dive/${diveId}`)}
-            />
-          ))}
-          {showsAllDivesRow(myDives.length) && (
-            <Pressable
-              style={pressedStyle(styles, 'row', styles.allRow)}
-              onPress={() => router.push(`/site/${site.id}/dives`)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.allRowLabel}>{t('site.allDivesHere', { count: myDives.length })}</Text>
-              <RowMark kind="page" scheme={scheme} />
-            </Pressable>
-          )}
-        </View>
-      )}
+      {/* **Your dives here** (#93, strip 10's pick A): the two latest and, from the third, a row to
+          all of them — the drawing a centre's page shares since #166. */}
+      <PlaceDivesSection
+        dives={myDives}
+        numbers={numbers}
+        shapes={shapes}
+        scheme={scheme}
+        units={units}
+        styles={styles}
+        title={t('site.yourDivesHereCount', { count: myDives.length })}
+        allLabel={t('site.allDivesHere', { count: myDives.length })}
+        allHref={`/site/${site.id}/dives`}
+      />
       <SourcesSection
         sources={details?.sources ?? []}
         credit={creditLines({ details, source: site.source, offlineCopyAt })}
