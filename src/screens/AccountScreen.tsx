@@ -282,12 +282,15 @@ export default function AccountScreen() {
   // the claim does, and a refused one leaves again a moment later: the form stays on screen in
   // between, rather than "Signed in as" flashing up for an account the phone then turns away.
   const [signingIn, setSigningIn] = useState(false);
-  // True once a deletion has been asked for on *Account & data* drawn here (review of #163). It
+  // The account a deletion asked for on *Account & data* drawn here is for (review of #163). It
   // ends the session, and the page has to stay — a guest's now — to say the account is gone, as it
-  // does on its own route; the sign-in form taking its place would take the farewell with it. False
-  // again when the deletion answered without taking the account (the owner's call of 15 Dec): it
-  // ended nothing, so a sign-out after it lands on the form, as one before it would.
-  const [deletionAsked, setDeletionAsked] = useState(false);
+  // does on its own route; the sign-in form taking its place would take the farewell with it. Let go
+  // when the deletion answered without taking the account (the owner's call of 15 Dec): it ended
+  // nothing, so a sign-out after it lands on the form, as one before it would. And let go once anybody
+  // else is signed in (#163): the page is then that account's like any other, and its sign-out is the
+  // form's too. Dropped during render, as the page drops its own notices, so no frame shows otherwise.
+  const [deletionFor, setDeletionFor] = useState<string | null>(null);
+  if (deletionFor !== null && session !== null && session.user.id !== deletionFor) setDeletionFor(null);
 
   // §10's in-flight guard, in the two halves that must not be confused (CertificationScreen.tsx):
   // the ref is written and read synchronously, so the second tap of a double-tap is turned away
@@ -619,9 +622,10 @@ export default function AccountScreen() {
   // Settings rather than on a second one. Every mail link lands here, so what it did is said there.
   // It goes by this screen's read, so it is whole on its first frame; and after a deletion asked
   // for on it, it outlives the session, as on its own route, so the farewell is said here too —
-  // unless the deletion took nothing, which the page says (`onDeleting(false)`).
-  if ((session !== null && !signingIn) || deletionAsked) {
-    return <AccountDataPage authSession={authSession} onDeleting={setDeletionAsked} />;
+  // until somebody else signs in, or unless the deletion took nothing, which the page says
+  // (`onDeleting(null)`).
+  if ((session !== null && !signingIn) || deletionFor !== null) {
+    return <AccountDataPage authSession={authSession} onDeleting={setDeletionFor} />;
   }
 
   if (confirmationSentTo !== null) {

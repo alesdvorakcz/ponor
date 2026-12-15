@@ -1416,13 +1416,13 @@ describe('start over and delete account', () => {
         });
 
         expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
-        expect(onDeleting.mock.calls).toEqual([[true]]);
+        expect(onDeleting.mock.calls).toEqual([['u1']]);
       });
 
       it.each([
-        ['refused', { kind: 'failed', message: deleteAccountFailed(), accountGone: false }, [[true], [false]]],
-        ['done', { kind: 'deleted', sitesKept: 0, centresKept: 0 }, [[true]]],
-        ['done, with the phone’s copy kept', { kind: 'failed', message: accountDeletedDeviceKept(), accountGone: true }, [[true]]],
+        ['refused', { kind: 'failed', message: deleteAccountFailed(), accountGone: false }, [['u1'], [null]]],
+        ['done', { kind: 'deleted', sitesKept: 0, centresKept: 0 }, [['u1']]],
+        ['done, with the phone’s copy kept', { kind: 'failed', message: accountDeletedDeviceKept(), accountGone: true }, [['u1']]],
       ] as const)('takes it back only when the account is still there: %s', async (_label, outcome, told) => {
         stubUnits();
         const onDeleting = jest.fn();

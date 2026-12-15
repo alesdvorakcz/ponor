@@ -879,6 +879,28 @@ describe('signed in, the page it draws', () => {
     expect(buttonLabels(t)).toContain('Delete account');
   });
 
+  /**
+   * **The page is kept for the farewell, and only while nobody is signed in** (#163). Once another
+   * account has signed in after the deletion, this route is that account's like any other, and its
+   * sign-out lands on the form.
+   */
+  it('signs out to the form once another account has signed in after a deletion', async () => {
+    stubSession({ session: SESSION });
+    const t = await render(<AccountScreen />);
+    await deleteFromHere(t, { kind: 'deleted', sitesKept: 0, centresKept: 0 });
+    await sessionEnds(t);
+    stubSession({ session: { access_token: 'fake', user: { id: 'u2', email: 'petr@example.com' } } });
+    await act(async () => {
+      await t.rerender(<AccountScreen />);
+    });
+    expect(textIn(t)).toContain('petr@example.com');
+
+    await sessionEnds(t);
+
+    expect(findField(t, 'Email')).toBeDefined();
+    expect(buttonLabels(t)).toContain('Sign in');
+  });
+
   // The account went and only the phone's copy stayed: the page stays to say so, as after a deletion that worked.
   it('keeps the page, and what it says, when the account went and the phone could not be cleared', async () => {
     stubSession({ session: SESSION });
