@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/react-native';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 
-import { dismissImportNotice, importNotice, leaveImportNotice, type ImportReport } from '../db/importNotice';
+import { dismissImportNotice, importNotice, leaveImportNotice, logbookChanges, type ImportReport } from '../db/importNotice';
 import { completeAuthLink, type LinkOutcome } from './auth';
 import { authLinkState, setAuthLinkState } from './authLinkState';
 import { AuthLinks } from './AuthLinks';
@@ -309,6 +309,33 @@ describe('what an import left on the Dives list', () => {
     signedInAs('petr');
     await t.rerender(<AuthLinks />);
     expect(importNotice()).toBeNull();
+  });
+
+  // Review of PR #201: an import still on its way when the session ends, or another account's takes its
+  // place, answers about a logbook that is gone or someone else's, and leaves nothing.
+  it.each([
+    ['ends', null],
+    ['is another account’s', 'petr'],
+  ])('leaves nothing from an import still on its way when the session %s', async (_label, next) => {
+    signedInAs('jana');
+    const t = await render(<AuthLinks />);
+    await settle();
+    const since = logbookChanges();
+    signedInAs(next);
+    await t.rerender(<AuthLinks />);
+    leaveImportNotice(IMPORTED, since);
+    expect(importNotice()).toBeNull();
+  });
+
+  it('lets an import still on its way through a sign-in from nobody', async () => {
+    signedInAs(null);
+    const t = await render(<AuthLinks />);
+    await settle();
+    const since = logbookChanges();
+    signedInAs('jana');
+    await t.rerender(<AuthLinks />);
+    leaveImportNotice(IMPORTED, since);
+    expect(importNotice()).toEqual(IMPORTED);
   });
 
   // A guest's import goes into the account a sign-in from nobody makes (§7.4), so it is still true.

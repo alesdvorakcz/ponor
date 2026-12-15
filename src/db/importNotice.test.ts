@@ -1,5 +1,13 @@
 import { setActiveLanguage } from '../i18n';
-import { dismissImportNotice, importNotice, importSaid, leaveImportNotice, type ImportReport } from './importNotice';
+import {
+  dismissImportNotice,
+  importNotice,
+  importSaid,
+  leaveImportNotice,
+  logbookChanged,
+  logbookChanges,
+  type ImportReport,
+} from './importNotice';
 
 afterEach(() => {
   dismissImportNotice();
@@ -54,5 +62,27 @@ describe('what an import said, when its page had gone', () => {
     leaveImportNotice(DONE);
     setActiveLanguage('cs');
     expect(importSaid(importNotice()!)).toBe('Naimportováno 3, 1 už ve vašem deníku. Nepodařilo se přečíst: junk.json.');
+  });
+});
+
+// Review of PR #201: an import started under one account, its page left, and the logbook it wrote into
+// erased or handed to another account before it answered, must not greet whoever is there now.
+describe('an import that answers after this phone’s logbook has changed', () => {
+  it('leaves nothing', () => {
+    const since = logbookChanges();
+    logbookChanged();
+    leaveImportNotice(DONE, since);
+    expect(importNotice()).toBeNull();
+  });
+
+  it('leaves its notice when nothing changed while it ran', () => {
+    leaveImportNotice(DONE, logbookChanges());
+    expect(importNotice()).toEqual(DONE);
+  });
+
+  it('puts away a notice that was already standing', () => {
+    leaveImportNotice(DONE);
+    logbookChanged();
+    expect(importNotice()).toBeNull();
   });
 });

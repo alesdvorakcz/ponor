@@ -23,7 +23,8 @@ import type { ImportOutcome } from './importDives';
  * app's run and no longer, and it is about this phone's logbook, so it ends when the account on the
  * phone changes — signed out (which erases the logbook), or another account in its place
  * (`AuthLinks.tsx`, beside the sign-in's) — and when *Start over* empties that logbook
- * (`AccountDataScreen.tsx`).
+ * (`AccountDataScreen.tsx`): `logbookChanged`, below, which also keeps an import still on its way
+ * from leaving a notice about the logbook it started in.
  *
  * **What is kept is the outcome, not its sentences**, which are made at the draw: a change of language
  * says them in the new one, as `signInNoticeLines` does.
@@ -81,21 +82,45 @@ export function importSaid(report: ImportReport): string {
 
 let current: ImportReport | null = null;
 const listeners = new Set<() => void>();
+/** How many times this phone's logbook has stopped being the one an import was writing into. */
+let changes = 0;
 
 function set(next: ImportReport | null): void {
   current = next;
   for (const listener of listeners) listener();
 }
 
-/** Left by an import that answered after its page had gone. A later one's takes its place. */
-export function leaveImportNotice(report: ImportReport): void {
+/**
+ * Left by an import that answered after its page had gone. A later one's takes its place.
+ *
+ * **Not if this phone's logbook changed while it ran** (review of PR #201): `since` is `logbookChanges()`
+ * as the import started, and a `logbookChanged()` since then means the answer is about a logbook that is
+ * gone or someone else's — it would be pinned for whoever is there now. A notice already standing would
+ * have been put away by that change, so one still on its way is not left.
+ */
+export function leaveImportNotice(report: ImportReport, since?: number): void {
+  if (since !== undefined && since !== changes) return;
   set(report);
 }
 
-/** Pressed away on the Dives list, put away as the next import starts or by a start over, or ended
- * with the account. */
+/** Pressed away on the Dives list, or put away as the next import starts. */
 export function dismissImportNotice(): void {
   if (current !== null) set(null);
+}
+
+/**
+ * **This phone's logbook is no longer the one an import's notice is about**: the account on the phone
+ * changed (`AuthLinks.tsx`), or the logbook was emptied by a start over (`AccountDataScreen.tsx`). The
+ * notice standing goes, and an import still on its way leaves none (`leaveImportNotice`'s `since`).
+ */
+export function logbookChanged(): void {
+  changes += 1;
+  dismissImportNotice();
+}
+
+/** Taken as an import starts, for `leaveImportNotice` to tell whether the logbook changed meanwhile. */
+export function logbookChanges(): number {
+  return changes;
 }
 
 export function importNotice(): ImportReport | null {

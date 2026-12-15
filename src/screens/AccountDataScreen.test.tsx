@@ -32,7 +32,14 @@ import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
-import { dismissImportNotice, importNotice, importSaid, leaveImportNotice, type ImportReport } from '../db/importNotice';
+import {
+  dismissImportNotice,
+  importNotice,
+  importSaid,
+  leaveImportNotice,
+  logbookChanged,
+  type ImportReport,
+} from '../db/importNotice';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { type ExportSource } from '../domain/dataExport';
 import { dive } from '../domain/diveFixture';
@@ -1901,6 +1908,41 @@ describe('data import', () => {
       await act(async () => hold.refuse(new Error('disk full')));
 
       expect(importNotice()).toEqual({ kind: 'unexpected' });
+    });
+
+    /**
+     * **Not when this phone's logbook changed while it ran** (review of PR #201): signed out, another
+     * account in its place, a logbook erased to make room, or a start over. The answer is about a logbook
+     * that is gone or someone else's, and would be pinned for whoever is there now.
+     */
+    it('leaves nothing when the logbook changed while it ran', async () => {
+      stubUnits();
+      const hold = importOnHold();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Import dives');
+      await t.unmount();
+
+      logbookChanged();
+      await act(async () => hold.answer(OUTCOME));
+
+      expect(importNotice()).toBeNull();
+    });
+
+    it('leaves nothing after a start over that finished while it ran', async () => {
+      stubUnits();
+      stubSession();
+      const hold = importOnHold();
+      const left = await render(<AccountDataScreen />);
+      await pressRow(left, 'Import dives');
+      await left.unmount();
+      // The diver opens the page again and starts over while the import still runs.
+      const again = await render(<AccountDataScreen />);
+      await pressRow(again, 'Start over');
+      await confirmTheDialog();
+
+      await act(async () => hold.answer(OUTCOME));
+
+      expect(importNotice()).toBeNull();
     });
 
     it('says it on the page alone while the page is still there', async () => {

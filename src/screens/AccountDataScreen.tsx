@@ -26,7 +26,14 @@ import { useNewPassword } from '../cloud/useNewPassword';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
 import { importFiles } from '../db/importDives';
-import { dismissImportNotice, importSaid, leaveImportNotice, type ImportReport } from '../db/importNotice';
+import {
+  dismissImportNotice,
+  importSaid,
+  leaveImportNotice,
+  logbookChanged,
+  logbookChanges,
+  type ImportReport,
+} from '../db/importNotice';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../domain/dataExport';
 import { importerLabels } from '../domain/import/registry';
@@ -353,9 +360,10 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     runDestructive('startOver', async () => {
       const outcome: StartOverOutcome = await startOver(localLogbook, account);
       // It empties this phone's logbook, so what an import left on the Dives list is about rows that
-      // are gone (#163). A deletion needs no line here: it ends the session, and `AuthLinks` puts the
-      // notice away then. One that was refused emptied nothing, and the notice still holds.
-      if (outcome.ok) dismissImportNotice();
+      // are gone (#163), and one still on its way leaves nothing (review of PR #201). A deletion needs
+      // no line here: it ends the session, and `AuthLinks` says so then. One that was refused emptied
+      // nothing, and the notice still holds.
+      if (outcome.ok) logbookChanged();
       // It keeps the account, so it takes none.
       return { lines: [outcome.ok ? t('settings.startOverDone') : outcome.message], gone: null };
     });
@@ -535,9 +543,11 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
       onScreen.current = false;
     };
   }, []);
-  const sayImport = (report: ImportReport) => {
+  // `since`: `logbookChanges()` as the import started, so an answer about a logbook that has since been
+  // erased or handed to another account leaves nothing on the list (review of PR #201).
+  const sayImport = (report: ImportReport, since: number) => {
     if (onScreen.current) setImportReport(report);
-    else leaveImportNotice(report);
+    else leaveImportNotice(report, since);
   };
 
   /**
@@ -580,20 +590,21 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     // On the Dives list too, where it waits if this page was left before it answered.
     setImportReport(null);
     dismissImportNotice();
+    const since = logbookChanges();
     try {
       const picked = await pickImportFiles();
       // A cancelled picker is not a failure and says nothing at all — the diver already knows
       // they backed out.
       if (picked === 'cancelled') return;
-      if (picked === 'unavailable') return sayImport({ kind: 'unavailable' });
+      if (picked === 'unavailable') return sayImport({ kind: 'unavailable' }, since);
 
-      sayImport({ kind: 'done', outcome: await importFiles(db, picked) });
+      sayImport({ kind: 'done', outcome: await importFiles(db, picked) }, since);
     } catch {
       // Before this `catch` existed, a rejection here (see above) left `importing` released by
       // the `finally` below — the pill looked pressable again — and the diver was told nothing at
       // all. `runExport`'s own `catch { setExportError(t('settings.exportFailed')); }`,
       // the handler immediately above this one, is this one's exact shape.
-      sayImport({ kind: 'unexpected' });
+      sayImport({ kind: 'unexpected' }, since);
     } finally {
       // Released on both paths, for the reason every busy flag in this app is: a control that
       // silently stopped working is the failure, not the failure it was reporting.

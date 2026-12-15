@@ -2,7 +2,7 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
-import { dismissImportNotice } from '../db/importNotice';
+import { logbookChanged } from '../db/importNotice';
 import { linkUsedHere } from '../platform/linkTab';
 import { completeAuthLink, isAuthLink } from './auth';
 import { endSignInNews, setAuthLinkState } from './authLinkState';
@@ -45,7 +45,8 @@ export function AuthLinks() {
     // And what the form's sign-in left on the Dives list (#152): it was about this session.
     dismissSignInNotice();
     // And what an import left there (#163): it was about this phone's logbook, which a sign-out erases.
-    dismissImportNotice();
+    // One still on its way leaves nothing either (review of PR #201).
+    logbookChanged();
   }, [signedOut]);
   // **Another account's session can take this one's place with nobody signed out between** (review of PR
   // #195): a mail's link is exchanged over a live session, which replaces it. What the last sign-in left on
@@ -61,7 +62,7 @@ export function AuthLinks() {
     lastAccount.current = account;
     if (typeof was === 'string' && account !== null && account !== was) {
       dismissSignInNotice();
-      dismissImportNotice();
+      logbookChanged();
     }
   }, [account]);
 
