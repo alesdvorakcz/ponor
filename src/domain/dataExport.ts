@@ -473,8 +473,10 @@ function withStableStatus(dive: Dive) {
 const EXPORT_FORMAT = 'ponor-logbook-export';
 /** 2: the `gearPresets` collection is gone (#44) — a v1 file carries one a v2 reader must ignore.
  * 3: the `gearItems` collection arrives, and a dive's `equipment` words become `gear` ids (#58).
- * 4: the `placeVersions` collection arrives — the diver's own versions of public places (#55). */
-const EXPORT_VERSION = 4;
+ * 4: the `placeVersions` collection arrives — the diver's own versions of public places (#55).
+ * 5: a card's `neverExpires` arrives (#144); in 4 and lower an empty `expiresOn` was either a card
+ *    that does not expire or a date nobody entered. */
+const EXPORT_VERSION = 5;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**

@@ -1595,7 +1595,7 @@ export function certificationLabel(
  * whether the card has run out, including that a card expiring today has not.
  */
 export function formatCertificationSummary(
-  certification: Pick<Certification, 'cardNumber' | 'issuedOn' | 'expiresOn'>,
+  certification: Pick<Certification, 'cardNumber' | 'issuedOn' | 'expiresOn' | 'neverExpires'>,
   expiry: ExpiryState | null,
 ): string | null {
   const parts: string[] = [];
@@ -1614,6 +1614,10 @@ export function formatCertificationSummary(
     parts.push(
       expiry === 'expired' ? t('certification.expired', { date }) : t('certification.expires', { date }),
     );
+  } else if (certification.neverExpires) {
+    // #144: a fact the diver set, said where the date would go and as plainly. A row holding both
+    // comes from no client of ours, and the date is what is shown then, above.
+    parts.push(t('certification.noExpiry'));
   }
   return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
 }

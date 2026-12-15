@@ -1840,6 +1840,7 @@ describe('formatCertificationSummary', () => {
     cardNumber: '1234567',
     issuedOn: '2018-07-14',
     expiresOn: null as string | null,
+    neverExpires: false,
   };
 
   it('lists the number and the issue date, middot-separated', () => {
@@ -1869,11 +1870,26 @@ describe('formatCertificationSummary', () => {
     );
   });
 
+  /** #144: *Doesn't expire* is a fact the diver set, said where a date would go, and as plainly. */
+  it('says a card that does not expire so, where the date would go', () => {
+    expect(
+      formatCertificationSummary({ cardNumber: '1702334', issuedOn: '2021-06-12', expiresOn: null, neverExpires: true }, null),
+    ).toBe('#1702334 · issued 12 Jun 2021 · doesn’t expire');
+  });
+
+  /** A row holding both comes from no client of ours (the date wins everywhere it is written), so the
+   * date, which is what the card is checked against, is what it shows. */
+  it('shows the date over Doesn’t expire when a row holds both', () => {
+    expect(formatCertificationSummary({ ...card, expiresOn: '2027-07-14', neverExpires: true }, 'current')).toBe(
+      '#1234567 · issued 14 Jul 2018 · expires 14 Jul 2027',
+    );
+  });
+
   it('omits every part the card has nothing behind', () => {
-    expect(formatCertificationSummary({ cardNumber: null, issuedOn: null, expiresOn: '2027-07-14' }, 'current')).toBe(
+    expect(formatCertificationSummary({ cardNumber: null, issuedOn: null, expiresOn: '2027-07-14', neverExpires: false }, 'current')).toBe(
       'expires 14 Jul 2027',
     );
-    expect(formatCertificationSummary({ cardNumber: '  ', issuedOn: '2018-07-14', expiresOn: null }, null)).toBe(
+    expect(formatCertificationSummary({ cardNumber: '  ', issuedOn: '2018-07-14', expiresOn: null, neverExpires: false }, null)).toBe(
       'issued 14 Jul 2018',
     );
   });
@@ -1885,7 +1901,7 @@ describe('formatCertificationSummary', () => {
    * under a name reads as a value that failed to load.
    */
   it('answers null when there is nothing to add beyond the card’s own name', () => {
-    expect(formatCertificationSummary({ cardNumber: null, issuedOn: null, expiresOn: null }, null)).toBeNull();
+    expect(formatCertificationSummary({ cardNumber: null, issuedOn: null, expiresOn: null, neverExpires: false }, null)).toBeNull();
   });
 });
 
@@ -1966,11 +1982,14 @@ describe('in Czech', () => {
 
   it('says what a card’s dates mean without a verb that has to agree with a noun', () => {
     expect(
-      formatCertificationSummary({ cardNumber: '1234567', issuedOn: '2018-07-14', expiresOn: '2027-07-14' }, 'current'),
+      formatCertificationSummary({ cardNumber: '1234567', issuedOn: '2018-07-14', expiresOn: '2027-07-14', neverExpires: false }, 'current'),
     ).toBe('č. 1234567 · vydáno 14. 7. 2018 · platí do 14. 7. 2027');
     expect(
-      formatCertificationSummary({ cardNumber: null, issuedOn: null, expiresOn: '2024-03-03' }, 'expired'),
+      formatCertificationSummary({ cardNumber: null, issuedOn: null, expiresOn: '2024-03-03', neverExpires: false }, 'expired'),
     ).toBe('platnost skončila 3. 3. 2024');
+    expect(
+      formatCertificationSummary({ cardNumber: '1702334', issuedOn: '2021-06-12', expiresOn: null, neverExpires: true }, null),
+    ).toBe('č. 1702334 · vydáno 12. 6. 2021 · nevyprší');
   });
 
   it('declines the RMV window rather than interpolating a nominative count into it', () => {

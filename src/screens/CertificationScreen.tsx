@@ -107,6 +107,8 @@ function draftFor(certification: Certification | null): CertificationDraft {
     cardNumber: certification?.cardNumber ?? null,
     issuedOn: certification?.issuedOn ?? null,
     expiresOn: certification?.expiresOn ?? null,
+    // Never beside a date (#144): a row holding both, from no client of ours, opens on its date.
+    neverExpires: certification?.neverExpires === true && (certification?.expiresOn ?? null) === null,
   };
 }
 
