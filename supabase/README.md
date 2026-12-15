@@ -558,8 +558,8 @@ is one transaction and RLS refuses an update to a place somebody else created, s
 phone fails from then on, and sign-out refuses while rows are unsent. The build with #28 does not flag
 them — but installing it over a wedged phone does not unwedge it, because the flags are already set. The way
 out is deleting the app and installing it again, and **that loses whatever never reached the server**, which on a
-wedged phone is everything since the sign-in: export the logbook first (Settings → export). A signed-in older
-build is unaffected: nothing it calls changed shape.
+wedged phone is everything since the sign-in: export the logbook first (Settings → Account & data → export; on a
+build before #163, Settings → export). A signed-in older build is unaffected: nothing it calls changed shape.
 
 Every statement can be pasted again: the grants and `create or replace` repeat, and each policy is dropped
 by name before it is created.
@@ -1751,9 +1751,9 @@ tracking rewrites the links, and the domain's own mail comes in another way (ste
 his address under *Destination addresses*, confirmed by the link Cloudflare mails to it, then a rule *support → Send to
 an email*. It needs the root's MX to itself: the earlier mail provider's MX records go first, its SPF text gives way
 to `v=spf1 include:_spf.mx.cloudflare.net ~all` (a domain has one SPF record), and *Settings → Add missing records*
-adds the rest. It is the sender of every mail below, so a reply goes there, and Settings' *Help* gives the same
-address. It only forwards: an answer to a diver leaves from the owner's own address. Send it a test mail from another
-address and see it arrive.
+adds the rest. It is the sender of every mail below, so a reply goes there, and Settings' *About* page gives the
+same address (its *Help* section before #163). It only forwards: an answer to a diver leaves from the owner's own
+address. Send it a test mail from another address and see it arrive.
 
 **3. The paste**, in one transaction:
 
