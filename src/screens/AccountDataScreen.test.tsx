@@ -10,6 +10,7 @@ import { Alert } from 'react-native';
 import {
   accountDeletedDeviceKept,
   deleteAccount,
+  deleteAccountFailed,
   endSession,
   signOutFailed,
   signOutUnavailable,
@@ -25,7 +26,7 @@ import { currentUserId } from '../cloud/currentUser';
 import { localLogbook } from '../cloud/localLogbook';
 import { offersAccount } from '../cloud/accountOffer';
 import { adoptionSentence, replacedSentence } from '../cloud/signInNotice';
-import { useAuthSession } from '../cloud/useAuthSession';
+import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
@@ -40,6 +41,7 @@ import { shareTextFile } from '../platform/shareFile';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import AccountDataScreen, {
+  AccountDataPage,
   deleteAccountBody,
   deleteAccountTitle,
   signOutBody,
@@ -1228,6 +1230,7 @@ describe('start over and delete account', () => {
         async (): Promise<DeleteAccountOutcome> => ({
           kind: 'failed',
           message: accountDeletedDeviceKept(),
+          accountGone: true,
         }),
       );
       const t = await render(<AccountDataScreen />);
@@ -1280,6 +1283,49 @@ describe('start over and delete account', () => {
       expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
       await act(async () => {
         settle?.({ kind: 'deleted', sitesKept: 0, centresKept: 0 });
+      });
+    });
+
+    /**
+     * **What the account screen is told, which keeps the page drawn there** (`onDeleting`, #163). Once,
+     * for the deletion that went through the guard — a second confirmation the guard turns away is not
+     * a deletion — and taken back when the deletion did not take the account: that session signs out
+     * like any other (the owner's call of 15 Dec).
+     */
+    describe('what the page drawn on /account tells it', () => {
+      const SIGNED_IN = { session: SESSION, resolved: true } as unknown as AuthSessionState;
+
+      it('tells it once, for the deletion the guard let through', async () => {
+        stubUnits();
+        const onDeleting = jest.fn();
+        mockDeleteAccount.mockImplementation(() => new Promise<DeleteAccountOutcome>(() => {}));
+        const t = await render(<AccountDataPage authSession={SIGNED_IN} onDeleting={onDeleting} />);
+        await pressRow(t, 'Delete account');
+        const destructive = alertButtons().find((button) => button.style === 'destructive');
+
+        await act(async () => {
+          destructive?.onPress?.();
+          destructive?.onPress?.();
+        });
+
+        expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+        expect(onDeleting.mock.calls).toEqual([[true]]);
+      });
+
+      it.each([
+        ['refused', { kind: 'failed', message: deleteAccountFailed(), accountGone: false }, [[true], [false]]],
+        ['done', { kind: 'deleted', sitesKept: 0, centresKept: 0 }, [[true]]],
+        ['done, with the phone’s copy kept', { kind: 'failed', message: accountDeletedDeviceKept(), accountGone: true }, [[true]]],
+      ] as const)('takes it back only when the account is still there: %s', async (_label, outcome, told) => {
+        stubUnits();
+        const onDeleting = jest.fn();
+        mockDeleteAccount.mockImplementation(async (): Promise<DeleteAccountOutcome> => outcome);
+        const t = await render(<AccountDataPage authSession={SIGNED_IN} onDeleting={onDeleting} />);
+        await pressRow(t, 'Delete account');
+
+        await confirmTheDialog();
+
+        expect(onDeleting.mock.calls).toEqual(told);
       });
     });
 

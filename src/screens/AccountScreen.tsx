@@ -308,7 +308,9 @@ export default function AccountScreen() {
   const [signingIn, setSigningIn] = useState(false);
   // True once a deletion has been asked for on *Account & data* drawn here (review of #163). It
   // ends the session, and the page has to stay — a guest's now — to say the account is gone, as it
-  // does on its own route; the sign-in form taking its place would take the farewell with it.
+  // does on its own route; the sign-in form taking its place would take the farewell with it. False
+  // again when the deletion answered without taking the account (the owner's call of 15 Dec): it
+  // ended nothing, so a sign-out after it lands on the form, as one before it would.
   const [deletionAsked, setDeletionAsked] = useState(false);
 
   // §10's in-flight guard, in the two halves that must not be confused (CertificationScreen.tsx):
@@ -640,9 +642,10 @@ export default function AccountScreen() {
   // out of the account, and the logbook's own acts, on the page a signed-in diver knows from
   // Settings rather than on a second one. Every mail link lands here, so what it did is said there.
   // It goes by this screen's read, so it is whole on its first frame; and after a deletion asked
-  // for on it, it outlives the session, as on its own route, so the farewell is said here too.
+  // for on it, it outlives the session, as on its own route, so the farewell is said here too —
+  // unless the deletion took nothing, which the page says (`onDeleting(false)`).
   if ((session !== null && !signingIn) || deletionAsked) {
-    return <AccountDataPage authSession={authSession} onDeleting={() => setDeletionAsked(true)} />;
+    return <AccountDataPage authSession={authSession} onDeleting={setDeletionAsked} />;
   }
 
   if (confirmationSentTo !== null) {

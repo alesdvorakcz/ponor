@@ -174,13 +174,14 @@ export interface AccountDataPageProps {
    */
   readonly authSession: AuthSessionState;
   /**
-   * Told as a deletion is confirmed, before anything is sent (review of #163). A deletion ends
+   * Told `true` as a deletion starts, before anything is sent (review of #163). A deletion ends
    * the session before it answers (`deleteAccount`, cloud/auth.ts), and the account screen, which
    * draws this page only while somebody is signed in, would trade it for the sign-in form in that
    * moment — and the farewell with it. Told this, it keeps the page, a guest's now, as the route
-   * does.
+   * does. Told `false` when the deletion answered without taking the account (`accountGone`, the
+   * owner's call of 15 Dec): nothing ended, so a later sign-out there is the form again, as before.
    */
-  readonly onDeleting?: () => void;
+  readonly onDeleting?: (deleting: boolean) => void;
 }
 
 /** Account & data itself, for the route above and for the account screen signed in. */
@@ -288,17 +289,20 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
       return [outcome.ok ? t('settings.startOverDone') : outcome.message];
     });
 
-  const runDeleteAccount = (client: NonNullable<typeof destructiveClient>, accountId: string) => {
-    // Before anything is sent: the session can end before the deletion answers, and whoever
-    // draws this page must know by then that it stays (`onDeleting`).
-    onDeleting?.();
+  const runDeleteAccount = (client: NonNullable<typeof destructiveClient>, accountId: string) =>
     runDestructive('deleteAccount', async () => {
+      // Once the guard has let it through, and before anything is sent: the session can end before
+      // the deletion answers, and whoever draws this page must know by then that it stays
+      // (`onDeleting`). A second confirmation the guard turns away is not a deletion, and says nothing.
+      onDeleting?.(true);
       const outcome: DeleteAccountOutcome = await deleteAccount(client, localLogbook, accountId);
+      // A deletion that did not take the account ended nothing: its session signs out like any other,
+      // and the account screen goes back to drawing the form once nobody is signed in (#163).
+      if (outcome.kind === 'failed' && !outcome.accountGone) onDeleting?.(false);
       return outcome.kind === 'deleted'
         ? accountDeletedSentences(outcome.sitesKept, outcome.centresKept)
         : [outcome.message];
     });
-  };
 
   /**
    * The two confirmations, drawn by the platform and not by this app (§10: "a destructive

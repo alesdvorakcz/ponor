@@ -139,10 +139,16 @@ export type StartOverOutcome = SignOutOutcome;
  * Both default to `0` for a server that answers in a shape this build does not recognise, which
  * is the same direction §7's wire mapping takes for anything it cannot read: an account really
  * was deleted, and a sentence about how many sites survived is the part that may go missing.
+ *
+ * **A failure says whether the account went all the same** (`accountGone`, #163). One arm has:
+ * the account was deleted and this phone's copy could not be cleared (`accountDeletedDeviceKept`),
+ * and the session has been ended as after a deletion that worked. Every other failure took nothing
+ * and ended nothing, so the account screen, which keeps *Account & data* drawn once a deletion is
+ * asked for because a deletion that works ends the session before it answers, can let go of it.
  */
 export type DeleteAccountOutcome =
   | { readonly kind: 'deleted'; readonly sitesKept: number; readonly centresKept: number }
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly message: string; readonly accountGone: boolean };
 
 /*
  * ── What the diver reads ──────────────────────────────────────────────────────────────────
@@ -1147,18 +1153,18 @@ export async function deleteAccount(
   // Checked before the call, not after: this is the one refusal that can still be made while
   // the account exists, and making it later would mean an account deleted by a build that
   // cannot then clear the phone it was deleted from.
-  if (!logbook.wired) return { kind: 'failed', message: deleteAccountUnavailable() };
+  if (!logbook.wired) return { kind: 'failed', message: deleteAccountUnavailable(), accountGone: false };
 
   const own = accountClient(client, accountId);
   let payload: unknown;
   try {
     const { data, error } = await own.rpc(DELETE_ACCOUNT_RPC);
     if (error !== null && error !== undefined) {
-      return { kind: 'failed', message: deleteAccountFailed() };
+      return { kind: 'failed', message: deleteAccountFailed(), accountGone: false };
     }
     payload = data;
   } catch {
-    return { kind: 'failed', message: own.lost() ? accountChanged() : deleteAccountFailed() };
+    return { kind: 'failed', message: own.lost() ? accountChanged() : deleteAccountFailed(), accountGone: false };
   }
 
   const sitesKept = keptCount(payload, 'dive_sites_kept');
@@ -1172,7 +1178,7 @@ export async function deleteAccount(
     // still ended below — leaving a dead session in place would add a device that goes on
     // trying to sync to a logbook nobody can reach.
     await endDeadSession(client, accountId);
-    return { kind: 'failed', message: accountDeletedDeviceKept() };
+    return { kind: 'failed', message: accountDeletedDeviceKept(), accountGone: true };
   }
 
   await endDeadSession(client, accountId);

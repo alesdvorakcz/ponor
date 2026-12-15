@@ -13,10 +13,12 @@ import { Alert, BackHandler, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
+  accountDeletedDeviceKept,
   authenticate,
   credentialRefusal,
   credentialsRejected,
   deleteAccount,
+  deleteAccountFailed,
   emailMalformed,
   emailRequired,
   endSession,
@@ -816,6 +818,55 @@ describe('signed in, the page it draws', () => {
     expect(textIn(t)).toContain('2 dive sites you added stay in the community catalogue.');
     expect(() => findField(t, 'Email')).toThrow();
     expect(buttonLabels(t)).not.toContain('Sign in');
+    expect(buttonLabels(t)).not.toContain('Delete account');
+  });
+
+  /** Deletes through the page this route draws, and answers with `outcome`. */
+  async function deleteFromHere(t: RenderResult, outcome: DeleteAccountOutcome) {
+    mockDeleteAccount.mockImplementation(async () => outcome);
+    await pressControl(t, 'Delete account');
+    const destructive = alertButtons().find((button) => button.style === 'destructive');
+    await act(async () => {
+      destructive?.onPress?.();
+    });
+  }
+
+  /** The session goes, as a sign-out ends it. */
+  async function sessionEnds(t: RenderResult) {
+    stubSession();
+    await act(async () => {
+      await t.rerender(<AccountScreen />);
+    });
+  }
+
+  /**
+   * **A refused deletion leaves this route as it was** (#163, the owner's call of 15 Dec). The page is
+   * kept once a deletion is asked for, since a deletion that works ends the session before it answers.
+   * One that was refused took nothing, and the session it left signs out like any other: to the form.
+   */
+  it('signs out to the form after a deletion that was refused, as it did before one was asked for', async () => {
+    stubSession({ session: SESSION });
+    const t = await render(<AccountScreen />);
+    await deleteFromHere(t, { kind: 'failed', message: deleteAccountFailed(), accountGone: false });
+    expect(textIn(t)).toContain(deleteAccountFailed());
+
+    await sessionEnds(t);
+
+    expect(findField(t, 'Email')).toBeDefined();
+    expect(buttonLabels(t)).toContain('Sign in');
+    expect(textIn(t)).not.toContain(deleteAccountFailed());
+  });
+
+  // The account went and only the phone's copy stayed: the page stays to say so, as after a deletion that worked.
+  it('keeps the page, and what it says, when the account went and the phone could not be cleared', async () => {
+    stubSession({ session: SESSION });
+    const t = await render(<AccountScreen />);
+    await deleteFromHere(t, { kind: 'failed', message: accountDeletedDeviceKept(), accountGone: true });
+
+    await sessionEnds(t);
+
+    expect(textIn(t)).toContain(accountDeletedDeviceKept());
+    expect(() => findField(t, 'Email')).toThrow();
     expect(buttonLabels(t)).not.toContain('Delete account');
   });
 });
