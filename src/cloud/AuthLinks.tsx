@@ -1,6 +1,6 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { linkUsedHere } from '../platform/linkTab';
 import { completeAuthLink, isAuthLink } from './auth';
@@ -44,6 +44,18 @@ export function AuthLinks() {
     // And what the form's sign-in left on the Dives list (#152): it was about this session.
     dismissSignInNotice();
   }, [signedOut]);
+  // **Another account's session can take this one's place with nobody signed out between** (review of PR
+  // #195): a mail's link is exchanged over a live session, which replaces it. What the last sign-in left on
+  // the Dives list was about the first account, so it goes then too. A sign-in from nobody keeps it: that
+  // is the sign-in it is about. A renewed session is the same account's.
+  const account = resolved ? (session?.user.id ?? null) : undefined;
+  const lastAccount = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (account === undefined) return;
+    const was = lastAccount.current;
+    lastAccount.current = account;
+    if (typeof was === 'string' && account !== null && account !== was) dismissSignInNotice();
+  }, [account]);
 
   useEffect(() => {
     if (!cloud.configured) return undefined;

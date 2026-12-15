@@ -309,6 +309,12 @@ export default function AccountScreen() {
   // True while *Reset password* stands in the form's place (#152, pick 1 A on the board b152): the
   // address the mail goes to, said and put right before anything is sent.
   const [resetPage, setResetPage] = useState(false);
+  // Counts each time *Reset password* closes, however it closes (‹ Back, Android's Back, a mail's link), so an
+  // answer to *Send link* can tell whether the page it was asked from is still on screen (review of PR #195).
+  const resetVisit = useRef(0);
+  useEffect(() => {
+    if (!resetPage) resetVisit.current += 1;
+  }, [resetPage]);
   // Non-null while the last attempt was refused over another account's unsent rows (#115): the
   // way out stands under the card until the diver types, tries again, or takes it.
   const [refusedPending, setRefusedPending] = useState<number | null>(null);
@@ -565,15 +571,23 @@ export default function AccountScreen() {
     setRunning('forgot');
     forgetFailedLink();
     const asked = Date.now();
+    const visit = resetVisit.current;
     try {
       // The note stands until the answer replaces it (#152). The day's mails are asked about before
       // the address (#14), so even an empty row waits for the server here, and a note cleared first
       // left the card and came back with the same words.
       const outcome = await requestPasswordReset(client, email);
       if (outcome.kind === 'failed') {
+        // **Left before the answer came** (review of PR #195): ‹ Back stays live while the mail is on its
+        // way, and the diver who took it is on the sign-in form, where a refusal would stand under its
+        // address row about a page they have left. So it goes unsaid.
+        if (resetVisit.current !== visit) return;
         setNote({ message: outcome.message, field: outcome.field ?? 'email' });
         return;
       }
+      // A mail that went is said all the same, even after ‹ Back (the owner, on PR #197): the diver would
+      // otherwise ask again and meet *Too many tries*, and in a browser *Check your email* is what listens
+      // for its link failing in another tab (#176).
       setNote(null);
       setPassword('');
       setAskedAt(asked);
