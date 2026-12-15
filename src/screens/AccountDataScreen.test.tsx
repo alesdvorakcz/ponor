@@ -464,6 +464,44 @@ describe('signed in', () => {
     expect([address?.parent?.parent?.props.style].flat()).toContain(styles.formField);
   });
 
+  /**
+   * **A build with no backend says why there is no account here** (review of PR #201). The hub's row
+   * says *Not signed in*, and the page it opens drew no card (`offersAccount` asks for a backend) and no
+   * word about it, while the account screen that said why could no longer be reached from Settings. The
+   * account's section says it, in the account screen's own words (`noBackendMessage`), and the logbook's
+   * own acts stay under it.
+   */
+  it.each([
+    [
+      'missing',
+      { configured: false, missing: ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY'] },
+      'This build has no backend, so there is nothing to sign in to. Missing: EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.',
+    ],
+    [
+      'refused',
+      { configured: false, missing: [], cause: new Error('Invalid supabaseUrl: Must be a valid HTTP or HTTPS URL.') },
+      'This build’s Supabase settings were refused: Invalid supabaseUrl: Must be a valid HTTP or HTTPS URL.',
+    ],
+  ])('says why there is no account in a build whose backend is %s', async (_label, cloud, said) => {
+    mockCloud = cloud;
+    stubUnits();
+    stubSession({ session: null });
+    const t = await render(<AccountDataScreen />);
+    const lines = textIn(t);
+    expect(lines).toContain('Account');
+    expect(lines).toContain(said);
+    expect(lines.indexOf(said)).toBeLessThan(lines.indexOf('Data export'));
+    expect(controlLabels(t)).toEqual(expect.arrayContaining(['Export as CSV', 'Import dives']));
+    expect(controlLabels(t)).not.toContain('Sign out');
+  });
+
+  it('says nothing about a backend in a build that has one', async () => {
+    stubUnits();
+    stubSession({ session: null });
+    const t = await render(<AccountDataScreen />);
+    expect(textIn(t).join(' ')).not.toContain('backend');
+  });
+
   it('says nothing about an account to a guest, nor before the session read has answered', async () => {
     stubUnits();
     stubSession({ session: null });

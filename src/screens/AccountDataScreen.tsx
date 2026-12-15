@@ -110,6 +110,33 @@ export function accountDeletedSentences(sitesKept: number, centresKept: number):
   return said;
 }
 
+/**
+ * **What is said where an account would be when this build has no backend at all** — where the
+ * account screen's form would stand, and in *Account & data*'s account section (review of PR #201),
+ * since the hub's row opens that page and says *Not signed in*. Here rather than in `AccountScreen`,
+ * which imports this page, so both can read it with no import going round in a circle.
+ *
+ * **These two screens are the reader `cloud.ts` was waiting for.** That module deliberately says
+ * nothing about a missing or refused configuration — "this module owns the fact and not the
+ * telling (§4.1) — it has no screen, no locale and no idea whether anyone is looking, and a
+ * `console.warn` here fires on every launch of every build forever... The sign-in surface M2
+ * builds is what reads `cause` and says so, once, to someone who asked." This is that, and
+ * asking is opening either screen.
+ *
+ * It names the variables and quotes the library's own refusal, which is the one place in this
+ * app where developer-facing text is the right register: the two ways to reach this branch are
+ * a checkout with no `.env` and a `.env` with a typo in it, and the only person who can act on
+ * either is the one who wrote it. A diver never sees it — a store build has both values
+ * inlined at build time (`supabase.ts`, "Why the two reads are spelled out literally").
+ */
+export function noBackendMessage(): string {
+  if (cloud.configured) return '';
+  if (cloud.cause !== undefined) {
+    return t('account.noBackendRefused', { cause: cloud.cause.message });
+  }
+  return t('account.noBackendMissing', { missing: cloud.missing.join(' and ') });
+}
+
 /** Which of the two acts is running, or `null` for neither — one value rather than a boolean
  * each, for `ExportKind`'s own reason one section up: two of these at once is not a state this
  * screen has, and they touch the same rows. */
@@ -626,6 +653,18 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
       {offerAccount && (
         <View style={styles.settingsAccountOffer}>
           <AccountOfferCard scheme={scheme} onPress={() => router.push('/account')} />
+        </View>
+      )}
+
+      {/* **No backend, so no account** (review of PR #201): the hub's row says *Not signed in* and
+          this page has no card to offer (`offersAccount` asks for a backend), so the account's section
+          says why, in the account screen's words, above the acts a logbook has without one. */}
+      {!cloud.configured && (
+        <View>
+          <Text style={styles.settingsSectionTitle}>{t('account.heading')}</Text>
+          <View style={styles.settingsCaption}>
+            <Text style={styles.settingsCaptionText}>{noBackendMessage()}</Text>
+          </View>
         </View>
       )}
 

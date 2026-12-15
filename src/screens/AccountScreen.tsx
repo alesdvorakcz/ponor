@@ -51,7 +51,7 @@ import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { backToSettings } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
-import { AccountDataPage } from './AccountDataScreen';
+import { AccountDataPage, noBackendMessage } from './AccountDataScreen';
 
 /** The screen's acts that go to the network or the database, each shown on its own control while
  * it is on its way (#151): the primary button's (sign in, create the account, save the password),
@@ -151,30 +151,6 @@ export function removeKeptBody(pending: number, owner: LogbookOwner | null): str
 }
 
 /**
- * What stands where the form would be when this build has no backend at all.
- *
- * **This screen is the reader `cloud.ts` was waiting for.** That module deliberately says
- * nothing about a missing or refused configuration — "this module owns the fact and not the
- * telling (§4.1) — it has no screen, no locale and no idea whether anyone is looking, and a
- * `console.warn` here fires on every launch of every build forever... The sign-in surface M2
- * builds is what reads `cause` and says so, once, to someone who asked." This is that, and
- * asking is opening this screen.
- *
- * It names the variables and quotes the library's own refusal, which is the one place in this
- * app where developer-facing text is the right register: the two ways to reach this branch are
- * a checkout with no `.env` and a `.env` with a typo in it, and the only person who can act on
- * either is the one who wrote it. A diver never sees it — a store build has both values
- * inlined at build time (`supabase.ts`, "Why the two reads are spelled out literally").
- */
-function noBackendMessage(): string {
-  if (cloud.configured) return '';
-  if (cloud.cause !== undefined) {
-    return t('account.noBackendRefused', { cause: cloud.cause.message });
-  }
-  return t('account.noBackendMissing', { missing: cloud.missing.join(' and ') });
-}
-
-/**
  * The account screen (DESIGN.md §5's auth bullet and §7.4) — signing in and creating an account;
  * once signed in, it draws *Account & data* (#163), where signing out is. Route `/account` via a
  * thin re-export in `src/app/account.tsx`; this file lives outside expo-router's swept `src/app/`
@@ -203,7 +179,7 @@ function noBackendMessage(): string {
  *
  * **Five states, and each is drawn for a reason the next one is not.**
  *
- * 1. *No backend* — `noBackendMessage` above.
+ * 1. *No backend* — `noBackendMessage` (AccountDataScreen.tsx), which *Account & data* says too.
  * 2. *Not answered yet* — the session read has not come back. Heading and way out, nothing
  *    else, which is M1f's rule as `DiveDetailScreen` and `CertificationScreen` both apply it: a
  *    screen must not claim "you are not signed in" before anything has looked.
