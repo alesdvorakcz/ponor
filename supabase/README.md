@@ -1948,7 +1948,9 @@ cannot tell which of them do not expire, and guesses none (the owner's call, #14
 writes on such a card wins, and the flag goes. Its pull drops the key, as it drops any column it has no
 room for, and it goes on reading an empty date as *Doesn't expire*, as it always did. Its watermark moves
 past the cards it pulled that way; the phone's migration 0022 moves the watermark back to 2026-12-15 when
-the build with #144 is installed, so one pull brings those cards again with their flag.
+the build with #144 is installed, so one pull brings those cards again with their flag. Not a card that
+phone still owes, which its first push sends with `false` (DESIGN.md §10): so install the phone build
+with #144 before marking cards on the web, or mark them on the phone.
 
 `add column if not exists` and `create or replace` can both be pasted again: a second paste changes nothing.
 

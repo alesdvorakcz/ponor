@@ -645,6 +645,8 @@ describe('0022: a card says it does not expire (#144)', () => {
    * moves the account's watermark back to that instant (never forward), forgets its position, and stamps the
    * clean cards since then at the epoch, so the server's copies win. Not 0016's whole reset: since #115
    * `sync_state` also says whose logbook this is, and a missing watermark reads as *never downloaded*.
+   * **It mends clean cards only.** A card still owed at the upgrade, or saved before the first pull lands,
+   * pushes `false` first; that window is accepted (0022's header, DESIGN.md §10).
    */
   it('moves the account’s watermark back to the paste and re-stamps the clean cards since, so one pull brings the flag', async () => {
     const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0022_'));

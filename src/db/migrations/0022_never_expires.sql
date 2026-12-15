@@ -11,6 +11,11 @@
 -- since is stamped at the epoch, so the server's copy wins. Not 0016's whole reset: since #115
 -- `sync_state` also holds whose logbook this is, and a missing watermark reads as *never downloaded*.
 -- A card this phone still owes keeps its stamp: the push sends it, and its answer is the server's row.
+-- **One window is accepted, not mended** (as 0017's was): the push comes before the pull, and this build
+-- sends `never_expires` whole. So a card the old build edited offline after pulling it without the flag,
+-- still unsent when this build is installed, pushes `false` over the web's `true`; and so does a card
+-- saved here in the seconds before the first pull lands. The card then reads *Not set* everywhere, and
+-- the diver marks it again. Closing it would take a device-only *unknown* mark the push leaves out.
 ALTER TABLE `certifications` ADD `never_expires` integer DEFAULT false NOT NULL;--> statement-breakpoint
 UPDATE `sync_state` SET `last_pulled_at` = '2026-12-15T00:00:00.000Z', `position` = NULL WHERE `id` = 'sync_state' AND `last_pulled_at` > '2026-12-15T00:00:00.000Z';--> statement-breakpoint
 UPDATE `certifications` SET `updated_at` = '1970-01-01T00:00:00.000Z' WHERE `dirty` = 0 AND `updated_at` >= '2026-12-15T00:00:00.000Z';
