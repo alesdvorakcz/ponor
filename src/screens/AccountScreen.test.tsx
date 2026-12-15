@@ -1273,10 +1273,7 @@ describe('a forgotten password', () => {
   });
 
   // Review of PR #195: ‹ Back stays live while the mail is on its way, and the answer came after it.
-  it.each([
-    ['a refusal', { kind: 'failed', message: 'Enter your email address.', field: 'email' }],
-    ['a mail that went', { kind: 'resetSent', email: 'ales@example.com' }],
-  ] as const)('leaves %s unsaid once ‹ Back has taken the diver to the form', async (_what, answer) => {
+  function holdReset(): (outcome: ResetOutcome) => void {
     let settle: ((outcome: ResetOutcome) => void) | undefined;
     mockRequestReset.mockImplementation(
       () =>
@@ -1284,17 +1281,37 @@ describe('a forgotten password', () => {
           settle = resolve;
         }),
     );
+    return (outcome) => settle?.(outcome);
+  }
+
+  it('leaves a refusal unsaid once ‹ Back has taken the diver to the form', async () => {
+    const settle = holdReset();
     const t = await render(<AccountScreen />);
     await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
     await askForReset(t);
     await pressControl(t, 'Go back');
 
-    await act(async () => settle?.(answer));
+    await act(async () => settle({ kind: 'failed', message: emailRequired(), field: 'email' }));
 
-    expect(screenText(t)).not.toContain('Check your email');
-    expect(screenText(t)).not.toContain('Enter your email address.');
+    expect(screenText(t)).not.toContain(emailRequired());
     expect(findField(t, 'Email').props.value).toBe('ales@example.com');
     expect(buttonLabels(t)).toEqual(['Go back', 'Forgot password?', 'Sign in', 'Create an account']);
+  });
+
+  // The owner, on PR #197: a mail that went is said all the same, or the diver asks again and meets *Too many
+  // tries*, and in a browser nothing listens for its link failing in another tab (#176).
+  it('still says a mail went, after ‹ Back', async () => {
+    const settle = holdReset();
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
+    await askForReset(t);
+    await pressControl(t, 'Go back');
+    expect(findField(t, 'Password')).toBeDefined();
+
+    await act(async () => settle({ kind: 'resetSent', email: 'ales@example.com' }));
+
+    expect(screenText(t)).toContain('Check your email');
+    expect(textIn(t)).toContain('ales@example.com');
   });
 
   it('offers the way back to the form once the mail has gone', async () => {

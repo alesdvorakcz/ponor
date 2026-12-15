@@ -577,15 +577,17 @@ export default function AccountScreen() {
       // the address (#14), so even an empty row waits for the server here, and a note cleared first
       // left the card and came back with the same words.
       const outcome = await requestPasswordReset(client, email);
-      // **Left before the answer came** (review of PR #195): ‹ Back stays live while the mail is on its way,
-      // and the diver who took it is on the sign-in form. A refusal there would stand under its address
-      // row, and a mail that went would take them off it to *Check your email*. Neither is asked for, so
-      // the answer goes unsaid. A mail that went still works: its link was noted before it was asked for.
-      if (resetVisit.current !== visit) return;
       if (outcome.kind === 'failed') {
+        // **Left before the answer came** (review of PR #195): ‹ Back stays live while the mail is on its
+        // way, and the diver who took it is on the sign-in form, where a refusal would stand under its
+        // address row about a page they have left. So it goes unsaid.
+        if (resetVisit.current !== visit) return;
         setNote({ message: outcome.message, field: outcome.field ?? 'email' });
         return;
       }
+      // A mail that went is said all the same, even after ‹ Back (the owner, on PR #197): the diver would
+      // otherwise ask again and meet *Too many tries*, and in a browser *Check your email* is what listens
+      // for its link failing in another tab (#176).
       setNote(null);
       setPassword('');
       setAskedAt(asked);
