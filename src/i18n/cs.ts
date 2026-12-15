@@ -2177,6 +2177,9 @@ export const cs = {
       nothingArrives:
         'Nic nepřišlo? Adresa může být špatně, nebo už k ní účet existuje — zkuste se přihlásit.',
       backToSignIn: 'Zpět na přihlášení',
+      resetHeading: 'Obnovení hesla',
+      resetSub: 'Pošleme vám e-mailem odkaz pro nastavení nového hesla. Otevřete ho na tomto telefonu.',
+      sendLink: 'Poslat odkaz',
       noBackendRefused: 'Nastavení Supabase v tomto buildu bylo odmítnuto: {{cause}}',
       noBackendMissing: 'Tento build nemá backend, takže není kam se přihlásit. Chybí: {{missing}}.',
     },

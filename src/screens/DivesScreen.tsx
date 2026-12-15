@@ -13,6 +13,7 @@ import { TripHeader } from '../components/TripHeader';
 import { syncEngine } from '../cloud/syncEngine';
 import { offersAccount } from '../cloud/accountOffer';
 import { keptLogbookRefused } from '../cloud/auth';
+import { dismissSignInNotice, signInNoticeLines, useSignInNotice } from '../cloud/signInNotice';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { usePendingChanges } from '../cloud/usePendingChanges';
 import { reorderDivesForDate } from '../db/dives';
@@ -288,6 +289,10 @@ export default function DivesScreen() {
   // else.
   const [refreshing, setRefreshing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  // What a sign-in from the account page did (#152, `cloud/signInNotice.ts`): the page closed at once,
+  // so it is said here, the first time this list is in front of the diver, until it is pressed away.
+  const signInNotice = useSignInNotice();
+  const signInLines = signInNotice === null ? [] : signInNoticeLines(signInNotice);
 
   /**
    * Pull-to-refresh (§7.5). One cycle, through the app's one engine, so a pull made while a
@@ -521,6 +526,26 @@ export default function DivesScreen() {
   const today = todayCalendarDate();
   const missingById = useMemo(() => missingBasicsById(dives, today), [dives, today]);
 
+  // **What a sign-in did, pinned above the list as a pull's notice is** (#152, the owner's pick A on the
+  // board b152): what was said on the account page, which a sign-in now closes. Pressable and
+  // dismissible like `syncMessage`, because it reports one sign-in, not a standing condition. On the
+  // empty logbook too, where a sign-in that removed another account's logbook may land.
+  const signInNoticeCard =
+    signInLines.length > 0 ? (
+      <Pressable
+        style={pressedStyle(styles, 'card', styles.syncNotice)}
+        onPress={dismissSignInNotice}
+        accessibilityRole="button"
+        accessibilityLabel={t('dives.dismiss')}
+      >
+        {signInLines.map((line) => (
+          <Text key={line} style={styles.syncNoticeText}>
+            {line}
+          </Text>
+        ))}
+      </Pressable>
+    ) : null;
+
   if (error) {
     return (
       <View style={root}>
@@ -575,6 +600,7 @@ export default function DivesScreen() {
   if (dives.length === 0) {
     return (
       <View style={root}>
+        {signInNoticeCard !== null && <View style={styles.pageColumn}>{signInNoticeCard}</View>}
         {heading}
         {/* The offer opens the account screen, absolute for `logDive`'s own reason: typed routes
             check an absolute path against the routes that exist. */}
@@ -722,6 +748,7 @@ export default function DivesScreen() {
             `reorderMessage` and unlike `settingsNotice`, because it reports one attempt rather
             than a standing condition — and pinned above the list with the other two, because a
             diver who has just pulled the list down is looking at the top of it. */}
+        {signInNoticeCard}
         {syncMessage !== null && (
           <Pressable
             style={pressedStyle(styles, 'card', styles.syncNotice)}

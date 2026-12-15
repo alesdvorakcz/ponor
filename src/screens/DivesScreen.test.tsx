@@ -18,6 +18,7 @@ import { Alert, BackHandler, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { syncEngine } from '../cloud/syncEngine';
+import { dismissSignInNotice, leaveSignInNotice, signInNotice } from '../cloud/signInNotice';
 import { offersAccount } from '../cloud/accountOffer';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { usePendingChanges } from '../cloud/usePendingChanges';
@@ -2397,6 +2398,70 @@ it('says nothing when the engine skipped the cycle', async () => {
   await fireEvent(control!, 'refresh');
 
   expect(textIn(t)).not.toContain(syncFailedMessage());
+});
+
+/**
+ * **What a sign-in did, said here** (#152, the owner's pick A on the board b152): the account page closes
+ * once a sign-in works, so the sentences it owed are pinned above the list, as a pull's notice is, and
+ * pressed away the same way.
+ */
+describe('what a sign-in did (#152)', () => {
+  const JANA = { id: 'u0', email: 'jana@example.com' };
+  const REMOVED = 'The logbook of jana@example.com was removed from this phone. It stays in that account.';
+  const ADDED = '3 dives from this phone were added to your logbook.';
+
+  // Unmounted first: putting it away is an update to a screen still on show.
+  afterEach(async () => {
+    await cleanup();
+    dismissSignInNotice();
+  });
+
+  it('pins it above the list, and puts it away when pressed', async () => {
+    aLogbook();
+    mockSignedIn();
+    leaveSignInNotice({ adopted: 3, replaced: JANA });
+
+    const t = await render(<DivesScreen />);
+    const said = textIn(t);
+    expect(said).toEqual(expect.arrayContaining([REMOVED, ADDED]));
+    // Above the list: before the first dive's row says anything.
+    expect(said.indexOf(ADDED)).toBeLessThan(said.indexOf('Blue Hole'));
+
+    const [dismiss] = t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Dismiss message') : [];
+    await fireEvent.press(dismiss!);
+    expect(textIn(t)).not.toContain(ADDED);
+    expect(signInNotice()).toBeNull();
+  });
+
+  // Signed in from Dives, the page closes onto this list, which is already mounted under it.
+  it('says it at once on a list that was already open', async () => {
+    aLogbook();
+    mockSignedIn();
+    const t = await render(<DivesScreen />);
+    expect(textIn(t)).not.toContain(ADDED);
+
+    await act(async () => leaveSignInNotice({ adopted: 3, replaced: null }));
+
+    expect(textIn(t)).toContain(ADDED);
+  });
+
+  // A sign-in that removed another account's empty logbook can land on an empty one.
+  it('says it over an empty logbook too', async () => {
+    stubDives({ dives: [], numbers: new Map(), error: undefined });
+    leaveSignInNotice({ adopted: 0, replaced: JANA });
+
+    const t = await render(<DivesScreen />);
+
+    expect(textIn(t)).toContain(REMOVED);
+    expect(textIn(t)).toContain('Log your first dive');
+  });
+
+  it('says nothing when the sign-in left nothing', async () => {
+    aLogbook();
+    mockSignedIn();
+    const t = await render(<DivesScreen />);
+    expect(t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Dismiss message') ?? []).toHaveLength(0);
+  });
 });
 
 // ---------------------------------------------------------------------------------------

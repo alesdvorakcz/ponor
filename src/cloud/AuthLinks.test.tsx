@@ -7,6 +7,7 @@ import { authLinkState, setAuthLinkState } from './authLinkState';
 import { AuthLinks } from './AuthLinks';
 import { setLinkPage } from './linkPage';
 import { localLogbook } from './localLogbook';
+import { leaveSignInNotice, signInNotice } from './signInNotice';
 import { linkUsedHere } from '../platform/linkTab';
 import { useAuthSession } from './useAuthSession';
 
@@ -224,5 +225,20 @@ describe('what a sign-in’s link said', () => {
     signedInAs(null);
     await t.rerender(<AuthLinks />);
     expect(authLinkState()).toEqual(news);
+  });
+});
+
+// #152: what the form's sign-in left on the Dives list was about that session, and goes with it.
+describe('what a sign-in left on the Dives list', () => {
+  it('ends with its session', async () => {
+    signedInAs('jana');
+    const t = await render(<AuthLinks />);
+    await settle();
+    leaveSignInNotice({ adopted: 3, replaced: null });
+    await t.rerender(<AuthLinks />);
+    expect(signInNotice()).toEqual({ adopted: 3, replaced: null });
+    signedInAs(null);
+    await t.rerender(<AuthLinks />);
+    expect(signInNotice()).toBeNull();
   });
 });
