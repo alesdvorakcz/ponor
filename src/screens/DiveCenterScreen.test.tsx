@@ -375,9 +375,10 @@ it('opens a dive from its row', async () => {
 });
 
 /**
- * **The dives stand against each other, each on its own hairline** (#169), as they do on a site's page
- * and the Dives list. A `gap` in the page's content would fall between its sections and its dives: the
- * 20 that parts the groups of Settings and the form stood between these rows until #169.
+ * **The page's parts stand against each other in the column** (#169): its head, its dives' section and
+ * its credit. A `gap` in its content would part them: the 20 that parts the groups of Settings and the
+ * form stood between the dives here until #169. The dives' own rows are `PlaceDivesSection`'s to keep
+ * together, and its suite says so for both kinds of place.
  */
 it('stands the page’s parts in the column with no gap, its title on the screens’ line', async () => {
   mockUseDives.mockReturnValue(divesState([withPonorka(), withPonorka({ date: '2026-08-02' })]));
@@ -536,6 +537,12 @@ describe('in Czech', () => {
     const said = textIn(await show());
     expect(said).toContain('Vaše ponory · 7');
     expect(said).toContain('Všech 7 ponorů s nimi');
+  });
+
+  // Czech counts 2–4 in a form of their own (*few*), as the site's row does (`site.allDivesHere`).
+  it('says all three dives in Czech’s own form for two to four', async () => {
+    mockUseDives.mockReturnValue(divesState(seven().slice(0, 3)));
+    expect(textIn(await show())).toContain('Všechny 3 ponory s nimi');
   });
 
   it('says a centre it cannot find is not there, in Czech', async () => {

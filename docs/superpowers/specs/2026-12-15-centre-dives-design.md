@@ -4,7 +4,7 @@
 
 ## Intent
 
-A centre's page lists every dive the diver made with the centre, however many. The owner wants the page simple and the same as a site's page (#93): the two latest dives, then a row to a page with all of them. The line under the name stays as it is.
+A centre's page lists every dive the diver made with the centre, however many. The owner wants the page simple and the same as a site's page (#93): the two latest dives, then a row to a page with all of them. The line under the name keeps its words (count, deepest, water) and, as on a site's page, is absent at a centre with no dives.
 
 **Not here:** the canvas's figures with the centre (the number of sites, the first and the last dive) and *Sites you dived from here*. Both were dropped at the board. The sites a centre goes to are #196.
 

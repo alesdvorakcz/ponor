@@ -1,3 +1,4 @@
+import { type ReactNode } from 'react';
 import { router } from 'expo-router';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,7 +45,10 @@ export function PlaceDivesPage({
   scheme: ColorScheme;
   units: UnitSystem;
   styles: Styles;
-  backButton: React.ReactNode;
+  /** *Back*, already stood in the column by the screen (`pageColumn` around `PlaceDivesBack`). The
+   * screen draws the same element in its not-found branch, which is where `pageColumnParity` reads it:
+   * a prop is out of the guard's sight here, so hand over that one element, not one written inline. */
+  backButton: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const header = (
