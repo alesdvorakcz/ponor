@@ -270,6 +270,7 @@ const certification = (over: Partial<Certification> = {}): Certification => ({
   cardNumber: null,
   issuedOn: null,
   expiresOn: null,
+  neverExpires: false,
   createdAt: '2026-08-16T00:00:00.000Z',
   updatedAt: '2026-08-16T00:00:00.000Z',
   // Never written by the repository, so never flagged (§7.1) — `diveFixture`'s reasoning.
@@ -895,6 +896,22 @@ it('says a card has expired, and says a live one expires, judged against the dev
   // The same day the device reports is still current: a certification is valid through its
   // printed date (`certificationExpiry`, domain/certifications.ts).
   expect(said).toContain('expires 4 Sep 2026');
+});
+
+/** #144: a card that does not expire says so on its row, and a card with no date says nothing. */
+it('says doesn’t expire on the row of a card that does not expire, and nothing for one with no date', async () => {
+  (todayCalendarDate as jest.Mock).mockReturnValue('2026-09-04');
+  stubSettings({
+    certifications: [
+      certification({ course: 'Advanced Open Water', issuedOn: '2021-06-12', neverExpires: true }),
+      certification({ course: 'Rescue Diver', issuedOn: '2023-09-02' }),
+    ],
+  });
+  const t = await render(<SettingsScreen />);
+  const said = textIn(t);
+
+  expect(said).toContain('issued 12 Jun 2021 · doesn’t expire');
+  expect(said).toContain('issued 2 Sep 2023');
 });
 
 /** And moving the device's day moves the verdict, which is the half that proves the screen is

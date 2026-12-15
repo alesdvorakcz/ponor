@@ -433,8 +433,8 @@ export interface Dive {
  * One card in the diver's certification wallet (DESIGN.md §3, §6). Mirrors the
  * `certifications` table, which mirrors the Postgres one.
  *
- * **Every field nullable, and this one really does mean every field** — unlike a dive, which
- * keeps its `date`. §6 says so, and the reason
+ * **Every field nullable but the yes-or-no `neverExpires` (#144), which is false when nothing was
+ * said** — unlike a dive, which keeps its `date`. §6 says so, and the reason
  * is what a wallet is for: a diver transcribing a plastic card may have the agency and the
  * course and no number, or a number and no dates, and there is no one field the others are
  * meaningless without. What a card may not be is *entirely* empty, and that is a rule about a
@@ -448,8 +448,8 @@ export interface Dive {
  *
  * **`issuedOn` and `expiresOn` are `YYYY-MM-DD` calendar dates**, never timestamps — the
  * strings `domain/datetime.ts` owns (§4.1). Most cards never expire; §6 names the two kinds
- * that do, "(O₂, first aid)", which is why the column exists and why a null in it means "this
- * card does not expire" rather than "nobody has typed it yet".
+ * that do, "(O₂, first aid)". A null `expiresOn` is no date entered, nothing more: a card that does
+ * not expire says so in `neverExpires` (#144).
  */
 export interface Certification {
   id: string;
@@ -458,6 +458,8 @@ export interface Certification {
   cardNumber: string | null;
   issuedOn: string | null;
   expiresOn: string | null;
+  /** *Doesn't expire* (#144): a value the diver set, never true beside an `expiresOn`. */
+  neverExpires: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

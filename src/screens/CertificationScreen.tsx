@@ -18,6 +18,7 @@ import { useCertifications } from '../db/useCertifications';
 import {
   certificationRefusal,
   type CertificationFields,
+  type CertificationTextField,
 } from '../domain/certifications';
 import { type Certification } from '../domain/types';
 import { t, useT } from '../i18n';
@@ -78,7 +79,7 @@ function deleteBody(): string {
 }
 
 /**
- * The five fields as text, plus the card they came from.
+ * The five fields as text and *Doesn't expire* (#144), plus the card they came from.
  *
  * **Keyed on the id, not on the object**, for this reason:
  * `useCertifications` hands back a fresh array of fresh objects whenever the query re-runs,
@@ -107,10 +108,12 @@ function draftFor(certification: Certification | null): CertificationDraft {
     cardNumber: certification?.cardNumber ?? null,
     issuedOn: certification?.issuedOn ?? null,
     expiresOn: certification?.expiresOn ?? null,
+    // Never beside a date (#144): a row holding both, from no client of ours, opens on its date.
+    neverExpires: certification?.neverExpires === true && (certification?.expiresOn ?? null) === null,
   };
 }
 
-const CERTIFICATION_FIELDS: readonly (keyof CertificationFields)[] = ['agency', 'course', 'cardNumber', 'issuedOn', 'expiresOn'];
+const CERTIFICATION_FIELDS: readonly CertificationTextField[] = ['agency', 'course', 'cardNumber', 'issuedOn', 'expiresOn'];
 
 export interface CertificationScreenProps {
   /**
@@ -141,7 +144,7 @@ export interface CertificationScreenProps {
  *
  * **It is not react-hook-form**: that library buys a
  * thirty-field form per-field validation, dirty tracking and a resolver, and this is five text
- * boxes with no coercion at all — the dates are the platform's picker's and are canonicalised
+ * boxes and one pill with no coercion at all — the dates are the platform's picker's and are canonicalised
  * by `db/certifications.ts` (§4.1), and the three text fields are trimmed by
  * `certificationRefusal` (domain/certifications.ts). A second Zod schema here would be a rule
  * written twice.
@@ -183,7 +186,9 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
 
   const leaveFreely = useDiscardGuard({
     // An emptied box holds what an untouched one does.
-    dirty: CERTIFICATION_FIELDS.some((field) => (draft[field] ?? '') !== (openedWith[field] ?? '')),
+    dirty:
+      CERTIFICATION_FIELDS.some((field) => (draft[field] ?? '') !== (openedWith[field] ?? '')) ||
+      draft.neverExpires !== openedWith.neverExpires,
     subject: 'certification',
     editing: mode === 'edit',
   });
@@ -206,12 +211,25 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  const edit = (field: keyof CertificationFields, value: string) => {
+  const edit = (field: CertificationTextField, value: string) => {
     // Typing clears the note: it described a card that held nothing, and the diver has just
     // put something in it.
     setNote(null);
-    setDraft((current) => ({ ...current, [field]: value }));
+    setDraft((current) => ({
+      ...current,
+      [field]: value,
+      // A date replaces *Doesn't expire* (#144): never both, and the date wins.
+      ...(field === 'expiresOn' && value.trim() !== '' ? { neverExpires: false } : {}),
+    }));
   };
+
+  // #144's two acts on *Expires*: the pill says the card does not expire, and the row's × empties
+  // whichever it holds, a date or *Doesn't expire*.
+  const sayNeverExpires = () => {
+    setNote(null);
+    setDraft((current) => ({ ...current, neverExpires: true, expiresOn: null }));
+  };
+  const clearExpiry = () => setDraft((current) => ({ ...current, expiresOn: '', neverExpires: false }));
 
   if (mode === 'edit' && certification === null) {
     return (
@@ -374,9 +392,8 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
         />
         {/* Dates through the platform's picker (§10, M1d: "an invalid date cannot be
             entered"), the same control the dive form's own date row uses. Both carry a clear
-            (`onClear`), because both are genuinely optional — most cards never expire (§6),
-            and "not recorded" has to be reachable from a field the diver has filled in by
-            mistake. */}
+            (`onClear`), because both are genuinely optional, and "not recorded" has to be
+            reachable from a field the diver has filled in by mistake. */}
         <DateTimeField
           label={t('certification.issuedLabel')}
           value={draft.issuedOn}
@@ -386,18 +403,26 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
           scheme={scheme}
           placeholder={t('form.notSet')}
         />
+        {/* *Expires* reads *Not set* when it holds nothing, like *Issued* (#144, the owner's call
+            of 10 Dec). *Doesn't expire* is a value the diver sets with the pill under it (pick 1 A):
+            then it is the row's value, in ink with ×, and a picked date replaces it. */}
         <DateTimeField
           label={t('certification.expiresLabel')}
           value={draft.expiresOn}
           onChange={(value) => edit('expiresOn', value)}
-          onClear={(value) => edit('expiresOn', value)}
+          onClear={clearExpiry}
           mode="date"
           scheme={scheme}
-          // A different empty state from *Issued*'s, and it is the fact rather than a
-          // placeholder: §6 gives `expires_on` to "(O₂, first aid)", so a null here means this
-          // card does not expire rather than that nobody has typed it yet.
-          placeholder={t('certification.neverExpires')}
+          placeholder={t('form.notSet')}
+          stated={draft.neverExpires ? t('certification.neverExpires') : undefined}
         />
+        {/* The pill is an act (#5's grammar): one press, and the row says what it did. Only while the
+            row holds nothing — a card with a date that does not expire after all empties it first. */}
+        {!draft.neverExpires && (draft.expiresOn ?? '').trim() === '' && (
+          <PillRow scheme={scheme}>
+            <OutlinePill label={t('certification.neverExpires')} onPress={sayNeverExpires} scheme={scheme} disabled={busy} />
+          </PillRow>
+        )}
         <FieldNote message={note ?? undefined} scheme={scheme} />
 
         {/* Deleting, at the END of the content — the position *Delete dive* occupies,

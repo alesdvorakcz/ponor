@@ -320,6 +320,7 @@ export const cs = {
        * line reads the same whichever noun a diver has in mind. */
       expires: 'platí do {{date}}',
       expired: 'platnost skončila {{date}}',
+      noExpiry: 'nevyprší',
       addHeading: 'Přidat certifikaci',
       editHeading: 'Upravit certifikaci',
       /** *Organizace*, not *agentura*: PADI and SSI call themselves agencies in English and

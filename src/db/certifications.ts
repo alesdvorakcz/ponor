@@ -48,7 +48,7 @@ type ImmutableField = (typeof IMMUTABLE_FIELDS)[number];
 
 /**
  * Anything a caller may set, and **nothing is required** — unlike a dive, which keeps its
- * date. §6 makes every column here nullable and
+ * date. §6 makes every value column here nullable (and `neverExpires` defaults to false), and
  * `Certification`'s own docblock says why: there is no one field the others are meaningless
  * without.
  *
@@ -60,10 +60,10 @@ type ImmutableField = (typeof IMMUTABLE_FIELDS)[number];
 export type NewCertificationInput = Partial<Omit<Certification, ImmutableField>>;
 
 /**
- * What `updateCertification` accepts: any of the five fields, each either a new value or
- * `null` to clear it.
+ * What `updateCertification` accepts: any of the six fields, each either a new value or
+ * `null` to clear it (`neverExpires`: `false`).
  *
- * **The untouched/cleared distinction.** Every column here is nullable, so `null` has to mean *clear this* and
+ * **The untouched/cleared distinction.** Every value column here but `neverExpires` is nullable, so `null` has to mean *clear this* and
  * a carried `undefined` has to mean *leave it alone* — which is exactly `DivePatch`'s
  * contract, enforced below by the same `withoutUndefinedFields` rule (see `db/dives.ts` for
  * the entry time this silently erased before that rule existed).
@@ -92,8 +92,8 @@ export type MutualCertification = Assert<
 const liveCertifications = liveRows(certifications);
 
 function toCertification(row: typeof certifications.$inferSelect): Certification {
-  // A plain widening, unlike `toDive`: every column here is `text` or the
-  // boolean flag, so there is no JSON blob to re-check `Array.isArray` on and no integer
+  // A plain widening, unlike `toDive`: every column here is `text` or one of the two
+  // booleans (`neverExpires`, `dirty`), so there is no JSON blob to re-check `Array.isArray` on and no integer
   // affinity to round. `MutualCertification` above is what makes it sound.
   return row;
 }
@@ -122,6 +122,22 @@ function withNormalisedDates<T extends object>(input: T): T {
 }
 
 /**
+ * **A card never holds a date and *Doesn't expire* at once, and where both arrive the date wins**
+ * (#144) — the rule `push_changes` applies on the server, so a phone and the server cannot read one
+ * card two ways. Only what the write carries is looked at: a non-null `expiresOn` clears the flag,
+ * and a flag set with no `expiresOn` key empties the date. A key the write does not carry stays out,
+ * so a patch about something else touches neither.
+ *
+ * Applied after `withNormalisedDates`, so a blank date has already become the null it means.
+ */
+function withOneExpiry<T extends object>(input: T): T {
+  const out = { ...input } as Record<string, unknown>;
+  if (out.expiresOn !== undefined && out.expiresOn !== null) out.neverExpires = false;
+  else if (out.neverExpires === true && out.expiresOn === undefined) out.expiresOn = null;
+  return out as T;
+}
+
+/**
  * `NewCertificationInput`'s `Omit` keeps `IMMUTABLE_FIELDS` out at the type level, but that
  * guarantee is compile-time only — a cast or an untyped payload could still carry one, and a
  * bare `{ ...patch }` would spread it straight into the statement. Same strip `db/dives.ts`
@@ -135,7 +151,7 @@ function withoutImmutableFields<T extends object>(patch: T): Omit<T, ImmutableFi
 
 /**
  * Drops keys carried with `undefined`, keeping keys set to `null` — `db/dives.ts`'s rule, and
- * the failure it records is exactly reachable here: every column is nullable, so a carried
+ * the failure it records is exactly reachable here: the value columns are nullable, so a carried
  * `undefined` written through would ERASE a field the caller never mentioned, with no error
  * and a resolved promise.
  */
@@ -157,7 +173,7 @@ export async function createCertification(
   const stamp = stampLocalWrite();
   const id = newId();
   const row = {
-    ...withNormalisedDates(withoutUndefinedFields(withoutImmutableFields(input))),
+    ...withOneExpiry(withNormalisedDates(withoutUndefinedFields(withoutImmutableFields(input)))),
     id,
     createdAt: stamp.updatedAt,
     ...stamp,
@@ -218,13 +234,13 @@ export async function listCertifications(db: Db): Promise<Certification[]> {
 }
 
 /**
- * Edits a card: any of its five fields, `null` to clear one.
+ * Edits a card: any of its six fields, `null` to clear one (`false` for `neverExpires`).
  *
  * **A write that changes nothing must not advance `updated_at`.** §7 is whole-row
  * last-write-wins keyed on that column, so a no-op write makes the device that did nothing
  * win the conflict against the device that did something. `updateDive` closes this by diffing
  * in the domain before it is ever called; this one has no diff to be handed, so it needs
- * the stricter form of it: the editor hands over **all five fields every time** (it has no dirty tracking —
+ * the stricter form of it: the editor hands over **all six fields every time** (it has no dirty tracking —
  * see `CertificationScreen`), so an unchanged Save arrives as a full patch that is not empty
  * and would write. The comparison is therefore per field, against the row as it stands, over
  * the values as they will actually be stored — dates already canonicalised, because
@@ -260,11 +276,12 @@ export async function updateCertification(
   const current = await getCertification(db, id);
   if (current === null) throw new Error(`updateCertification: certification not found: ${id}`);
 
-  const safe = withNormalisedDates(withoutUndefinedFields(named)) as Record<string, unknown>;
+  const safe = withOneExpiry(withNormalisedDates(withoutUndefinedFields(named))) as Record<string, unknown>;
   // Every field that would be written back exactly as it already stands is dropped, so what is
-  // left is the real edit or nothing at all. Compared with `!==` over `string | null` values,
-  // which is the whole domain of these five columns — there is no object here for identity to
-  // give the wrong answer about, which is why this needs nothing like `sameTanks`.
+  // left is the real edit or nothing at all. Compared with `!==` over `string | null` values and
+  // one boolean (#144's `neverExpires`), which is the whole domain of these six columns — there is
+  // no object here for identity to give the wrong answer about, which is why this needs nothing
+  // like `sameTanks`.
   const stored = current as unknown as Record<string, unknown>;
   const changes = Object.fromEntries(
     Object.entries(safe).filter(([key, value]) => value !== stored[key]),

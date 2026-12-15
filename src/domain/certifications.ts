@@ -51,15 +51,16 @@ export function emptyCertificationNote(): string {
   return t('certification.empty');
 }
 
-/** The five fields a diver fills in. The stamps and the flag are the repository's (§7.1). */
+/** The six fields a diver fills in: five that hold text, and *Doesn't expire* (#144). The stamps and
+ * the dirty flag are the repository's (§7.1). */
 export type CertificationFields = Pick<
   Certification,
-  'agency' | 'course' | 'cardNumber' | 'issuedOn' | 'expiresOn'
+  'agency' | 'course' | 'cardNumber' | 'issuedOn' | 'expiresOn' | 'neverExpires'
 >;
 
-/** Every one of them, derived from the type rather than listed, so a sixth field added to
- * `Certification` cannot be silently left out of the refusal below or of the editor's own
- * seeding. `satisfies` is what ties the two together: drop a key and this stops compiling. */
+/** The five that hold text, each blank meaning absent. `neverExpires` is the sixth and is counted
+ * beside them in the refusal below. `satisfies` ties the list to the type: a key the type does not
+ * have stops this compiling, and the test sets the list beside a whole `CertificationFields`. */
 export const CERTIFICATION_FIELDS = [
   'agency',
   'course',
@@ -67,6 +68,9 @@ export const CERTIFICATION_FIELDS = [
   'issuedOn',
   'expiresOn',
 ] as const satisfies readonly (keyof CertificationFields)[];
+
+/** One of the five fields that hold text: what the editor's text rows and date rows write. */
+export type CertificationTextField = (typeof CERTIFICATION_FIELDS)[number];
 
 /**
  * What the editor is allowed to write, and whether it may write at all.
@@ -104,15 +108,20 @@ export function certificationRefusal(fields: CertificationFields): Certification
     course: storedText(fields.course),
     cardNumber: storedText(fields.cardNumber),
     // The dates are trimmed and blanked here too, so that "is this card empty" is asked of
-    // the same five values that would be written. Canonicalising them is `db/certifications.ts`'
+    // the same values that would be written. Canonicalising them is `db/certifications.ts`'
     // job through `storedOptionalCalendarDate`, and it agrees with this on the blank case.
     issuedOn: storedText(fields.issuedOn),
     expiresOn: storedText(fields.expiresOn),
+    neverExpires: false,
   };
+  // *Doesn't expire* never stands beside a date: where both arrive, the date wins (#144), as it does
+  // in the repository and in `push_changes`. Asked after the date is blanked, so blanks are no date.
+  stored.neverExpires = fields.neverExpires && stored.expiresOn === null;
 
-  // Read over `CERTIFICATION_FIELDS` rather than as five `&&`s, so a sixth field is covered
-  // by the commit that adds it instead of quietly not counting.
-  const empty = CERTIFICATION_FIELDS.every((field) => stored[field] === null);
+  // Read over `CERTIFICATION_FIELDS` rather than as five `&&`s, so a seventh field is covered
+  // by the commit that adds it instead of quietly not counting. *Doesn't expire* counts as a lone
+  // date does (#144): a card that says only that is a card.
+  const empty = CERTIFICATION_FIELDS.every((field) => stored[field] === null) && !stored.neverExpires;
   return {
     refused: empty,
     note: empty ? emptyCertificationNote() : null,
@@ -124,9 +133,9 @@ export function certificationRefusal(fields: CertificationFields): Certification
  * Whether a card has run out, or `null` when that is not a question about this card.
  *
  * **Null is three different situations and they are deliberately one answer here**: the card
- * carries no expiry (most do not — §6 names "(O₂, first aid)" as the kinds that do, so a null
- * column means *this card does not expire* rather than *nobody has typed it yet*), or the
- * stored value names no real date, or today does not. In every one of them the honest thing
+ * carries no date (nobody entered one, or it does not expire, which since #144 is `neverExpires`
+ * and a different question from this one), or the stored value names no real date, or today
+ * does not. In every one of them the honest thing
  * to draw is nothing, and a screen with no answer must not state one (M1f).
  *
  * **A card expiring today is current.** A certification is valid through its printed date, so

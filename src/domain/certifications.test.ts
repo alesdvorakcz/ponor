@@ -25,6 +25,7 @@ const card = (over: Partial<Certification> = {}): Certification => ({
   cardNumber: null,
   issuedOn: null,
   expiresOn: null,
+  neverExpires: false,
   createdAt: '2026-08-16T00:00:00.000Z',
   updatedAt: '2026-08-16T00:00:00.000Z',
   deletedAt: null,
@@ -38,6 +39,7 @@ const fields = (over: Partial<CertificationFields> = {}): CertificationFields =>
   cardNumber: null,
   issuedOn: null,
   expiresOn: null,
+  neverExpires: false,
   ...over,
 });
 
@@ -76,14 +78,34 @@ describe('what refuses a save', () => {
     expect(refusal.note).toBeNull();
   });
 
-  it('names every field of the type, so a sixth cannot be left out of that sweep', () => {
-    expect([...CERTIFICATION_FIELDS].sort()).toEqual([
-      'agency',
-      'cardNumber',
-      'course',
-      'expiresOn',
-      'issuedOn',
-    ]);
+  it('names every text field of the type, so a seventh field cannot be left out of that sweep', () => {
+    // The other source is the fixture, typed `CertificationFields`: a field added to the type and not
+    // to the fixture fails to compile, and one added to both and not to the list fails here.
+    expect([...CERTIFICATION_FIELDS, 'neverExpires'].sort()).toEqual(Object.keys(fields()).sort());
+    expect(Object.keys(fields())).toHaveLength(6);
+  });
+
+  /** #144: *Doesn't expire* is a value, so a card holding only it is a card, as one holding only a
+   * date is. */
+  it('accepts a card holding only Doesn’t expire', () => {
+    const refusal = certificationRefusal(fields({ neverExpires: true }));
+
+    expect(refusal.refused).toBe(false);
+    expect(refusal.stored.neverExpires).toBe(true);
+  });
+
+  it('stores no Doesn’t expire beside a date, because the date wins', () => {
+    expect(certificationRefusal(fields({ neverExpires: true, expiresOn: '2027-07-14' })).stored).toMatchObject({
+      neverExpires: false,
+      expiresOn: '2027-07-14',
+    });
+  });
+
+  it('keeps Doesn’t expire beside a date that was only blanks, since that is no date', () => {
+    expect(certificationRefusal(fields({ neverExpires: true, expiresOn: '  ' })).stored).toMatchObject({
+      neverExpires: true,
+      expiresOn: null,
+    });
   });
 
   it('hands back the values trimmed, with a blank meaning absent', () => {
@@ -97,6 +119,7 @@ describe('what refuses a save', () => {
       cardNumber: '1234567',
       issuedOn: null,
       expiresOn: null,
+      neverExpires: false,
     });
   });
 

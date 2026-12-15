@@ -360,3 +360,61 @@ describe('reading the wallet', () => {
     expect(await getCertification(db, 'not-a-card')).toBeNull();
   });
 });
+
+/**
+ * **#144: *Doesn't expire* is a value, stored beside the date, and never true beside one.** Wherever
+ * the two arrive together the date wins, as `push_changes` decides it on the server, so a phone and
+ * the server cannot disagree about a card that holds both.
+ */
+describe('a card that does not expire', () => {
+  it('stores the flag and reads it back, with no date', async () => {
+    const card = await createCertification(db, { course: 'Advanced Open Water', neverExpires: true });
+
+    expect(await getCertification(db, card.id)).toMatchObject({ neverExpires: true, expiresOn: null });
+  });
+
+  it('reads a card created with nothing about its expiry as not marked', async () => {
+    const card = await createCertification(db, { course: 'Rescue Diver' });
+
+    expect((await getCertification(db, card.id))?.neverExpires).toBe(false);
+  });
+
+  it('keeps the date and drops the flag when a write carries both', async () => {
+    const card = await createCertification(db, { neverExpires: true, expiresOn: '2027-07-14' });
+
+    expect(await storedRow(card.id)).toMatchObject({ neverExpires: false, expiresOn: '2027-07-14' });
+  });
+
+  it('clears the flag when a date is written onto a card marked as not expiring', async () => {
+    const card = await createCertification(db, { course: 'Oxygen Provider', neverExpires: true });
+
+    const updated = await updateCertification(db, card.id, { expiresOn: '2027-07-14' });
+
+    expect(updated).toMatchObject({ neverExpires: false, expiresOn: '2027-07-14' });
+  });
+
+  it('empties the date when a dated card is marked as not expiring', async () => {
+    const card = await createCertification(db, { course: 'Oxygen Provider', expiresOn: '2027-07-14' });
+
+    const updated = await updateCertification(db, card.id, { neverExpires: true });
+
+    expect(updated).toMatchObject({ neverExpires: true, expiresOn: null });
+  });
+
+  it('leaves the date alone when a write says nothing about it', async () => {
+    const card = await createCertification(db, { course: 'Oxygen Provider', expiresOn: '2027-07-14' });
+
+    const updated = await updateCertification(db, card.id, { neverExpires: false, course: 'O2 Provider' });
+
+    expect(updated).toMatchObject({ neverExpires: false, expiresOn: '2027-07-14', course: 'O2 Provider' });
+  });
+
+  it('does not advance updated_at when a card already marked is marked again', async () => {
+    const card = await createCertification(db, { course: 'Advanced Open Water', neverExpires: true });
+    await tick();
+
+    const again = await updateCertification(db, card.id, { neverExpires: true, expiresOn: null });
+
+    expect(again.updatedAt).toBe(card.updatedAt);
+  });
+});

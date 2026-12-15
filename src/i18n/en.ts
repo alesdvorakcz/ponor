@@ -349,6 +349,8 @@ export const en = {
       issued: 'issued {{date}}',
       expires: 'expires {{date}}',
       expired: 'expired {{date}}',
+      // #144: a card that does not expire, on its Settings row, where a date would go.
+      noExpiry: 'doesn’t expire',
       addHeading: 'Add certification',
       editHeading: 'Edit certification',
       agency: 'Agency',

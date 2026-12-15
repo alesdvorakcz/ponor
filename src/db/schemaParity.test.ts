@@ -661,9 +661,11 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // `time_in` are `text` rather than `date`/`time`, because `domain/datetime.ts` stores
     // an uninterpretable date unchanged (§1) and a push call is one transaction, so a `date`
     // column would take a diver's whole sync down for one typo; and every timestamp is
-    // `timestamptz` so `push_changes` can restamp it with the server clock.
+    // `timestamptz` so `push_changes` can restamp it with the server clock. `boolean` joined with
+    // #144's `never_expires`: a yes or no is not a vocabulary, so no newer client can send a value
+    // this build has not heard of, and it refuses only a value of the wrong kind, as `integer` does.
     const ALLOWED_TYPES =
-      /^(uuid|text|integer|double precision|jsonb|timestamptz|extensions\.geography\(point, 4326\))(?=\s|$)/;
+      /^(uuid|text|integer|boolean|double precision|jsonb|timestamptz|extensions\.geography\(point, 4326\))(?=\s|$)/;
 
     expect(
       columnDefinitions

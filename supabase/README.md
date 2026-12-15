@@ -55,6 +55,10 @@ summary gains yesterday's count. What to set up, what to paste and in which orde
 `mail/confirm.html` and `mail/reset.html` here. \#176 asks for a new password as a magic link, so the
 second stands under one more template:
 [Applying #176](#applying-176-to-a-project-that-already-has-14s-mails).
+\#144 lets a card say *Doesn't expire* as a value of its own: the column `certifications.never_expires`, and
+a `push_changes` in file 4 that lets a date win over it; what to paste is
+[Applying #144](#applying-144-to-a-project-that-already-has-files-114). **Paste it before the merge**: the
+web app goes out at the merge, and its pull refuses a card without the column.
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -1914,6 +1918,54 @@ its templates: the links pressed at once, after six minutes and after fifty-five
 signed in; without the verifier of the device that asked, the same link signed nobody in; an address with no account
 got no mail; and a build from before #176 went on getting its *Reset password* mail.
 
+### Applying #144 to a project that already has files 1–14
+
+\#144 tells a card that does not expire from a card whose expiry nobody entered: before it, both were a
+null `expires_on`. File 2 declares `never_expires` (`boolean`, NOT NULL, false) beside it, and file 4's
+`push_changes` writes it as `coalesce(incoming.never_expires, false) and incoming.expires_on is null`: never
+true beside a date, and where the two arrive together the date wins. `create table if not exists` does not
+alter a table that exists, so a project that already has `certifications` adds the column by hand, in one
+paste with file 4:
+
+```sql
+begin;
+alter table public.certifications
+  add column if not exists never_expires boolean not null default false;
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4), pasted here
+commit;
+```
+
+**Paste it before the merge.** ponor.app goes out from `main` at the merge, and a build with #144, the web
+app first, refuses a pulled card without `never_expires` (`fromWireRow`, src/cloud/sync.ts), so until the
+paste its sync fails. Paste both halves together, in the one `begin … commit` above. With only the `alter`,
+the old `push_changes` ignores the key and answers with the column's false, so the phone takes that row over
+its own and the diver's *Doesn't expire* is lost without a message. With only file 4, every push fails on a
+column that does not exist. Every card the project already holds gets false, which reads *Not set*: Ponor
+cannot tell which of them do not expire, and guesses none (the owner's call, #144).
+
+**A build from before #144 keeps syncing after the paste.** Its push carries no `never_expires`, and since
+#91 a key a push leaves out keeps the held value, so a card it saves keeps its *Doesn't expire*. A date it
+writes on such a card wins, and the flag goes. Its pull drops the key, as it drops any column it has no
+room for, and it goes on reading an empty date as *Doesn't expire*, as it always did. Its watermark moves
+past the cards it pulled that way; the phone's migration 0022 moves the watermark back to 2026-12-15 when
+the build with #144 is installed, so one pull brings those cards again with their flag. Not a card that
+phone still owes, which its first push sends with `false` (DESIGN.md §10): so install the phone build
+with #144 before marking cards on the web, or mark them on the phone.
+
+`add column if not exists` and `create or replace` can both be pasted again: a second paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select data_type, is_nullable, column_default,
+       (select count(*) from public.certifications where never_expires and expires_on is not null) as both_set
+  from information_schema.columns
+ where table_schema = 'public' and table_name = 'certifications' and column_name = 'never_expires';
+-- expected: boolean, NO, false, 0
+```
+
+No row means the `alter` did not run: paste the block again, whole.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -2564,3 +2616,15 @@ the code review ([Applying #56](#applying-56-to-a-project-that-already-has-files
 again whole*). It replaced `admin_divers`, the same signature, so that *Contributed* leaves deleted places out.
 The check that the function is the new one (its body counts shared places only where `deleted_at is null`)
 answered **true**.
+
+**The twentieth run, 2026-12-13 (#14).** [Applying #14](#applying-14-to-a-project-that-already-has-files-113),
+pasted by the owner before its PR merged: files 12 and 14 in one transaction, with the section's other steps
+around it. The checks answered as the section says.
+
+**#176's template, 2026-12-13.** Not a numbered run, because it is no SQL:
+[Applying #176](#applying-176-to-a-project-that-already-has-14s-mails)'s *Magic link* template, pasted by the
+owner after its PR merged, with the switch for the current password off. A reset on ponor.app then worked for him.
+
+**The twenty-first run, 2026-12-15 (#144).** [Applying #144](#applying-144-to-a-project-that-already-has-files-114),
+pasted by the owner before its PR merged: the `alter` and file 4 in one transaction, built from the PR's
+branch. The check answered as the section says: **boolean, NO, false, 0**.

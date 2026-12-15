@@ -280,9 +280,10 @@ export const dives = sqliteTable('dives', {
  * since M2b; this is the SQLite side they had nowhere to land in, so until M3b a diver could
  * neither enter a card nor receive one.
  *
- * **Every column nullable**, which is §6's rule and not laxity: a diver who remembers only
- * that they are an SSI Open Water diver must be able to say that and nothing else, and a card
- * arriving from another device may legitimately carry any subset.
+ * **Every value column nullable** but `neverExpires`, which is §6's rule and not laxity: a diver
+ * who remembers only that they are an SSI Open Water diver must be able to say that and nothing
+ * else, and a card arriving from another device may legitimately carry any subset. `neverExpires`
+ * (#144) is a yes or no, false when nothing was said, so it needs no null.
  *
  * **`agency` is free text, not a vocabulary** (M3b). §6 writes it `PADI·SSI·CMAS·…` and the
  * ellipsis is the whole point — BSAC, NAUI, SDI/TDI, RAID, GUE, IANTD, FFESSM, AIDA,
@@ -296,6 +297,11 @@ export const dives = sqliteTable('dives', {
  * **`issuedOn` and `expiresOn` are calendar dates, not timestamps** — `text` on both sides for
  * the reason §6 gives for `dives.date`, and read only through `domain/datetime.ts` (§4.1).
  *
+ * **`neverExpires` is *Doesn't expire*, a value the diver sets** (#144), apart from an `expiresOn`
+ * nobody entered: before #144 both were a null date. NOT NULL and false by default, so a card kept
+ * from before reads *Not set*, and never true beside a date — where the two arrive together the date
+ * wins, here (`db/certifications.ts`) and in `push_changes` (DESIGN.md §6).
+ *
  * Card photos join with v1.1's photos (§6), so there is no path column here yet.
  */
 export const certifications = sqliteTable('certifications', {
@@ -305,6 +311,7 @@ export const certifications = sqliteTable('certifications', {
   cardNumber: text('card_number'),
   issuedOn: text('issued_on'),
   expiresOn: text('expires_on'),
+  neverExpires: integer('never_expires', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
   deletedAt: text('deleted_at'),

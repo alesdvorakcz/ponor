@@ -261,6 +261,9 @@ create table if not exists public.dive_centers (
 -- `dives.date`: every calendar date in this app is a `YYYY-MM-DD` string owned by
 -- `domain/datetime.ts`, and one column type for all of them is one rule.
 --
+-- `never_expires` is *Doesn't expire* (#144), a value the diver sets, apart from an `expires_on`
+-- nobody entered. Never true beside a date: `push_changes` (file 4) lets the date win.
+--
 -- No local counterpart exists yet — this table lands with M3's wallet screen. It is
 -- created now because §6 specifies it and a table is cheap; the parity test knows it as
 -- a Postgres-only table with that reason attached.
@@ -272,6 +275,7 @@ create table if not exists public.certifications (
   card_number text,
   issued_on text,
   expires_on text,
+  never_expires boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz

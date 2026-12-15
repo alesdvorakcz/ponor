@@ -493,7 +493,11 @@ export class FakeSyncServer {
         ? []
         : definition.includes("default '{}'")
           ? {}
-          : (/\bdefault '([^']*)'(?:\s|$)/.exec(definition)?.[1] ?? null);
+          : /\bdefault false\b/.test(definition)
+            ? false
+            : /\bdefault true\b/.test(definition)
+              ? true
+              : (/\bdefault '([^']*)'(?:\s|$)/.exec(definition)?.[1] ?? null);
     }
     return row;
   }
@@ -554,6 +558,9 @@ export class FakeSyncServer {
           stored.updated_at = now;
           const owner = OWNER_COLUMNS[table];
           if (owner !== undefined) stored[owner] = this.uid;
+          // #144: file 4 writes `coalesce(incoming.never_expires, false) and incoming.expires_on is null`
+          // over the push laid on the held row, so a date wins and a flag left out keeps the held one.
+          if (table === 'certifications') stored.never_expires = stored.never_expires === true && stored.expires_on === null;
           if (REVIEWED_TABLES.has(table)) this.decideStatus(stored, held, raw, now);
           if (table === 'place_versions') this.shapeVersion(stored, held);
           this.table(table).set(slot, stored);

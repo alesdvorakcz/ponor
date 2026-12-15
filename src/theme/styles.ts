@@ -5231,8 +5231,11 @@ function build(scheme: ColorScheme) {
     // of figures and names now, exactly as the detail screen is, and a date is a figure in
     // both places or in neither.
     formFieldPickerText: rowValueMono,
-    // An empty picker field whose emptiness is itself a value — *Expires*' *Doesn't expire* — and
-    // the web build's empty date input: the value's face in muted ink, so it reads as no answer
+    // **A picker field's value in words** (#144): *Expires*' *Doesn't expire*, which the diver set.
+    // A value, so in ink like a typed name (`rowValueSans`), and words, so Archivo on this row of
+    // figures; never the *Not set* face, which is for a row that holds nothing.
+    formFieldPickerWords: rowValueSans,
+    // The web build's empty date input: the value's face in muted ink, so it reads as no answer
     // typed without looking filled in. The empty word itself, *Not set*, is `formFieldNotSet` on
     // a picker as on every other row (#5).
     formFieldPickerTextUnset: {

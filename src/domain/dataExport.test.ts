@@ -379,6 +379,7 @@ describe('jsonExport', () => {
     cardNumber: '12345',
     issuedOn: '2020-05-01',
     expiresOn: null,
+    neverExpires: false,
     createdAt: '2026-08-01T00:00:00.000Z',
     updatedAt: '2026-08-01T00:00:00.000Z',
     deletedAt: null,
@@ -391,12 +392,18 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 4,\n' +
+          '  "version": 5,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
       ),
     ).toBe(true);
+  });
+
+  it('carries a card that does not expire as neverExpires (#144)', () => {
+    const text = jsonExport(source({ certifications: [{ ...card, neverExpires: true }] })).text;
+
+    expect(JSON.parse(text).certifications[0]).toMatchObject({ expiresOn: null, neverExpires: true });
   });
 
   it('writes a pre-Ponor count it cannot read as null rather than as nought', () => {
@@ -468,8 +475,10 @@ describe('jsonExport', () => {
     expect(parsed.diveCenters[0]?.services).toEqual(['air']);
   });
 
-  it('the export version is 4', () => {
-    expect(JSON.parse(jsonExport(source()).text).version).toBe(4);
+  /** 5 since #144: in a file of 4 or lower an empty `expiresOn` could be either state, and a reader
+   * has to know which kind of file says *Doesn't expire* out loud. */
+  it('the export version is 5', () => {
+    expect(JSON.parse(jsonExport(source()).text).version).toBe(5);
   });
 
   it('carries each live place version as held, without the dirty flag (#55)', () => {

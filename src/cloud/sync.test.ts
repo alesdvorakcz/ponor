@@ -165,7 +165,7 @@ async function storedRow(table: PushableTable, id: string): Promise<Record<strin
  */
 const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
   dives: { status: 'logged', date: '2026-08-16', tanks: [], gear: [], features: [] },
-  certifications: {},
+  certifications: { never_expires: false },
   gear_items: {},
   place_versions: { kind: 'site', fields: {}, waiting: {} },
   profiles: {},
@@ -1596,6 +1596,32 @@ describe('a certification’s own columns (§6, M3b)', () => {
       expiresOn: '2031-02-03',
       dirty: false,
     });
+  });
+
+  /** #144: *Doesn't expire* is a value, and it has to reach the diver's other phone as one. */
+  it('carries a card that does not expire up as never_expires', async () => {
+    const stored = await createCertification(db, { course: 'Advanced Open Water', neverExpires: true });
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('certifications', stored.id)).toMatchObject({ never_expires: true, expires_on: null });
+  });
+
+  it('lands a pulled never_expires in neverExpires', async () => {
+    server.seed('certifications', wireRow('certifications', { id: 'k2', course: 'Advanced Open Water', never_expires: true }));
+
+    expect(await pullChanges(db, client)).toBe(1);
+
+    expect((await listCertifications(db))[0]).toMatchObject({ id: 'k2', neverExpires: true, expiresOn: null });
+  });
+
+  /** A card the server kept from before #144 has the column's default, and reads *Not set*. */
+  it('pulls a card kept from before #144 as not marked', async () => {
+    server.seed('certifications', wireRow('certifications', { id: 'k3', course: 'Rescue Diver', never_expires: false }));
+
+    expect(await pullChanges(db, client)).toBe(1);
+
+    expect((await listCertifications(db))[0]).toMatchObject({ id: 'k3', neverExpires: false, expiresOn: null });
   });
 
   /** §7 propagates a deletion as a row: a card deleted on this phone has to reach the other
