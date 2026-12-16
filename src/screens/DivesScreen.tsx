@@ -17,6 +17,7 @@ import { dismissSignInNotice, signInNoticeLines, useSignInNotice } from '../clou
 import { useAuthSession } from '../cloud/useAuthSession';
 import { usePendingChanges } from '../cloud/usePendingChanges';
 import { reorderDivesForDate } from '../db/dives';
+import { dismissImportNotice, importSaid, useImportNotice } from '../db/importNotice';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { logbookUnreadable } from '../domain/logbook';
@@ -293,6 +294,9 @@ export default function DivesScreen() {
   // so it is said here, the first time this list is in front of the diver, until it is pressed away.
   const signInNotice = useSignInNotice();
   const signInLines = signInNotice === null ? [] : signInNoticeLines(signInNotice);
+  // What an import said when *Account & data* had been left before it answered (#163, the owner's
+  // call of 15 Dec, `db/importNotice.ts`): the page's own sentences, here until pressed away.
+  const importNotice = useImportNotice();
 
   /**
    * Pull-to-refresh (§7.5). One cycle, through the app's one engine, so a pull made while a
@@ -539,6 +543,20 @@ export default function DivesScreen() {
         kind="sync"
       />
     ) : null;
+  // **What an import said, pinned the same way** (#163, the owner's call of 15 Dec): only when the page
+  // it was started on had gone before it answered, in that page's words, as one paragraph as the page
+  // has them. **Under the sign-in's when both stand**, in that order whichever came last: the sign-in's
+  // says whose logbook this is now and what of this phone's went into it, which is what an import's
+  // counts are read against, and a fixed order keeps either from jumping when the other is put away.
+  const importNoticeCard =
+    importNotice !== null ? (
+      <PinnedNotice
+        styles={styles}
+        lines={[importSaid(importNotice)]}
+        onPress={dismissImportNotice}
+        kind="sync"
+      />
+    ) : null;
 
   if (error) {
     return (
@@ -594,7 +612,12 @@ export default function DivesScreen() {
   if (dives.length === 0) {
     return (
       <View style={root}>
-        {signInNoticeCard !== null && <View style={styles.pageColumn}>{signInNoticeCard}</View>}
+        {(signInNoticeCard !== null || importNoticeCard !== null) && (
+          <View style={styles.pageColumn}>
+            {signInNoticeCard}
+            {importNoticeCard}
+          </View>
+        )}
         {heading}
         {/* The offer opens the account screen, absolute for `logDive`'s own reason: typed routes
             check an absolute path against the routes that exist. */}
@@ -741,6 +764,7 @@ export default function DivesScreen() {
             than a standing condition — and pinned above the list with the other two, because a
             diver who has just pulled the list down is looking at the top of it. */}
         {signInNoticeCard}
+        {importNoticeCard}
         {syncMessage !== null && (
           <PinnedNotice
             styles={styles}
@@ -938,9 +962,10 @@ function BackToList({ setChosen }: { setChosen: (chosen: null) => void }) {
 
 /**
  * **A notice pinned above the list that a press puts away**: a reorder that could not take effect, a pull
- * that could not run, what a sign-in did (#152). A screen reader hears what it says, and putting it away
- * after it, as the hint. Labelled *Dismiss message* alone, as all three were, it said nothing else: since
- * #152 that was the only place a sign-in's sentences are said (review of PR #195).
+ * that could not run, what a sign-in did (#152), what an import said after its page had gone (#163). A
+ * screen reader hears what it says, and putting it away after it, as the hint. Labelled *Dismiss message*
+ * alone, as the first three were, it said nothing else: since #152 that was the only place a sign-in's
+ * sentences are said (review of PR #195), and an import's are said only here once its page has gone.
  */
 function PinnedNotice({
   styles,
@@ -951,7 +976,7 @@ function PinnedNotice({
   styles: Styles;
   lines: readonly string[];
   onPress: () => void;
-  /** Which of the two looks: the reorder's, or the sync's, which a sign-in's shares. */
+  /** Which of the two looks: the reorder's, or the sync's, which a sign-in's and an import's share. */
   kind: 'reorder' | 'sync';
 }) {
   const textStyle = kind === 'reorder' ? styles.reorderNoticeText : styles.syncNoticeText;

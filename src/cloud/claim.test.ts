@@ -2,6 +2,13 @@ import { eq } from 'drizzle-orm';
 
 import { createCertification } from '../db/certifications';
 import { createDive, listDives, updateDive } from '../db/dives';
+import {
+  dismissImportNotice,
+  importNotice,
+  leaveImportNotice,
+  logbookChanges,
+  type ImportReport,
+} from '../db/importNotice';
 import { dives, syncState } from '../db/schema';
 import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
@@ -221,5 +228,44 @@ describe('the erase', () => {
     await eraseLocalLogbook(db);
     expect(await getLogbookOwner(db)).toBeNull();
     expect(await getLastPulledAt(db)).toBeNull();
+  });
+});
+
+/**
+ * **What an import left on the Dives list goes with the logbook it was about** (#163, review of PR #201).
+ * Every act that empties this phone's logbook does it here — a sign-out, a start over, a deletion, the
+ * #115 way out — and so does a sign-in that replaces another account's logbook, whose notice then says
+ * that logbook was removed: an import's "3 imported" must not stand under it. An import still on its way
+ * leaves nothing afterwards either.
+ */
+describe('what an import left on the Dives list', () => {
+  const IMPORTED: ImportReport = { kind: 'done', outcome: { imported: 3, alreadyThere: 0, failed: [] } };
+
+  afterEach(() => {
+    dismissImportNotice();
+  });
+
+  it('goes with the erase, and an import still on its way leaves nothing', async () => {
+    leaveImportNotice(IMPORTED);
+    const since = logbookChanges();
+    await eraseLocalLogbook(db);
+    expect(importNotice()).toBeNull();
+    leaveImportNotice(IMPORTED, since);
+    expect(importNotice()).toBeNull();
+  });
+
+  it.each(['signIn', 'cycle'] as const)('goes when a sign-in replaces another account’s logbook (%s)', async (mode) => {
+    await janasSyncedLogbook();
+    leaveImportNotice(IMPORTED);
+    expect(await claimLogbook(db, PETR, mode)).toEqual({ kind: 'replaced', previous: JANA });
+    expect(importNotice()).toBeNull();
+  });
+
+  // A guest's imported dives go into the account (§7.4), so the notice is still true.
+  it('stays when a sign-in adopts a guest’s logbook', async () => {
+    await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
+    leaveImportNotice(IMPORTED);
+    expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'adopted', dives: 1 });
+    expect(importNotice()).toEqual(IMPORTED);
   });
 });

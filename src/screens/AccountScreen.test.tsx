@@ -7,23 +7,27 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { useState } from 'react';
 import { router } from 'expo-router';
 import { Alert, BackHandler, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
+  accountDeletedDeviceKept,
   authenticate,
   credentialRefusal,
   credentialsRejected,
+  deleteAccount,
+  deleteAccountFailed,
   emailMalformed,
   emailRequired,
   endSession,
   mailsUsedUp,
   requestPasswordReset,
   setNewPassword,
-  signOutUnavailable,
   type AuthOutcome,
   type Credentials,
+  type DeleteAccountOutcome,
   type ResetOutcome,
   type SignOutOutcome,
 } from '../cloud/auth';
@@ -33,16 +37,17 @@ import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePendingChanges } from '../cloud/usePendingChanges';
+import { forgetLogbookAct } from '../db/logbookAct';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
-import { setActiveLanguage } from '../i18n';
+import { setActiveLanguage, t as t0 } from '../i18n';
 import { useLinkFailedSince } from '../platform/linkTab';
 import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { makeStyles } from '../theme/styles';
 import { walkedFields } from '../testing/walkFields';
 import { adoptionSentence, dismissSignInNotice, signInNotice, signInNoticeLines } from '../cloud/signInNotice';
-import AccountScreen, { signOutBody, signOutTitle } from './AccountScreen';
+import AccountScreen from './AccountScreen';
 
 /**
  * **No real sign-in has ever been performed from this tree.** There are no credentials for the
@@ -59,6 +64,8 @@ jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../cloud/auth', () => ({
   ...jest.requireActual('../cloud/auth'),
   authenticate: jest.fn(),
+  // Signed in, this route draws *Account & data* (#163), whose *Delete account* this is.
+  deleteAccount: jest.fn(),
   endSession: jest.fn(),
   requestPasswordReset: jest.fn(),
   setNewPassword: jest.fn(),
@@ -80,6 +87,10 @@ jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => 
 // Whether today's mails are used up (#14), as a switch too: they are not, unless a test says so. When
 // it turns is the hook's own suite's.
 jest.mock('../hooks/useNewAccountsClosed', () => ({ useNewAccountsClosed: jest.fn(() => false) }));
+// Signed in, this route draws *Account & data* (#163), whose export is written in the diver's units —
+// a database read, mocked per module as everywhere. What that page does is its own suite's
+// (AccountDataScreen.test.tsx); here it is the page a signed-in diver lands on.
+jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
 // The way out. Nothing else on this screen navigates.
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
@@ -102,6 +113,7 @@ const mockAuthenticate = authenticate as unknown as jest.Mock;
 const mockRequestReset = requestPasswordReset as unknown as jest.Mock;
 const mockSetNewPassword = setNewPassword as unknown as jest.Mock;
 const mockEndSession = endSession as unknown as jest.Mock;
+const mockDeleteAccount = deleteAccount as unknown as jest.Mock;
 const mockUseAuthSession = useAuthSession as unknown as jest.Mock;
 const mockKeyboardShown = useKeyboardShown as unknown as jest.Mock;
 const mockClosed = useNewAccountsClosed as unknown as jest.Mock;
@@ -151,6 +163,8 @@ afterEach(() => {
   mockEndSession.mockReset();
   mockUseAuthSession.mockReset();
   alertSpy.mockClear();
+  // The act running on *Account & data* is module state (`db/logbookAct.ts`).
+  forgetLogbookAct();
   (router.back as jest.Mock).mockClear();
   (router.replace as jest.Mock).mockClear();
 });
@@ -667,16 +681,6 @@ describe('after a sign-up that sent a confirmation', () => {
 });
 
 describe('signed in', () => {
-  it('says who, and offers no form', async () => {
-    stubSession({ session: SESSION });
-
-    const t = await render(<AccountScreen />);
-
-    expect(screenText(t)).toContain('Signed in as');
-    expect(textIn(t)).toContain('ales@example.com');
-    expect(buttonLabels(t)).toEqual(['Go back', 'Sign out']);
-  });
-
   /**
    * **A sign-in that works closes the page** (#152, the owner's pick A on the board b152): back where
    * it was opened from. The form stays as the page goes, ring and all, so *Signed in as* never flashes
@@ -743,113 +747,174 @@ describe('signed in', () => {
   });
 });
 
-/**
- * §7.4's sign-out — "the one destructive action in v1", which is why the ordering and the
- * confirmation are tested rather than assumed.
- */
-describe('signing out', () => {
+// ---------------------------------------------------------------------------------------
+// Signed in, this route is *Account & data* (#163)
+// ---------------------------------------------------------------------------------------
+
+describe('signed in, the page it draws', () => {
+  afterEach(() => {
+    mockDeleteAccount.mockReset();
+  });
+
   /**
-   * §10: "a destructive confirmation is OS chrome." §0.1 reserves colour for depth, so the weight
-   * has to go into a dialog this app does not draw — the control itself is the plain outlined
-   * button since issue #24, never anything louder.
+   * **One session read, the screen's** (review of #163). The page this route draws signed in used
+   * to make a read of its own, and a read starts unanswered (`useAuthSession`): for a frame the
+   * page stood there titled and empty, under the *Account* this screen had just drawn. Each read
+   * here answers the way the real hook does on its first render — this screen's has answered by
+   * now, and any other has not, and never will in this test.
    */
-  it('asks first, through the platform’s own dialog, in the words §7.4 requires', async () => {
-    stubSession({ session: SESSION });
-    const t = await render(<AccountScreen />);
-
-    await pressControl(t, 'Sign out');
-
-    expect(alertSpy).toHaveBeenCalledTimes(1);
-    expect(alertSpy.mock.calls[0]?.[0]).toBe(signOutTitle());
-    expect(alertSpy.mock.calls[0]?.[1]).toBe(signOutBody());
-    // Both halves in one body: what goes, and that it comes back. A body naming only the loss
-    // would be true and would leave a diver believing their logbook was gone for good.
-    expect(signOutBody()).toContain('removed from this device');
-    expect(signOutBody()).toContain('signing back in brings it back');
-    expect(alertButtons().map((b) => b.style)).toEqual(['cancel', 'destructive']);
-  });
-
-  it('does nothing at all until the diver answers the dialog', async () => {
-    stubSession({ session: SESSION });
-    const t = await render(<AccountScreen />);
-
-    await pressControl(t, 'Sign out');
-
-    expect(mockEndSession).not.toHaveBeenCalled();
-  });
-
-  it('signs out through the app’s own seam once confirmed', async () => {
-    stubSession({ session: SESSION });
-    const t = await render(<AccountScreen />);
-    await pressControl(t, 'Sign out');
-
-    const destructive = alertButtons().find((b) => b.style === 'destructive');
-    await act(async () => {
-      destructive?.onPress?.();
+  it('draws Account & data whole at once, from this screen’s own session read', async () => {
+    let reads = 0;
+    mockUseAuthSession.mockImplementation(() => {
+      const [read] = useState(() => ++reads);
+      return read === 1 ? { session: SESSION, resolved: true } : { session: null, resolved: false };
     });
-
-    // By identity on both, for the reason the sign-in call above records at length: a
-    // structural comparison here is satisfied by a copy of the seam, which is the one thing
-    // that must not exist.
-    expect(mockEndSession).toHaveBeenCalledTimes(1);
-    const [client, seam] = mockEndSession.mock.calls[0] as unknown[];
-    expect(client).toBe(CLIENT);
-    expect(seam).toBe(localLogbook);
+    const t = await render(<AccountScreen />);
+    expect(textIn(t)).toContain(t0('settings.accountData'));
+    expect(textIn(t)).toContain('ales@example.com');
+    expect(buttonLabels(t)).toEqual(expect.arrayContaining(['Sign out', 'Export as CSV', 'Import dives', 'Delete account']));
   });
 
   /**
-   * The same synchronous guard as the sign-in action's, on the one act in the app that
-   * destroys something. It is written here as two calls to the dialog's own callback rather
-   * than as two presses, because a press cannot reach it — the dialog is gone by then and the
-   * control is disabled. That makes this the only way the ref on this path is defended at all,
-   * and without it the line would be an untested claim.
+   * **A deletion's farewell is said here too** (review of #163). Every mail link lands on this
+   * route, so a signed-in diver can be on it when they delete their account. The deletion ends the
+   * session, and this screen used to trade the page for the sign-in form in that moment — taking
+   * the only sentence that says the account is gone with it. On `/account-data` the page stays,
+   * a guest's, and says so (AccountDataScreen.test.tsx); it must here as well.
+   *
+   * Both orders, because the session ends **inside** the deletion (`endDeadSession`, cloud/auth.ts):
+   * the screen can hear the session go before the deletion has answered.
    */
-  it('erases and signs out once even if the confirmation fires twice', async () => {
-    let settle: ((outcome: SignOutOutcome) => void) | undefined;
-    mockEndSession.mockImplementation(
+  it.each([
+    ['once the deletion has answered', false],
+    ['before the deletion has answered', true],
+  ])('keeps a deletion’s farewell on screen when the session goes %s, not the sign-in form', async (_when, sessionGoesFirst) => {
+    let answer: (outcome: DeleteAccountOutcome) => void = () => {};
+    mockDeleteAccount.mockImplementation(
       () =>
-        new Promise<SignOutOutcome>((resolve) => {
-          settle = resolve;
+        new Promise<DeleteAccountOutcome>((resolve) => {
+          answer = resolve;
         }),
     );
     stubSession({ session: SESSION });
     const t = await render(<AccountScreen />);
-    await pressControl(t, 'Sign out');
-    const destructive = alertButtons().find((b) => b.style === 'destructive');
-
+    await pressControl(t, 'Delete account');
+    const destructive = alertButtons().find((button) => button.style === 'destructive');
     await act(async () => {
-      destructive?.onPress?.();
       destructive?.onPress?.();
     });
 
-    expect(mockEndSession).toHaveBeenCalledTimes(1);
+    // The session goes, exactly as it does in the app.
+    const sessionGoes = async () => {
+      stubSession();
+      await act(async () => {
+        await t.rerender(<AccountScreen />);
+      });
+    };
+    if (sessionGoesFirst) await sessionGoes();
     await act(async () => {
-      settle?.({ ok: true });
+      answer({ kind: 'deleted', sitesKept: 2, centresKept: 0 });
     });
+    if (!sessionGoesFirst) await sessionGoes();
+
+    expect(textIn(t)).toContain('Your account is deleted, and its logbook with it.');
+    expect(textIn(t)).toContain('2 dive sites you added stay in the community catalogue.');
+    expect(() => findField(t, 'Email')).toThrow();
+    expect(buttonLabels(t)).not.toContain('Sign in');
+    expect(buttonLabels(t)).not.toContain('Delete account');
+  });
+
+  /** Deletes through the page this route draws, and answers with `outcome`. */
+  async function deleteFromHere(t: RenderResult, outcome: DeleteAccountOutcome) {
+    mockDeleteAccount.mockImplementation(async () => outcome);
+    await pressControl(t, 'Delete account');
+    const destructive = alertButtons().find((button) => button.style === 'destructive');
+    await act(async () => {
+      destructive?.onPress?.();
+    });
+  }
+
+  /** The session goes, as a sign-out ends it. */
+  async function sessionEnds(t: RenderResult) {
+    stubSession();
+    await act(async () => {
+      await t.rerender(<AccountScreen />);
+    });
+  }
+
+  /**
+   * **A refused deletion leaves this route as it was** (#163, the owner's call of 15 Dec). The page is
+   * kept once a deletion is asked for, since a deletion that works ends the session before it answers.
+   * One that was refused took nothing, and the session it left signs out like any other: to the form.
+   */
+  it('signs out to the form after a deletion that was refused, as it did before one was asked for', async () => {
+    stubSession({ session: SESSION });
+    const t = await render(<AccountScreen />);
+    await deleteFromHere(t, { kind: 'failed', message: deleteAccountFailed(), accountGone: false });
+    expect(textIn(t)).toContain(deleteAccountFailed());
+
+    await sessionEnds(t);
+
+    expect(findField(t, 'Email')).toBeDefined();
+    expect(buttonLabels(t)).toContain('Sign in');
+    expect(textIn(t)).not.toContain(deleteAccountFailed());
   });
 
   /**
-   * A sign-out that could not be carried out says so. Until M2g this was the state every build
-   * shipped in, because the wipe was unwired; now it is the state of a device whose push left
-   * rows still owed (§7.4), which is rarer and more important — it is the case where wiping
-   * would destroy them. §10 — "a local save failure is shown to the diver" — and a silent
-   * refusal here would be a screen that swallowed the one destructive action in the app.
+   * **The farewell is about the account that went** (#163, the owner's call of 15 Dec). From the guest's
+   * page drawn here, the card opens the sign-in form over it, and a sign-in that works comes back to this
+   * same screen: the next account's controls stand there, without the last one's farewell above them.
    */
-  it('says so when the sign-out could not be carried out', async () => {
-    mockEndSession.mockImplementation(async (): Promise<SignOutOutcome> => ({
-      ok: false,
-      message: signOutUnavailable(),
-    }));
+  it('drops a deletion’s farewell when another account signs in', async () => {
     stubSession({ session: SESSION });
     const t = await render(<AccountScreen />);
-    await pressControl(t, 'Sign out');
+    await deleteFromHere(t, { kind: 'deleted', sitesKept: 0, centresKept: 0 });
+    await sessionEnds(t);
+    expect(textIn(t)).toContain('Your account is deleted, and its logbook with it.');
 
-    const destructive = alertButtons().find((b) => b.style === 'destructive');
+    stubSession({ session: { access_token: 'fake', user: { id: 'u2', email: 'petr@example.com' } } });
     await act(async () => {
-      destructive?.onPress?.();
+      await t.rerender(<AccountScreen />);
     });
 
-    expect(textIn(t)).toContain(signOutUnavailable());
+    expect(textIn(t)).not.toContain('Your account is deleted, and its logbook with it.');
+    expect(textIn(t)).toContain('petr@example.com');
+    expect(buttonLabels(t)).toContain('Delete account');
+  });
+
+  /**
+   * **The page is kept for the farewell, and only while nobody is signed in** (#163). Once another
+   * account has signed in after the deletion, this route is that account's like any other, and its
+   * sign-out lands on the form.
+   */
+  it('signs out to the form once another account has signed in after a deletion', async () => {
+    stubSession({ session: SESSION });
+    const t = await render(<AccountScreen />);
+    await deleteFromHere(t, { kind: 'deleted', sitesKept: 0, centresKept: 0 });
+    await sessionEnds(t);
+    stubSession({ session: { access_token: 'fake', user: { id: 'u2', email: 'petr@example.com' } } });
+    await act(async () => {
+      await t.rerender(<AccountScreen />);
+    });
+    expect(textIn(t)).toContain('petr@example.com');
+
+    await sessionEnds(t);
+
+    expect(findField(t, 'Email')).toBeDefined();
+    expect(buttonLabels(t)).toContain('Sign in');
+  });
+
+  // The account went and only the phone's copy stayed: the page stays to say so, as after a deletion that worked.
+  it('keeps the page, and what it says, when the account went and the phone could not be cleared', async () => {
+    stubSession({ session: SESSION });
+    const t = await render(<AccountScreen />);
+    await deleteFromHere(t, { kind: 'failed', message: accountDeletedDeviceKept(), accountGone: true });
+
+    await sessionEnds(t);
+
+    expect(textIn(t)).toContain(accountDeletedDeviceKept());
+    expect(() => findField(t, 'Email')).toThrow();
+    expect(buttonLabels(t)).not.toContain('Delete account');
   });
 });
 
@@ -908,31 +973,6 @@ describe('the app’s own visual language', () => {
     const t = await render(<AccountScreen />);
 
     expect([findControl(t, 'Sign in')?.props.style].flat()).toContain(makeStyles('light').action);
-  });
-
-  /**
-   * Sign-out is the outlined button and **not** `action`'s fill, and it stands at the end of the
-   * content rather than in a footer. §0.5 reserves the bottom third for the primary action, and
-   * putting the one destructive act in the app there would make it the easiest thing on the
-   * screen to hit; the platform's own dialog carries the weight.
-   */
-  it('keeps sign-out out of the footer, outlined at the end of the content', async () => {
-    stubSession({ session: SESSION });
-
-    const t = await render(<AccountScreen />);
-
-    const styles = makeStyles('light');
-    expect([findControl(t, 'Sign out')?.props.style].flat()).toContain(styles.accountSignOut);
-    expect(StyleSheet.flatten(styles.accountSignOut)).toMatchObject({ borderWidth: 1 });
-    expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.formFooter)) : []).toHaveLength(0);
-  });
-
-  it('says what the account does for a diver who is signed in', async () => {
-    stubSession({ session: SESSION });
-
-    const t = await render(<AccountScreen />);
-
-    expect(textIn(t)).toContain('Your dives back up to this account and sync to your other devices.');
   });
 });
 
@@ -1572,31 +1612,6 @@ describe('an act on its way (#151)', () => {
     expect(screenText(t)).toContain('Check your email');
   });
 
-  it('turns the ring in *Sign out* while the sign-out is on its way', async () => {
-    let settle: ((outcome: SignOutOutcome) => void) | undefined;
-    mockEndSession.mockImplementation(
-      () =>
-        new Promise<SignOutOutcome>((resolve) => {
-          settle = resolve;
-        }),
-    );
-    stubSession({ session: SESSION });
-    const t = await render(<AccountScreen />);
-    await pressControl(t, 'Sign out');
-    const destructive = alertButtons().find((b) => b.style === 'destructive');
-
-    await act(async () => {
-      destructive?.onPress?.();
-    });
-
-    expect(ringsIn(findControl(t, 'Sign out'))).toBe(1);
-    expect(textIn(t)).toContain('Sign out');
-
-    await act(async () => {
-      settle?.({ ok: true });
-    });
-  });
-
   /** §0.1/§0.4's guard with the ring on screen: it is painted from the theme's tokens alone. */
   it('draws the ring in the theme’s own ink', async () => {
     const settle = holdAuthenticate();
@@ -1627,6 +1642,19 @@ describe('a link from one of the mails', () => {
     const t = await render(<AccountScreen />);
     expect(screenText(t)).toContain('Your email is confirmed');
     expect(screenText(t)).toContain('2 dives from this phone were added to your logbook.');
+  });
+
+  /**
+   * **`/account` signed in is *Account & data*** (#163): every mail link lands on this route, and a
+   * diver it signs in reads what it did on the page they know from Settings, not on a second one.
+   */
+  it('shows Account & data, with the link’s news, when a mail link lands on /account signed in', async () => {
+    stubSession({ session: SESSION });
+    setAuthLinkState({ kind: 'signedIn', adopted: 12, replaced: null });
+    const t = await render(<AccountScreen />);
+    expect(textIn(t)).toContain(t0('settings.accountData'));
+    expect(textIn(t)).toContain(t0('account.emailConfirmed'));
+    expect(textIn(t)).toContain(adoptionSentence(12));
   });
 
   it('shows why a link could not be used, over the sign-in form', async () => {
@@ -1779,18 +1807,6 @@ describe('a link from one of the mails', () => {
       expect(findField(t, 'New password')).toBeDefined();
     });
   });
-
-  // A link's news is about the sign-in it made, and must not outlive the account it was about.
-  it('forgets what the last link said once the diver signs out', async () => {
-    stubSession({ session: SESSION });
-    setAuthLinkState({ kind: 'signedIn', adopted: 0, replaced: null });
-    const t = await render(<AccountScreen />);
-    await pressControl(t, 'Sign out');
-    await act(async () => {
-      alertButtons().find((b) => b.style === 'destructive')?.onPress?.();
-    });
-    expect(authLinkState()).toEqual({ kind: 'idle' });
-  });
 });
 
 // ---------------------------------------------------------------------------------------
@@ -1827,14 +1843,6 @@ describe('in Czech', () => {
     expect(textIn(t)).toContain('Ponory, které už v telefonu máte, půjdou s vámi.');
     expect(textIn(t)).toContain('Ponory zálohované hned při zápisu');
     expect(textIn(t)).not.toContain('Dives already on this phone come with you.');
-  });
-
-  /** The one destructive dialog in v1 (§7.4), and the sentence a diver reads before it. */
-  it('asks the sign-out question in Czech', () => {
-    expect(signOutTitle()).toBe('Odhlásit se?');
-    expect(signOutBody()).toBe(
-      'Váš deník bude z tohoto zařízení odstraněn. Zůstane ve vašem účtu a po opětovném přihlášení se vrátí.',
-    );
   });
 
   /**

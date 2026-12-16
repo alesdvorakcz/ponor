@@ -19,7 +19,7 @@ import { GEAR_TYPE_VALUES, type GearItem } from '../domain/types';
 import { formatDiveDate } from '../format/display';
 import { t, useT } from '../i18n';
 import { completeGearPick, forgetGearPick, gearPickRequest } from '../navigation/gearPick';
-import { backToSettings } from '../navigation/leaveScreen';
+import { backToGear } from '../navigation/leaveScreen';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pressedStyle } from '../theme/pressed';
@@ -59,13 +59,13 @@ export interface GearItemScreenProps {
   mode: 'create' | 'edit';
   gearId?: string;
   /** Set when the dive form opened the page (`openNewGearItem`): completed with the new id instead of
-   * going back to Settings. */
+   * going back to *My gear*. */
   token?: string;
 }
 
 /**
  * The item page (#58), at `/gear/new` and `/gear/[id]` via thin wrappers in `src/app/gear/`;
- * `CertificationScreen`'s shape for the same reasons (the list the Settings row was tapped from is
+ * `CertificationScreen`'s shape for the same reasons (the list on *My gear* its row was tapped from is
  * the only read, no second query; a draft rather than react-hook-form for two fields).
  *
  * **What it offers follows the counts** (`useGearUse`): *Retire* for an item dives hold, *Delete* only
@@ -117,7 +117,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
   // would take the page underneath. Once it has gone, a write that lands late takes nothing either.
   const leaving = useRef(false);
   /** The way out once something is written: at that moment the page still holds all of it. */
-  const done = (go: () => void = backToSettings) => {
+  const done = (go: () => void = backToGear) => {
     if (leaving.current) return;
     leaving.current = true;
     leaveFreely();
@@ -125,7 +125,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
   };
   // Not claimed here: with something typed the diver is asked, and may stay.
   const cancel = () => {
-    if (!leaving.current) backToSettings();
+    if (!leaving.current) backToGear();
   };
 
   // Read once, when the page opens. With no request behind the token (`placePick.ts`) there is no dive
@@ -145,7 +145,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
   if (mode === 'edit' && item === null) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-        <BackControl styles={styles} onPress={backToSettings} />
+        <BackControl styles={styles} onPress={backToGear} />
         <View style={styles.centerFill}>
           {/* Said only once the list has answered, and which sentence depends on `error`: a gear list
               that could not be read says so rather than claiming the item was deleted. */}

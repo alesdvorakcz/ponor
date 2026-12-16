@@ -3165,7 +3165,8 @@ describe('Add profile from a file', () => {
     expect(mockOpenAddProfile).not.toHaveBeenCalled();
   });
 
-  // A well-formed file that holds several dives is not damaged; it belongs to Settings import.
+  // A well-formed file that holds several dives is not damaged; it belongs to the import on
+  // Settings' *Account & data* page (#163), where the sentence sends the diver.
   it('says a file holding several dives goes in through Settings, not that it is damaged', async () => {
     mockReadImportFile.mockReturnValue({ kind: 'notOne', count: 3 });
     const screen = await renderHand();
@@ -3173,7 +3174,7 @@ describe('Add profile from a file', () => {
     const { title, body } = notice();
     expect(title).toBe('This file holds 3 dives');
     expect(body).toBe(
-      'A file with several dives goes in through Settings › Data import, where each becomes a dive of its own. Nothing was saved.',
+      'A file with several dives goes in through Settings › Account & data, where each becomes a dive of its own. Nothing was saved.',
     );
     expect(mockCheckIdentity).not.toHaveBeenCalled();
     expect(mockOpenAddProfile).not.toHaveBeenCalled();

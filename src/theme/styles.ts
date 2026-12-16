@@ -542,13 +542,14 @@ function build(scheme: ColorScheme) {
 
   // **The outlined button** (issue #24, the design canvas's screens 02 and 19–21) — a real
   // button that is not the screen's primary: the account offer's *Sign in or create an account*,
-  // the account screen's other mode, *Back to sign in* and *Sign out*. The owner found the muted
-  // label too quiet for these: on the account screen *Forgot password?* and the mode switch read
-  // as text, hard to tell from the rows above them. §0.1 still holds — no hue, the ink is the
+  // the account screen's other mode and *Back to sign in* (and *Sign out*, until #163 made it a
+  // pill on *Account & data*). The owner found the muted label too quiet for these: on the
+  // account screen *Forgot password?* and the mode switch read as text, hard to tell from the
+  // rows above them. §0.1 still holds — no hue, the ink is the
   // screen's own — so what tells it from the primary is that it is drawn rather than filled: a
   // hairline in `border` round a box the primary's shape, with the label in full ink.
   //
-  // One definition for all four, so the second button on a screen can never be drawn two ways.
+  // One definition for all of them, so the second button on a screen can never be drawn two ways.
   const outlinedAction: ViewStyle = {
     minHeight: 48,
     alignItems: 'center',
@@ -971,8 +972,9 @@ function build(scheme: ColorScheme) {
     letterSpacing: 0.4,
   };
 
-  // The same row label in **full ink**, for the two rows on Settings that are not settings:
-  // a certification's name, and §3's "account & sync". §0.6: "Ink versus muted ink is the
+  // The same row label in **full ink**, for the two kinds of row in Settings that are not settings:
+  // a certification's name, and a hub row's name (§3's "account & sync" row, before #163 made
+  // every section one). §0.6: "Ink versus muted ink is the
   // only lever", which it already spends this way twice (`detailActionLabel` over
   // `detailBackLabel`, the dive tag's ink over a trip's muted one). "Units" and "Dives before
   // Ponor" are fixed words naming a setting and are muted; these two are not.
@@ -6007,6 +6009,21 @@ function build(scheme: ColorScheme) {
     settingsMarkedRow: { flexDirection: 'row', alignItems: 'center' },
     // A value and its mark travel together, so the mark's own 10 pt margin is what stands between them.
     settingsValueEnd: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+    // **A Settings row that carries a value** (#163): a hub row, *Signed in as*, *Location access*,
+    // *Contact us*. The label and the value share the line while both fit, and a value that does not
+    // fit beside the label moves to a line of its own under it, still at the trailing edge with its
+    // mark — so at a large text size *Not signed in* is read whole rather than as *N…*, and *Contact
+    // us* is not broken as *Conta / ct us* with its ↗ pushed off the screen (#163's large-text pass).
+    // The wrap decides on the natural widths, so the label never shares a line it would have to
+    // shrink on; alone on its line it may wrap. The value's text gives way to its mark
+    // (`settingsValueText`), so a value wider than the whole row — the support address at the
+    // largest sizes — wraps, right-aligned, beside a ↗ that stays on the screen; a hub row's value
+    // keeps to one line and ends in an ellipsis instead.
+    // `alignContent` keeps a one-line row centred in its 48 floor: a wrapping row's lines otherwise
+    // stack from the top, which moved *Contact us* up its row at the normal text size.
+    settingsValueRow: { flexWrap: 'wrap', alignContent: 'center' },
+    settingsValueEndWrap: { marginLeft: 'auto' },
+    settingsValueText: { flexShrink: 1, marginLeft: 'auto', textAlign: 'right' },
     settingsGearName: settingsRowInk,
     // A retired item's name: muted, as the spec's fold lists them, the ink its drawing
     // (`settingsGearIconRetired`) and its second line wear, so the whole row steps back.
@@ -6070,10 +6087,10 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 8,
     },
-    // §3's "account & sync" row, which takes full ink for a stated reason, and it
-    // is worth naming the difference from a card's name, which is full ink because it is the
-    // diver's own data. This row is full ink because it is a **destination** — a row that opens another screen rather than holding a
-    // value. §0.1 rules out a hue, so ink against the muted label is one lever; since #5 the
+    // A hub row's name (§3's "account & sync" row before #163), which takes full ink for a
+    // stated reason, and it is worth naming the difference from a card's name, which is full ink
+    // because it is the diver's own data. A hub row is full ink because it is a **destination**
+    // — a row that opens another screen rather than holding a value. §0.1 rules out a hue, so ink against the muted label is one lever; since #5 the
     // row's › is the other (§0.6's mark table).
     //
     // One definition, two keys, on `detailBack`/`formBack`'s own precedent: the treatment is
@@ -6227,10 +6244,15 @@ function build(scheme: ColorScheme) {
       gap: 6,
     },
     accountCaptionText: captionText,
-    // A failed sign-out or a link that could not be used, said plainly (§10: "a local save
-    // failure is shown to the diver"). `noticeBanner`'s shape, exactly as the other notices take it.
+    // A link that could not be used, said plainly (§10: "a local save failure is shown to the
+    // diver"), and a failed sign-out's words on *Account & data* (#163). `noticeBanner`'s shape,
+    // exactly as the other notices take it.
     accountNotice: noticeBanner,
     accountNoticeText: noticeBannerText,
+    // The same notice for a failed sign-out on *Account & data* (#163), where it stands inside the
+    // account's section, under its caption: the 12 the banner keeps below it, above it too. On the
+    // account screen the scroll's own gap gave it that air.
+    accountSignOutNotice: { ...noticeBanner, marginTop: 12 },
     // *Forgot password?* — §0.6's quiet control, the bordered pill in tracked uppercase that
     // "reads as a control rather than a label" (`actionPill`), under the card in its 48 dp box. It
     // was a muted label under the password row, and the owner read it as a third row.
@@ -6246,16 +6268,10 @@ function build(scheme: ColorScheme) {
     // The form's footer holds the primary and the outlined mode switch under it; the gap is
     // what keeps two bordered-and-filled boxes from reading as one. Composed over `formFooter`.
     accountFooter: { gap: 10 },
-    // *Sign out* — the outlined button, at the END of the content and never in a footer: the
-    // one act here that removes something takes a deliberate reach, and the platform's own
-    // dialog carries the weight (§10).
-    accountSignOut: {
-      ...outlinedAction,
-      marginTop: 18,
-    },
     // *Remove it from this phone* (#115) — the way out of a refused sign-in, under the card the
-    // refusal stands in, or inside the notice a mail link's refusal stands in. Outlined like *Sign
-    // out*, the other act here that removes something; the platform's dialog carries the weight.
+    // refusal stands in, or inside the notice a mail link's refusal stands in. Outlined like the
+    // screen's other second buttons (*Sign out* was one until #163 took it to *Account & data*); it
+    // removes something, and the platform's dialog carries the weight.
     accountRemoveKept: {
       ...outlinedAction,
       marginTop: 12,

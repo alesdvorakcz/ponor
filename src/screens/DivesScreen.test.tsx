@@ -28,6 +28,7 @@ import { dive } from '../domain/diveFixture';
 import { assignDiveNumbers } from '../domain/diveNumber';
 import { type ProfilePoint } from '../domain/profile';
 import { reorderDivesForDate, softDeleteDive, type ReorderOutcome } from '../db/dives';
+import { dismissImportNotice, importNotice, leaveImportNotice, type ImportReport } from '../db/importNotice';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -2466,6 +2467,84 @@ describe('what a sign-in did (#152)', () => {
     mockSignedIn();
     const t = await render(<DivesScreen />);
     expect(t.root?.queryAll((n) => n.props?.accessibilityHint === 'Dismiss message') ?? []).toHaveLength(0);
+  });
+});
+
+/**
+ * **What an import said, when *Account & data* had been left before it answered** (#163, the owner's
+ * call of 15 Dec): pinned above the list as the sign-in's is, in the page's own sentences, and pressed
+ * away the same way.
+ */
+describe('what an import said after its page had gone (#163)', () => {
+  const IMPORTED: ImportReport = {
+    kind: 'done',
+    outcome: { imported: 3, alreadyThere: 1, failed: [{ name: 'junk.json', reason: 'unreadable' }] },
+  };
+  const SAID = "3 imported, 1 already in your logbook. Couldn't read: junk.json.";
+
+  // Unmounted first: putting it away is an update to a screen still on show.
+  afterEach(async () => {
+    await cleanup();
+    dismissImportNotice();
+    dismissSignInNotice();
+  });
+
+  const notices = (t: RenderResult) =>
+    t.root ? t.root.queryAll((n) => n.props?.accessibilityHint === 'Dismiss message') : [];
+
+  it('pins it above the list, and puts it away when pressed', async () => {
+    aLogbook();
+    leaveImportNotice(IMPORTED);
+
+    const t = await render(<DivesScreen />);
+    const said = textIn(t);
+    expect(said).toContain(SAID);
+    expect(said.indexOf(SAID)).toBeLessThan(said.indexOf('Blue Hole'));
+
+    const [dismiss] = notices(t);
+    expect(dismiss?.props.accessibilityLabel).toBe(SAID);
+    await fireEvent.press(dismiss!);
+    expect(textIn(t)).not.toContain(SAID);
+    expect(importNotice()).toBeNull();
+  });
+
+  // The page is left for the list, which is mounted under it, before the import answers.
+  it('says it at once on a list that was already open', async () => {
+    aLogbook();
+    const t = await render(<DivesScreen />);
+    expect(textIn(t)).not.toContain(SAID);
+
+    await act(async () => leaveImportNotice(IMPORTED));
+
+    expect(textIn(t)).toContain(SAID);
+  });
+
+  // An import of files that held nothing it could read leaves the logbook as empty as it was.
+  it('says it over an empty logbook too', async () => {
+    stubDives({ dives: [], numbers: new Map(), error: undefined });
+    leaveImportNotice({ kind: 'unexpected' });
+
+    const t = await render(<DivesScreen />);
+
+    expect(textIn(t)).toContain('Couldn’t complete the import, so nothing was written. Try again.');
+    expect(textIn(t)).toContain('Log your first dive');
+  });
+
+  // Both can stand at once: the sign-in's first, since it says whose logbook this is now.
+  it('stands under what a sign-in did, each put away on its own', async () => {
+    aLogbook();
+    mockSignedIn();
+    leaveSignInNotice({ adopted: 3, replaced: null });
+    leaveImportNotice(IMPORTED);
+
+    const t = await render(<DivesScreen />);
+    const said = textIn(t);
+    expect(said.indexOf('3 dives from this phone were added to your logbook.')).toBeLessThan(said.indexOf(SAID));
+
+    await fireEvent.press(notices(t)[1]!);
+    expect(importNotice()).toBeNull();
+    expect(signInNotice()).not.toBeNull();
+    expect(textIn(t)).toContain('3 dives from this phone were added to your logbook.');
   });
 });
 

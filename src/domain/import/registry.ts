@@ -55,8 +55,8 @@ export type ReadOne =
  * dive already logged by hand. `unrecognised` is a wrong file; `unreadable` is a file an
  * importer owns but cannot read — it threw (`ImportRefusal` or anything else). `notOne` is a
  * file read in full that holds no dive or several: not damaged, just not this path's business (a
- * multi-dive file goes in through Settings › Data import), so the screen says that rather than
- * calling it unreadable. Suunto's JSON always holds one; the next importer (§9) may not.
+ * multi-dive file goes in through Settings › Account & data, #163), so the screen says that
+ * rather than calling it unreadable. Suunto's JSON always holds one; the next importer (§9) may not.
  */
 export function readImportFile(bytes: Uint8Array): ReadOne {
   const importer = importerFor(bytes);

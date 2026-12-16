@@ -994,6 +994,7 @@ describe('deleteAccount against the fake server (§8, M3j)', () => {
     await expect(deleteAccount(client, seam(), server.uid)).resolves.toEqual({
       kind: 'failed',
       message: deleteAccountFailed(),
+      accountGone: false,
     });
 
     expect((await listDives(db)).map((row) => row.id)).toEqual([dive.id]);
@@ -1028,7 +1029,7 @@ describe('an answer that comes after somebody else has signed in (#189)', () => 
     const before = server.calls.length;
     petrSignsIn();
 
-    await expect(deleteAccount(client, seam(), JANA.id)).resolves.toEqual({ kind: 'failed', message: accountChanged() });
+    await expect(deleteAccount(client, seam(), JANA.id)).resolves.toEqual({ kind: 'failed', message: accountChanged(), accountGone: false });
 
     expect(server.calls.slice(before)).toEqual([]);
     expect(server.rows('dives')).toHaveLength(2);
@@ -1041,7 +1042,7 @@ describe('an answer that comes after somebody else has signed in (#189)', () => 
     const before = server.calls.length;
     await client.auth.signOut();
 
-    await expect(deleteAccount(client, seam(), JANA.id)).resolves.toEqual({ kind: 'failed', message: accountChanged() });
+    await expect(deleteAccount(client, seam(), JANA.id)).resolves.toEqual({ kind: 'failed', message: accountChanged(), accountGone: false });
 
     expect(server.calls.slice(before)).toEqual([]);
     expect(await listDives(db)).toHaveLength(1);

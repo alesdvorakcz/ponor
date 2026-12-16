@@ -1373,11 +1373,10 @@ describe('the app content column', () => {
     'newPlacePositionCard',
     'newPlacePositionRow',
     // Issue #24. The outlined button — the label's air inside the box, exactly as `action`'s —
-    // under its shared name, inside the offer card, and as *Sign out*.
+    // under its shared name, inside the offer card, and as *Remove it from this phone*.
     'secondaryAction',
     'accountOfferButton',
     'placeStateCardButton',
-    'accountSignOut',
     'accountRemoveKept',
     // ...and as *Use the public version* (#55), inside the own-version line, which is on the column.
     'ownVersionUse',
@@ -1526,7 +1525,7 @@ describe('the app content column', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
       const column = sheet.diveRow?.paddingHorizontal;
-      for (const name of ['reorderNotice', 'settingsNotice', 'syncNotice', 'formSaveError', 'certificationNotice', 'detailDeleteError', 'profileNotice']) {
+      for (const name of ['reorderNotice', 'settingsNotice', 'syncNotice', 'formSaveError', 'certificationNotice', 'detailDeleteError', 'profileNotice', 'accountSignOutNotice']) {
         expect([name, sheet[name]?.marginHorizontal]).toEqual([name, column]);
       }
     }
@@ -1763,13 +1762,16 @@ describe('the account screen', () => {
     expect(styles.accountForgotPill).toBe(styles.dayStripActionPill);
     expect(styles.accountForgotLabel).toBe(styles.dayStripActionLabel);
     // Issue #24: every second button is the ONE outlined definition — the mode switch and *Back
-    // to sign in* wear it as it is, *Sign out* adds only the air above it.
-    expect(styles.accountSignOut).toMatchObject(styles.secondaryAction as object);
+    // to sign in* wear it as it is, *Remove it from this phone* adds only the air above it.
+    expect(styles.accountRemoveKept).toMatchObject(styles.secondaryAction as object);
+    // #163: a failed sign-out on *Account & data* is the same notice, with the air above it the
+    // account screen's scroll used to give it.
+    expect(styles.accountSignOutNotice).toMatchObject(styles.accountNotice as object);
   });
 
   /**
-   * The two rows on Settings that are not settings — a card's name and §3's account & sync —
-   * wear one ink, and it is not the ink a label wears: §0.1 rules out a hue, so ink against muted
+   * The two kinds of row that are not settings — a card's name and a hub row's name (§3's
+   * account & sync, before #163) — wear one ink, and it is not the ink a label wears: §0.1 rules out a hue, so ink against muted
    * ink tells them apart, and since #5 each row's › says it too.
    */
   it.each(['dark', 'light'] as const)('marks a destination with ink, from one definition (%s)', (scheme) => {

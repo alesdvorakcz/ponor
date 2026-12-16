@@ -31,8 +31,12 @@ const FAMILY: Readonly<Record<string, TabName>> = {
   center: 'map',
   centers: 'map',
   regions: 'map',
+  about: 'settings',
+  certifications: 'settings',
   account: 'settings',
+  'account-data': 'settings',
   gear: 'settings',
+  preferences: 'settings',
   certification: 'settings',
 };
 
@@ -54,7 +58,14 @@ export function railTab(pages: readonly RootPage[]): TabName {
 /** The pages that are filled in rather than read: each ends in an inverted button of its own. */
 const TASKS: readonly RegExp[] = [
   /\/(new|edit|fill|profile|suggest|report)$/,
-  /^(gear|certification|pick)\//,
+  // `gear/index` is the list of gear (#163), read like Certifications; the editor beside it is a task.
+  /^(gear|certification|pick)\/(?!index$)/,
+  // The sign-in form's route, which ends in *Sign in*. Signed in, `/account` draws *Account & data*
+  // (#163), and the rail still holds *New dive* back there while `/account-data`, the same page, offers
+  // it: the rail decides by route, and this route is the form's — its other states too (a mail's link
+  // being exchanged, a new password to set) — so the difference is left as it is (review of PR #201).
+  // The same rule leaves *New dive* beside *Save password* while `/account-data` asks for a new
+  // password still to be set, a rare state the route cannot see.
   /^account$/,
 ];
 

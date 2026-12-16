@@ -1039,6 +1039,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: deleteAccountFailed(),
+      accountGone: false,
     });
     expect(erase).not.toHaveBeenCalled();
     expect(auth.signOut).not.toHaveBeenCalled();
@@ -1052,6 +1053,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: deleteAccountFailed(),
+      accountGone: false,
     });
     expect(erase).not.toHaveBeenCalled();
   });
@@ -1069,6 +1071,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: deleteAccountFailed(),
+      accountGone: false,
     });
     expect(rpc).not.toHaveBeenCalled();
     expect(erase).not.toHaveBeenCalled();
@@ -1090,7 +1093,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
 
     const outcome = await deleteAccount(client, logbook, 'u1');
 
-    expect(outcome).toEqual({ kind: 'failed', message: deleteAccountFailed() });
+    expect(outcome).toEqual({ kind: 'failed', message: deleteAccountFailed(), accountGone: false });
     expect(JSON.stringify(outcome)).not.toContain('correct-horse-battery-staple');
   });
 
@@ -1105,9 +1108,12 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
       erase: jest.fn().mockRejectedValue(new Error('database is locked')),
     });
 
+    // The one failure after which the account is gone: the page says so, and keeps saying it once the
+    // session has ended (#163).
     await expect(deleteAccount(client, logbook, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: accountDeletedDeviceKept(),
+      accountGone: true,
     });
     // The session still goes: leaving one in place adds a device that goes on trying to sync
     // to a logbook nobody can reach.
@@ -1126,6 +1132,7 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     await expect(deleteAccount(client, UNWIRED, 'u1')).resolves.toEqual({
       kind: 'failed',
       message: deleteAccountUnavailable(),
+      accountGone: false,
     });
     expect(rpc).not.toHaveBeenCalled();
   });

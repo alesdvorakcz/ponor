@@ -22,7 +22,7 @@ import {
 } from '../domain/certifications';
 import { type Certification } from '../domain/types';
 import { t, useT } from '../i18n';
-import { backToSettings } from '../navigation/leaveScreen';
+import { backToCertifications } from '../navigation/leaveScreen';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pressedStyle } from '../theme/pressed';
@@ -48,8 +48,8 @@ function missingCertificationMessage(): string {
  * A different sentence from the one above on purpose: `useCertifications`' `error` field exists
  * for exactly this distinction, and telling a diver their card may have been deleted when the
  * database simply could not be read sends them looking for something that is still there.
- * Shared with Settings, which says the same thing about the same event one route up — two
- * screens naming the same object is what turns a look-alike into a copy.
+ * Shared with *Certifications* (#163), which says the same thing about the same event one route
+ * up — two screens naming the same object is what turns a look-alike into a copy.
  */
 export function certificationsUnreadable(): string {
   return t('unreadable.certifications');
@@ -138,7 +138,7 @@ export interface CertificationScreenProps {
  * shape every other screen here has.
  *
  * **The read is `useCertifications()` and nothing else**: the card shown here is found by id in the list the
- * Settings row was tapped from, never fetched with a second, independent query. A second read
+ * row was tapped from on *Certifications*, never fetched with a second, independent query. A second read
  * path is a second place this screen could disagree with the list that opened it — the class
  * of mistake §4.1 opens with.
  *
@@ -279,7 +279,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
         await updateCertification(db, certification.id, refusal.stored);
       }
       leaveFreely();
-      backToSettings();
+      backToCertifications();
     } catch {
       setSaveError(saveErrorMessage());
     } finally {
@@ -301,7 +301,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
       // leaves the wallet at once.
       await softDeleteCertification(db, certification.id);
       leaveFreely();
-      backToSettings();
+      backToCertifications();
     } catch {
       setDeleteError(deleteErrorMessage());
     } finally {
@@ -457,15 +457,15 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
  * share. Pinned above the scroll rather than scrolling with it, and rendered in the not-found
  * state too.
  *
- * It writes NOTHING. `backToSettings` (navigation/leaveScreen.ts) pops the stack, or replaces
- * to Settings for a cold deep link — never to the dives list, which is not the screen this one
- * sits on top of.
+ * It writes NOTHING. `backToCertifications` (navigation/leaveScreen.ts) pops the stack, or
+ * replaces to *Certifications* for a cold deep link — never to the dives list, nor to the hub
+ * above that page, neither of which is the screen this one sits on top of (#163).
  */
 function BackControl({ styles }: { styles: Styles }) {
   return (
     <Pressable
       style={pressedStyle(styles, 'dim', styles.formBack)}
-      onPress={backToSettings}
+      onPress={backToCertifications}
       accessibilityRole="button"
       // Says what leaving does, which is the half a diver cannot see from the chevron —
       // deliberately free of the word "Save", so it can never be mistaken, by a screen reader

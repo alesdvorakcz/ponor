@@ -55,7 +55,7 @@ jest.mock('../db/certifications', () => ({
  * business and is pinned in `DiveDetailScreen.test.tsx`.
  */
 jest.mock('../platform/confirmDestructive', () => ({ confirmDestructive: jest.fn() }));
-// Leaving goes through `backToSettings` (navigation/leaveScreen.ts), which calls
+// Leaving goes through `backToCertifications` (navigation/leaveScreen.ts), which calls
 // canGoBack()/back()/replace().
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), push: jest.fn() },
@@ -518,16 +518,17 @@ it('leaves without writing anything', async () => {
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-/** A cold deep link has no history to pop, and lands on Settings rather than on the dives list
- * — `backToSettings` (navigation/leaveScreen.ts) is the one owner of that choice. */
-it('lands on Settings when there is no history to go back to', async () => {
+/** A cold deep link has no history to pop, and lands on *Certifications* — the page the editor
+ * sits on since #163, not the hub above it and not the dives list. `backToCertifications`
+ * (navigation/leaveScreen.ts) is the one owner of that choice. */
+it('lands on Certifications when there is no history to go back to', async () => {
   mockCanGoBack.mockReturnValue(false);
   const t = await open(rescue());
 
   await press(t, 'Leave without saving');
 
   expect(mockBack).not.toHaveBeenCalled();
-  expect(mockReplace).toHaveBeenCalledWith('/settings');
+  expect(mockReplace).toHaveBeenCalledWith('/certifications');
 });
 
 // ---------------------------------------------------------------------------------------
@@ -759,8 +760,8 @@ describe('a card that does not expire (#144)', () => {
     expect(findControl(t, PILL)).toBeUndefined();
   });
 
-  /** A row holding both comes from no client of ours; it opens on its date, which is what Settings
-   * shows too, and saving it stores the date alone. */
+  /** A row holding both comes from no client of ours; it opens on its date, which is what its row on
+   * *Certifications* shows too (#163), and saving it stores the date alone. */
   it('opens a row holding both on its date, with no pill', async () => {
     const t = await open(card({ expiresOn: '2027-07-14', neverExpires: true }));
 

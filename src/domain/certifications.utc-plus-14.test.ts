@@ -20,7 +20,7 @@ import { todayCalendarDate } from './datetime';
  * no guard at all.
  *
  * **What is zone-sensitive is where the second argument comes from**, and that is why this file
- * tests the composition rather than the function. `SettingsScreen` asks `todayCalendarDate()`
+ * tests the composition rather than the function. `CertificationsScreen` asks `todayCalendarDate()`
  * and hands the answer down; the shape that breaks is a screen — or a future `expiry()` with
  * no parameter — reading the clock itself as `new Date().toISOString().slice(0, 10)`, which is
  * the UTC day. Here that is *yesterday* for the whole local morning, so a card expiring today
