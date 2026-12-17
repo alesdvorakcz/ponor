@@ -418,6 +418,8 @@ const MARK_HOSTS: readonly {
   { file: 'src/screens/DiveFormScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: { grows: ['formFieldPlace'] } },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'formSuggestion', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'newPlacePositionRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  // The *Position* row (#162): the coordinates and their › travel together at the row's end.
+  { file: 'src/screens/NewPlaceScreen.tsx', row: 'newPlacePositionValue', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   // A card of the wallet (#163: on Certifications since it left Settings): the › ends the row and the row centres it.
   { file: 'src/screens/CertificationsScreen.tsx', row: 'settingsMarkedRow', size: 'row', after: 10 },
   { file: 'src/screens/GearScreen.tsx', row: 'settingsGearRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },

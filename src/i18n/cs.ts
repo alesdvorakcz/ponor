@@ -1027,7 +1027,6 @@ export const cs = {
       carriedFrom: 'Převzato z {{from}} — cokoli z toho můžete vymazat',
       lastDive: 'posledního ponoru',
       notSet: 'Nevyplněno',
-      locating: 'Zjišťuji polohu…',
       positionServicesOff:
         'Polohové služby jsou pro toto zařízení vypnuté. Zapněte je, abyste mohli místo připnout.',
       positionDenied:
@@ -1171,23 +1170,23 @@ export const cs = {
       whenCloser: '{{centres}} · po přiblížení',
       noDives: 'Zatím žádný zaznamenaný ponor. Ponor se na mapě objeví v místě své lokality.',
       noDiveSitePositions_one:
-        'Váš jediný zaznamenaný ponor je na lokalitě, která zatím nemá polohu. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
+        'Váš jediný zaznamenaný ponor je na lokalitě, která zatím nemá polohu. Nová lokalita dostane polohu, když při vytváření klepnete na „Nastavit polohu“.',
       noDiveSitePositions_few:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Nastavit polohu“.',
       noDiveSitePositions_many:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Nastavit polohu“.',
       noDiveSitePositions_other:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Nastavit polohu“.',
       noSites:
         'Zatím tu nejsou žádné komunitní lokality. Lokality přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
       noSitePositions_one:
-        'Jediná potápěčská lokalita v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
+        'Jediná potápěčská lokalita v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Nastavit polohu“.',
       noSitePositions_few:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Nastavit polohu“.',
       noSitePositions_many:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Nastavit polohu“.',
       noSitePositions_other:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Nastavit polohu“.',
       noCentres:
         'Zatím tu nejsou žádná potápěčská centra. Centra přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
       noCentrePositions_one:
@@ -1392,6 +1391,8 @@ export const cs = {
       hintCenter: 'posuňte mapu, aby špendlík byl na centru',
       use: 'Použít tuto polohu',
       zoomIn: 'přibližte mapu pro přesné umístění',
+      showWhereIAm: 'Ukázat, kde jsem',
+      yourPosition: 'vaše poloha',
     },
 
     newPlace: {
@@ -1405,7 +1406,6 @@ export const cs = {
       everyone: 'Všichni',
       onlyMe: 'Jen já',
       sharing: {
-        needsPosition: 'Ostatní potřebují vědět, kde je. Doplňte výše polohu, nebo zvolte Jen já.',
         suspended: 'Sdílení máte vypnuté, takže co přidáte nebo změníte, vidíte jen vy. Pokud jde podle vás o omyl, napište na {{address}}.',
         site: {
           everyone: 'Ostatní ji uvidí po kontrole. Do té doby ji vidíte jen vy a můžete na ní cokoli změnit.',
@@ -1428,12 +1428,14 @@ export const cs = {
       saveChanges: 'Uložit změny',
       name: 'Název',
       position: 'Poloha',
-      useCurrentPosition: 'Použít aktuální polohu',
-      chooseOnMap: 'Vybrat na mapě',
-      dropAPin: 'označte místo na mapě',
-      pinnedOnMap: 'Označeno na mapě',
+      askPosition: {
+        site: 'Ostatní lokalitu najdou jen podle polohy. Bez ní zůstane jen vaše a sdílet ji můžete později z její stránky.',
+        center: 'Ostatní centrum najdou jen podle polohy. Bez ní zůstane jen vaše a sdílet ho můžete později z jeho stránky.',
+      },
+      setPosition: 'Nastavit polohu',
+      setPositionHint: 'na mapě, kde právě jste, nebo kdekoli',
+      saveForMeOnly: 'Uložit jen pro mě',
       useGpsAltitude: 'Použít výšku z GPS · {{value}}',
-      asksThePhone: 'zeptá se telefonu, kde jste',
       fromTheAddress: 'z adresy',
       fromThisDive: 'z tohoto ponoru',
       optional: 'nepovinné',

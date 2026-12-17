@@ -580,10 +580,11 @@ export const en = {
       locationDeniedNote:
         'Ponor may not use your location. iOS asks once and never again, so Settings is the only place this can change.',
       locationUndetermined: 'Not asked yet',
-      /** Four controls ask: the create page's *Use current position*, the picker's *Places near
-       * you*, and the picker's *Choose on the map* and the create page's *Choose on map* when there
-       * is nothing to frame. The picker's two were its *Near me* and *Map* pills until #161. The dive
-       * form's GPS row asked too from issue #19 until #39 took the position off the dive. */
+      /** Four controls ask: the map page's *Show where I am* (#162), the picker's *Places near you*,
+       * and the picker's *Choose on the map* and the map page the create page's *Set position* opens,
+       * when there is nothing to frame. The picker's two were its *Near me* and *Map* pills until #161.
+       * The create page's own *Use current position* asked from issue #19 until #162, and the dive
+       * form's GPS row until #39 took the position off the dive. */
       locationUndeterminedNote:
         'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Places near you or Choose on the map.',
       locationServicesOff: 'Location Services off',
@@ -1228,7 +1229,6 @@ export const en = {
       carriedFrom: 'Carried from {{from}} — clear any of them',
       lastDive: 'your last dive',
       notSet: 'Not set',
-      locating: 'Locating…',
       positionServicesOff: 'Location Services are off for this device. Turn them on to pin a place.',
       positionDenied:
         'Ponor is not allowed to use your location. Allow it in the device’s Settings, then tap again.',
@@ -1408,19 +1408,20 @@ export const en = {
        * forms.
        */
       noDiveSitePositions_one:
-        'Your only logged dive is at a site with no position yet. A new site gets one when you tap “Use current position” or “Choose on map” as you create it.',
+        'Your only logged dive is at a site with no position yet. A new site gets one when you tap “Set position” as you create it.',
       noDiveSitePositions_other:
-        'None of your {{count, figure}} logged dives is at a site with a position yet. A new site gets one when you tap “Use current position” or “Choose on map” as you create it.',
+        'None of your {{count, figure}} logged dives is at a site with a position yet. A new site gets one when you tap “Set position” as you create it.',
       noSites:
         'No community sites here yet. Sites appear as divers add them and your next sync brings them down.',
       /** The same shape as `noDiveSitePositions` above (M3i). *On this phone* rather than
        * *community* since issue #19: a guest's own sites are in this layer too, and are not the
-       * community's until they sign in. Two ways to give a new site a position — the create page's
-       * own two rows (*Choose on map* since #30); it took the dive's pin as well until #39. */
+       * community's until they sign in. One way to give a new site a position since #162 — the create
+       * page's *Set position*, which opens the map page; until then two rows, *Use current position*
+       * and (since #30) *Choose on map*, and it took the dive's pin as well until #39. */
       noSitePositions_one:
-        'The only dive site on this phone has no position yet. Tap “Use current position” or “Choose on map” as you create a new one.',
+        'The only dive site on this phone has no position yet. Tap “Set position” as you create a new one.',
       noSitePositions_other:
-        'None of the {{count, figure}} dive sites on this phone has a position yet. Tap “Use current position” or “Choose on map” as you create a new one.',
+        'None of the {{count, figure}} dive sites on this phone has a position yet. Tap “Set position” as you create a new one.',
       noCentres:
         'No dive centres here yet. Centres appear as divers add them and your next sync brings them down.',
       /** This one DOES decline in English, because it was built from `formatCenterCount` rather
@@ -1669,7 +1670,8 @@ export const en = {
       locationFailed: 'Couldn’t find where you are. Try again.',
     },
 
-    /** **Placing a new place on the map** (#30): *Choose on map* on the create pages. */
+    /** **Placing a new place on the map** (#30): the map page the create pages' *Set position* card
+     * and *Position* row open (*Choose on map* until #162). */
     placing: {
       titleSite: 'Where is the site?',
       titleCenter: 'Where is the centre?',
@@ -1679,6 +1681,10 @@ export const en = {
       use: 'Use this position',
       /** The card's line while the map is too far out to keep the point (`preciseEnough`). */
       zoomIn: 'zoom in to place it precisely',
+      /** The capsule's one glyph (#162): finds the phone and brings the map there. */
+      showWhereIAm: 'Show where I am',
+      /** Ends the card's line while the pin is on the phone's own position (`onYourPosition`, #162). */
+      yourPosition: 'your position',
     },
 
     /**
@@ -1700,7 +1706,6 @@ export const en = {
       everyone: 'Everyone',
       onlyMe: 'Only me',
       sharing: {
-        needsPosition: 'Others need to know where it is. Add its position above, or choose Only me.',
         suspended: 'Sharing is off for your account, so only you see what you add or change. If you think it’s a mistake, write to {{address}}.',
         site: {
           everyone: 'Others see it once it’s checked. Until then only you do, and you can change anything.',
@@ -1723,16 +1728,22 @@ export const en = {
       saveChanges: 'Save changes',
       name: 'Name',
       position: 'Position',
-      useCurrentPosition: 'Use current position',
-      /** The Position card's second row (#30): the placing screen, and what it set. */
-      chooseOnMap: 'Choose on map',
-      dropAPin: 'drop a pin where it is',
-      pinnedOnMap: 'Pinned on the map',
-      /** Under *Altitude* once a fix carried a height (#31): the offer, which fills the row only when
-       * tapped — a diver often logs a dive somewhere else than the site. `value` is the figure with
-       * its unit, `12 m`. */
+      /** Save's question when the chips say *Everyone* and the page holds no position (#162): the line
+       * on why, per kind (a centre is *he* in Czech), then the two acts over the sheet's *Cancel*. It
+       * replaced #54's quiet Save and its ink line under the chips (the owner's call). */
+      askPosition: {
+        site: 'Others can find a site only by its position. Without one it stays yours alone, and you can share it later from its page.',
+        center: 'Others can find a centre only by its position. Without one it stays yours alone, and you can share it later from its page.',
+      },
+      /** The one way to a position while the page holds none (#162): the card that opens the map page,
+       * which Save's question's act of the same words opens too, and under it where it is set. */
+      setPosition: 'Set position',
+      setPositionHint: 'on the map, where you are or anywhere',
+      saveForMeOnly: 'Save for me only',
+      /** Under *Altitude* once the map page handed back the phone's height with the point (#31, #162):
+       * the offer, which fills the row only when tapped — a diver often logs a dive somewhere else
+       * than the site. `value` is the figure with its unit, `12 m`. */
       useGpsAltitude: 'Use GPS altitude · {{value}}',
-      asksThePhone: 'asks the phone where you are',
       fromTheAddress: 'from the address',
       fromThisDive: 'from this dive',
       /** The report note's hint while a note is optional (#57); the create page reads *Not set* since #5. */

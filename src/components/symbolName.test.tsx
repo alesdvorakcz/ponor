@@ -16,8 +16,9 @@ import { LOG_DIVE_GLYPH, SEARCH_GLYPH } from '../screens/DivesScreen';
 import { CLOSE_CENTERS_GLYPH } from '../screens/DiveCentersScreen';
 import { CLEAR_REGION_GLYPH, CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
 import { MAP_FILTER_GLYPH } from '../screens/MapScreen';
-import { CURRENT_POSITION_GLYPH } from '../screens/NewPlaceScreen';
+import { SET_POSITION_GLYPH } from '../screens/NewPlaceScreen';
 import { CREATE_PLACE_GLYPH, MAP_ROW_GLYPH, PICKED_PLACE_GLYPH, PICKER_SEARCH_GLYPH } from '../screens/PlacePickerScreen';
+import { LOCATE_GLYPH } from '../screens/PlacePositionScreen';
 import { CLOSE_SEARCH_GLYPH } from '../screens/SearchScreen';
 import { makeStyles } from '../theme/styles';
 import { ACCOUNT_PERK_GLYPHS } from './AccountPerks';
@@ -218,6 +219,9 @@ const CAPSULE_GLYPHS = [
   ['map’s centre mark', CENTERS_GLYPH, 'storefront'],
   ['centres directory’s close', CLOSE_CENTERS_GLYPH, 'close'],
   ['sites directory’s close', CLOSE_SITES_GLYPH, 'close'],
+  // *Show where I am* on the map page (#162). Missing its Material name, the browser's and
+  // Android's capsule would hold an empty box where the one way to the phone's position is.
+  ['map page’s locate arrow', LOCATE_GLYPH, 'near_me'],
 ] as const;
 
 it.each(CAPSULE_GLYPHS)('gives the %s an Android and a web name, not just an iOS one', async (label, symbol, material) => {
@@ -244,8 +248,10 @@ const NAMED_GLYPHS = [
   // #161's *Choose on the map*, the picker list's first row.
   ['picker’s map row', MAP_ROW_GLYPH, 'map'],
   ['narrow rail’s plus', NEW_DIVE_GLYPH, 'add'],
-  // The *New dive site* page's *Use current position* card.
-  ['new place’s current-position arrow', CURRENT_POSITION_GLYPH, 'near_me'],
+  // The *New dive site* page's *Set position* card (#162), the one way to the map page while the
+  // page holds no position. Missing its Material name, Android's and the browser's card would lead
+  // with a hole.
+  ['new place’s Set position pin', SET_POSITION_GLYPH, 'pin_drop'],
   // What an account adds (issue #24) — the first-run card, Settings' card and the account
   // screen draw these beside their words. One missing would leave a word with a hole beside it
   // on Android and in a browser.

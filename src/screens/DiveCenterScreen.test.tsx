@@ -584,7 +584,7 @@ describe('in Czech', () => {
 //
 // The dive detail's card, on a centre's page as the design canvas draws it. §2.3 gives a centre no
 // position of its own, so the card appears only for one somebody placed — a catalogue that
-// surveyed it, or a diver pressing *Use current position* on the create page (issue #19).
+// surveyed it, or a diver setting its position from the create page (issue #19; the map page since #162).
 
 it('offers the centre on the map, with its position under the words', async () => {
   mockUseDiveCenters.mockReturnValue(catalogueState([centre({ latitude: 43.0611, longitude: 16.1834 })]));
