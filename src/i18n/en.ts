@@ -1660,6 +1660,8 @@ export const en = {
        * say them (the picker's map page, the placing map), and the row that asks has its own lines
        * (`nearDenied` …). */
       locationDenied: 'Location is off for Ponor. Turn it on in the device’s Settings.',
+      /** The browser's version of the sentence above: Settings does not exist there (#161). */
+      locationDeniedWeb: 'Location is blocked for this page. Allow it in the browser.',
       locationServicesOff: 'Location Services are off for this device.',
       locationFailed: 'Couldn’t find where you are. Try again.',
     },

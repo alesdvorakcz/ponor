@@ -1378,6 +1378,7 @@ export const cs = {
       promptSite: 'Napište název a najděte lokalitu, nebo vytvořte novou.',
       promptCenter: 'Napište název a najděte centrum, nebo vytvořte nové.',
       locationDenied: 'Poloha je pro Ponor vypnutá. Zapněte ji v Nastavení zařízení.',
+      locationDeniedWeb: 'Poloha je pro tuto stránku zablokovaná. Povolte ji v prohlížeči.',
       locationServicesOff: 'Polohové služby jsou pro toto zařízení vypnuté.',
       locationFailed: 'Nepodařilo se zjistit, kde jste. Zkuste to znovu.',
     },

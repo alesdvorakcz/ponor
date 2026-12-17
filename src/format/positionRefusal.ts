@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { t } from '../i18n';
 import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/location';
 
@@ -68,11 +70,15 @@ export function positionRefusalSentence(reason: PositionRefusal): string {
  * stored, and since #30 the same for the maps that ask for that fix (the picker's map, and the
  * placing screen's). A timeout and a failure ask the same of the diver, so they share a sentence;
  * `roughPosition` never answers `imprecise`, and it would mean the same if it did.
+ *
+ * **A browser has no Settings to send the diver to** (#161): there the switch is the page's own
+ * permission in the browser, so `denied` names that instead — as the picker's *Near you* row does
+ * with `nearDeniedWeb`.
  */
 export function roughPositionRefusalSentence(reason: PositionRefusal): string {
   switch (reason) {
     case 'denied':
-      return t('picker.locationDenied');
+      return Platform.OS === 'web' ? t('picker.locationDeniedWeb') : t('picker.locationDenied');
     case 'servicesOff':
       return t('picker.locationServicesOff');
     case 'timedOut':

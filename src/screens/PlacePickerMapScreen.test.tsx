@@ -1,6 +1,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -417,6 +418,20 @@ it('says why when the location was refused, over a map zoomed out on every place
   const t = await show();
   expect(textIn(t)).toContain('Location is off for Ponor. Turn it on in the device’s Settings.');
   expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.5, longitude: expect.closeTo(16.5, 9) });
+});
+
+// A browser has no Settings: there the sentence names the page's permission instead (#161).
+it('says where the switch is in a browser when the location was refused', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    mockRough.mockResolvedValue({ found: false, reason: 'denied' });
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43, 16) })]));
+    const t = await show();
+    expect(textIn(t)).toContain('Location is blocked for this page. Allow it in the browser.');
+    expect(textIn(t).join(' ')).not.toContain('Settings');
+  } finally {
+    os.restore();
+  }
 });
 
 // **Not before the logbook has answered** (carried from the list's *Map* pill, review of PR #88):
