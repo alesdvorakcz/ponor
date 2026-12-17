@@ -1,3 +1,4 @@
+import { distanceKm } from './geo';
 import { regionFor, type MapPoint, type MapRegion } from './mapSites';
 
 /**
@@ -36,6 +37,19 @@ export function movedFrom(opened: MapRegion, settled: MapRegion): boolean {
     Math.abs(settled.latitude - opened.latitude) > SAME_CENTRE ||
     Math.abs(settled.longitude - opened.longitude) > SAME_CENTRE
   );
+}
+
+/**
+ * **How near the phone's own position a pin counts as on it** — 50 m (#162). Placing's *Show where
+ * I am* finds a fix; while the pin sits within this of it the card says *your position*, and only
+ * then may the fix's altitude go back with the point (#31's offer): further off, that altitude
+ * would be the height of somewhere else.
+ */
+export const ON_YOUR_POSITION_M = 50;
+
+/** Whether `pin` is on the phone's own position `fix` — within `ON_YOUR_POSITION_M` of it. */
+export function onYourPosition(pin: MapPoint, fix: MapPoint): boolean {
+  return distanceKm(pin, fix) * 1000 <= ON_YOUR_POSITION_M;
 }
 
 /**

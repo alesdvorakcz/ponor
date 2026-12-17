@@ -814,8 +814,8 @@ export function toNewDiveInput(
  *
  * · **A position.** Until #39 the dive's own GPS point was seeded here, as the first pin a
  *   community record could get. A dive carries no position since then — its place is its site
- *   (the owner's call, 2026-11-16) — so a new site's position is set on its own page: *Use
- *   current position*, or the map once #30 brings *Choose on map*.
+ *   (the owner's call, 2026-11-16) — so a new site's position is set from its own page: its
+ *   *Set position* opens the map page (#30), the one way since #162.
  *
  * · **Everything else on the dive** — depths, temperatures, visibility, waves, the gas, the
  *   suit, the buddy. All of it is what one day was like or what one diver wore.

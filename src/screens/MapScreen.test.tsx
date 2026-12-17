@@ -411,10 +411,11 @@ it('tells an empty logbook apart from a logbook at sites with no position', asyn
   const unplaced = textIn(await show()).join(' ');
   expect(unplaced).not.toContain('No dives logged yet');
   expect(unplaced).toContain('None of your 3 logged dives is at a site with a position yet');
-  expect(unplaced).toContain('Use current position');
-  // Since #30 the create page has a second way to give a site a position, and the sentence names
-  // it.
-  expect(unplaced).toContain('Choose on map');
+  // Since #162 the create page has one way to give a site a position, its *Set position*, and the
+  // sentence names that alone — not the two rows it had from #30 until then.
+  expect(unplaced).toContain('when you tap “Set position” as you create it');
+  expect(unplaced).not.toContain('Use current position');
+  expect(unplaced).not.toContain('Choose on map');
 });
 
 // The diver's own layer stands on the sites' positions (#39), so until the sites are read the
@@ -452,7 +453,7 @@ it('names the single dive rather than counting a set of one', async () => {
   expect(alone).toContain('Your only logged dive is at a site with no position yet');
   expect(alone).not.toContain('logged dives');
   expect(alone).not.toContain(' 1 ');
-  expect(alone).toContain('Use current position');
+  expect(alone).toContain('Set position');
 });
 
 // §1: the tab opens and says something true with no dives, no permission and no network. The
@@ -755,10 +756,11 @@ it('tells an empty catalogue apart from a catalogue with no positions in it', as
   const said = textIn(t).join(' ');
   expect(said).not.toContain('No community sites here yet');
   expect(said).toContain('None of the 2 dive sites on this phone has a position yet');
-  // The one way a new site gets a position since #39: the create page's own button. (It named
-  // the dive's pin too until the dive stopped carrying one.)
+  // The one way a new site gets a position: the create page's own *Set position* since #162 (its two
+  // rows before that). It named the dive's pin too until #39 took the pin off the dive.
   expect(said).not.toContain('Use my location');
-  expect(said).toContain('Use current position');
+  expect(said).not.toContain('Use current position');
+  expect(said).toContain('Tap “Set position” as you create a new one.');
 });
 
 // "Couldn't read the catalogue" and "there are no community sites yet" are different sentences,

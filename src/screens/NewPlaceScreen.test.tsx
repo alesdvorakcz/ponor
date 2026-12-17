@@ -3,7 +3,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { eq } from 'drizzle-orm';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Platform, StyleSheet } from 'react-native';
+import { Keyboard, Platform, StyleSheet } from 'react-native';
 
 import { addCenter, addSite, editCenter, editSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -23,11 +23,12 @@ import { takeSuggestionSent } from '../domain/suggestion';
 import { type OwnVersion } from '../domain/types';
 import { useDiscardGuard, type DiscardGuard } from '../hooks/useDiscardGuard';
 import { setActiveLanguage } from '../i18n';
+import { cs } from '../i18n/cs';
 import { en } from '../i18n/en';
 import { completePlacePick, placePickRequest, placePickSettled, type DiveContext, type PlacePickRequest } from '../navigation/placePick';
 import { openPositionPicker, type PositionPickRequest } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
-import { currentPosition, type PositionOutcome } from '../platform/location';
+import { currentPosition } from '../platform/location';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { pressableStyleOf } from '../testing/pressableStyleOf';
@@ -80,14 +81,16 @@ jest.mock('../db/usePlaceVersion', () => ({ usePlaceVersion: jest.fn() }));
 jest.mock('../db/suggestionQueue', () => ({ queueSuggestion: jest.fn() }));
 // The diver's version's write, at its own seam: `placeVersions.test.ts` proves what it folds and keeps.
 jest.mock('../db/placeVersions', () => ({ ...jest.requireActual('../db/placeVersions'), saveOwnChanges: jest.fn() }));
-// The device's answer to "where am I" — the stored-pin request, unchanged — and its geocoder.
+// The device's answer to "where am I", which this page never asks since #162 — the map page asks it,
+// on *Show where I am* — mocked so a test can say so; and the geocoder.
 jest.mock('../platform/location', () => ({
   ...jest.requireActual('../platform/location'),
   currentPosition: jest.fn(),
 }));
 jest.mock('../platform/geocode', () => ({ countryFor: jest.fn(), countryForAddress: jest.fn() }));
-// *Choose on map* hands its request to the placing screen's registry (#30), whose own suite proves
-// what it does; this file owns what the page asks it and what the page does with the answer.
+// The position's card and row hand their request to the map page's registry (#30, #162), whose own
+// suite proves what it does; this file owns what the page asks it and what the page does with the
+// answer — the point, and the phone's altitude when the pin was on the phone's own position.
 jest.mock('../navigation/positionPick', () => ({ openPositionPicker: jest.fn() }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 
@@ -116,8 +119,9 @@ const mockUnits = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
 
 const styles = makeStyles('light');
 
-/** A position the phone answers *Use current position* with, in tests that need one on the page.
- * (It was the dive's own pin, handed over, until #39 took the position off the dive.) */
+/** A position the map page hands back, in tests that need one on the page. (It was the dive's own
+ * pin, handed over, until #39 took the position off the dive; the phone's, asked from this page,
+ * until #162 made the map page the one way to a position.) */
 const pin = { latitude: 43.06, longitude: 16.18 };
 // The dive's entry as a new site inherits it — a set of its one way in (#31, `siteFactsFrom`).
 // A salt lake (#53): a dive in the ocean hides the Salinity row, and most tests here need the row.
@@ -183,8 +187,13 @@ beforeEach(() => {
 
 type Node = NonNullable<RenderResult['root']>;
 
+/**
+ * Every node the screen drew, from the renderer's container rather than `root`: `root` is only the
+ * container's first child, and the create page draws two — the page, and beside it Save's question
+ * (#162), which stands outside the page so the keyboard never remounts it.
+ */
 function allNodes(t: RenderResult): Node[] {
-  return t.root ? [t.root, ...t.root.queryAll(() => true)] : [];
+  return t.container.queryAll(() => true);
 }
 
 function stylesOf(node: Node): unknown[] {
@@ -254,15 +263,67 @@ async function press(t: RenderResult, label: string) {
   await fireEvent.press(labelled(t, label));
 }
 
+/**
+ * The question Save asks when a shared place has no position (#162): `ConfirmSheet`, found by its own
+ * frame so an act is never confused with a row of the page that shares its words. `undefined` while
+ * the sheet is closed (a closed `Modal` draws nothing).
+ */
+const askSheet = (t: RenderResult): Node | undefined =>
+  allNodes(t).find((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.confirmSheet));
+/** The sheet's words in reading order: its line, its acts, then *Cancel*. */
+const sheetLines = (t: RenderResult): string[] =>
+  askSheet(t)
+    ?.queryAll((n) => n.type === 'Text')
+    .map(textOf) ?? [];
+function sheetAct(t: RenderResult, label: string): Node {
+  const act = askSheet(t)?.queryAll((n) => n.props?.accessibilityLabel === label && n.props?.accessibilityRole === 'button')[0];
+  if (act === undefined) throw new Error(`the sheet offers no ${label}`);
+  return act;
+}
+const ASK_SITE =
+  'Others can find a site only by its position. Without one it stays yours alone, and you can share it later from its page.';
+const ASK_CENTRE =
+  'Others can find a centre only by its position. Without one it stays yours alone, and you can share it later from its page.';
+
 /** The turning rings inside a control (#153): an act on its way shows on the control that was pressed. */
 const ringsIn = (node: Node): number => node.queryAll((n) => n.props?.testID === 'busy-ring').length;
 const ringsOn = (t: RenderResult): number => allNodes(t).filter((n) => n.props?.testID === 'busy-ring').length;
 
-/** Puts a position on the page the one way there is since #39 — *Use current position*, with the
- * phone answering `at`. (A dive handed its own pin over until then.) */
-async function locateAt(t: RenderResult, at: { latitude: number; longitude: number } = pin) {
-  mockPosition.mockResolvedValue({ found: true, ...at });
-  await press(t, 'Use current position');
+const mockOpenPlacing = openPositionPicker as jest.MockedFunction<typeof openPositionPicker>;
+/** The request the page handed the map page, the last time it opened it. */
+const placingRequest = () => mockOpenPlacing.mock.calls[mockOpenPlacing.mock.calls.length - 1]?.[0] as PositionPickRequest;
+/** The page is focused again, as it is when the map page goes back (which releases `leaving`). */
+const focusAgain = () => mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0]?.();
+
+/**
+ * The one control that opens the map page (#162), in either language: the *Set position* card while
+ * the page holds no position, the *Position* row (*Position, 43.06000, 16.18000*) once it does. The
+ * page is searched before Save's question, which draws a *Set position* of its own.
+ */
+function positionControl(t: RenderResult): Node {
+  const words = [en, cs].map(({ translation }) => translation.newPlace);
+  const opens = (label: unknown) =>
+    typeof label === 'string' && words.some((word) => label === word.setPosition || label.startsWith(`${word.position}, `));
+  const node = allNodes(t).find((n) => opens(n.props?.accessibilityLabel));
+  if (node === undefined) throw new Error('the page offers no way to the map page');
+  return node;
+}
+
+/**
+ * Puts a position on the page the one way there is since #162 — the map page, opened from the
+ * position's card or row, handing `at` back, with the phone's altitude when the pin was on the
+ * phone's own position — and comes back to the page. (A dive handed its own pin over until #39, and
+ * *Use current position* asked the phone from this page until #162.)
+ */
+async function placeAt(t: RenderResult, at: { latitude: number; longitude: number } = pin, altitude?: number) {
+  const opened = mockOpenPlacing.mock.calls.length;
+  await fireEvent.press(positionControl(t));
+  // The point goes to the request this press made, never to an earlier one's.
+  if (mockOpenPlacing.mock.calls.length !== opened + 1) throw new Error('the press did not open the map page');
+  await act(async () => {
+    placingRequest().onPlace(at, altitude);
+    focusAgain();
+  });
 }
 
 async function type(t: RenderResult, label: string, text: string) {
@@ -322,8 +383,8 @@ it('prefills the typed name, salinity, water body and entry — and no position'
   // A capital on the first letter only — most languages do not title-case a place's name.
   expect(labelled(t, 'Name').props.autoCapitalize).toBe('sentences');
   // No position from the dive: a dive carries none since #39, its place being its site. The card
-  // says what a press does, and the country has nothing to answer to.
-  expect(textIn(t)).toContain('asks the phone where you are');
+  // says where a press goes, and the country has nothing to answer to.
+  expect(textIn(t)).toContain('on the map, where you are or anywhere');
   expect(mockCountry).not.toHaveBeenCalled();
   expect(rowValue(t, 'Country')).toBe('—');
   // The water and the entry, as the dive has them — each one marked as the dive's.
@@ -345,7 +406,7 @@ it('a centre’s position starts empty', async () => {
   const t = await showCenter();
   expect(textIn(t)).toContain('New dive centre');
   expect(textIn(t)).not.toContain('43.06000, 16.18000');
-  expect(textIn(t)).toContain('asks the phone where you are');
+  expect(textIn(t)).toContain('on the map, where you are or anywhere');
   expect(rowValue(t, 'Country')).toBe('—');
   expect(mockCountry).not.toHaveBeenCalled();
   // A centre inherits its name alone: no water, no entry; a website instead, under *Contact*.
@@ -359,76 +420,100 @@ it('a centre’s position starts empty', async () => {
   expect(has(t, 'Save centre')).toBe(true);
 });
 
-// --- Position -----------------------------------------------------------------------------------
+// --- Position (#162: one row, and the map page the one way to it) --------------------------------
 
-it('Use current position asks the device and shows the coordinates', async () => {
-  const located = deferred<PositionOutcome>();
-  mockPosition.mockReturnValue(located.promise);
-  mockCountry.mockResolvedValue('CZ');
+it('with no position, one card: Set position, on the map, where you are or anywhere, ›', async () => {
   const t = await showSite();
-  expect(textIn(t)).toContain('asks the phone where you are');
-  expect(rowValue(t, 'Country')).toBe('—');
-
-  await press(t, 'Use current position');
-  expect(textIn(t)).toContain('Locating…');
-  expect(mockPosition).toHaveBeenCalledTimes(1);
-
-  await act(async () => located.resolve({ found: true, latitude: 50.1, longitude: 14.4 }));
-  expect(textIn(t)).toContain('50.10000, 14.40000');
-  // The phone's position, asked for — not the dive's.
-  expect(textIn(t)).not.toContain('from this dive');
-  expect(mockCountry).toHaveBeenCalledWith(50.1, 14.4);
-  expect(rowValue(t, 'Country')).toBe('CZ');
+  const card = labelled(t, 'Set position');
+  expect(card.props.accessibilityRole).toBe('button');
+  expect(card.props.accessibilityHint).toBe('on the map, where you are or anywhere');
+  expect(card.queryAll((n) => n.type === 'Text').map(textOf)).toEqual(['Set position', 'on the map, where you are or anywhere']);
+  // The map page's pin (its Android and web names are `symbolName.test.tsx`'s), and the › that says
+  // a page opens.
+  expect(symbolsIn(card)).toEqual(['mappin.and.ellipse']);
+  expect(card.queryAll((n) => n.props?.testID === 'row-mark-page')).toHaveLength(1);
+  // One row in the card's frame: the two ways and the hairline between them are gone.
+  const frame = allNodes(t).find((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.newPlacePositionCard));
+  expect(frame?.children).toHaveLength(1);
+  // Neither of the two old ways and their lines, nor the *POSITION* heading over them.
+  for (const gone of ['Use current position', 'asks the phone where you are', 'Choose on map', 'drop a pin where it is', 'Position']) {
+    expect([gone, textIn(t).includes(gone) || has(t, gone)]).toEqual([gone, false]);
+  }
 });
 
-it('a site created from a dive takes the phone’s position once asked, and saves that', async () => {
-  mockRequest.mockReturnValue(request({ dive: diveAt }));
-  mockPosition.mockResolvedValue({ found: true, latitude: 50.1, longitude: 14.4 });
+it('the card opens the map page with no start, named for the place', async () => {
   const t = await showSite();
-  await press(t, 'Use current position');
-  expect(textIn(t)).toContain('50.10000, 14.40000');
-  // The position is the phone's, never captioned as the dive's; the three chips still are.
+  await type(t, 'Name', '  Lom Leštinka II ');
+  await press(t, 'Set position');
+  expect(mockOpenPlacing).toHaveBeenCalledTimes(1);
+  expect(placingRequest()).toMatchObject({ kind: 'site', name: 'Lom Leštinka II', start: null });
+  // The map page asks the phone when the diver presses *Show where I am* there; this page never does.
+  expect(mockPosition).not.toHaveBeenCalled();
+  await cleanup();
+
+  mockRequest.mockReturnValue(request({ kind: 'center' }));
+  const centre = await showCenter();
+  await press(centre, 'Set position');
+  expect(placingRequest()).toMatchObject({ kind: 'center', name: 'Lom Leštinka', start: null });
+});
+
+it('with a position, a plain row: Position, the coordinates, ›, opening the map on the pin', async () => {
+  mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
+  const t = await showSite();
+  const row = labelled(t, 'Position, 43.09847, 16.24955');
+  expect(row.props.accessibilityRole).toBe('button');
+  // A form row like *Country* under it, not a card: the label, then the figures in mono, as the code is.
+  const [label, value, ...rest] = row.queryAll((n) => n.type === 'Text');
+  if (label === undefined || value === undefined) throw new Error('the row draws no label and value');
+  expect([textOf(label), textOf(value), rest.length]).toEqual(['Position', '43.09847, 16.24955', 0]);
+  expect(stylesOf(label)).toContain(styles.formFieldLabel);
+  // Mono, as *Country*'s code is, and giving way to the › at a large text size: wrapped, right-aligned,
+  // never cut to one line with an ellipsis.
+  expect(stylesOf(value)).toContain(styles.newPlacePositionCoords);
+  expect(StyleSheet.flatten(styles.newPlacePositionCoords)).toMatchObject({ ...StyleSheet.flatten(styles.newPlaceCountry), flexShrink: 1 });
+  expect(value.props.numberOfLines).toBeUndefined();
+  expect(rowValue(t, 'Position')).toBe('43.09847, 16.24955');
+  expect(row.queryAll((n) => n.props?.testID === 'row-mark-page')).toHaveLength(1);
+  expect(symbolsIn(row)).toEqual([]);
+  // The card is gone while there is a position.
+  expect(has(t, 'Set position')).toBe(false);
+  expect(textIn(t)).not.toContain('on the map, where you are or anywhere');
+  expect(allNodes(t).some((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.newPlacePositionCard))).toBe(false);
+
+  await fireEvent.press(row);
+  expect(mockOpenPlacing).toHaveBeenCalledTimes(1);
+  expect(placingRequest()).toMatchObject({ kind: 'site', name: 'Kut', start: { latitude: 43.09847, longitude: 16.24955 } });
+});
+
+it('a site created from a dive takes the point from the map, and saves that', async () => {
+  mockRequest.mockReturnValue(request({ dive: diveAt }));
+  mockCountry.mockResolvedValue('CZ');
+  const t = await showSite();
+  await placeAt(t, { latitude: 50.1, longitude: 14.4 });
+  expect(rowValue(t, 'Position')).toBe('50.10000, 14.40000');
+  // The position is the map's, never captioned as the dive's; the three chips still are.
   expect(count(t, 'from this dive')).toBe(3);
+  expect(mockCountry).toHaveBeenCalledWith(50.1, 14.4);
+  expect(rowValue(t, 'Country')).toBe('CZ');
+  expect(mockPosition).not.toHaveBeenCalled();
   await press(t, 'Save site');
   expect(mockTwins).toHaveBeenCalledWith('Lom Leštinka', [], { latitude: 50.1, longitude: 14.4 });
-  // The country handed on is the phone's position's.
+  // The country handed on is the point's.
   expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'private', {
     latitude: 50.1,
     longitude: 14.4,
-    country: null,
+    country: 'CZ',
   });
-});
-
-// `currentPosition` can take its full 20 s. A Save pressed meanwhile would write the row without the
-// position the diver asked for, so Save waits for the answer.
-it('Save is shut while Locating…, and saves the fix once it lands', async () => {
-  const located = deferred<PositionOutcome>();
-  mockPosition.mockReturnValue(located.promise);
-  const t = await showSite();
-  await press(t, 'Use current position');
-  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: true });
-  await act(async () => onPressOf(saveButton(t))());
-  expect(mockTwins).not.toHaveBeenCalled();
-  expect(mockAddSite).not.toHaveBeenCalled();
-
-  await act(async () => located.resolve({ found: true, latitude: 50.1, longitude: 14.4 }));
-  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
-  await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(
-    expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'private',
-    { latitude: 50.1, longitude: 14.4, country: null },
-  );
 });
 
 // The server's check was asked around the old position, so a new one is a new question.
 it('a new position forgets the question', async () => {
   mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin')]);
-  mockPosition.mockResolvedValue({ found: true, latitude: 50.1, longitude: 14.4 });
   const t = await showSite();
   await press(t, 'Save site');
   expect(textIn(t)).toContain('Did you mean “Lom Leština”?');
 
-  await press(t, 'Use current position');
+  await placeAt(t, { latitude: 50.1, longitude: 14.4 });
   expect(textIn(t)).not.toContain('Did you mean “Lom Leština”?');
   expect(has(t, 'Save site')).toBe(true);
   mockTwins.mockResolvedValue([]);
@@ -438,36 +523,53 @@ it('a new position forgets the question', async () => {
   expect(mockAddSite).toHaveBeenCalledTimes(1);
 });
 
-it('Use current position pressed twice at once asks the device once', async () => {
-  const located = deferred<PositionOutcome>();
-  mockPosition.mockReturnValue(located.promise);
+// The map page covers the form, but a press can land as it opens: the save it would start is not one
+// the diver can see, and the point coming back would be one the row never got.
+it('Save pressed as the map page opens writes nothing; back with a point, it writes that point', async () => {
   const t = await showSite();
-  const locate = onPressOf(labelled(t, 'Use current position'));
+  const save = onPressOf(saveButton(t));
+  await press(t, 'Set position');
+  await act(async () => save());
+  expect(mockTwins).not.toHaveBeenCalled();
+  expect(mockAddSite).not.toHaveBeenCalled();
+
   await act(async () => {
-    locate();
-    locate();
+    placingRequest().onPlace(pin);
+    focusAgain();
   });
-  expect(mockPosition).toHaveBeenCalledTimes(1);
-  await act(async () => located.resolve({ found: true, latitude: 50.1, longitude: 14.4 }));
-  expect(mockPosition).toHaveBeenCalledTimes(1);
+  await press(t, 'Save site');
+  expect(mockTwins).toHaveBeenCalledWith('Lom Leštinka', [], pin);
+  expect(mockAddSite).toHaveBeenCalledTimes(1);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 43.06, longitude: 16.18 }), 'private', {
+    ...pin,
+    country: null,
+  });
 });
 
-it.each([
-  ['servicesOff', 'Location Services are off for this device. Turn them on to pin a place.'],
-  ['denied', 'Ponor is not allowed to use your location. Allow it in the device’s Settings, then tap again.'],
-  ['timedOut', 'That took too long. Try again where there is more sky.'],
-  [
-    'imprecise',
-    'That fix was only good to about 100 m — too rough to pin a dive site. Try again where there is more sky.',
-  ],
-  ['failed', 'Could not get a location fix. Try again in a moment.'],
-] as const)('a refusal (%s) shows its sentence and keeps the position empty', async (reason, sentence) => {
-  mockPosition.mockResolvedValue({ found: false, reason });
+// What is saved is what is on screen: a point landing after the write would be one the row never got.
+it('the row is shut while a save is out', async () => {
+  const written = deferred<string>();
+  mockAddSite.mockReturnValue(written.promise);
   const t = await showSite();
-  await press(t, 'Use current position');
-  expect(textIn(t)).toContain(sentence);
-  expect(textIn(t)).toContain('asks the phone where you are');
-  expect(mockCountry).not.toHaveBeenCalled();
+  await press(t, 'Save site');
+  const card = labelled(t, 'Set position');
+  expect(card.props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => onPressOf(card)());
+  expect(mockOpenPlacing).not.toHaveBeenCalled();
+  await act(async () => written.resolve('new-id'));
+  await cleanup();
+
+  // And the row, once there is a position.
+  mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
+  const held = deferred<string>();
+  mockAddSite.mockReturnValue(held.promise);
+  const pinned = await showSite();
+  await press(pinned, 'Save site');
+  const row = labelled(pinned, 'Position, 43.09847, 16.24955');
+  expect(row.props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => onPressOf(row)());
+  expect(mockOpenPlacing).not.toHaveBeenCalled();
+  await act(async () => held.resolve('new-id'));
 });
 
 // --- Who is creating ----------------------------------------------------------------------------
@@ -498,48 +600,49 @@ it('a signed-in diver sees the chips with Everyone chosen', async () => {
   expect(textIn(t)).toContain('Who sees it');
   expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: true });
   expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: false });
-  // No position yet, so the line that outranks the rest.
-  expect(textIn(t)).toContain('Others need to know where it is. Add its position above, or choose Only me.');
+  // No position yet, and the line still says what *Everyone* means: Save asks about the position (#162).
+  expect(textIn(t)).toContain('Others see it once it’s checked. Until then only you do, and you can change anything.');
 });
 
 it('a centre asks who sees it in its own words and keeps the site line for a position', async () => {
   signIn();
   const t = await showCenter();
   expect(textIn(t)).toContain('Who sees it');
-  await locateAt(t);
+  await placeAt(t);
   expect(textIn(t)).toContain('Others see it once it’s checked. Until then only you do, and you can change anything.');
 });
 
 it('the line under the chips follows the choice and whether the diver is trusted', async () => {
   signIn();
   const t = await showSite();
-  await locateAt(t);
+  await placeAt(t);
   expect(textIn(t)).toContain('Others see it once it’s checked. Until then only you do, and you can change anything.');
   await cleanup();
 
   mockTrusted.mockReturnValue(true);
   const trusted = await showSite();
-  await locateAt(trusted);
+  await placeAt(trusted);
   expect(textIn(trusted)).toContain('Others see it as soon as it syncs.');
   await press(trusted, 'Who sees it: Only me');
   expect(textIn(trusted)).toContain('Only you see it. You can share it later from its page.');
 });
 
-it('Save is quiet with Everyone and no position', async () => {
+// #162 (the owner's call): Save is live as soon as there is a name, for everyone — no longer quiet
+// with *Everyone* and no position (#54); pressed then, it asks (below, *Save asks …*).
+it('Save is live with a name and no position', async () => {
   signIn();
+  mockRequest.mockReturnValue(request({ dive: diveAt }));
   const t = await showSite();
-  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: true });
-  await act(async () => onPressOf(saveButton(t))());
-  expect(mockAddSite).not.toHaveBeenCalled();
-  await locateAt(t);
-  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
+  expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: true });
+  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: false, busy: false });
+  expect(stylesOf(saveButton(t))).not.toContainEqual(styles.controlWaiting);
 });
 
 it('Save waits while the session resolves, so a signed-in diver is never saved Only me unasked', async () => {
   // PR #127's review: the name comes prefilled from the picker, and the keychain is slow.
   mockUseAuthSession.mockReturnValue({ session: null, resolved: false });
   const t = await showSite();
-  await locateAt(t);
+  await placeAt(t);
   expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: true });
   await act(async () => onPressOf(saveButton(t))());
   expect(mockAddSite).not.toHaveBeenCalled();
@@ -551,18 +654,16 @@ it('Save waits while the session resolves, so a signed-in diver is never saved O
 it('Only me saves with the name alone', async () => {
   signIn();
   const t = await showSite();
-  // Everyone needs a position, so Save is shut and dims until *Only me* makes it possible.
-  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: true, busy: false });
-  expect(stylesOf(saveButton(t))).toContainEqual(styles.controlWaiting);
   await press(t, 'Who sees it: Only me');
-  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
-  expect(stylesOf(saveButton(t))).not.toContainEqual(styles.controlWaiting);
+  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: false, busy: false });
+  await press(t, 'Save site');
+  expect(mockAddSite).toHaveBeenLastCalledWith(expect.objectContaining({ latitude: null, longitude: null }), 'private', undefined);
 });
 
 it('saving writes pending for Everyone and private for Only me', async () => {
   signIn();
   const shared = await showSite();
-  await locateAt(shared);
+  await placeAt(shared);
   await press(shared, 'Save site');
   expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'pending', expect.anything());
   await cleanup();
@@ -590,7 +691,7 @@ it('a guest saves with the name alone and writes private', async () => {
 it('Save with no near match creates the site and returns its id and name to the form, closing both pages', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   const t = await showSite();
-  await locateAt(t);
+  await placeAt(t);
   await press(t, 'Save site');
   expect(mockTwins).toHaveBeenCalledWith('Lom Leštinka', [], pin);
   expect(mockAddSite).toHaveBeenCalledWith(
@@ -769,7 +870,7 @@ it('comes back from a match’s page as it was left, and can open another or sav
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   mockTwins.mockResolvedValue([sameName('Lom Leštinka', 's-same'), twin('Lom Leština', 's-twin')]);
   const t = await showSite();
-  await locateAt(t);
+  await placeAt(t);
   await press(t, 'Salinity: Fresh');
   await press(t, 'Save site');
   await press(t, 'Did you mean “Lom Leština”?');
@@ -802,7 +903,7 @@ it('words a match with its country and its distance from the position on the pag
     twin('Lom Leština', 's-twin', { country: 'HR', point: { latitude: 43.0611, longitude: 16.18 } }),
   ]);
   const t = await showSite();
-  await locateAt(t);
+  await placeAt(t);
   await press(t, 'Save site');
   expect(textIn(t)).toContain('HR · 120 m away');
   expect(labelled(t, 'Did you mean “Lom Leština”?').props.accessibilityHint).toBe('HR · 120 m away');
@@ -814,7 +915,7 @@ it('leaves out the distance when either place has no position, and the line when
     twin('Lom Leština', 's-twin', { country: 'HR', point: { latitude: 43.0611, longitude: 16.18 } }),
     sameName('Lom Leštinka', 's-same'),
   ]);
-  // No position on the page: nobody pressed *Use current position*.
+  // No position on the page: nobody set one on the map.
   const t = await showSite();
   await press(t, 'Save site');
   expect(textIn(t)).toContain('HR');
@@ -825,47 +926,59 @@ it('leaves out the distance when either place has no position, and the line when
   expect(same.queryAll((n) => n.type === 'Text').map(textOf)).toEqual(['“Lom Leštinka” is already a site.']);
 });
 
-// #5: a near match opens that site's page and *Choose on map* the placing page, so each ends in ›
-// — the row's last child, centred on it as a Settings row's is. *Use current position* asks the
-// device on the spot, an act, so it carries no mark.
-it('ends each near match and Choose on map in ›, and leaves Use current position unmarked', async () => {
+// #5: a near match opens that site's page, and the position's card and row the map page (#162), so
+// each ends in › — the row's last child, centred on it as a Settings row's is. The *Position* row's ›
+// travels with its coordinates at the row's trailing end, as *Location access*'s does with its status.
+it('ends each near match, the Set position card and the Position row in ›', async () => {
   mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin'), sameName('Lom Leštinka', 's-same')]);
   const t = await showSite();
   await press(t, 'Save site');
   const pageMarks = (node: Node) => node.queryAll((n) => n.props?.testID === 'row-mark-page');
-  for (const label of ['Did you mean “Lom Leština”?', '“Lom Leštinka” is already a site.', 'Choose on map']) {
+  /** Whether `node`'s last child is the wrapper that takes the row's 12 gap back, holding `mark`. */
+  const endsIn = (node: Node | undefined, mark: Node | undefined) => {
+    const last = node?.children[node.children.length - 1];
+    return last !== undefined && typeof last !== 'string' && [last.props.style].flat().includes(styles.rowMarkAfterGap) && last.children[0] === mark;
+  };
+  for (const label of ['Did you mean “Lom Leština”?', '“Lom Leštinka” is already a site.', 'Set position']) {
     const row = labelled(t, label);
     const [mark] = pageMarks(row);
     expect(`${label}: ${String(pageMarks(row).length)}`).toBe(`${label}: 1`);
     // Last in the row, in the wrapper that takes the row's 12 gap back, so it stands 10 after the
     // words rather than 22 (#5).
-    const last = row.children[row.children.length - 1];
-    const wrapped =
-      last !== undefined && typeof last !== 'string' && [last.props.style].flat().includes(styles.rowMarkAfterGap) && last.children[0] === mark;
-    expect(`${label}: ${String(wrapped)}`).toBe(`${label}: true`);
+    expect(`${label}: ${String(endsIn(row, mark))}`).toBe(`${label}: true`);
     expect(`${label}: ${String(StyleSheet.flatten(row.props.style)?.alignItems)}`).toBe(`${label}: center`);
     expect(`${label}: ${String(StyleSheet.flatten(row.props.style)?.flexDirection)}`).toBe(`${label}: row`);
   }
-  const locate = labelled(t, 'Use current position');
-  expect(locate.queryAll((n) => String(n.props?.testID ?? '').startsWith('row-mark-'))).toHaveLength(0);
 
-  // Pinned, the same row still opens the placing page.
+  // With a position, the row: the figures and the › one group, the label row's last child.
   mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
   const pinned = await showSite();
-  expect(pageMarks(labelled(pinned, 'Pinned on the map'))).toHaveLength(1);
+  const row = labelled(pinned, 'Position, 43.09847, 16.24955');
+  const [mark] = pageMarks(row);
+  expect(pageMarks(row)).toHaveLength(1);
+  const within = (style: unknown) => row.queryAll((n) => typeof n.type === 'string' && stylesOf(n).includes(style))[0];
+  const value = within(styles.newPlacePositionValue);
+  const line = within(styles.formFieldRow);
+  expect(endsIn(value, mark)).toBe(true);
+  expect(line !== undefined && line.children[line.children.length - 1] === value).toBe(true);
+  expect(StyleSheet.flatten(value?.props.style)).toMatchObject({ flexDirection: 'row', alignItems: 'center' });
 });
 
-// Every Pressable answers the finger (#5): a near match is a row on `bg`, so it fills `surface`
-// while held; the position card's rows sit on `surface`, so they fill `border`.
-it('fills a near match with surface and a position row with border while held', async () => {
+// Every Pressable answers the finger (#5): a near match and the *Position* row are rows on `bg`, so
+// they fill `surface` while held; the *Set position* card's row sits on `surface`, so it fills `border`.
+it('fills a near match and the Position row with surface, and the Set position card with border, while held', async () => {
   mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin')]);
   const t = await showSite();
   await press(t, 'Save site');
-  const held = (label: string) =>
-    StyleSheet.flatten(pressableStyleOf(labelled(t, label))({ pressed: true, hovered: false }) as never)?.backgroundColor;
-  expect(held('Did you mean “Lom Leština”?')).toBe(themeFor('light').surface);
-  expect(held('Use current position')).toBe(themeFor('light').border);
-  expect(held('Choose on map')).toBe(themeFor('light').border);
+  const held = (on: RenderResult, label: string) =>
+    StyleSheet.flatten(pressableStyleOf(labelled(on, label))({ pressed: true, hovered: false }) as never)?.backgroundColor;
+  expect(held(t, 'Did you mean “Lom Leština”?')).toBe(themeFor('light').surface);
+  expect(held(t, 'Set position')).toBe(themeFor('light').border);
+  await cleanup();
+
+  mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
+  const pinned = await showSite();
+  expect(held(pinned, 'Position, 43.09847, 16.24955')).toBe(themeFor('light').surface);
 });
 
 it('editing the name forgets the question', async () => {
@@ -964,32 +1077,6 @@ it('a save that fails takes the ring away and can be pressed again', async () =>
   await act(async () => written.reject(new Error('disk full')));
   expect(ringsOn(t)).toBe(0);
   expect(saveButton(t).props.accessibilityState).toEqual({ disabled: false, busy: false });
-});
-
-it('Use current position turns the ring in its glyph’s place, and Save dims until the phone answers', async () => {
-  const located = deferred<PositionOutcome>();
-  mockPosition.mockReturnValue(located.promise);
-  const t = await showSite();
-  const row = () => labelled(t, 'Use current position');
-  const glyphs = symbolsIn(row()).length;
-  expect(glyphs).toBe(1);
-
-  await press(t, 'Use current position');
-  expect(ringsIn(row())).toBe(1);
-  expect(symbolsIn(row())).toHaveLength(0);
-  expect(textIn(t)).toContain('Locating…');
-  expect(row().props.accessibilityState).toEqual({ disabled: true, busy: true });
-  // The other way to set it is shut, and not busy: nothing of its own is on its way.
-  expect(labelled(t, 'Choose on map').props.accessibilityState).toEqual({ disabled: true, busy: false });
-  // Save is shut while the phone looks, and says so; the one ring is the row's.
-  expect(stylesOf(saveButton(t))).toContainEqual(styles.controlWaiting);
-  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: true, busy: false });
-  expect(ringsOn(t)).toBe(1);
-
-  await act(async () => located.resolve({ found: false, reason: 'timedOut' }));
-  expect(ringsOn(t)).toBe(0);
-  expect(symbolsIn(row())).toHaveLength(1);
-  expect(stylesOf(saveButton(t))).not.toContainEqual(styles.controlWaiting);
 });
 
 // Review Focus 1: both presses land before the page re-renders, so `disabled` cannot be what stops
@@ -1140,9 +1227,8 @@ it('holds a centre’s website still while the write is out', async () => {
 it('a centre with a position and no website saves both halves of the pin and a null website', async () => {
   mockParams.mockReturnValue({ token: 'tok', name: 'Ponorka' });
   mockRequest.mockReturnValue(request({ kind: 'center' }));
-  mockPosition.mockResolvedValue({ found: true, latitude: 43.1, longitude: 16.2 });
   const t = await showCenter();
-  await press(t, 'Use current position');
+  await placeAt(t, { latitude: 43.1, longitude: 16.2 });
   await press(t, 'Save centre');
   expect(mockAddCenter).toHaveBeenCalledWith(
     { name: 'Ponorka', latitude: 43.1, longitude: 16.2, website: null, ...NO_CENTRE_DETAILS }, 'private',
@@ -1160,8 +1246,8 @@ it('puts the description straight under the name, saying everyone can read it', 
   const lines = textIn(t);
   const at = lines.indexOf('Name');
   // An empty description reads *Not set* on its box's first line (#5).
-  expect(lines.slice(at, at + 5)).toEqual(['Name', 'Description', 'everyone can read it', 'Not set', 'Position']);
-  expect(lines.indexOf('Use current position')).toBeGreaterThan(at);
+  // Then the position: with none, the card that sets it (#162).
+  expect(lines.slice(at, at + 5)).toEqual(['Name', 'Description', 'everyone can read it', 'Not set', 'Set position']);
   const description = labelled(t, 'Description');
   expect(description.props).toMatchObject({ accessibilityValue: { text: 'Not set' }, multiline: true, autoCapitalize: 'sentences' });
   // The server's cap (#59), so the diver meets it here rather than losing text to it.
@@ -1174,23 +1260,31 @@ it('puts a centre’s address under its name, and the description under the addr
   const lines = textIn(t);
   const at = lines.indexOf('Name');
   // Each empty one reads *Not set* (#5): the address in its row, the description on its box's first line.
-  expect(lines.slice(at, at + 7)).toEqual(['Name', 'Address', 'Not set', 'Description', 'everyone can read it', 'Not set', 'Position']);
+  expect(lines.slice(at, at + 7)).toEqual(['Name', 'Address', 'Not set', 'Description', 'everyone can read it', 'Not set', 'Set position']);
   // Never corrected: a street the keyboard does not know is still the street.
   expect(labelled(t, 'Address').props).toMatchObject({ autoCapitalize: 'words', autoCorrect: false, accessibilityValue: { text: 'Not set' } });
 });
 
-it('puts the country under the position card', async () => {
+it('puts the country under the position, card or row', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   const site = textIn(await showSite());
-  // Under the card's coordinates, and above the group the dive's water and entry opened.
-  expect(site.indexOf('Country')).toBeGreaterThan(site.indexOf('43.06000, 16.18000'));
+  // Under the card, and above the group the dive's water and entry opened.
+  expect(site.indexOf('Country')).toBeGreaterThan(site.indexOf('on the map, where you are or anywhere'));
   expect(site.indexOf('Country')).toBeLessThan(site.indexOf('The site'));
   expect(site.indexOf('The site')).toBeLessThan(site.indexOf('Salinity'));
   await cleanup();
 
+  // Under the row's coordinates once there is a position.
+  mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
+  const pinned = textIn(await showSite());
+  expect(pinned.indexOf('Position')).toBeGreaterThan(-1);
+  expect(pinned.indexOf('Country')).toBeGreaterThan(pinned.indexOf('43.09847, 16.24955'));
+  await cleanup();
+
+  mockParams.mockReturnValue({ token: 'tok', name: 'Lom Leštinka' });
   mockRequest.mockReturnValue(request({ kind: 'center' }));
   const centre = textIn(await showCenter());
-  expect(centre.indexOf('Country')).toBeGreaterThan(centre.indexOf('Use current position'));
+  expect(centre.indexOf('Country')).toBeGreaterThan(centre.indexOf('Set position'));
   expect(centre.indexOf('Country')).toBeLessThan(centre.indexOf('Contact'));
 });
 
@@ -1459,22 +1553,25 @@ it('stores an altitude typed in feet as whole metres', async () => {
   expect(mockAddSite.mock.calls[0]?.[0].altitudeM).toBe(305);
 });
 
-// --- The GPS altitude offer (#31, round 4) ------------------------------------------------------
+// --- The GPS altitude offer (#31, round 4; #162) -----------------------------------------------
 //
 // The owner's call (2026-11-17): a diver often logs a dive somewhere else than the site, so the fix
-// tells nothing useful about the site's height. *Use current position* therefore never writes the
-// Altitude row: when the fix carries an altitude, the row OFFERS it, and a tap fills it.
+// tells nothing useful about the site's height. The page therefore never writes the Altitude row:
+// when a point comes back with an altitude, the row OFFERS it, and a tap fills it. Since #162 the
+// altitude comes from the map page, which hands back the phone's fix's only when the pin was placed
+// on the phone's own position (`positionPick`'s own suite); a centre has no altitude, so never.
 
 /** The offer as a screen reader finds it: a button labelled by its own text. */
 const offer = (value: string) => `Use GPS altitude · ${value}`;
+const offered = (t: RenderResult) => textIn(t).some((line) => line.startsWith('Use GPS altitude'));
 
-const withAltitude = (altitude: number): PositionOutcome => ({ found: true, latitude: 50.1, longitude: 14.4, altitude });
+/** Where the phone was when the map page handed its altitude back with the point. */
+const FIX = { latitude: 50.1, longitude: 14.4 };
 
-it('offers the fix’s altitude under the Altitude row rather than filling it, and saves nothing untapped', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
+it('offers the altitude handed back under the Altitude row rather than filling it, and saves nothing untapped', async () => {
   const t = await showSite();
   expect(has(t, offer('313 m'))).toBe(false);
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   expect(labelled(t, 'Altitude').props.value).toBe('');
   const pill = labelled(t, offer('313 m'));
   expect(pill.props.accessibilityRole).toBe('button');
@@ -1487,9 +1584,8 @@ it('offers the fix’s altitude under the Altitude row rather than filling it, a
 });
 
 it('draws the offer as + Add a name’s quiet pill', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
   const t = await showSite();
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   const pill = labelled(t, offer('313 m'));
   expect(stylesOf(pill)).toContain(styles.newPlaceAltitudeOffer);
   expect(pill.queryAll((n) => stylesOf(n).includes(styles.newPlaceAltitudeOfferPill)).length).toBeGreaterThan(0);
@@ -1497,9 +1593,8 @@ it('draws the offer as + Add a name’s quiet pill', async () => {
 });
 
 it('fills the field with the offer when tapped, and the offer goes', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
   const t = await showSite();
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   await press(t, offer('313 m'));
   expect(labelled(t, 'Altitude').props.value).toBe('313');
   expect(has(t, offer('313 m'))).toBe(false);
@@ -1508,20 +1603,18 @@ it('fills the field with the offer when tapped, and the offer goes', async () =>
 });
 
 it('stays gone once taken, even when the diver then edits the row', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
   const t = await showSite();
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   await press(t, offer('313 m'));
   await type(t, 'Altitude', '318');
   expect(has(t, offer('313 m'))).toBe(false);
 });
 
 it('keeps a typed altitude until the offer is tapped', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
   const t = await showSite();
   await expand(t, 'The site');
   await type(t, 'Altitude', '250');
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   expect(labelled(t, 'Altitude').props.value).toBe('250');
   expect(has(t, offer('313 m'))).toBe(true);
   // Typing again leaves the offer standing: only a tap takes it.
@@ -1532,59 +1625,113 @@ it('keeps a typed altitude until the offer is tapped', async () => {
 });
 
 it('saves a typed altitude over a standing offer the diver ignored', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
   const t = await showSite();
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   await type(t, 'Altitude', '250');
   await press(t, 'Save site');
   expect(mockAddSite.mock.calls[0]?.[0].altitudeM).toBe(250);
 });
 
-it('replaces the offer with a later fix’s altitude', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
+// The map page hands the altitude back with the point, and The site opens so the offer is in sight.
+it('a point handed back with an altitude offers it and opens The site', async () => {
   const t = await showSite();
-  await press(t, 'Use current position');
+  expect(has(t, 'Altitude')).toBe(false);
+  await placeAt(t, pin, 312);
+  expect(has(t, offer('312 m'))).toBe(true);
+  expect(labelled(t, 'Collapse The site').props.accessibilityState).toMatchObject({ expanded: true });
+  expect(labelled(t, 'Altitude').props.value).toBe('');
+});
+
+it('replaces the offer with a later hand-back’s altitude', async () => {
+  const t = await showSite();
+  await placeAt(t, FIX, 312.6);
   expect(has(t, offer('313 m'))).toBe(true);
-  mockPosition.mockResolvedValue(withAltitude(100.2));
-  await press(t, 'Use current position');
+  await placeAt(t, { latitude: 50.2, longitude: 14.5 }, 100.2);
   expect(has(t, offer('313 m'))).toBe(false);
   expect(has(t, offer('100 m'))).toBe(true);
   expect(labelled(t, 'Altitude').props.value).toBe('');
 });
 
-it('offers nothing when the fix carries no altitude, and drops an offer about an earlier fix', async () => {
-  mockPosition.mockResolvedValue({ found: true, latitude: 50.1, longitude: 14.4 });
+// A pin moved away from the phone, or placed with no fix at all, comes back with none: the old height
+// was about the old position, so it goes.
+it('a moved point handed back without one clears an offer', async () => {
   const t = await showSite();
-  await press(t, 'Use current position');
-  expect(textIn(t).some((line) => line.startsWith('Use GPS altitude'))).toBe(false);
-  // No offer, so nothing to show: the group stays as it was.
-  expect(has(t, 'Altitude')).toBe(false);
-
-  mockPosition.mockResolvedValue(withAltitude(312.6));
-  await press(t, 'Use current position');
-  expect(has(t, offer('313 m'))).toBe(true);
-  // A fix with none is a new position, and the old fix's height was about the old one.
-  mockPosition.mockResolvedValue({ found: true, latitude: 50.2, longitude: 14.5 });
-  await press(t, 'Use current position');
-  expect(textIn(t).some((line) => line.startsWith('Use GPS altitude'))).toBe(false);
+  await placeAt(t, pin, 312);
+  expect(has(t, offer('312 m'))).toBe(true);
+  await placeAt(t, { latitude: 43.08416, longitude: 16.26286 });
+  expect(offered(t)).toBe(false);
 });
 
-it('keeps the offer when a later press is refused', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
+// Ruling R4: the diver reopens the map on the pin and presses *Use this position* without moving it.
+// The point is the one the offer was about, so the offer stands.
+it('the same point handed back without one keeps the offer', async () => {
   const t = await showSite();
-  await press(t, 'Use current position');
-  mockPosition.mockResolvedValue({ found: false, reason: 'denied' });
-  await press(t, 'Use current position');
-  // The position on the page is still the fix the offer came with.
-  expect(textIn(t)).toContain('50.10000, 14.40000');
+  await placeAt(t, FIX, 312.6);
   expect(has(t, offer('313 m'))).toBe(true);
+  await placeAt(t, FIX);
+  expect(placingRequest().start).toEqual(FIX);
+  expect(rowValue(t, 'Position')).toBe('50.10000, 14.40000');
+  expect(has(t, offer('313 m'))).toBe(true);
+  // ...and a later move still takes it away.
+  await placeAt(t, { latitude: 50.1, longitude: 14.4001 });
+  expect(offered(t)).toBe(false);
+});
+
+// **R4 on a device**: the map reports its centre with float drift, so "the same point" is within a
+// metre, not bit-for-bit (final review of #162). 0.3 m is the pin where it was; 5 m is a move.
+it('a point 0.3 m from the pin is the same point: offer, position and matches stand', async () => {
+  const t = await showSite();
+  await placeAt(t, FIX, 312.6);
+  mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin')]);
+  await press(t, 'Save site');
+  expect(textIn(t)).toContain('Did you mean “Lom Leština”?');
+  await placeAt(t, { latitude: FIX.latitude + 0.000003, longitude: FIX.longitude });
+  expect(rowValue(t, 'Position')).toBe('50.10000, 14.40000');
+  expect(has(t, offer('313 m'))).toBe(true);
+  expect(textIn(t)).toContain('Did you mean “Lom Leština”?');
+});
+
+it('a point 5 m from the pin is a move: the offer goes without an altitude', async () => {
+  const t = await showSite();
+  await placeAt(t, FIX, 312.6);
+  expect(has(t, offer('313 m'))).toBe(true);
+  await placeAt(t, { latitude: FIX.latitude + 0.000045, longitude: FIX.longitude });
+  expect(offered(t)).toBe(false);
+});
+
+it('offers nothing for a point with no altitude, and leaves The site as it was', async () => {
+  const t = await showSite();
+  await placeAt(t, FIX);
+  expect(offered(t)).toBe(false);
+  // No offer, so nothing to show: the group stays shut.
+  expect(has(t, 'Altitude')).toBe(false);
+});
+
+// `‹ Cancel` on the map page hands nothing back: the position and the offer about it stand.
+it('keeps the offer when the map page is left with no point', async () => {
+  const t = await showSite();
+  await placeAt(t, FIX, 312.6);
+  await fireEvent.press(positionControl(t));
+  await act(async () => focusAgain());
+  expect(rowValue(t, 'Position')).toBe('50.10000, 14.40000');
+  expect(has(t, offer('313 m'))).toBe(true);
+});
+
+// Review Focus: a centre has no altitude to fill, so a hand-back's is never offered. This pins what the
+// diver sees; the page's `kind === 'site'` guard, which says the same in the code, draws nothing a
+// render could tell apart (a centre has no *The site* group, and the offer is drawn for a site only).
+it('a centre takes no altitude from the map', async () => {
+  mockRequest.mockReturnValue(request({ kind: 'center' }));
+  const t = await showCenter();
+  await placeAt(t, pin, 312);
+  expect(rowValue(t, 'Position')).toBe('43.06000, 16.18000');
+  expect(offered(t)).toBe(false);
 });
 
 it('offers an imperial diver the altitude in feet, and saves whole metres', async () => {
   mockUnits.mockReturnValue('imperial');
-  mockPosition.mockResolvedValue(withAltitude(312.6));
   const t = await showSite();
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   expect(has(t, offer('1026 ft'))).toBe(true);
   await press(t, offer('1026 ft'));
   expect(labelled(t, 'Altitude').props.value).toBe('1026');
@@ -1593,32 +1740,21 @@ it('offers an imperial diver the altitude in feet, and saves whole metres', asyn
 });
 
 it('hides the offer while the field already holds that value', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
   const t = await showSite();
   await expand(t, 'The site');
   await type(t, 'Altitude', '313');
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   expect(has(t, offer('313 m'))).toBe(false);
   // ...and only while: a different value brings it back, since it was never tapped.
   await type(t, 'Altitude', '300');
   expect(has(t, offer('313 m'))).toBe(true);
 });
 
-it('opens The site when the fix brings an offer, so the offer is not hidden', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
-  const t = await showSite();
-  expect(has(t, 'Altitude')).toBe(false);
-  await press(t, 'Use current position');
-  expect(has(t, 'Altitude')).toBe(true);
-  expect(has(t, offer('313 m'))).toBe(true);
-});
-
 it('holds the offer still while a save is out', async () => {
-  mockPosition.mockResolvedValue(withAltitude(312.6));
   const written = deferred<string>();
   mockAddSite.mockReturnValue(written.promise);
   const t = await showSite();
-  await press(t, 'Use current position');
+  await placeAt(t, FIX, 312.6);
   await press(t, 'Save site');
   const pill = labelled(t, offer('313 m'));
   expect(pill.props.accessibilityState).toMatchObject({ disabled: true });
@@ -1957,7 +2093,7 @@ it('Save hands on the country the page shows for the position it saves', async (
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   mockCountry.mockResolvedValue('HR');
   const t = await showSite();
-  await locateAt(t);
+  await placeAt(t);
   expect(rowValue(t, 'Country')).toBe('HR');
   await press(t, 'Save site');
   expect(mockCountry).toHaveBeenCalledTimes(1);
@@ -1967,13 +2103,12 @@ it('Save hands on the country the page shows for the position it saves', async (
   });
 });
 
-it('a centre hands on the country shown for the position it asked for', async () => {
+it('a centre hands on the country shown for the position set on the map', async () => {
   mockParams.mockReturnValue({ token: 'tok', name: 'Ponorka' });
   mockRequest.mockReturnValue(request({ kind: 'center' }));
-  mockPosition.mockResolvedValue({ found: true, latitude: 43.1, longitude: 16.2 });
   mockCountry.mockResolvedValue('HR');
   const t = await showCenter();
-  await press(t, 'Use current position');
+  await placeAt(t, { latitude: 43.1, longitude: 16.2 });
   expect(rowValue(t, 'Country')).toBe('HR');
   await press(t, 'Save centre');
   expect(mockAddCenter).toHaveBeenCalledWith(
@@ -1990,9 +2125,9 @@ it('hands on nothing while the position on screen has no answer yet', async () =
   const forPhone = deferred<string | null>();
   mockCountry.mockImplementation(async (latitude) => (latitude === 50.1 ? forPhone.promise : 'HR'));
   const t = await showSite();
-  await locateAt(t);
+  await placeAt(t);
   expect(rowValue(t, 'Country')).toBe('HR');
-  await locateAt(t, { latitude: 50.1, longitude: 14.4 });
+  await placeAt(t, { latitude: 50.1, longitude: 14.4 });
   expect(rowValue(t, 'Country')).toBe('—');
   await press(t, 'Save site');
   expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'private', undefined);
@@ -2021,11 +2156,10 @@ it('looks the country up from the address once it is entered, and says where it 
 it('does not look an address up while the centre has a position', async () => {
   mockParams.mockReturnValue({ token: 'tok', name: 'Nautica Vis' });
   mockRequest.mockReturnValue(request({ kind: 'center' }));
-  mockPosition.mockResolvedValue({ found: true, latitude: 43.1, longitude: 16.2 });
   mockCountry.mockResolvedValue('SI');
   mockAddressCountry.mockResolvedValue('HR');
   const t = await showCenter();
-  await press(t, 'Use current position');
+  await placeAt(t, { latitude: 43.1, longitude: 16.2 });
   await enterAddress(t, 'Otok Vis, Kut 12');
   expect(mockAddressCountry).not.toHaveBeenCalled();
   expect(rowValue(t, 'Country')).toBe('SI');
@@ -2229,8 +2363,7 @@ describe('in Czech', () => {
       twin('Lom Leština', 's-twin', { country: 'HR', point: { latitude: 43.0611, longitude: 16.18 } }),
     ]);
     const t = await showSite();
-    mockPosition.mockResolvedValue({ found: true, ...pin });
-    await press(t, 'Použít aktuální polohu');
+    await placeAt(t);
     await press(t, 'Uložit lokalitu');
     expect(textIn(t)).toContain('Nemysleli jste „Lom Leština“?');
     expect(textIn(t)).toContain('HR · 120 m odtud');
@@ -2256,10 +2389,19 @@ describe('in Czech', () => {
   });
 
   it('offers the GPS altitude in Czech', async () => {
-    mockPosition.mockResolvedValue({ found: true, latitude: 50.1, longitude: 14.4, altitude: 312.6 });
     const t = await showSite();
-    await press(t, 'Použít aktuální polohu');
+    await placeAt(t, FIX, 312.6);
     expect(textOf(labelled(t, 'Použít výšku z GPS · 313 m'))).toBe('Použít výšku z GPS · 313 m');
+  });
+
+  it('words the position’s card and row in Czech', async () => {
+    const t = await showSite();
+    const card = labelled(t, 'Nastavit polohu');
+    expect(card.props.accessibilityHint).toBe('na mapě, kde právě jste, nebo kdekoli');
+    expect(card.queryAll((n) => n.type === 'Text').map(textOf)).toEqual(['Nastavit polohu', 'na mapě, kde právě jste, nebo kdekoli']);
+    await placeAt(t);
+    expect(rowValue(t, 'Poloha')).toBe('43.06000, 16.18000');
+    expect(has(t, 'Poloha, 43.06000, 16.18000')).toBe(true);
   });
 
   it('says another name in Czech', async () => {
@@ -2312,88 +2454,53 @@ it.each([
   mockParams.mockReturnValue({ token: 'tok', name: 'Kut', ...point });
   const t = await showSite();
   await act(async () => {});
-  expect(textIn(t)).toContain('asks the phone where you are');
+  expect(textIn(t)).toContain('on the map, where you are or anywhere');
   expect(mockCountry).not.toHaveBeenCalled();
 });
 
-// --- Choose on map (#30) ------------------------------------------------------------------------
+// --- The map page, the one way to the position (#30, #162) ---------------------------------------
 
-describe('Choose on map (#30)', () => {
+describe('the map page, the one way to the position (#30, #162)', () => {
   const placed = { latitude: 43.08416, longitude: 16.26286 };
-  const mockOpenPlacing = openPositionPicker as jest.MockedFunction<typeof openPositionPicker>;
-  /** The request the page handed the placing screen, the last time it opened it. */
-  const placingRequest = () => mockOpenPlacing.mock.calls[mockOpenPlacing.mock.calls.length - 1]?.[0] as PositionPickRequest;
 
-  async function placeOnMap(t: RenderResult, at = placed) {
-    await press(t, 'Choose on map');
-    await act(async () => {
-      placingRequest().onPlace(at);
-      // Placing goes back as it hands over, and this page is focused again.
-      mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0]?.();
-    });
-  }
-
-  it('offers Choose on map under Use current position', async () => {
+  it('opens the map page on the page’s own pin, named for the place', async () => {
     const t = await showSite();
-    const lines = textIn(t);
-    expect(lines.indexOf('Choose on map')).toBeGreaterThan(lines.indexOf('Use current position'));
-    expect(lines).toContain('drop a pin where it is');
+    await placeAt(t);
+    await press(t, 'Position, 43.06000, 16.18000');
+    expect(mockOpenPlacing).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'site', name: 'Lom Leštinka', start: pin }));
   });
 
-  it('opens placing on the page’s own pin, named for the place', async () => {
-    const t = await showSite();
-    await locateAt(t);
-    await press(t, 'Choose on map');
-    expect(mockOpenPlacing).toHaveBeenCalledWith(expect.objectContaining({ kind: 'site', name: 'Lom Leštinka', start: pin }));
-  });
-
-  it('takes a placed position, says it was pinned on the map, and drops the altitude offer', async () => {
-    mockPosition.mockResolvedValue({ found: true, latitude: 50.1, longitude: 14.4, altitude: 312.6 });
+  it('takes the point it hands back into the row, and asks its country', async () => {
     mockCountry.mockResolvedValue('HR');
     const t = await showSite();
-    await press(t, 'Use current position');
-    expect(has(t, 'Use GPS altitude · 313 m')).toBe(true);
-    await placeOnMap(t);
-    expect(textIn(t)).toEqual(expect.arrayContaining(['Pinned on the map', '43.08416, 16.26286', 'asks the phone where you are']));
-    expect(has(t, 'Use GPS altitude · 313 m')).toBe(false);
+    await placeAt(t, placed);
+    expect(rowValue(t, 'Position')).toBe('43.08416, 16.26286');
     expect(mockCountry).toHaveBeenLastCalledWith(placed.latitude, placed.longitude);
+    expect(rowValue(t, 'Country')).toBe('HR');
+    // A second point replaces the first, in the same row.
+    await placeAt(t, pin);
+    expect(rowValue(t, 'Position')).toBe('43.06000, 16.18000');
+    expect(textIn(t)).not.toContain('43.08416, 16.26286');
   });
 
-  // A second tap before the placing screen is up would stack two of them (final review), as a
-  // second *Create* would stack two create pages; back on the page, it opens again.
-  it('opens placing once for a double tap, and again once the page is back', async () => {
+  // A second tap before the map page is up would stack two of them (final review), as a second
+  // *Create* would stack two create pages; back on the page, it opens again.
+  it('opens the map page once for a double tap, and again once the page is back', async () => {
     const t = await showSite();
-    await press(t, 'Choose on map');
-    await press(t, 'Choose on map');
+    await press(t, 'Set position');
+    await press(t, 'Set position');
     expect(mockOpenPlacing).toHaveBeenCalledTimes(1);
-    const focused = mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0];
-    await act(async () => {
-      focused?.();
-    });
-    await press(t, 'Choose on map');
+    await act(async () => focusAgain());
+    await press(t, 'Set position');
     expect(mockOpenPlacing).toHaveBeenCalledTimes(2);
   });
 
-  it('goes back to Choose on map after Use current position', async () => {
-    const t = await showSite();
-    await placeOnMap(t);
-    await locateAt(t);
-    expect(textIn(t)).toEqual(expect.arrayContaining(['Choose on map', 'drop a pin where it is']));
-    expect(textIn(t)).not.toContain('Pinned on the map');
-  });
-
-  it('says a page opened from a pin was pinned on the map', async () => {
-    mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
-    const t = await showSite();
-    expect(textIn(t)).toEqual(expect.arrayContaining(['Pinned on the map', '43.09847, 16.24955']));
-  });
-
   // Until #26 the browser's map was a sentence and the row was not offered there.
-  it('offers Choose on map on the web too, now that the browser draws a real map (#26)', async () => {
+  it('offers Set position on the web too, now that the browser draws a real map (#26)', async () => {
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     try {
       const t = await showSite();
-      expect(textIn(t)).toContain('Choose on map');
+      expect(has(t, 'Set position')).toBe(true);
     } finally {
       os.restore();
     }
@@ -2567,14 +2674,31 @@ it('a place not added shows Only me with only who sees it, and Everyone sends it
   expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), 'pending', expect.anything());
 });
 
-it('Everyone with no position keeps Save quiet in edit too', async () => {
+// #162: a diver sharing their own private place that has no position is asked, as on New. (A place in
+// review always has one — the server's rule — so it is never asked there.)
+it('Edit asks when sharing a private place that has no position', async () => {
   signIn();
   const t = await showEdit(siteRow({ status: 'private', latitude: null, longitude: null }));
   await press(t, 'Who sees it: Everyone');
-  expect(textIn(t)).toContain('Others need to know where it is. Add its position above, or choose Only me.');
-  expect(saveButton(t, 'Save changes').props.accessibilityState).toMatchObject({ disabled: true });
-  await act(async () => onPressOf(saveButton(t, 'Save changes'))());
+  expect(textIn(t)).toContain(SHARE_LINE);
+  expect(saveButton(t, 'Save changes').props.accessibilityState).toMatchObject({ disabled: false });
+  await press(t, 'Save changes');
+  expect(sheetLines(t)).toEqual([ASK_SITE, 'Set position', 'Save for me only', 'Cancel']);
   expect(mockEditSite).not.toHaveBeenCalled();
+});
+
+// Review Focus: *Only me* is this place's starting choice, so the save restates no status (`editSharing`
+// null), exactly as an Edit that never touched the chips.
+it('Save for me only there keeps the status', async () => {
+  signIn();
+  const t = await showEdit(siteRow({ status: 'private', latitude: null, longitude: null }));
+  await press(t, 'Who sees it: Everyone');
+  await press(t, 'Save changes');
+  await fireEvent.press(sheetAct(t, 'Save for me only'));
+  expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+  expect(mockEditSite).toHaveBeenCalledTimes(1);
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.objectContaining({ latitude: null, longitude: null }), null, undefined);
+  expect(router.back).toHaveBeenCalledTimes(1);
 });
 
 it('no near-match offer in edit', async () => {
@@ -2656,7 +2780,7 @@ it('an unanswered geocode keeps the stored country of an unmoved position; a mov
   await cleanup();
 
   const moved = await showEdit(siteRow({ country: 'HR' }));
-  await locateAt(moved, { latitude: 10, longitude: 20 });
+  await placeAt(moved, { latitude: 10, longitude: 20 });
   expect(mockCountry).toHaveBeenCalledWith(10, 20);
   await press(moved, 'Save changes');
   expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), null, { latitude: 10, longitude: 20, country: null });
@@ -2798,7 +2922,7 @@ describe('suggest a correction', () => {
     expect(has(t, 'Note')).toBe(true);
     expect(textIn(t)).toContain('everyone can read it');
     expect(has(t, 'Send suggestion')).toBe(true);
-    // The chips sit at the foot, after every field.
+    // The chips end the form, after every field.
     const lines = textIn(t);
     expect(lines.indexOf('Who sees your changes')).toBeGreaterThan(lines.indexOf('Country'));
   });
@@ -2867,7 +2991,7 @@ describe('suggest a correction', () => {
     expect(count(t, 'yours')).toBe(0);
     expect(count(t, 'yours · waiting for approval')).toBe(1);
 
-    await locateAt(t, { latitude: 44, longitude: 15 });
+    await placeAt(t, { latitude: 44, longitude: 15 });
     expect(count(t, 'your position')).toBe(0);
     expect(textIn(t)).toContain('was 43.10000, 16.20000');
   });
@@ -2900,7 +3024,7 @@ describe('suggest a correction', () => {
     expect(lines.indexOf('yours')).toBeGreaterThan(lines.indexOf('Country'));
 
     mockCountry.mockResolvedValue('HR');
-    await locateAt(t, { latitude: 44, longitude: 15 });
+    await placeAt(t, { latitude: 44, longitude: 15 });
     expect(rowValue(t, 'Country')).toBe('HR');
     expect(count(t, 'yours')).toBe(0);
   });
@@ -2946,7 +3070,7 @@ describe('suggest a correction', () => {
     const t = await showMine();
     await type(t, 'Name', 'Blue Hole');
     // The public pin, as a pair: nothing of the position is suggested either.
-    await locateAt(t, { latitude: 43.06, longitude: 16.18 });
+    await placeAt(t, { latitude: 43.06, longitude: 16.18 });
     await press(t, 'Send suggestion');
     expect(mockSaveOwn).toHaveBeenCalledWith(
       expect.anything(),
@@ -2964,7 +3088,7 @@ describe('suggest a correction', () => {
     signIn();
     const t = await showMine();
     // The public latitude, the diver's own longitude: the pin is still not the public one.
-    await locateAt(t, { latitude: 43.06, longitude: 16.5 });
+    await placeAt(t, { latitude: 43.06, longitude: 16.5 });
     await press(t, 'Send suggestion');
     expect(mockQueue).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ fields: { latitude: 43.06, longitude: 16.5 } }));
   });
@@ -3035,8 +3159,8 @@ describe('suggest a correction', () => {
 
     mockCountry.mockResolvedValue('SI');
     const moved = await showSuggest(publicSite());
-    await locateAt(moved, { latitude: 46, longitude: 14 });
-    // The old position is said under the Position card, as the page shows a position.
+    await placeAt(moved, { latitude: 46, longitude: 14 });
+    // The old position is said under the Position row, as the page shows a position.
     expect(textIn(moved).filter((line) => line.startsWith('was '))).toHaveLength(1);
     await press(moved, 'Send suggestion');
     expect(mockQueue).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fields: { latitude: 46, longitude: 14, country: 'SI' }, note: null }));
@@ -3224,7 +3348,6 @@ describe('a suspended diver', () => {
     expect(everyone.props.accessibilityState).toMatchObject({ selected: false, disabled: true });
     expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
     expect(textIn(t)).toContain(SUSPENDED_LINE);
-    expect(textIn(t)).not.toContain('Others need to know where it is. Add its position above, or choose Only me.');
     await fireEvent.press(everyone);
     expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
   });
@@ -3274,7 +3397,7 @@ describe('what there is to lose', () => {
 
   it.each<[string, (t: RenderResult) => Promise<void>]>([
     ['a name', (t) => type(t, 'Name', 'Lom Leština')],
-    ['a position', (t) => locateAt(t)],
+    ['a position', (t) => placeAt(t)],
     ['another name', async (t) => {
       await expand(t, 'Other names');
       await typeOtherName(t, 0, 'Leština');
@@ -3535,5 +3658,344 @@ describe('the arrows over the keys', () => {
     const t = await showCenter();
     await expand(t, 'Contact');
     await walks(t, ['Name', 'Address', 'Description', 'Website', 'Phone', 'Email', 'Opening hours']);
+  });
+});
+
+// --- Who sees it ends the form (#162) -----------------------------------------------------------
+
+describe('Who sees it ends the form', () => {
+  /** The place of the first `Text` reading `text`, in the tree's order. */
+  const textAt = (t: RenderResult, text: string): number => {
+    const at = allNodes(t).findIndex((n) => n.type === 'Text' && textOf(n) === text);
+    if (at < 0) throw new Error(`the page drew no text ${text}`);
+    return at;
+  };
+  const footerOf = (t: RenderResult): Node => {
+    const footer = allNodes(t).find((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.formFooter));
+    if (footer === undefined) throw new Error('the page drew no footer');
+    return footer;
+  };
+  /** The view that holds a text line, i.e. its parent in the tree. */
+  const containerOf = (t: RenderResult, text: string): Node => {
+    const line = allNodes(t).find((n) => n.type === 'Text' && textOf(n) === text);
+    if (line?.parent == null) throw new Error(`no container for ${text}`);
+    return line.parent as Node;
+  };
+  const EVERYONE_SITE = 'Others see it once it’s checked. Until then only you do, and you can change anything.';
+
+  it('puts Who sees it after the last group of a site, not in the footer', async () => {
+    signIn();
+    const t = await showSite();
+    expect(textAt(t, 'Who sees it')).toBeGreaterThan(textAt(t, 'Other names'));
+    const footer = footerOf(t);
+    expect(footer.queryAll((n) => n.props?.accessibilityLabel === 'Who sees it: Everyone')).toHaveLength(0);
+    expect(textIn(t)).toContain(EVERYONE_SITE);
+    expect(footer.queryAll((n) => n.type === 'Text' && textOf(n) === EVERYONE_SITE)).toHaveLength(0);
+    expect(footer.queryAll((n) => n.props?.accessibilityLabel === 'Save site')).not.toHaveLength(0);
+  });
+
+  it('puts Who sees it after the last group of a centre, not in the footer', async () => {
+    signIn();
+    const t = await showCenter();
+    expect(textAt(t, 'Who sees it')).toBeGreaterThan(textAt(t, 'Services'));
+    expect(footerOf(t).queryAll((n) => n.props?.accessibilityLabel === 'Who sees it: Only me')).toHaveLength(0);
+  });
+
+  it('draws the chips’ line on the form’s column under the chips, muted', async () => {
+    signIn();
+    const t = await showSite();
+    await placeAt(t);
+    const text = 'Others see it once it’s checked. Until then only you do, and you can change anything.';
+    const line = allNodes(t).find((n) => n.type === 'Text' && textOf(n) === text);
+    if (line === undefined) throw new Error('no chips line');
+    expect(stylesOf(line.parent as Node)).toContain(styles.newPlaceSharingLine);
+    expect(stylesOf(line)).toContain(styles.newPlaceNoteText);
+  });
+
+  it('draws it in ink while the account is suspended', async () => {
+    signIn();
+    mockSuspended.mockReturnValue(true);
+    const t = await showSite();
+    const line = allNodes(t).find((n) => n.type === 'Text' && textOf(n).includes('Sharing is off'));
+    if (line === undefined) throw new Error('no suspended line');
+    expect(stylesOf(line)).toContain(styles.newPlaceNoteInk);
+    expect(stylesOf(line.parent as Node)).toContain(styles.newPlaceSharingLine);
+  });
+
+  it('puts Who sees your changes at the end of the Suggest page, not in the footer', async () => {
+    signIn();
+    const t = await showSuggest(publicSite());
+    expect(textAt(t, 'Who sees your changes')).toBeGreaterThan(textAt(t, 'Country'));
+    expect(footerOf(t).queryAll((n) => n.props?.accessibilityLabel === 'Who sees your changes: Everyone')).toHaveLength(0);
+  });
+
+  it('stands Suggest’s nothing line over its button on the footer’s column', async () => {
+    signIn();
+    const t = await showSuggest(publicSite());
+    const box = containerOf(t, NOTHING);
+    expect(stylesOf(box)).toContain(styles.newPlaceFooterNote);
+    expect(stylesOf(box)).not.toContain(styles.newPlaceNote);
+    expect(footerOf(t).queryAll((n) => n.type === 'Text' && textOf(n) === NOTHING)).not.toHaveLength(0);
+  });
+
+  it('a guest sees no chips at the end either', async () => {
+    const t = await showSite();
+    expect(textIn(t)).not.toContain('Who sees it');
+    expect(has(t, 'Who sees it: Everyone')).toBe(false);
+  });
+
+  it('with the keyboard up, the chips are the last of the form and the footer follows', async () => {
+    (useKeyboardShown as jest.Mock).mockReturnValue(true);
+    try {
+      signIn();
+      const t = await showCenter();
+      const chips = textAt(t, 'Who sees it');
+      expect(chips).toBeGreaterThan(textAt(t, 'Services'));
+      const button = allNodes(t).findIndex((n) => n.props?.accessibilityLabel === 'Save centre');
+      expect(button).toBeGreaterThan(chips);
+    } finally {
+      (useKeyboardShown as jest.Mock).mockReturnValue(false);
+    }
+  });
+});
+
+// --- Save asks when a shared place has no position (#162) ---------------------------------------
+
+describe('Save asks when a shared place has no position', () => {
+  const EVERYONE_SITE = 'Others see it once it’s checked. Until then only you do, and you can change anything.';
+
+  // Signed in, a site from a dive, no position: the case the question is for.
+  beforeEach(() => {
+    signIn();
+    mockRequest.mockReturnValue(request({ dive: diveAt }));
+  });
+
+  it('Save with Everyone and no position asks, writes nothing and checks nothing', async () => {
+    const t = await showSite();
+    expect(askSheet(t)).toBeUndefined();
+    await press(t, 'Save site');
+    // The line on why, the two acts, then the sheet's own *Cancel*.
+    expect(sheetLines(t)).toEqual([ASK_SITE, 'Set position', 'Save for me only', 'Cancel']);
+    expect(mockTwins).not.toHaveBeenCalled();
+    expect(mockAddSite).not.toHaveBeenCalled();
+    expect(mockComplete).not.toHaveBeenCalled();
+    // `inFlight` is not taken: Save keeps its word and turns no ring, and nothing on the page is held.
+    expect(ringsIn(saveButton(t))).toBe(0);
+    expect(labelled(t, 'Name').props.editable).toBe(true);
+  });
+
+  /** The nodes under the first node drawn with `style`, or none when nothing is. */
+  const under = (t: RenderResult, style: unknown): Node[] =>
+    allNodes(t).find((n) => typeof n.type === 'string' && stylesOf(n).includes(style))?.queryAll(() => true) ?? [];
+
+  // The footer moves into the scroll while the keyboard is up and out of it when the keyboard goes
+  // (`FormPage`), remounting whatever it holds. The sheet stands beside the page instead, in neither.
+  it('stands beside the page, in neither the footer nor the scroll', async () => {
+    const t = await showSite();
+    await press(t, 'Save site');
+    const sheet = askSheet(t);
+    if (sheet === undefined) throw new Error('the sheet did not open');
+    // Booleans, not the nodes: a failure would print the whole tree.
+    expect(under(t, styles.formFooter).includes(sheet)).toBe(false);
+    expect(under(t, styles.newPlaceScroll).includes(sheet)).toBe(false);
+  });
+
+  // On iOS the keyboard's window stands above a Modal, so the acts and Cancel could sit under the keys.
+  it('puts the keyboard away as it asks', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+    (useKeyboardShown as jest.Mock).mockReturnValue(true);
+    try {
+      const t = await showSite();
+      await press(t, 'Save site');
+      expect(dismiss).toHaveBeenCalledTimes(1);
+      expect(sheetLines(t)[0]).toBe(ASK_SITE);
+    } finally {
+      dismiss.mockRestore();
+      (useKeyboardShown as jest.Mock).mockReturnValue(false);
+    }
+  });
+
+  it('stays the same open sheet when the keyboard goes while it is open', async () => {
+    (useKeyboardShown as jest.Mock).mockReturnValue(true);
+    try {
+      const t = await showSite();
+      await press(t, 'Save site');
+      const before = askSheet(t);
+      if (before === undefined) throw new Error('the sheet did not open');
+      (useKeyboardShown as jest.Mock).mockReturnValue(false);
+      await t.rerender(<NewPlaceScreen kind="site" />);
+      // The same instance, never closed and presented a second time (a boolean: see above).
+      expect(askSheet(t) === before).toBe(true);
+      expect(sheetLines(t)[0]).toBe(ASK_SITE);
+      await fireEvent.press(sheetAct(t, 'Save for me only'));
+      expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined);
+    } finally {
+      (useKeyboardShown as jest.Mock).mockReturnValue(false);
+    }
+  });
+
+  it('a centre asks in its own words', async () => {
+    mockRequest.mockReturnValue(request({ kind: 'center', dive: diveAt }));
+    const t = await showCenter();
+    await press(t, 'Save centre');
+    expect(sheetLines(t)).toEqual([ASK_CENTRE, 'Set position', 'Save for me only', 'Cancel']);
+    expect(mockAddCenter).not.toHaveBeenCalled();
+  });
+
+  it('Set position opens the map and saves nothing', async () => {
+    const t = await showSite();
+    await press(t, 'Save site');
+    await fireEvent.press(sheetAct(t, 'Set position'));
+    expect(askSheet(t)).toBeUndefined();
+    expect(mockOpenPlacing).toHaveBeenCalledTimes(1);
+    expect(placingRequest()).toMatchObject({ kind: 'site', name: 'Lom Leštinka', start: null });
+
+    // Back on the form with a point: it is shown, and nothing is saved until Save is pressed again.
+    await act(async () => {
+      placingRequest().onPlace({ latitude: 43.08416, longitude: 16.26286 });
+      focusAgain();
+    });
+    expect(rowValue(t, 'Position')).toBe('43.08416, 16.26286');
+    expect(mockTwins).not.toHaveBeenCalled();
+    expect(mockAddSite).not.toHaveBeenCalled();
+
+    await press(t, 'Save site');
+    expect(askSheet(t)).toBeUndefined();
+    expect(mockAddSite).toHaveBeenCalledTimes(1);
+    expect(mockAddSite).toHaveBeenLastCalledWith(
+      expect.objectContaining({ latitude: 43.08416, longitude: 16.26286 }),
+      'pending',
+      expect.anything(),
+    );
+  });
+
+  it('Save for me only turns the chips and saves a private place', async () => {
+    const t = await showSite();
+    await press(t, 'Save site');
+    await fireEvent.press(sheetAct(t, 'Save for me only'));
+    expect(askSheet(t)).toBeUndefined();
+    expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+    expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: false });
+    // The same save, the choice handed in: §2.3's check, then the write, private.
+    expect(mockTwins).toHaveBeenCalledTimes(1);
+    expect(mockTwins).toHaveBeenCalledWith('Lom Leštinka', [], null);
+    expect(mockAddSite).toHaveBeenCalledTimes(1);
+    expect(mockAddSite).toHaveBeenLastCalledWith(expect.objectContaining({ latitude: null, longitude: null }), 'private', undefined);
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 'new-id', name: 'Lom Leštinka' }, 2);
+  });
+
+  // Review Focus: the save the sheet starts stops at a near match like any other; the next press is
+  // already *Only me* (the chips turned), so it writes private and asks nothing.
+  it('Save for me only with a near match shows the match and saves private next time', async () => {
+    mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin')]);
+    const t = await showSite();
+    await press(t, 'Save site');
+    await fireEvent.press(sheetAct(t, 'Save for me only'));
+    expect(textIn(t)).toContain('Did you mean “Lom Leština”?');
+    expect(mockAddSite).not.toHaveBeenCalled();
+    expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+
+    await press(t, 'Save as a new site anyway');
+    expect(askSheet(t)).toBeUndefined();
+    expect(mockTwins).toHaveBeenCalledTimes(1);
+    expect(mockAddSite).toHaveBeenCalledTimes(1);
+    expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined);
+  });
+
+  it('Cancel leaves the form as it was', async () => {
+    const t = await showSite();
+    await press(t, 'Save site');
+    await fireEvent.press(sheetAct(t, 'Cancel'));
+    expect(askSheet(t)).toBeUndefined();
+    expect(mockTwins).not.toHaveBeenCalled();
+    expect(mockAddSite).not.toHaveBeenCalled();
+    expect(mockOpenPlacing).not.toHaveBeenCalled();
+    expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: true });
+    expect(saveButton(t).props.accessibilityState).toEqual({ disabled: false, busy: false });
+    // And Save asks again.
+    await press(t, 'Save site');
+    expect(sheetLines(t)[0]).toBe(ASK_SITE);
+  });
+
+  it('a guest, a suspended diver and Only me are never asked', async () => {
+    mockUseAuthSession.mockReturnValue({ session: null, resolved: true });
+    const guest = await showSite();
+    await press(guest, 'Save site');
+    expect(askSheet(guest)).toBeUndefined();
+    expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined);
+    await cleanup();
+
+    signIn();
+    mockSuspended.mockReturnValue(true);
+    const suspended = await showSite();
+    await press(suspended, 'Save site');
+    expect(askSheet(suspended)).toBeUndefined();
+    expect(mockAddSite).toHaveBeenCalledTimes(2);
+    expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined);
+    await cleanup();
+
+    mockSuspended.mockReturnValue(false);
+    const mine = await showSite();
+    await press(mine, 'Who sees it: Only me');
+    await press(mine, 'Save site');
+    expect(askSheet(mine)).toBeUndefined();
+    expect(mockAddSite).toHaveBeenCalledTimes(3);
+    expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined);
+  });
+
+  it('Suggest never asks', async () => {
+    mockQueue.mockResolvedValue('q1');
+    const t = await showSuggest(publicSite({ latitude: null, longitude: null }));
+    expect(labelled(t, 'Who sees your changes: Everyone').props.accessibilityState).toMatchObject({ selected: true });
+    await type(t, 'Note', 'It is closed in winter.');
+    await press(t, 'Send suggestion');
+    expect(askSheet(t)).toBeUndefined();
+    expect(mockQueue).toHaveBeenCalledTimes(1);
+    takeSuggestionSent('site-1');
+  });
+
+  it('the old line about a position appears nowhere, in either language', async () => {
+    expect('needsPosition' in en.translation.newPlace.sharing).toBe(false);
+    expect('needsPosition' in cs.translation.newPlace.sharing).toBe(false);
+    const english = await showSite();
+    expect(textIn(english)).toContain(EVERYONE_SITE);
+    await press(english, 'Save site');
+    expect(textIn(english).some((line) => line.startsWith('Others need to know where it is'))).toBe(false);
+    await cleanup();
+
+    setActiveLanguage('cs');
+    try {
+      const czech = await showSite();
+      await press(czech, 'Uložit lokalitu');
+      expect(textIn(czech).some((line) => line.startsWith('Ostatní potřebují vědět, kde je'))).toBe(false);
+    } finally {
+      await cleanup();
+      setActiveLanguage('en');
+    }
+  });
+
+  it('asks in Czech, a site and a centre each in its own words', async () => {
+    setActiveLanguage('cs');
+    try {
+      const site = await showSite();
+      await press(site, 'Uložit lokalitu');
+      expect(sheetLines(site)).toEqual([
+        'Ostatní lokalitu najdou jen podle polohy. Bez ní zůstane jen vaše a sdílet ji můžete později z její stránky.',
+        'Nastavit polohu',
+        'Uložit jen pro mě',
+        'Zrušit',
+      ]);
+      await cleanup();
+
+      mockRequest.mockReturnValue(request({ kind: 'center', dive: diveAt }));
+      const centre = await showCenter();
+      await press(centre, 'Uložit centrum');
+      expect(sheetLines(centre)[0]).toBe(
+        'Ostatní centrum najdou jen podle polohy. Bez ní zůstane jen vaše a sdílet ho můžete později z jeho stránky.',
+      );
+    } finally {
+      await cleanup();
+      setActiveLanguage('en');
+    }
   });
 });

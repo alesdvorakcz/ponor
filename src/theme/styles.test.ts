@@ -1466,11 +1466,10 @@ describe('the app content column', () => {
     'pickerGroupTitle',
     'pickerRow',
     // The *New dive site / New dive centre* page it pushes: its way out, its header, the
-    // *POSITION* label, the failed-write note and the row the altitude offer stands in. Its rows are
-    // the form's own, asserted above.
+    // failed-write note and the row the altitude offer stands in. Its rows are the form's own,
+    // asserted above. (Its *POSITION* label went with *Use current position*, #162.)
     'newPlaceBack',
     'newPlaceHeader',
-    'newPlaceSectionHeader',
     'newPlaceNote',
     'newPlaceAltitudeOffers',
     // The account screen (issue #24): its head and everything under it, on the form's column.

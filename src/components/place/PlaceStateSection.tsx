@@ -57,17 +57,22 @@ export function PlaceStateSection({
         scheme={scheme}
         visible={asking}
         line={line}
-        actionLabel={signedIn ? t('placeState.share') : t('accountOffer.action')}
-        onAction={() => {
-          if (!signedIn) {
-            router.push('/account');
-            return;
-          }
-          // The write refuses a row that is no longer pending or private (the sync may have
-          // settled it while the sheet was open); the card already shows the truth then, so there
-          // is nothing to add to it.
-          setPlaceSharing(db, kind, id, 'pending').catch(() => {});
-        }}
+        actions={[
+          {
+            key: 'share',
+            label: signedIn ? t('placeState.share') : t('accountOffer.action'),
+            onAction: () => {
+              if (!signedIn) {
+                router.push('/account');
+                return;
+              }
+              // The write refuses a row that is no longer pending or private (the sync may have
+              // settled it while the sheet was open); the card already shows the truth then, so
+              // there is nothing to add to it.
+              setPlaceSharing(db, kind, id, 'pending').catch(() => {});
+            },
+          },
+        ]}
         onClose={() => setAsking(false)}
       />
     </>

@@ -897,9 +897,9 @@ function build(scheme: ColorScheme) {
    * **A card that holds a place** — a glyph, a line of words, and the coordinates muted under
    * them. Two controls draw one: *Show on map* (issue #3, `detailMapCard`) — `MapCard`, on the dive
    * detail and, since issue #21, a site's and a centre's pages too — and the *New dive site / New
-   * dive centre* page's *Use current position* (issue #19, `newPlacePositionCard`), which the spec
-   * asks to look the same. Hoisted so they are one definition rather than two that agree today; the
-   * canvas's 56 is the height it gives every such card.
+   * dive centre* page's position card (issue #19, `newPlacePositionCard`; *Set position* since
+   * #162), which the spec asks to look the same. Hoisted so they are one definition rather than two
+   * that agree today; the canvas's 56 is the height it gives every such card.
    */
   const placeCard: ViewStyle = {
     ...detailCardFrame,
@@ -7214,8 +7214,8 @@ function build(scheme: ColorScheme) {
     // Pushed from the picker's *Create “…”* row, and written in the dive form's grammar: a way out
     // pinned above a scroll of §0.6 rows, and the inverted save in `formFooter` (`FormPage`). Its
     // fields are the form's own (`formField*`, `OptionChips`), the position is the dive detail's place
-    // card, and the suggestion rows are the form's. What is the page's own is its header — the canvas's
-    // mono lines under the title — and the *POSITION* label.
+    // card while there is none and a form row once there is one (#162), and the suggestion rows are the
+    // form's. What is the page's own is its header — the canvas's mono lines under the title.
     //
     // The way out: `backControl` on the column, exactly as the picker's `‹ Cancel` is.
     newPlaceBack: {
@@ -7247,23 +7247,12 @@ function build(scheme: ColorScheme) {
       lineHeight: 17,
       color: theme.fgMuted,
     },
-    // *POSITION* over its card — the cluster label every group header wears — with *from this
-    // dive* trailing it while the pin is the dive's own.
-    newPlaceSectionHeader: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      justifyContent: 'space-between',
-      gap: 12,
-      paddingHorizontal: CONTENT_INSET,
-      paddingTop: 22,
-      paddingBottom: 8,
-    },
-    newPlaceSectionTitle: clusterLabel,
-    // *Use current position*: the *Show on map* card's look (`placeCard`), as the spec asks.
-    // The Position card (#30): one frame holding two ways to set the position — *Use current
-    // position* and *Choose on map* — each a `placeCard` row, a hairline between them indented to
-    // the words, as the canvas draws it. Clipped, so a held row's `border` fill (#5) keeps the
-    // card's corners.
+    // *Set position* (#162): while the page holds no position, one card in the frame the position
+    // card has worn since #30, holding one `placeCard` row — the pin, the words, what a press opens
+    // and the › — the *Show on map* card's look (`placeCard`), as the spec asks. The *POSITION*
+    // heading over it, the second row and the hairline between them went with *Use current
+    // position*: the map page is the one way to a position. Clipped, so a held row's `border` fill
+    // (#5) keeps the card's corners.
     newPlacePositionCard: { ...detailCardFrame, overflow: 'hidden' },
     newPlacePositionRow: {
       flexDirection: 'row',
@@ -7273,11 +7262,6 @@ function build(scheme: ColorScheme) {
       paddingVertical: 12,
       paddingHorizontal: 16,
     },
-    newPlacePositionDivider: {
-      height: StyleSheet.hairlineWidth,
-      marginLeft: 16 + 20 + 12,
-      backgroundColor: theme.border,
-    },
     newPlacePositionText: placeCardText,
     newPlacePositionTitle: placeCardTitle,
     newPlacePositionMeta: placeCardMeta,
@@ -7285,11 +7269,23 @@ function build(scheme: ColorScheme) {
     newPlaceGlyph: {
       color: theme.fg,
     },
-    // The ring (18) in the glyph's place while the phone is finding the diver (#153): the glyph's
-    // own 20, so the words beside it do not move.
-    newPlacePositionRing: {
-      width: 20,
+    // *Position* once the page holds one (#162): a plain form row like *Country* under it, its
+    // coordinates and the › one group at the row's trailing end, as *Location access*'s status and
+    // its ↗ are (`settingsValueEnd`). The 12 is the gap `rowMarkAfterGap` takes back, so the › stands
+    // 10 after the figures (#5); shrinking, so the label keeps its line.
+    newPlacePositionValue: {
+      flexDirection: 'row',
       alignItems: 'center',
+      gap: 12,
+      flexShrink: 1,
+    },
+    // The coordinates in that group: figures, so mono in a row's value slot, as *Country*'s code is.
+    // They give way to the › at a large text size and wrap, right-aligned, at the space between the
+    // two figures — as the support address does beside its ↗ (`settingsValueText`) — so the › stays
+    // on the screen and neither figure is cut short by an ellipsis.
+    newPlacePositionCoords: {
+      ...rowValueMono,
+      flexShrink: 1,
     },
     // *Country*: the stored ISO code is a figure, so mono; `—` muted while there is no position to
     // derive one from — the row's value slot while it is not yet an answer.
@@ -7310,11 +7306,16 @@ function build(scheme: ColorScheme) {
       paddingBottom: 6,
     },
     newPlaceNoteText: captionText,
-    // The line under *Who sees it* when it says what Save is waiting for (#54): the same caption in
-    // ink, so it outranks the muted ones without a colour of its own.
+    // The line under *Who sees it* when the account is suspended (#57): sharing is off whatever the
+    // chips say, and the same caption in ink outranks the muted ones without a colour of its own.
+    // (Save waiting for a choice stopped being said here in #162: the question on Save asks.)
     newPlaceNoteInk: { ...captionText, color: theme.fg },
-    // The chips and their line, in the footer above Save: the caption sits close under the chips.
-    newPlaceSharing: { paddingBottom: 8 },
+    // The line under *Who sees it* at the end of the form (#162): on the form's column, 16 in like
+    // the chips' label, close under the chips (2 up into their block) and 8 above what follows.
+    newPlaceSharingLine: { ...pageColumn, paddingHorizontal: CONTENT_INSET, marginTop: -2, paddingBottom: 8 },
+    // Suggest's *nothing to send* line over its button (#162): the footer already gives it the
+    // column and the inset, so it adds none, and stands 10 clear of the button.
+    newPlaceFooterNote: { paddingBottom: 10 },
     // **The picker's map** (issue #30): it takes the list's place under the pills and runs to the
     // bottom of the display; the hint floats over its top until something is chosen on it.
     pickerMap: {

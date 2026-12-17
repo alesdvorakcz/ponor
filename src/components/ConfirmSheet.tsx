@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,31 +8,38 @@ import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { useSheetCard } from './sheetCard';
 
+/** One act on the sheet: `key` keys the row, `label` is its words, `onAction` runs before the close. */
+export interface ConfirmAct {
+  key: string;
+  label: string;
+  onAction: () => void;
+}
+
 /**
  * **A confirmation as an iOS action sheet** (issue #54, the owner's board): over the dimmed page,
- * one rounded group holding a muted mono line above a hairline and the one action, and under it a
- * separate group with *Cancel*. The caller says what the line is and what the action is called —
- * sharing a place says what sharing means, a guest's *Share* says why an account is needed — so
- * the sheet adds no words of its own but the app's *Cancel*.
+ * one rounded group holding a muted mono line and, each under its own hairline, the acts the
+ * caller names, and under it a separate group with *Cancel*. The caller says what the line is and
+ * what each act is called — sharing a place says what sharing means, a guest's *Share* says why an
+ * account is needed, the create page's no-position ask (#162) offers *Set position* and *Save for
+ * me only* — so the sheet adds no words of its own but the app's *Cancel*.
  *
- * The action calls `onAction`, then `onClose`; *Cancel*, the scrim and Android's back call
- * `onClose` alone. **The action acts once per opening**: a second tap can land before the parent
- * re-renders with the sheet closed (a guest's double tap would open the account page twice), so a
- * ref, not state, shuts it from the first press until `visible` turns true again.
+ * An act calls its `onAction`, then `onClose`; *Cancel*, the scrim and Android's back call
+ * `onClose` alone. **The sheet acts once per opening, whichever act is pressed**: a second tap can
+ * land before the parent re-renders with the sheet closed (a guest's double tap would open the
+ * account page twice), so one ref, not state, shuts every act from the first press until
+ * `visible` turns true again.
  */
 export function ConfirmSheet({
   scheme,
   visible,
   line,
-  actionLabel,
-  onAction,
+  actions,
   onClose,
 }: {
   scheme: ColorScheme;
   visible: boolean;
   line: string;
-  actionLabel: string;
-  onAction: () => void;
+  actions: readonly ConfirmAct[];
   onClose: () => void;
 }) {
   const styles = makeStyles(scheme);
@@ -55,20 +62,24 @@ export function ConfirmSheet({
       <View style={[styles.confirmSheet, { bottom: Math.max(8, insets.bottom) }, card]} accessibilityViewIsModal>
         <View style={styles.confirmSheetGroup}>
           <Text style={styles.confirmSheetLine}>{line}</Text>
-          <View style={styles.confirmSheetDivider} />
-          <Pressable
-            style={pressedStyle(styles, 'card', styles.confirmSheetRow)}
-            onPress={() => {
-              if (acted.current) return;
-              acted.current = true;
-              onAction();
-              onClose();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={actionLabel}
-          >
-            <Text style={styles.confirmSheetActionLabel}>{actionLabel}</Text>
-          </Pressable>
+          {actions.map((act) => (
+            <Fragment key={act.key}>
+              <View style={styles.confirmSheetDivider} />
+              <Pressable
+                style={pressedStyle(styles, 'card', styles.confirmSheetRow)}
+                onPress={() => {
+                  if (acted.current) return;
+                  acted.current = true;
+                  act.onAction();
+                  onClose();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={act.label}
+              >
+                <Text style={styles.confirmSheetActionLabel}>{act.label}</Text>
+              </Pressable>
+            </Fragment>
+          ))}
         </View>
         <Pressable
           style={pressedStyle(styles, 'card', [styles.confirmSheetGroup, styles.confirmSheetRow])}
