@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 import * as Linking from 'expo-linking';
+import React from 'react';
 
 import { grantedPosition, roughPosition } from '../platform/location';
 import { locationPermission } from '../platform/locationPermission';
@@ -24,6 +25,8 @@ const openSettings = Linking.openSettings as jest.Mock;
 const FIX = { latitude: 50, longitude: 14 };
 
 /** A promise the test settles by hand, so a state in between can be looked at. */
+const realUseState = React.useState;
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {
@@ -40,6 +43,10 @@ async function settle() {
     await Promise.resolve();
   });
 }
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -209,17 +216,50 @@ describe('usePickerLocation', () => {
     expect(permission).not.toHaveBeenCalled();
   });
 
-  it('an answer after unmount changes nothing', async () => {
+  /**
+   * After unmount `result.current` is frozen and React does not warn on a late `setState`, so
+   * nothing in the output shows a dropped answer. The state setter is wrapped instead: a late
+   * answer that was not dropped would call it.
+   */
+  function watchSetter() {
+    const setter = jest.fn();
+    jest.spyOn(React, 'useState').mockImplementation(((init: unknown) => {
+      const [value, set] = realUseState(init as never) as [unknown, (v: unknown) => void];
+      return [
+        value,
+        (v: unknown) => {
+          setter(v);
+          set(v);
+        },
+      ];
+    }) as typeof React.useState);
+    return setter;
+  }
+
+  it('a late fix after unmount changes nothing', async () => {
     permission.mockResolvedValue('granted');
     const fix = deferred<typeof FIX | null>();
     granted.mockReturnValue(fix.promise);
-    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const { result, unmount } = await renderHook(() => usePickerLocation(true));
+    const setter = watchSetter();
+    const { unmount } = await renderHook(() => usePickerLocation(true));
     await settle();
     await unmount();
+    setter.mockClear();
     await act(async () => fix.resolve(FIX));
-    expect(result.current.location).toEqual({ state: 'locating' });
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
+    expect(setter).not.toHaveBeenCalled();
+  });
+
+  it('a late answer to a press after unmount changes nothing', async () => {
+    permission.mockResolvedValue('undetermined');
+    const answer = deferred<unknown>();
+    rough.mockReturnValue(answer.promise);
+    const setter = watchSetter();
+    const { result, unmount } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    await act(async () => result.current.ask());
+    await unmount();
+    setter.mockClear();
+    await act(async () => answer.resolve({ found: true, ...FIX }));
+    expect(setter).not.toHaveBeenCalled();
   });
 });
