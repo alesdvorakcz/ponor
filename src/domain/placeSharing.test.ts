@@ -1,29 +1,24 @@
-import { canSave, sharingLine, suggestLine, type SharingChoice } from './placeSharing';
+import { asksForPosition, canSave, sharingLine, suggestLine, type SharingChoice } from './placeSharing';
 import { type PlaceKind } from './placePicker';
 import { type PlaceState } from './placeState';
 
 const kinds: PlaceKind[] = ['site', 'center'];
 
 describe('sharingLine, a new place', () => {
-  const line = (kind: PlaceKind, choice: SharingChoice, trusted: boolean, hasPosition: boolean) =>
-    sharingLine({ kind, mode: 'new', state: null, choice, trusted, hasPosition, suspended: false });
+  const line = (kind: PlaceKind, choice: SharingChoice, trusted: boolean) =>
+    sharingLine({ kind, mode: 'new', state: null, choice, trusted, suspended: false });
 
   test.each(kinds)('%s: the caption table, row by row', (kind) => {
-    expect(line(kind, 'everyone', false, true)).toEqual({ key: `newPlace.sharing.${kind}.everyone`, ink: false });
-    expect(line(kind, 'everyone', true, true)).toEqual({ key: `newPlace.sharing.${kind}.trusted`, ink: false });
-    expect(line(kind, 'onlyMe', false, true)).toEqual({ key: `newPlace.sharing.${kind}.onlyMe`, ink: false });
-    expect(line(kind, 'onlyMe', true, false)).toEqual({ key: `newPlace.sharing.${kind}.onlyMe`, ink: false });
-  });
-
-  test.each(kinds)('%s: Everyone with no position outranks the others, for a trusted diver too, in ink', (kind) => {
-    expect(line(kind, 'everyone', false, false)).toEqual({ key: 'newPlace.sharing.needsPosition', ink: true });
-    expect(line(kind, 'everyone', true, false)).toEqual({ key: 'newPlace.sharing.needsPosition', ink: true });
+    expect(line(kind, 'everyone', false)).toEqual({ key: `newPlace.sharing.${kind}.everyone`, ink: false });
+    expect(line(kind, 'everyone', true)).toEqual({ key: `newPlace.sharing.${kind}.trusted`, ink: false });
+    expect(line(kind, 'onlyMe', false)).toEqual({ key: `newPlace.sharing.${kind}.onlyMe`, ink: false });
+    expect(line(kind, 'onlyMe', true)).toEqual({ key: `newPlace.sharing.${kind}.onlyMe`, ink: false });
   });
 });
 
 describe('sharingLine, an edit', () => {
-  const line = (state: PlaceState, choice: SharingChoice, trusted = false, hasPosition = true) =>
-    sharingLine({ kind: 'site', mode: 'edit', state, choice, trusted, hasPosition, suspended: false });
+  const line = (state: PlaceState, choice: SharingChoice, trusted = false) =>
+    sharingLine({ kind: 'site', mode: 'edit', state, choice, trusted, suspended: false });
 
   test('a place in review: Everyone says in review, Only me says it leaves review', () => {
     expect(line('inReview', 'everyone')).toEqual({ key: 'newPlace.sharing.site.inReview', ink: false });
@@ -43,13 +38,9 @@ describe('sharingLine, an edit', () => {
     expect(line('notAdded', 'everyone', false)).toEqual({ key: 'newPlace.sharing.site.everyone', ink: false });
   });
 
-  test.each<PlaceState>(['inReview', 'onlyYours', 'notAdded'])('%s: Everyone with no position needs one, in ink', (state) => {
-    expect(line(state, 'everyone', false, false)).toEqual({ key: 'newPlace.sharing.needsPosition', ink: true });
-  });
-
   test('a centre builds its own keys', () => {
     expect(
-      sharingLine({ kind: 'center', mode: 'edit', state: 'inReview', choice: 'onlyMe', trusted: false, hasPosition: true, suspended: false }),
+      sharingLine({ kind: 'center', mode: 'edit', state: 'inReview', choice: 'onlyMe', trusted: false, suspended: false }),
     ).toEqual({ key: 'newPlace.sharing.center.leaveReview', ink: false });
   });
 });
@@ -62,15 +53,13 @@ describe('suggestLine, the Suggest page (#55)', () => {
 });
 
 describe('a suspended diver (#57)', () => {
-  test.each(kinds)('%s: suspended ranks above needsPosition, in ink, whatever the mode, state or choice', (kind) => {
+  test.each(kinds)('%s: suspended ranks above every other line, in ink, whatever the mode, state or choice', (kind) => {
     for (const choice of ['everyone', 'onlyMe'] as const) {
-      for (const hasPosition of [true, false]) {
-        const base = { kind, choice, trusted: true, hasPosition, suspended: true };
-        const expected = { key: 'newPlace.sharing.suspended', ink: true };
-        expect(sharingLine({ ...base, mode: 'new', state: null })).toEqual(expected);
-        expect(sharingLine({ ...base, mode: 'edit', state: 'inReview' })).toEqual(expected);
-        expect(sharingLine({ ...base, mode: 'edit', state: 'onlyYours' })).toEqual(expected);
-      }
+      const base = { kind, choice, trusted: true, suspended: true };
+      const expected = { key: 'newPlace.sharing.suspended', ink: true };
+      expect(sharingLine({ ...base, mode: 'new', state: null })).toEqual(expected);
+      expect(sharingLine({ ...base, mode: 'edit', state: 'inReview' })).toEqual(expected);
+      expect(sharingLine({ ...base, mode: 'edit', state: 'onlyYours' })).toEqual(expected);
     }
   });
 
@@ -78,25 +67,30 @@ describe('a suspended diver (#57)', () => {
     expect(suggestLine(kind, 'everyone', true)).toEqual({ key: 'suggest.sharing.suspended', ink: true });
     expect(suggestLine(kind, 'onlyMe', true)).toEqual({ key: 'suggest.sharing.suspended', ink: true });
   });
+});
 
-  test('a suspended diver can still save with Only me', () => {
-    expect(canSave({ name: 'Lake', choice: 'onlyMe', hasPosition: false })).toBe(true);
+describe('canSave (#162: the name alone)', () => {
+  test('an empty or blank name never saves', () => {
+    expect(canSave('')).toBe(false);
+    expect(canSave('  ')).toBe(false);
+  });
+
+  test('a name saves, whoever sees it and whether or not there is a position', () => {
+    expect(canSave('Kut')).toBe(true);
   });
 });
 
-describe('canSave', () => {
-  test('an empty or blank name never saves', () => {
-    for (const choice of ['everyone', 'onlyMe', null] as const) {
-      expect(canSave({ name: '', choice, hasPosition: true })).toBe(false);
-      expect(canSave({ name: '   ', choice, hasPosition: true })).toBe(false);
-    }
-  });
-
-  test('Everyone needs a position, Only me and a guest (no choice) the name alone', () => {
-    expect(canSave({ name: 'Lake', choice: 'everyone', hasPosition: false })).toBe(false);
-    expect(canSave({ name: 'Lake', choice: 'everyone', hasPosition: true })).toBe(true);
-    expect(canSave({ name: 'Lake', choice: 'onlyMe', hasPosition: false })).toBe(true);
-    expect(canSave({ name: 'Lake', choice: 'onlyMe', hasPosition: true })).toBe(true);
-    expect(canSave({ name: 'Lake', choice: null, hasPosition: false })).toBe(true);
+describe('asksForPosition (#162)', () => {
+  // Save asks instead of being quiet (the owner's call, replacing #54's rule): exactly when the chips
+  // say *Everyone* and the page holds no position. A guest has no chips (`null`).
+  test.each<[SharingChoice | null, boolean, boolean]>([
+    [null, false, false],
+    [null, true, false],
+    ['onlyMe', false, false],
+    ['onlyMe', true, false],
+    ['everyone', true, false],
+    ['everyone', false, true],
+  ])('sharing %s, a position %s: asks %s', (sharing, hasPosition, asks) => {
+    expect(asksForPosition(sharing, hasPosition)).toBe(asks);
   });
 });

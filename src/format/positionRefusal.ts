@@ -15,11 +15,10 @@ import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/locatio
  * one (§4.1's "derive, or tie at compile time"). A missing key is a build error; a missing sentence
  * would be a control that did nothing.
  *
- * **One control asks this question since #39**: the *New dive site / New dive centre* page's *Use
- * current position* (issue #19). The dive form's GPS row (M2l) asked it too until #39 took the
- * position off the dive, which is why this is a module of its own rather than the page's. It calls
- * `currentPosition`, the request for a pin that will be stored, so *"too rough to pin a dive site"*
- * is the true reason. (The picker's *Near me* asks a
+ * **One control asks this question since #162**: the map page's *Show where I am* (the create page's
+ * own *Use current position* went in #162, and the dive form's GPS row (M2l) before it in #39),
+ * which is why this is a module of its own rather than a page's. It calls `currentPosition`, the
+ * request for a pin that will be stored, so *"too rough to pin a dive site"* is the true reason. (The picker's *Near me* asks a
  * different question — `roughPosition`, for a list — and words its refusals for a list.)
  *
  * **That a denial says something at all is the load-bearing part** (§10's "a local save failure is

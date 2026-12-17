@@ -1751,10 +1751,10 @@ function formatCoverage(onMap: number, known: number, count: (value: number) => 
  * numbers drawn beside it.
  *
  * **A centre seldom has a position, by design** (§2.3: a centre inherits its name alone, and the
- * create page's *Use current position* is optional), so `1 of 5 centres` is that clause's ordinary
+ * create page's *Set position* is optional), so `1 of 5 centres` is that clause's ordinary
  * shape rather than its exceptional one. Sites are the same story: §5 asks a new site for a name,
- * and its position is the phone's when the diver asked for it (the dive's own pin until #39 took
- * that off the dive).
+ * and its position is the pin the diver set on the map page, when they set one (the dive's own pin
+ * until #39 took that off the dive).
  *
  * **The sites figure counts marks, so a site the diver has dived is not in it** — it is on the
  * map wearing their own badge instead (`sitesWithoutYourMark`, domain/mapSites.ts). The clause

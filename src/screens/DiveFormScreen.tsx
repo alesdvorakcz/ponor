@@ -885,7 +885,7 @@ export const FORM_GROUPS: Record<FormGroupId, FormGroupSpec> = {
   // `startsOpen` below, which is what a new group should get.
   //
   // **No GPS row since #39** (the owner's call of 2026-11-16): a dive's place is its site, and the
-  // position is set on the site — *Use current position* on its create page, the map with #30.
+  // position is set on the site — on the map page its create page opens (#30; the one way since #162).
   // M2l had put a pin here as "a property of the place"; the site is that place.
   water: {
     titleKey: 'group.waterEntry',

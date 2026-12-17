@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, Text, View, useColorScheme } from 'react-native';
+import { Keyboard, Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '../components/ActionButton';
-import { BusyRing } from '../components/BusyRing';
-import { FieldNote } from '../components/FieldNote';
-import { SHOW_ON_MAP_GLYPH } from '../components/MapCard';
+import { ConfirmSheet } from '../components/ConfirmSheet';
 import { FormPage } from '../components/FormPage';
 import { FormGroup } from '../components/FormGroup';
 import { OptionChips } from '../components/OptionChips';
@@ -28,11 +26,12 @@ import { useSuspended } from '../db/useSuspended';
 import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { toFormNumber } from '../domain/diveFormSchema';
+import { distanceKm } from '../domain/geo';
 import { type MapPoint } from '../domain/mapSites';
 import { type OwnField, type OwnFieldState } from '../domain/ownVersion';
 import { type PlaceKind } from '../domain/placePicker';
 import { SUPPORT_EMAIL } from '../domain/support';
-import { canSave, sharingLine, suggestLine, type SharingChoice } from '../domain/placeSharing';
+import { asksForPosition, canSave, sharingLine, suggestLine, type SharingChoice } from '../domain/placeSharing';
 import { placeStateOf, type PlaceState } from '../domain/placeState';
 import { ALT_NAMES_MAX, capText, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
 import { cleanAltNames } from '../domain/search';
@@ -70,7 +69,6 @@ import {
   METADATA_SEPARATOR,
   NO_FIGURE,
 } from '../format/display';
-import { positionRefusalSentence } from '../format/positionRefusal';
 import { displayNumber, displayValueFor, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { t, useT } from '../i18n';
@@ -78,15 +76,15 @@ import { backToPlace, backToPlaces } from '../navigation/leaveScreen';
 import { completePlacePick, placePickSettled, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
 import { openPositionPicker } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
-import { currentPosition } from '../platform/location';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
-/** The position card's glyph, monochrome, through `symbolName` like every other in the app. Exported
- * so `symbolName.test.tsx` can pin its Android and web names. */
-export const CURRENT_POSITION_GLYPH: PlatformSymbol = { ios: 'location', android: 'near_me' };
+/** *Set position*'s glyph (#162): the map page's pin, which is where a press goes — monochrome,
+ * through `symbolName` like every other in the app. Exported so `symbolName.test.tsx` can pin its
+ * Android and web names. */
+export const SET_POSITION_GLYPH: PlatformSymbol = { ios: 'mappin.and.ellipse', android: 'pin_drop' };
 
 /** *from this dive* while a value is still the one the dive handed the page; nothing once it is not. */
 function fromDive<T>(value: T | null, dives: T | null | undefined): string | undefined {
@@ -114,6 +112,13 @@ function textOrNull(text: string, cap: number): string | null {
 
 /** One of a site's other names, as the walk knows it. */
 const altNameField = (index: number) => `altNames.${index}`;
+
+/**
+ * How near a point handed back from the map page must be to the one it opened on to be that same
+ * point, in metres (ruling R4, final review of #162): the map reports its centre with float drift,
+ * and a diver who moved the map has moved it by far more than this.
+ */
+const UNMOVED_M = 1;
 
 /**
  * The page's text fields by name, top to bottom, for the arrows over the keys and the return key
@@ -184,13 +189,18 @@ function twinHref(id: string, token: string): Href {
  * ocean, and *from the water body* when the rule chose it (§2.3: a site inherits them, never
  * `max_depth_m`) — the entry as a set holding the dive's one way in, since a site's entry is every
  * way it offers (#31), so the diver adds the others rather than replacing it; for a centre, the
- * name alone. **The position always starts empty** — a dive has carried none of its own since #39,
- * its place being its site — and **never the phone's position unasked**: *Use current position* is
- * the one thing that asks, through `currentPosition`, the stored-pin request (100 m rule), because
- * this one is stored. *Country* is `countryFor`'s answer for the position on screen, for the diver
- * to read — and, once it has come back, the one stored: Save hands it to `addSite`/`addCenter` with
- * the point it is for, so the geocoder is asked once. Saved before it answers, the row's country is
- * theirs to derive from the row's own pin, as it always was.
+ * name alone. **The position starts empty** — a dive has carried none of its own since #39, its
+ * place being its site — **or on the map's pin**, when the page was opened from one on the picker's
+ * map (#30). **It is only ever set on the map page** (#162): with none, the page draws one card,
+ * *Set position* (*on the map, where you are or anywhere*); with one, a plain *Position* row with
+ * the coordinates, like *Country* under it; either opens the map page (`openPositionPicker`), on
+ * the pin when there is one. The page itself never asks the phone where it is: the map page does,
+ * and only when the diver presses *Show where I am* there. With the point, the map page hands back
+ * the phone's altitude when the pin was set on the phone's own position, and a site offers it under
+ * *Altitude* — never written without a tap (#31). *Country* is `countryFor`'s answer for the
+ * position on screen, for the diver to read — and, once it has come back, the one stored: Save hands
+ * it to `addSite`/`addCenter` with the point it is for, so the geocoder is asked once. Saved before
+ * it answers, the row's country is theirs to derive from the row's own pin, as it always was.
  *
  * ── What else a place says (issue #31, the canvas's round 3) ──────────────────────────────
  *
@@ -207,6 +217,20 @@ function twinHref(id: string, token: string): Href {
  * still saves what it holds.
  *
  * ── Saving, once ──────────────────────────────────────────────────────────────────────────
+ *
+ * **A shared place with no position asks first** (#162, the owner's call — it replaced #54's quiet Save
+ * and the ink line under the chips that said why, which a diver who had not scrolled to the chips never
+ * read). Save is live as soon as there is a name, and a press with *Everyone* and no position
+ * (`asksForPosition`) writes nothing, runs no near-match check and opens `ConfirmSheet`: the line on why,
+ * then *Set position* — the map page, exactly as the position's own card opens it; back on the form the point is
+ * shown and nothing is saved until Save is pressed again — and *Save for me only*: the chips turn to
+ * *Only me* and the same save runs at once with that choice handed in (`save('onlyMe')`), so it does
+ * not wait for a re-render, and on Edit of a private place that is its starting choice, so no status is
+ * restated. *Cancel*, the scrim and Android's back leave the form untouched. The sheet is modal, so
+ * `inFlight` is not taken while it is open and a closed sheet leaves the page as it was. The keyboard is
+ * put away as it opens, and the sheet stands beside the page rather than in its footer, which the
+ * keyboard moves (`FormPage`). A guest (no chips), a suspended diver (*Only me* forced, #57) and the
+ * Suggest page (no such rule) are never asked.
  *
  * A site asks §2.3's question first (`findSiteTwins`, with the other names as Save will write them —
  * #31's check runs both ways); its matches stand above the button, each worded by how it relates,
@@ -227,12 +251,10 @@ function twinHref(id: string, token: string): Href {
  * the page closes still makes its row — it is the diver's own place, and the picker underneath lists
  * it — but nothing reaches the form.
  *
- * **What is saved is what is on screen.** Save is shut while the device is still being asked for a
- * position (a fix that landed after the write would be a position the diver asked for and the row
- * never got), and every field, chip and *+ Add a name* are held still from Save until the question
- * or the failure hands them back, so nothing typed meanwhile is left out of the row. A new position,
- * or an other name changed, forgets a standing question, as a new name does: the question was asked
- * about the old one.
+ * **What is saved is what is on screen.** Every field, chip and *+ Add a name*, and the way to the
+ * map page, are held still from Save until the question or the failure hands them back, so nothing
+ * typed or placed meanwhile is left out of the row. A new position, or an other name changed,
+ * forgets a standing question, as a new name does: the question was asked about the old one.
  * A blank row is saved as `null`; a site depth is typed in the diver's units and stored in metres;
  * a wreck's name and year are saved only while *Wreck* is a type (and kept on the page should it
  * be chosen again); other names are saved clean (`cleanAltNames`).
@@ -340,17 +362,15 @@ function PlaceForm({
   // Held to the field's cap (#59): the picker's search takes any length, and `maxLength` cuts no
   // value it is handed, only what is typed.
   const [name, setName] = useState(() => capText(place?.name ?? firstParam(params.name) ?? '', ONE_LINE_CAP));
-  // Empty until the diver asks: a dive hands no position over since #39. Opened from a pin on the
-  // picker's map (#30), it starts on that point — one the diver chose, never the phone's unasked.
+  // Empty until the diver sets one on the map page: a dive hands no position over since #39. Opened
+  // from a pin on the picker's map (#30), it starts on that point — one the diver chose, never the
+  // phone's unasked.
   const [openedAt] = useState(() =>
     place?.latitude != null && place.longitude != null
       ? { latitude: place.latitude, longitude: place.longitude }
       : pointFromParams(firstParam(params.latitude), firstParam(params.longitude)),
   );
   const [position, setPosition] = useState<MapPoint | null>(openedAt);
-  // **Which way the position came** (#30): the phone's fix (*Use current position*) or a point on
-  // the map (*Choose on map*, or a pin on the picker's map) — the row that set it shows it.
-  const [positionSource, setPositionSource] = useState<'device' | 'map' | null>(openedAt === null ? null : 'map');
   // **The water body sets the salinity** (#53), here as on the dive form: the dive's own pair
   // when it handed one over, salt for the ocean, and otherwise fresh *from the water body*.
   const handed: InheritedValues = { waterBody: dive?.waterBody ?? null, salinity: dive?.salinity ?? null };
@@ -378,9 +398,10 @@ function PlaceForm({
     siteRow?.altitudeM == null ? '' : String(displayNumber('altitude', siteRow.altitudeM, units)),
   );
   const [altitude, setAltitude] = useState(seededAltitude);
-  // The last fix's altitude in metres, offered under the row until tapped — never written into it
-  // unasked (the owner's call: a diver often logs a dive somewhere else than the site). Null for a
-  // fix that carried none (always on Android), and before any press.
+  // The phone's altitude in metres, as the map page handed it back with the point (#162), offered
+  // under the row until tapped — never written into it unasked (the owner's call: a diver often logs
+  // a dive somewhere else than the site). Null for a point that came back without one — a pin away
+  // from the phone, or a fix that carried none (always on Android) — and before any.
   const [altitudeOffer, setAltitudeOffer] = useState<number | null>(null);
   const [wreckName, setWreckName] = useState(siteRow?.wreckName ?? '');
   const [wreckYear, setWreckYear] = useState(siteRow?.wreckSunkYear == null ? '' : String(siteRow.wreckSunkYear));
@@ -412,9 +433,9 @@ function PlaceForm({
     contact: [website, phone, email, openingHours].some((text) => text !== ''),
     services: services.length > 0 || agencies.length > 0,
   }));
-  const [locating, setLocating] = useState(false);
-  const [positionNote, setPositionNote] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Save's question about a shared place with no position (#162): the sheet is open.
+  const [askOpen, setAskOpen] = useState(false);
   // §2.3's near-matches once the check has found some; their presence is also "the diver has been
   // asked", which is what makes the next press mean *anyway*.
   const [matches, setMatches] = useState<readonly SiteTwin[]>([]);
@@ -429,15 +450,14 @@ function PlaceForm({
   // Which press of Save counts, and whether it has got as far as the row.
   const attempt = useRef(0);
   const writing = useRef(false);
-  const asking = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
     };
   }, []);
-  // A match's page and placing (*Choose on map*) are the ways off that come back: `‹ Back` or
-  // *Use this position* there returns to this page as it was.
+  // A match's page and the map page are the ways off that come back: `‹ Back` or *Use this position*
+  // there returns to this page as it was.
   useFocusEffect(
     useCallback(() => {
       leaving.current = false;
@@ -630,54 +650,44 @@ function PlaceForm({
     setFailed(false);
   };
 
-  const locate = async () => {
-    if (asking.current || inFlight.current || leaving.current) return;
-    asking.current = true;
-    setLocating(true);
-    setPositionNote(null);
-    const outcome = await currentPosition();
-    asking.current = false;
-    if (!alive.current) return;
-    setLocating(false);
-    if (outcome.found) {
-      setPosition({ latitude: outcome.latitude, longitude: outcome.longitude });
-      setPositionSource('device');
-      // The fix's altitude is offered, never written: the field keeps whatever it held until the
-      // offer is tapped. Each fix replaces the offer — one with no altitude takes it away, since the
-      // old height was about the old position — and the group opens so an offer is never out of sight.
-      if (kind === 'site') {
-        setAltitudeOffer(outcome.altitude ?? null);
-        if (outcome.altitude !== undefined) setOpened((current) => ({ ...current, site: true }));
-      }
-      // A standing question was asked around the old position (`similar_sites` is narrowed by it).
-      setMatches([]);
-    } else {
-      setPositionNote(positionRefusalSentence(outcome.reason));
-    }
-  };
-
   /**
-   * **Choose on map** (#30): the placing screen, opened on the page's own pin when it holds one and
-   * named for the place. Its point replaces the position as a fix would, except that a point on a
-   * map has no altitude — so the offer, which was about the old position, goes — and a standing
-   * near-match question goes too (`similar_sites` was asked around the old point).
+   * **The map page** (#30; since #162 the one way to set the position): opened on the page's own pin
+   * when it holds one, and named for the place. Its point replaces the position, and a standing
+   * near-match question goes (`similar_sites` was asked around the old point). With the point it hands
+   * back the phone's altitude, only when the pin was set on the phone's own position: for a site that is
+   * offered under *Altitude*, never written, and *The site* opens so the offer is in sight. A point
+   * moved without one takes an old offer away, since that height was about the old position; the very
+   * point the map opened on, handed back unmoved, keeps it, since it was about that point (#162's
+   * ruling R4). A centre has no altitude, so it is never offered one.
    */
   const chooseOnMap = () => {
-    if (asking.current || inFlight.current || leaving.current) return;
-    // Claimed like any way off the page, so a double tap opens one placing screen, not two; the
-    // focus effect above releases it when placing hands back or is left.
+    if (inFlight.current || leaving.current) return;
+    // Claimed like any way off the page, so a double tap opens one map page, not two; the focus
+    // effect above releases it when the map page hands back or is left.
     leaving.current = true;
+    // The page cannot change under the map page, so this is the position when a point comes back.
+    const start = position;
     openPositionPicker({
       kind,
       name: name.trim(),
-      start: position,
-      onPlace: (point) => {
+      start,
+      onPlace: (point, altitude) => {
         if (!alive.current) return;
-        setPosition(point);
-        setPositionSource('map');
-        setAltitudeOffer(null);
-        setMatches([]);
-        setPositionNote(null);
+        // The map reports its centre with float drift, so the point it opened on comes back a hair
+        // off: within a metre is the same point (final review of #162).
+        const unmoved = start !== null && distanceKm(point, start) * 1000 < UNMOVED_M;
+        // Unmoved, the page's own point stands: nothing about it is replaced, so the country
+        // geocoded for it, the offer about it and a standing near-match question all stand.
+        if (!unmoved) setPosition(point);
+        if (kind === 'site') {
+          if (altitude !== undefined) {
+            setAltitudeOffer(altitude);
+            setOpened((current) => ({ ...current, site: true }));
+          } else if (!unmoved) {
+            setAltitudeOffer(null);
+          }
+        }
+        if (!unmoved) setMatches([]);
       },
     });
   };
@@ -804,12 +814,23 @@ function PlaceForm({
     });
   };
 
-  const save = async () => {
-    // Not while the device is still answering *Use current position*: the row would be written
-    // without the position the diver asked for, and the fix would land on a page already closing.
-    // Nor while the session is still resolving: a signed-in diver would have no chips yet, and the
+  /**
+   * `shareAs` is who sees the place: the chips' choice, or the one *Save for me only* hands in (#162),
+   * which turns the chips too but cannot wait for the re-render that would show it here.
+   */
+  const save = async (shareAs: SharingChoice | null = sharing) => {
+    // Not while the session is still resolving: a signed-in diver would have no chips yet, and the
     // place would be written *Only me* without their choosing it (PR #127's review).
-    if (!resolved || leaving.current || inFlight.current || asking.current || !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null })) return;
+    if (!resolved || leaving.current || inFlight.current || !canSave(trimmed)) return;
+    // A shared place with no position asks first (#162): nothing written, nothing checked, and Save
+    // not taken — the sheet is modal, and closing it leaves the page as it was. The keyboard goes
+    // first: on iOS its window stands above a Modal, so the acts and *Cancel* could sit under the keys
+    // (`keyboardShouldPersistTaps` lets Save be pressed with it up).
+    if (asksForPosition(shareAs, position !== null)) {
+      Keyboard.dismiss();
+      setAskOpen(true);
+      return;
+    }
     inFlight.current = true;
     const mine = ++attempt.current;
     /** Closed, left or taken back while the press was waiting: nothing is written. */
@@ -843,10 +864,10 @@ function PlaceForm({
     }
 
     // *Everyone* goes up to be checked (a trusted diver's answers `active`); anything else stays private.
-    const placeStatus = sharing === 'everyone' ? 'pending' : 'private';
+    const placeStatus = shareAs === 'everyone' ? 'pending' : 'private';
     // Edit restates the status only when the chips moved — the server's decision (`active`,
     // `pending`) is not the phone's to restate — and a guest has no chips, so never.
-    const editSharing = sharing === null || sharing === startingChoice ? null : placeStatus;
+    const editSharing = shareAs === null || shareAs === startingChoice ? null : placeStatus;
     let id: string;
     writing.current = true;
     try {
@@ -885,10 +906,10 @@ function PlaceForm({
     leave(() => router.push(twinHref(match.id, token)));
   };
 
-  const unavailable =
-    !resolved || (suggesting ? nothingToSave : !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null }));
-  const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, hasPosition: position !== null, suspended });
-  // The chips at the foot: the create page's *Who sees it*, or the Suggest page's *Who sees your
+  // Live as soon as there is a name (#162): a shared place with no position asks on the press instead.
+  const unavailable = !resolved || (suggesting ? nothingToSave : !canSave(trimmed));
+  const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, suspended });
+  // The chips at the end of the form: the create page's *Who sees it*, or the Suggest page's *Who sees your
   // changes* for a signed-in diver (#55) — one look, each with its own label and line.
   const suggestNote = suggestLine(kind, choice, suspended);
   const chips =
@@ -905,7 +926,33 @@ function PlaceForm({
         ? t('newPlace.saveAnyway')
         : t(kind === 'site' ? 'newPlace.saveSite' : 'newPlace.saveCenter');
 
-  return (
+  /**
+   * Save's question when a shared place has no position (#162). It stands beside the page, never in
+   * its footer: `FormPage` draws the footer inside the scroll while the keyboard is up and below it
+   * while it is down, so anything the footer holds is mounted again when the keyboard comes or goes —
+   * an open sheet would close and be presented a second time. The Suggest page never asks it.
+   */
+  const question = suggesting ? null : (
+    <ConfirmSheet
+      scheme={scheme}
+      visible={askOpen}
+      line={t(`newPlace.askPosition.${kind}`)}
+      actions={[
+        { key: 'setPosition', label: t('newPlace.setPosition'), onAction: chooseOnMap },
+        {
+          key: 'saveForMeOnly',
+          label: t('newPlace.saveForMeOnly'),
+          onAction: () => {
+            setPicked('onlyMe');
+            void save('onlyMe');
+          },
+        },
+      ]}
+      onClose={() => setAskOpen(false)}
+    />
+  );
+
+  const page = (
     <FormPage
       scheme={scheme}
       top={
@@ -958,24 +1005,8 @@ function PlaceForm({
       }
       footer={
         <>
-          {chips !== null && (
-            <View style={styles.newPlaceSharing}>
-              <OptionChips
-                label={chips.label}
-                value={choice}
-                options={SHARING_CHOICES}
-                displayLabel={(option) => t(option === 'everyone' ? 'newPlace.everyone' : 'newPlace.onlyMe')}
-                // Pressing the chosen chip clears it; there is no cleared state here, so it stays.
-                onChange={(chosen) => chosen !== '' && setPicked(chosen)}
-                scheme={scheme}
-                disabled={saving}
-                quietOptions={suspended ? QUIET_WHEN_SUSPENDED : undefined}
-              />
-              <Text style={chips.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{chips.line}</Text>
-            </View>
-          )}
           {suggesting && nothingToSave && (
-            <View style={styles.newPlaceNote}>
+            <View style={styles.newPlaceFooterNote}>
               <Text style={styles.newPlaceNoteText}>{t(everyone ? 'suggest.nothing' : 'suggest.nothingMine')}</Text>
             </View>
           )}
@@ -985,8 +1016,6 @@ function PlaceForm({
             onPress={() => void (suggesting ? send() : save())}
             // The server is asked whether the site is there already, for up to four seconds (#153).
             running={saving}
-            // Shut while the phone finds the position (`save` says why), so it says so.
-            busy={locating}
             unavailable={unavailable}
           />
         </>
@@ -1073,31 +1102,15 @@ function PlaceForm({
           maxLength={DESCRIPTION_CAP}
         />
         <WasLine message={was('description', wasText(place?.description))} styles={styles} />
-        <View style={styles.newPlaceSectionHeader}>
-          <Text style={styles.newPlaceSectionTitle}>{t('newPlace.position')}</Text>
-        </View>
-        <PositionCard
-          styles={styles}
-          scheme={scheme}
-          deviceMeta={
-            locating
-              ? t('form.locating')
-              : position === null || positionSource !== 'device'
-                ? t('newPlace.asksThePhone')
-                : (formatCoordinates(position.latitude, position.longitude) ?? NO_FIGURE)
-          }
-          pinned={positionSource === 'map'}
-          mapMeta={
-            position === null || positionSource !== 'map'
-              ? t('newPlace.dropAPin')
-              : (formatCoordinates(position.latitude, position.longitude) ?? NO_FIGURE)
-          }
-          locating={locating}
-          shut={locating || saving}
-          onLocate={() => void locate()}
-          onChooseOnMap={chooseOnMap}
-        />
-        <FieldNote message={positionNote ?? undefined} scheme={scheme} />
+        {/* The position (#162): one row, and the map page the one way to it. With none, a card that says
+            where a press goes; with one, a plain form row like *Country* under it — the coordinates and
+            the › together at its end, the whole row one press — opening the map on the pin. Shut while a
+            save is out: what is saved is what is on screen. */}
+        {position === null ? (
+          <SetPositionCard styles={styles} scheme={scheme} shut={saving} onPress={chooseOnMap} />
+        ) : (
+          <PositionField styles={styles} scheme={scheme} position={position} shut={saving} onPress={chooseOnMap} />
+        )}
         <WasLine
           message={
             place !== null && 'latitude' in changed
@@ -1216,7 +1229,7 @@ function PlaceForm({
                 editable={!saving}
               />
               <WasLine message={was('max_depth_m', formatDepth(siteRow?.maxDepthM ?? null, units))} styles={styles} />
-              {/* A height above sea level, never a depth: typed, or taken from the fix's offer below,
+              {/* A height above sea level, never a depth: typed, or taken from the GPS offer below,
                   in the diver's units, below sea level allowed (so the minus is on the keypad). */}
               <WalkField
                 name="altitude"
@@ -1230,8 +1243,9 @@ function PlaceForm({
                 editable={!saving}
               />
               <WasLine message={was('altitude_m', formatAltitude(siteRow?.altitudeM ?? null, units))} styles={styles} />
-              {/* The GPS altitude, offered rather than written (#31, round 4): + Add a name's quiet
-                  pill at the row's trailing end, a button labelled by its own words. */}
+              {/* The GPS altitude the map page handed back (#162), offered rather than written (#31,
+                  round 4): + Add a name's quiet pill at the row's trailing end, a button labelled by
+                  its own words. */}
               {offering && offerLabel !== null && (
                 <View style={styles.newPlaceAltitudeOffers}>
                   <Pressable
@@ -1401,7 +1415,33 @@ function PlaceForm({
             </FormGroup>
           </>
         )}
+        {/* The last thing the form asks (#162): in the flow, on the form's own column, so Save below
+            stays the one thing in the footer. */}
+        {chips !== null && (
+          <>
+            <OptionChips
+              label={chips.label}
+              value={choice}
+              options={SHARING_CHOICES}
+              displayLabel={(option) => t(option === 'everyone' ? 'newPlace.everyone' : 'newPlace.onlyMe')}
+              // Pressing the chosen chip clears it; there is no cleared state here, so it stays.
+              onChange={(chosen) => chosen !== '' && setPicked(chosen)}
+              scheme={scheme}
+              disabled={saving}
+              quietOptions={suspended ? QUIET_WHEN_SUSPENDED : undefined}
+            />
+            <View style={styles.newPlaceSharingLine}>
+              <Text style={chips.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{chips.line}</Text>
+            </View>
+          </>
+        )}
     </FormPage>
+  );
+  return (
+    <>
+      {page}
+      {question}
+    </>
   );
 }
 
@@ -1418,118 +1458,88 @@ const QUIET_WHEN_SUSPENDED: readonly SharingChoice[] = ['everyone'];
 const NO_OWN_STATES: ReadonlyMap<OwnField, OwnFieldState> = new Map();
 
 /**
- * *Use current position* — drawn as the *Show on map* card (`MapCard`, on the dive detail, site and
- * centre pages) is, one `placeCard` style, and pressed to ask the device where it is. Under the
- * words: what a press does, *Locating…* while it asks (the ring turns in the glyph's place then,
- * #153), or the coordinates once the page holds a position, whoever's it is.
+ * *Set position* while the page holds no position (#162): one row in the position card's frame — the
+ * map page's pin, the words, under them where it is done, and the › that says a press opens a page
+ * (#5). On the card's `surface`, so it fills `border` while held.
  */
-function PositionCard({
+function SetPositionCard({
   styles,
   scheme,
-  deviceMeta,
-  pinned,
-  mapMeta,
-  locating,
   shut,
-  onLocate,
-  onChooseOnMap,
+  onPress,
 }: {
   styles: Styles;
   scheme: ColorScheme;
-  deviceMeta: string;
-  /** Whether the position on the page was set on a map — the second row then names it. */
-  pinned: boolean;
-  mapMeta: string;
-  /** The phone is finding the diver, for up to 20 seconds: the first row turns the ring. */
-  locating: boolean;
-  /** Neither row takes a press: the phone is asked, or the page is saving. */
   shut: boolean;
-  onLocate: () => void;
-  /** *Choose on map* (#30), in the browser too since its map is a real one (#26). */
-  onChooseOnMap: () => void;
+  onPress: () => void;
 }) {
-  const mapTitle = t(pinned ? 'newPlace.pinnedOnMap' : 'newPlace.chooseOnMap');
+  const title = t('newPlace.setPosition');
+  const hint = t('newPlace.setPositionHint');
   return (
     <View style={styles.newPlacePositionCard}>
-      {/* An act on the spot: it asks the device, so it carries no mark (#5). */}
-      <PositionRow
-        styles={styles}
-        scheme={scheme}
-        glyph={CURRENT_POSITION_GLYPH}
-        title={t('newPlace.useCurrentPosition')}
-        meta={deviceMeta}
-        running={locating}
-        shut={shut}
-        onPress={onLocate}
-      />
-      <View style={styles.newPlacePositionDivider} />
-      {/* It opens the placing page, so it ends in › (#5), pinned or not. */}
-      <PositionRow
-        styles={styles}
-        scheme={scheme}
-        glyph={SHOW_ON_MAP_GLYPH}
-        title={mapTitle}
-        meta={mapMeta}
-        running={false}
-        shut={shut}
-        onPress={onChooseOnMap}
-        mark="page"
-      />
+      <Pressable
+        style={pressedStyle(styles, 'card', styles.newPlacePositionRow)}
+        onPress={onPress}
+        disabled={shut}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityHint={hint}
+        accessibilityState={{ disabled: shut }}
+      >
+        <SymbolView name={symbolName(SET_POSITION_GLYPH)} size={20} tintColor={styles.newPlaceGlyph.color} />
+        <View style={styles.newPlacePositionText}>
+          <Text style={styles.newPlacePositionTitle}>{title}</Text>
+          <Text style={styles.newPlacePositionMeta}>{hint}</Text>
+        </View>
+        <View style={styles.rowMarkAfterGap}>
+          <RowMark kind="page" scheme={scheme} />
+        </View>
+      </Pressable>
     </View>
   );
 }
 
-/** One way to set the position: its glyph, what it does, and under that what it holds or asks —
- * then, when a press goes somewhere, the mark that says where (#5). On the card's `surface`, so it
- * fills `border` while held. */
-function PositionRow({
+/**
+ * *Position* once the page holds one (#162): a plain form row like *Country* under it — the label, then
+ * the coordinates in mono and the › travelling together at the row's end. The whole row is one press,
+ * heard as *Position, 43.06160, 16.18530*, and opens the map page on the pin. On `bg`, so it fills
+ * `surface` while held.
+ */
+function PositionField({
   styles,
   scheme,
-  glyph,
-  title,
-  meta,
-  running,
+  position,
   shut,
   onPress,
-  mark,
 }: {
   styles: Styles;
   scheme: ColorScheme;
-  glyph: PlatformSymbol;
-  title: string;
-  meta: string;
-  /** This row's own act is on its way: the ring stands in for the glyph (#153). */
-  running: boolean;
+  position: MapPoint;
   shut: boolean;
   onPress: () => void;
-  mark?: 'page' | 'out';
 }) {
+  const label = t('newPlace.position');
+  const coordinates = formatCoordinates(position.latitude, position.longitude) ?? NO_FIGURE;
   return (
     <Pressable
-      style={pressedStyle(styles, 'card', styles.newPlacePositionRow)}
+      style={pressedStyle(styles, 'row', styles.formField)}
       onPress={onPress}
       disabled={shut}
       accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityHint={meta}
-      accessibilityState={{ disabled: shut, busy: running }}
+      accessibilityLabel={`${label}, ${coordinates}`}
+      accessibilityState={{ disabled: shut }}
     >
-      {running ? (
-        <View style={styles.newPlacePositionRing}>
-          <BusyRing size={18} />
+      <View style={styles.formFieldRow}>
+        <Text style={styles.formFieldLabel}>{label}</Text>
+        <View style={styles.newPlacePositionValue}>
+          {/* Giving way to the › at a large text size, wrapped rather than cut (`newPlacePositionCoords`). */}
+          <Text style={styles.newPlacePositionCoords}>{coordinates}</Text>
+          {/* 10 after the figures, not 22: the group's own gap taken back (#5). */}
+          <View style={styles.rowMarkAfterGap}>
+            <RowMark kind="page" scheme={scheme} />
+          </View>
         </View>
-      ) : (
-        <SymbolView name={symbolName(glyph)} size={20} tintColor={styles.newPlaceGlyph.color} />
-      )}
-      <View style={styles.newPlacePositionText}>
-        <Text style={styles.newPlacePositionTitle}>{title}</Text>
-        <Text style={styles.newPlacePositionMeta}>{meta}</Text>
       </View>
-      {mark !== undefined && (
-        <View style={styles.rowMarkAfterGap}>
-          <RowMark kind={mark} scheme={scheme} />
-        </View>
-      )}
     </Pressable>
   );
 }

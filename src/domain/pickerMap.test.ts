@@ -1,7 +1,9 @@
 import {
+  ON_YOUR_POSITION_M,
   PLACING_MAX_DELTA,
   WORLD_REGION,
   movedFrom,
+  onYourPosition,
   pickerMapOpening,
   preciseEnough,
   refusedRegion,
@@ -74,5 +76,25 @@ describe('refusedRegion', () => {
 
   it('falls back to the whole world when the phone holds no place', () => {
     expect(refusedRegion([])).toEqual(WORLD_REGION);
+  });
+});
+
+describe('onYourPosition', () => {
+  const fix = at(43.08416, 16.26286);
+
+  it('is true on the very same point', () => {
+    expect(onYourPosition(fix, fix)).toBe(true);
+  });
+
+  it('is true a little under 50 m away (+0.00044 degrees of latitude, about 49 m)', () => {
+    expect(onYourPosition(at(fix.latitude + 0.00044, fix.longitude), fix)).toBe(true);
+  });
+
+  it('is false past 50 m (+0.0005 degrees of latitude, about 56 m)', () => {
+    expect(onYourPosition(at(fix.latitude + 0.0005, fix.longitude), fix)).toBe(false);
+  });
+
+  it('names its radius', () => {
+    expect(ON_YOUR_POSITION_M).toBe(50);
   });
 });

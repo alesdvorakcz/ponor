@@ -7,6 +7,7 @@ import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { BusyRing } from './BusyRing';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
 /** One glyph in the capsule. */
@@ -53,6 +54,15 @@ export interface CapsuleAction {
    * what draws when this is absent.
    */
   glyph?: (on: boolean) => ReactNode;
+  /**
+   * **The glyph's act is on its way** (#153's ring, first used by #162's *Show where I am*).
+   * While true, `BusyRing` (18, in the capsule's own scheme) stands in the glyph's place inside
+   * the same 48 dp box, the button reports `accessibilityState.busy`, and a press does nothing,
+   * so a second tap cannot start the act twice. Absent — every glyph before this key — draws and
+   * reports exactly as it did: `busy` is `undefined` then, not `false`, for the reason the
+   * `accessibilityState` below gives for `selected`.
+   */
+  running?: boolean;
   onPress: () => void;
 }
 
@@ -116,7 +126,10 @@ export function ActionCapsule({ scheme, actions }: ActionCapsuleProps) {
       {index > 0 && <View style={styles.capsuleDivider} />}
       <Pressable
         style={pressedStyle(styles, 'dim', styles.capsuleGlyph)}
-        onPress={action.onPress}
+        onPress={action.running === true ? undefined : action.onPress}
+        // A running glyph is not an enabled button: it neither dims on press nor reads as one.
+        // `busy` stays in the state below.
+        disabled={action.running === true}
         accessibilityRole="button"
         accessibilityLabel={action.label}
         // **A trigger reports no selectedness, and it needs no branch to do it.** A
@@ -126,7 +139,7 @@ export function ActionCapsule({ scheme, actions }: ActionCapsuleProps) {
         // and nothing could ever have caught the difference. §10 declines a guard nothing could
         // catch failing, so this is one line rather than two — and an absent `selected` is what
         // makes a trigger a trigger to a screen reader, not a switch that is off.
-        accessibilityState={{ selected: action.selected }}
+        accessibilityState={{ selected: action.selected, busy: action.running }}
       >
         {/* The pill that carries §0.6's chosen-thing ink. Always rendered, so a switch and a
             trigger have the same tree and the same 48 dp box, and only the fill differs. */}
@@ -135,7 +148,9 @@ export function ActionCapsule({ scheme, actions }: ActionCapsuleProps) {
               — see that module for why `web` is derived from `android` and why nothing about
               the iOS render changes. Inverted ink inside an inverted pill, exactly as a
               selected option chip's label is (`selectedInk`, theme/styles.ts). */}
-          {action.glyph !== undefined ? (
+          {action.running === true ? (
+            <BusyRing size={18} scheme={scheme} onAction={action.selected === true} />
+          ) : action.glyph !== undefined ? (
             action.glyph(action.selected === true)
           ) : (
             <SymbolView

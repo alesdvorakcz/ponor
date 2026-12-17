@@ -129,11 +129,12 @@ export const COARSEST_USABLE_ALTITUDE_ACCURACY_M = 50;
 /**
  * **The one owner of "ask the device where this place is."**
  *
- * The *New dive site* / *New dive centre* page's *Use current position* (issue #19), and until #39
- * the dive form's *Use my location* row too, which wrote a dive's own `latitude`/`longitude` — a
- * pair `dives` no longer has, since a dive's place is its site. Nothing in the app types a
- * coordinate (§2.2, §10 — "no one will ever type it manually"); a stored position comes from here,
- * and with #30 from a map.
+ * The map page's *Show where I am* (`PlacePositionScreen`, #162), opened from the *New dive site* /
+ * *New dive centre* page — whose own *Use current position* asked here from issue #19 until #162 made
+ * the map page the one way to a position — and until #39 the dive form's *Use my location* row too,
+ * which wrote a dive's own `latitude`/`longitude`, a pair `dives` no longer has, since a dive's place
+ * is its site. Nothing in the app types a coordinate (§2.2, §10 — "no one will ever type it
+ * manually"); a stored position is a pin on the map page, which this fix takes the map to.
  *
  * **It never throws and never rejects.** Every path returns a `PositionOutcome`, because the
  * caller is a control on a page that saves and §1 binds it: a diver must be able to save the

@@ -44,9 +44,23 @@ it('delivers a position once and goes back once', () => {
   completePositionPick(token, AT);
   completePositionPick(token, AT);
   expect(asked.onPlace).toHaveBeenCalledTimes(1);
-  expect(asked.onPlace).toHaveBeenCalledWith(AT);
+  expect(asked.onPlace).toHaveBeenCalledWith(AT, undefined);
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(positionPickRequest(token)).toBeNull();
+});
+
+it('hands the altitude to the page with the point', () => {
+  const asked = request();
+  openPositionPicker(asked);
+  completePositionPick(pushedToken(), AT, 312);
+  expect(asked.onPlace).toHaveBeenCalledWith(AT, 312);
+});
+
+it('hands no altitude when none was given', () => {
+  const asked = request();
+  openPositionPicker(asked);
+  completePositionPick(pushedToken(), AT);
+  expect(asked.onPlace).toHaveBeenCalledWith(AT, undefined);
 });
 
 it('ignores a settled token', () => {

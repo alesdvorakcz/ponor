@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { ActionCapsule, type CapsuleAction } from './ActionCapsule';
+import { BusyRing } from './BusyRing';
 
 // Same adaptation every other component test in this repo notes (SearchCapsule.test.tsx,
 // DayStrip.test.tsx): `render` wraps its own `act()` and is async; `root` is a
@@ -38,6 +39,13 @@ jest.mock('expo-glass-effect', () => ({
   ...jest.requireActual('expo-glass-effect'),
   isLiquidGlassAvailable: jest.fn(),
 }));
+// The real ring, wrapped so a test can read the props it was handed: its arc is an SVG node the
+// test renderer does not expose, so `onAction` (the ring for an inverted fill) is read off the call.
+jest.mock('./BusyRing', () => {
+  const actual = jest.requireActual('./BusyRing');
+  return { ...actual, BusyRing: jest.fn(actual.BusyRing) };
+});
+const mockBusyRing = BusyRing as unknown as jest.Mock;
 const mockIsLiquidGlassAvailable = isLiquidGlassAvailable as jest.Mock;
 
 afterEach(() => {
@@ -279,3 +287,58 @@ function textOf(node: { queryAll: (p: (n: { type: unknown }) => boolean) => { ch
     .filter((c): c is string => typeof c === 'string')
     .join('');
 }
+
+// #162: a glyph whose act is on its way turns #153's ring in its own place.
+describe('a running action', () => {
+  const where: CapsuleAction = {
+    key: 'me',
+    symbol: { ios: 'location', android: 'my_location' },
+    label: 'Show where I am',
+    onPress: () => {},
+  };
+
+  it('shows the ring in the glyph’s place and says it is busy', async () => {
+    mockIsLiquidGlassAvailable.mockReturnValue(false);
+    const t = await render(<ActionCapsule scheme="dark" actions={[{ ...where, running: true }]} />);
+    expect(t.root?.queryAll((n) => n.props?.testID === 'busy-ring')).toHaveLength(1);
+    expect(findSymbols(t)).toHaveLength(0);
+    expect(findButton(t, 'Show where I am').props.accessibilityState).toMatchObject({ busy: true });
+  });
+
+  it('takes no press', async () => {
+    mockIsLiquidGlassAvailable.mockReturnValue(false);
+    const onPress = jest.fn();
+    const t = await render(<ActionCapsule scheme="dark" actions={[{ ...where, running: true, onPress }]} />);
+    await fireEvent.press(findButton(t, 'Show where I am'));
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('draws as before when it is not running: its symbol, no ring, no busy state', async () => {
+    mockIsLiquidGlassAvailable.mockReturnValue(false);
+    const onPress = jest.fn();
+    const t = await render(<ActionCapsule scheme="dark" actions={[{ ...where, onPress }]} />);
+    expect(t.root?.queryAll((n) => n.props?.testID === 'busy-ring')).toHaveLength(0);
+    expect(findSymbols(t)).toHaveLength(1);
+    expect(findButton(t, 'Show where I am').props.accessibilityState.busy).toBeUndefined();
+    await fireEvent.press(findButton(t, 'Show where I am'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('a running action that is also selected draws its ring for the inverted fill', async () => {
+    mockIsLiquidGlassAvailable.mockReturnValue(false);
+    mockBusyRing.mockClear();
+    await render(<ActionCapsule scheme="dark" actions={[{ ...where, running: true, selected: true }]} />);
+    expect(mockBusyRing.mock.calls[0]?.[0]).toMatchObject({ size: 18, onAction: true });
+    mockBusyRing.mockClear();
+    await render(<ActionCapsule scheme="dark" actions={[{ ...where, running: true }]} />);
+    expect(mockBusyRing.mock.calls[0]?.[0]).toMatchObject({ size: 18, onAction: false });
+  });
+
+  it('a running drawn glyph shows the ring in its place', async () => {
+    mockIsLiquidGlassAvailable.mockReturnValue(false);
+    const glyph = jest.fn(() => <Text>drawn</Text>);
+    const t = await render(<ActionCapsule scheme="dark" actions={[{ ...where, glyph, running: true }]} />);
+    expect(t.root?.queryAll((n) => n.props?.testID === 'busy-ring')).toHaveLength(1);
+    expect(glyph).not.toHaveBeenCalled();
+  });
+});

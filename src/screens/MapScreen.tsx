@@ -882,7 +882,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         // §2.3 is why: *"a centre inherits its name alone — the form's pin is where the diver
         // entered the water, so writing it to a centre files a dive site as the shop's address"*.
         // So a centre has a position only when someone gave it one — a catalogue that surveyed it,
-        // or a diver pressing *Use current position* on the create page — and the honest answer is
+        // or a diver setting one on the map page from the create page — and the honest answer is
         // to send the diver to the list, where a centre with no position is still a row.
         // This one used to compose `formatCenterCount`'s phrase into the sentence, which is
         // the exact shape Czech breaks — so the sentence declines the noun itself, in both
@@ -1151,9 +1151,10 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
  * **The seam this task deliberately did not build** (§2.3: *"a GPS pin can be set from the map
  * or 'use my location'"*), recorded here rather than left as a gap someone rediscovers.
  *
- * Half of that sentence exists — the create page's *Use current position* (issue #19; M2l's *use
- * my location* row on the dive form until #39 took the position off the dive) — and the other
- * half is setting a pin **from** the map, which is #30's *Choose on map*.
+ * Both halves of that sentence exist, on one page since #162: the map page the create page opens
+ * (#30's, *Choose on map* until #162) sets a pin **from** the map, and its *Show where I am* is the
+ * *use my location* half (the create page's *Use current position* from issue #19 until #162; M2l's
+ * row on the dive form until #39 took the position off the dive).
  * The shape it wants is a `MapView` `onPress`, whose event carries the tapped `coordinate`, and
  * the honest place for it is the site-creation flow rather than this screen: a tap on THIS map
  * has a meaning already (it picks a mark, or off the marks it closes the sheet, #158), and a map that

@@ -7,8 +7,8 @@ import type { PlaceKind } from '../domain/placePicker';
 /**
  * **Handing a position back to the create page** (issue #30) — `navigation/placePick.ts`'s shape
  * for the second screen in the app that returns a value: the placing screen (`/pick/position`),
- * pushed by *Choose on map* on *New dive site* / *New dive centre*, hands the point under its pin
- * back to the page that pushed it.
+ * pushed by the position's *Set position* card or *Position* row on *New dive site* / *New dive
+ * centre* (*Choose on map* until #162), hands the point under its pin back to the page that pushed it.
  *
  * Everything that file says about why a registry (a callback cannot travel in a URL), why module
  * state (it outlives a few seconds, and a reload loses it harmlessly), and why completing is
@@ -23,7 +23,9 @@ export interface PositionPickRequest {
   kind: PlaceKind;
   name: string;
   start: MapPoint | null;
-  onPlace: (point: MapPoint) => void;
+  /** `altitude` is the phone's fix's (`PositionOutcome.altitude`: iOS only, vouched for), handed
+   * back only when the pin was placed on the phone's own position (#162, #31's offer). */
+  onPlace: (point: MapPoint, altitude?: number) => void;
 }
 
 const requests = new Map<string, PositionPickRequest>();
@@ -41,14 +43,15 @@ export function positionPickRequest(token: string): PositionPickRequest | null {
   return requests.get(token) ?? null;
 }
 
-/** Delivers the point once, settles the token, and goes back to the page. */
-export function completePositionPick(token: string, point: MapPoint): void {
+/** Delivers the point once, with the altitude when the pin was on the phone's own position (#162),
+ * settles the token, and goes back to the page. */
+export function completePositionPick(token: string, point: MapPoint, altitude?: number): void {
   if (settled.has(token)) return;
   const request = requests.get(token);
   requests.delete(token);
   settled.add(token);
   try {
-    request?.onPlace(point);
+    request?.onPlace(point, altitude);
   } finally {
     router.back();
   }

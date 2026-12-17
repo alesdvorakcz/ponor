@@ -112,8 +112,7 @@ export function PlaceTopWord({
         scheme={scheme}
         visible={asking}
         line={t('report.guestLine')}
-        actionLabel={t('accountOffer.action')}
-        onAction={() => router.push('/account')}
+        actions={[{ key: 'account', label: t('accountOffer.action'), onAction: () => router.push('/account') }]}
         onClose={() => setAsking(false)}
       />
     </>
