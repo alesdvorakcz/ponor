@@ -73,6 +73,7 @@ jest.mock('../navigation/placePick', () => ({
   placePickRequest: jest.fn(),
   completePlacePick: jest.fn(),
   firstParam: jest.requireActual('../navigation/placePick').firstParam,
+  depthParam: jest.requireActual('../navigation/placePick').depthParam,
 }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
@@ -1068,6 +1069,22 @@ describe('opened from a near-match', () => {
     await fireEvent.press(labelled(again, 'Use this site')!);
     expect(router.back).toHaveBeenCalledTimes(1);
     expect(mockComplete).not.toHaveBeenCalled();
+  });
+
+  // The page closes as many screens as the one that opened it says (`depth`); a near-match's page
+  // is opened one deeper than the create page, which is three screens above the form with none.
+  it('a site page from a pick closes its depth', async () => {
+    mockParams.mockReturnValue({ id: 's1', pick: 'tok', depth: '2' });
+    const t = await show();
+    await fireEvent.press(labelled(t, 'Use this site')!);
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's1', name: 'Kotelna' }, 2);
+
+    await cleanup();
+    mockComplete.mockClear();
+    mockParams.mockReturnValue({ id: 's1', pick: 'tok' });
+    const bare = await show();
+    await fireEvent.press(labelled(bare, 'Use this site')!);
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's1', name: 'Kotelna' }, 3);
   });
 
   it('a site with no name is picked as none, as the picker picks one', async () => {

@@ -27,6 +27,7 @@ import { usePlaceVersion } from '../db/usePlaceVersion';
 import { fieldStates, overlayCenter } from '../domain/ownVersion';
 import { markSuggestionSent } from '../domain/suggestion';
 import { unnamedCenter } from '../format/display';
+import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { openAddressInMaps } from '../platform/mapsLink';
 import { openContactUrl } from '../platform/openContact';
 import { openWebsite } from '../platform/openWebsite';
@@ -42,6 +43,13 @@ jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
 jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn() }));
 jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
 jest.mock('../db/catalogue', () => ({ setPlaceSharing: jest.fn() }));
+// The hand-back registry at its own seam, as the site page's suite mocks it.
+jest.mock('../navigation/placePick', () => ({
+  placePickRequest: jest.fn(),
+  completePlacePick: jest.fn(),
+  firstParam: jest.requireActual('../navigation/placePick').firstParam,
+  depthParam: jest.requireActual('../navigation/placePick').depthParam,
+}));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 // #55: the place as held beside the diver's version and its fields' states, and the one write *Use the
 // public version* makes — `usePlaceVersion.test.ts` and `placeVersions.test.ts` prove the read and the write.
@@ -1205,5 +1213,59 @@ describe('the marks on a centre’s page (#5)', () => {
     await fireEvent(labelled(t, 'Call +385 21 555 0123'), 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
     const held = StyleSheet.flatten(labelled(t, 'Call +385 21 555 0123').props.style as never) as Record<string, unknown>;
     expect(held.backgroundColor).toBe(themeFor('light').surface);
+  });
+});
+
+// --- Opened to be picked from (#161) --------------------------------------------------------------
+
+describe('opened from a pick', () => {
+  const pickRequest: PlacePickRequest = {
+    kind: 'center',
+    selected: null,
+    dive: { entry: [], salinity: null, waterBody: null, siteId: null, diveId: null },
+    onPick: jest.fn(),
+  };
+  const mockRequest = placePickRequest as jest.MockedFunction<typeof placePickRequest>;
+  const mockComplete = completePlacePick as jest.MockedFunction<typeof completePlacePick>;
+
+  beforeEach(() => {
+    mockComplete.mockClear();
+    mockRequest.mockImplementation((token) => (token === 'tok' ? pickRequest : null));
+    (router.back as jest.Mock).mockClear();
+  });
+
+  it('opened with a pick token it offers Use this centre, which completes the pick with the place and closes depth screens', async () => {
+    mockParams.mockReturnValue({ id: 'c1', pick: 'tok', depth: '3' });
+    const t = await show();
+    expect(textIn(t)).toContain('Use this centre');
+    await fireEvent.press(labelled(t, 'Use this centre'));
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 'c1', name: 'Ponorka' }, 3);
+  });
+
+  it('without depth a centre page closes two screens', async () => {
+    mockParams.mockReturnValue({ id: 'c1', pick: 'tok' });
+    const t = await show();
+    await fireEvent.press(labelled(t, 'Use this centre'));
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 'c1', name: 'Ponorka' }, 2);
+  });
+
+  it('lets one way off happen: Use this centre or ‹ Back, once', async () => {
+    mockParams.mockReturnValue({ id: 'c1', pick: 'tok' });
+    const t = await show();
+    await fireEvent.press(labelled(t, 'Use this centre'));
+    await fireEvent.press(labelled(t, 'Go back'));
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('without a live request it shows no footer', async () => {
+    mockParams.mockReturnValue({ id: 'c1', pick: 'gone' });
+    const t = await show();
+    expect(textIn(t)).not.toContain('Use this centre');
+  });
+
+  it('without a token it shows no footer', async () => {
+    const t = await show();
+    expect(textIn(t)).not.toContain('Use this centre');
   });
 });

@@ -60,6 +60,7 @@ jest.mock('../navigation/placePick', () => ({
   placePickSettled: jest.fn(() => false),
   completePlacePick: jest.fn(),
   firstParam: jest.requireActual('../navigation/placePick').firstParam,
+  depthParam: jest.requireActual('../navigation/placePick').depthParam,
   pointFromParams: jest.requireActual('../navigation/placePick').pointFromParams,
 }));
 // The catalogue's writes and §2.3's duplicate check, at their own seam: `addToCatalogue.test.ts` proves
@@ -682,7 +683,7 @@ it('says “Kamena vrata” is another name for Stone Gate', async () => {
   expect(textIn(t).join(' ')).not.toContain('is already a site');
   expect(has(t, 'Save as a new site anyway')).toBe(true);
   await press(t, '“Kamena vrata” is another name for Stone Gate.');
-  expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]', params: { id: 's-kamena', pick: 'tok' } });
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]', params: { id: 's-kamena', pick: 'tok', depth: '3' } });
 });
 
 // The owner's call of 2026-11-17: a guess that came through one of the site's other names says
@@ -706,7 +707,7 @@ it('says which other name a guess came through', async () => {
   expect(textIn(t)).toContain('“Kamena vrata” is another name for Silfra.');
   expect(textIn(t).join(' ')).not.toContain('Did you mean “Silfra”');
   await press(t, 'Did you mean “Stone Gate” (also called Kamena vrata)?');
-  expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]', params: { id: 's-stone', pick: 'tok' } });
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]', params: { id: 's-stone', pick: 'tok', depth: '3' } });
 });
 
 // The question is asked about the row Save would write: its other names clean (`cleanAltNames`) —
@@ -750,7 +751,7 @@ it('tapping a match opens that site’s page with the pick token, and picks noth
   const t = await showSite();
   await press(t, 'Save site');
   await press(t, 'Did you mean “Lom Leština”?');
-  expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]', params: { id: 's-twin', pick: 'tok' } });
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]', params: { id: 's-twin', pick: 'tok', depth: '3' } });
   expect(mockComplete).not.toHaveBeenCalled();
   expect(mockAddSite).not.toHaveBeenCalled();
   // One way off while that page opens: a second tap, on the other match, on Save or on Back, does
@@ -783,7 +784,7 @@ it('comes back from a match’s page as it was left, and can open another or sav
   expect(textIn(t)).toContain('43.06000, 16.18000');
   expect(textIn(t)).toContain('Did you mean “Lom Leština”?');
   await press(t, '“Lom Leštinka” is already a site.');
-  expect(router.push).toHaveBeenLastCalledWith({ pathname: '/site/[id]', params: { id: 's-same', pick: 'tok' } });
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: '/site/[id]', params: { id: 's-same', pick: 'tok', depth: '3' } });
   await act(async () => {
     focused?.();
   });
@@ -1098,6 +1099,24 @@ it('a token the registry no longer knows still creates, and just goes back', asy
   expect(mockAddSite).toHaveBeenCalledTimes(1);
   expect(mockComplete).not.toHaveBeenCalled();
   expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+// The create page is opened from the picker (two screens above the form) or from the map's card (three);
+// it says so in `depth`, and its near-match's page is one screen deeper again.
+it('a create page opened from the map closes three screens', async () => {
+  mockParams.mockReturnValue({ token: 'tok', name: 'Lom Leštinka', depth: '3' });
+  const t = await showSite();
+  await press(t, 'Save site');
+  expect(mockComplete).toHaveBeenCalledWith('tok', { id: 'new-id', name: 'Lom Leštinka' }, 3);
+});
+
+it('its near-match opens the site page one deeper', async () => {
+  mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin')]);
+  mockParams.mockReturnValue({ token: 'tok', name: 'Lom Leštinka', depth: '3' });
+  const t = await showSite();
+  await press(t, 'Save site');
+  await press(t, 'Did you mean “Lom Leština”?');
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]', params: { id: 's-twin', pick: 'tok', depth: '4' } });
 });
 
 // --- Saving a centre ----------------------------------------------------------------------------
