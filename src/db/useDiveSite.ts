@@ -31,10 +31,10 @@ import { useOwnVersions } from './useOwnVersions';
  * would point the map at the place the dive no longer names. A row is this id's answer only if it
  * says so.
  *
- * No `resolved` beside it: the dive detail (its *Show on map* card), the dive form's *Site* row (no
- * caption) and the centre picker's list (no *Near [site]*) treat "not read yet" and "not there" alike,
- * since each redraws when the row lands. **A caller that decides once must tell them apart**, and reads
- * `useDiveSiteRead` below, which this answers from.
+ * No `resolved` beside it: the dive detail (its *Show on map* card) and the dive form's *Site* row (no
+ * caption) treat "not read yet" and "not there" alike, since each redraws when the row lands. **A
+ * caller that decides once must tell them apart**, and reads `useDiveSiteRead` below, which this
+ * answers from.
  *
  * `null` reads no row (an id that cannot match), so a caller can pass "no site" without a hook
  * that comes and goes. **Keyed on the id** (`useLiveQuery`'s deps), for the reason
@@ -52,7 +52,9 @@ export function useDiveSite(id: string | null): DiveSite | null {
 /**
  * **`useDiveSite`, with whether its answer is in** (#161) — for a screen that acts once on it: the
  * centre picker's map page opens on the dive's site, and opened before the row has landed it would open
- * on the diver instead, or ask where they are. `resolved` is true once the row read has answered or
+ * on the diver instead, or ask where they are; the centre picker's list reads where the diver is only
+ * beside a site with no position, and read before the row has landed it would take the fix and ask the
+ * server about it for a page that reads nothing. `resolved` is true once the row read has answered or
  * failed **for this id** and the diver's versions have been read; `site` is then the site, or `null`
  * for one that is gone, merged away or never pulled, and the caller moves on.
  *

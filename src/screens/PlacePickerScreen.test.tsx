@@ -10,7 +10,7 @@ import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
 import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives, type DiveListState } from '../db/useDives';
-import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSiteRead } from '../db/useDiveSite';
 import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { assignDiveNumbers } from '../domain/diveNumber';
@@ -34,7 +34,7 @@ import PlacePickerScreen from './PlacePickerScreen';
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn() }));
-jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn() }));
+jest.mock('../db/useDiveSite', () => ({ useDiveSiteRead: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
@@ -81,7 +81,7 @@ jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] 
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
 const mockUseDiveRegions = useDiveRegions as jest.MockedFunction<typeof useDiveRegions>;
-const mockUseDiveSite = useDiveSite as jest.MockedFunction<typeof useDiveSite>;
+const mockUseDiveSiteRead = useDiveSiteRead as jest.MockedFunction<typeof useDiveSiteRead>;
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
 const mockUseUnitSystem = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
@@ -236,12 +236,13 @@ beforeEach(() => {
     resolved: true,
     error: undefined,
   });
-  // The centre picker reads the dive's one site by id (#36). It answers from whatever sites the
-  // test handed `mockUseDiveSites`, read without calling it, so a test can still say the centre
-  // page never reads the sites table.
-  mockUseDiveSite.mockImplementation(
-    (id) => mockUseDiveSites.getMockImplementation()?.().sites.find((s) => s.id === id) ?? null,
-  );
+  // The centre picker reads the dive's one site by id (#36), and has its answer at once unless a test
+  // says it is still out. It answers from whatever sites the test handed `mockUseDiveSites`, read
+  // without calling it, so a test can still say the centre page never reads the sites table.
+  mockUseDiveSiteRead.mockImplementation((id) => ({
+    site: mockUseDiveSites.getMockImplementation()?.().sites.find((s) => s.id === id) ?? null,
+    resolved: true,
+  }));
   mockUseDiveCenters.mockReturnValue(centersState([]));
   mockUseDives.mockReturnValue(divesState([]));
   mockUseUnitSystem.mockReturnValue('metric');
@@ -1242,6 +1243,63 @@ describe('the near slot', () => {
     expect(mockSearchCentersNear).not.toHaveBeenCalled();
   });
 
+  // The dive's site is read by id beside the centres, and its row can land after them — on the web
+  // each read answers on its own. Until it has, the page cannot know whether the site has a position,
+  // so it reads nothing of where the diver is: a fix taken then would reach the server for a page that
+  // reads nothing, and a Near you heading drawn then would go again a moment later, under the thumb.
+  it.each([
+    ['a fix being taken', { state: 'locating' }],
+    ['a fix', { state: 'on', fix: FIX }],
+  ] as const)('the centre picker reads nothing of where the diver is before the dive’s site has answered (%s)', async (_label, answer) => {
+    const teti = site({ id: 's-teti', name: 'Vrak Teti', latitude: 43, longitude: 16 });
+    mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...noDive, siteId: teti.id } }));
+    mockUseDiveSiteRead.mockReturnValue({ site: null, resolved: false });
+    mockUseDiveCenters.mockReturnValue(
+      centersState([
+        center({ id: 'c-dived', name: 'Dived Shop', latitude: 43.01, longitude: 16 }),
+        center({ id: 'c-near', name: 'Near Shop', latitude: 43.03, longitude: 16 }),
+      ]),
+    );
+    mockUseDives.mockReturnValue(divesState([dive({ centerId: 'c-dived', siteId: teti.id, date: '2026-05-18' })]));
+    // What the hook would answer, were it reading.
+    located(answer);
+    const t = await showCenter();
+    await settleNearby();
+    expect(mockUsePickerLocation).not.toHaveBeenCalledWith(true);
+    expect(groupTitles(t)).toEqual(['Dived with']);
+    expect(notes(t)).toEqual([]);
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Dived Shop']);
+    expect(mockSearchCentersNear).not.toHaveBeenCalled();
+
+    // The site lands, with a position: the page is the one that reads nothing, from the first frame.
+    mockUseDiveSiteRead.mockReturnValue({ site: teti, resolved: true });
+    await t.rerender(<PlacePickerScreen kind="center" />);
+    await settleNearby();
+    expect(mockUsePickerLocation).not.toHaveBeenCalledWith(true);
+    expect(groupTitles(t)).toEqual(['Dived with', 'Near Vrak Teti']);
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Dived Shop', 'Near Shop']);
+    expect(mockSearchCentersNear).not.toHaveBeenCalled();
+  });
+
+  // Nor does it say that typing is the way in while the site's read is out: *Near [site]* may be a
+  // moment away, as the permission's answer may on the other pages.
+  it('the centre picker holds the prompt until the dive’s site has answered', async () => {
+    const teti = site({ id: 's-teti', name: 'Vrak Teti', latitude: 43, longitude: 16 });
+    mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...noDive, siteId: teti.id } }));
+    mockUseDiveSiteRead.mockReturnValue({ site: null, resolved: false });
+    mockUseDiveCenters.mockReturnValue(centersState([center({ id: 'c-near', name: 'Near Shop', latitude: 43.03, longitude: 16 })]));
+    located({ state: 'ask' });
+    const t = await showCenter();
+    expect(notes(t)).toEqual([]);
+    expect(rowNames(t)).toEqual([MAP_ROW]);
+
+    mockUseDiveSiteRead.mockReturnValue({ site: teti, resolved: true });
+    await t.rerender(<PlacePickerScreen kind="center" />);
+    expect(notes(t)).toEqual([]);
+    expect(groupTitles(t)).toEqual(['Near Vrak Teti']);
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Near Shop']);
+  });
+
   // Without a positioned site the centre picker does what the site picker does, on its own table.
   it('the centre picker without a site leads with Near you, asked of the centres', async () => {
     mockRequest.mockReturnValue(request({ kind: 'center' }));
@@ -1265,7 +1323,7 @@ it('reads only the sites table on the site picker', async () => {
   await showSite();
   expect(mockUseDiveSites).toHaveBeenCalled();
   expect(mockUseDiveCenters).not.toHaveBeenCalled();
-  expect(mockUseDiveSite).not.toHaveBeenCalled();
+  expect(mockUseDiveSiteRead).not.toHaveBeenCalled();
 });
 
 it('reads only the centres table and the dive’s one site on the centre picker', async () => {
@@ -1273,7 +1331,7 @@ it('reads only the centres table and the dive’s one site on the centre picker'
   await showCenter();
   expect(mockUseDiveCenters).toHaveBeenCalled();
   expect(mockUseDiveSites).not.toHaveBeenCalled();
-  expect(mockUseDiveSite).toHaveBeenCalledWith('s-teti');
+  expect(mockUseDiveSiteRead).toHaveBeenCalledWith('s-teti');
 });
 
 // Review Focus 4: the dive names a site the catalogue does not hold (merged away, or never pulled).

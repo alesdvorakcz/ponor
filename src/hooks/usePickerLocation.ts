@@ -60,7 +60,8 @@ export type PickerLocation =
  * after the page has gone is dropped, as the old *Near me* dropped it.
  *
  * `active` is false for the centre picker whose site has a position: your own position adds nothing
- * there, so nothing is read and the state stays `reading`. Nothing about the position is stored.
+ * there, so nothing is read and the state stays `reading`. It is false too while that page's site has
+ * not answered, since the page may turn out to be that one. Nothing about the position is stored.
  */
 export function usePickerLocation(active: boolean): {
   location: PickerLocation;

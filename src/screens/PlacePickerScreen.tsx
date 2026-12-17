@@ -29,7 +29,7 @@ import { applyPulledDiveCenters, applyPulledDiveSites } from '../db/catalogue';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
-import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSiteRead } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { todayCalendarDate } from '../domain/datetime';
@@ -194,11 +194,14 @@ type PickerItem =
  * sheet: granted, it takes a fix and the slot under *Choose on the map* is Near you (its heading over
  * *Looking for places…* until the fix and the server have answered); not granted, the slot holds the
  * row that asks (`PickerNearRow`), and only its press can raise the sheet. iOS shows that sheet once
- * ever, so a sheet raised by the page merely opening would be one the diver never chose. A no moves
- * the row to the end of the list, where it opens Settings, so a refusal neither blocks the places
+ * ever, so a sheet raised by the page merely opening would be one the diver never chose. A refusal
+ * that answers a press moves the row to the end of the list, and one known at open stands there from
+ * the first frame. Its press opens Settings where a switch is off, and asks again where the fix only
+ * failed, or in a browser, which has no Settings page to open. So a refusal neither blocks the places
  * the diver came for nor leaves a control that does nothing. The fix sorts a 50 km list for as long
  * as the page is open and is stored nowhere. The centre picker beside a positioned site reads
  * nothing at all: the site's neighbourhood answers *where* better than the diver's position does.
+ * Nor does it read anything before that site has answered, since it may turn out to be that page.
  * Typing sets all of it aside — a typed list is never steered by where the diver is now.
  */
 export default function PlacePickerScreen({ kind }: { kind: PlaceKind }) {
@@ -235,15 +238,23 @@ function SitePicker({ token, request }: PickerSource) {
       places={sites}
       catalogue={{ resolved, error }}
       pairedSite={null}
+      siteRead
       foldedRegionNames={foldedRegionNames}
     />
   );
 }
 
-/** The centre page's reads: the centres table, and the dive's one site by id for *Near [site]* (#36). */
+/**
+ * The centre page's reads: the centres table, and the dive's one site by id for *Near [site]* (#36).
+ * **Whether that site has answered** goes down with it (`useDiveSiteRead`, which tells *not read yet*
+ * from *not there*, as the centre's map page reads it): its row lands on its own, on the web after
+ * the centres' at times, and until it has, the page cannot know whether it is the one that reads
+ * nothing of where the diver is. A dive with no site has nothing to wait for.
+ */
 function CentrePicker({ token, request }: PickerSource) {
   const { centers, resolved, error } = useDiveCenters();
-  const pairedSite = useDiveSite(request?.dive.siteId ?? null);
+  const siteId = request?.dive.siteId ?? null;
+  const pairedSite = useDiveSiteRead(siteId);
   return (
     <PickerPage
       kind="center"
@@ -251,7 +262,8 @@ function CentrePicker({ token, request }: PickerSource) {
       request={request}
       places={centers}
       catalogue={{ resolved, error }}
-      pairedSite={pairedSite}
+      pairedSite={pairedSite.site}
+      siteRead={siteId === null || pairedSite.resolved}
       foldedRegionNames={NO_REGION_NAMES}
     />
   );
@@ -265,11 +277,13 @@ interface PickerPageProps extends PickerSource {
   catalogue: { resolved: boolean; error: Error | undefined };
   /** The centre picker's *Near [site]* anchor: the site the dive is paired to, or null. */
   pairedSite: DiveSite | null;
+  /** Whether `pairedSite` has answered: always, on the site page and for a dive with no site. */
+  siteRead: boolean;
   /** Each region's folded name by its id, for search (#93); `NO_REGION_NAMES` on the centre page. */
   foldedRegionNames: ReadonlyMap<string, string>;
 }
 
-function PickerPage({ kind, token, request, places, catalogue, pairedSite, foldedRegionNames }: PickerPageProps) {
+function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteRead, foldedRegionNames }: PickerPageProps) {
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
@@ -292,9 +306,11 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   const nearSite = useMemo(() => (pairedSite === null ? null : pointOf(pairedSite)), [pairedSite]);
 
   // **Where the diver is**, for every page but the centre picker beside a positioned site
-  // (`usePickerLocation`; the page comment says why). That page also draws nothing of an answer the
-  // hook gave before the site's row arrived — it is read live, so it can land a moment after open.
-  const locationActive = !(kind === 'center' && nearSite !== null);
+  // (`usePickerLocation`; the page comment says why). **The centre picker reads it only once the
+  // dive's site has answered without a position**: until then it may be that page, and a fix taken
+  // meanwhile would reach the server, and a *Near you* heading drawn meanwhile would go again under
+  // the thumb. Nor does it draw an answer the hook gave before a site that came later.
+  const locationActive = kind === 'site' || (siteRead && nearSite === null);
   const { location, ask, openSettings } = usePickerLocation(locationActive);
   const slot = locationActive ? location : null;
   const fix = slot?.state === 'on' ? slot.fix : null;
@@ -455,10 +471,11 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   // A page with no place to list — a diver with no dives yet, nothing typed, Near you not theirs —
   // says that typing is the way in, as the Search screen's empty field does. The row that asks is
   // not a place, so it does not count. Not before the reads have answered — the logbook, the
-  // catalogue and the permission — so it never stands for a moment over rows about to arrive; and
-  // not while Near you holds the slot, whose heading already says what is there.
+  // catalogue, the permission and, on the centre page, the dive's site — so it never stands for a
+  // moment over rows about to arrive; and not while Near you holds the slot, whose heading already
+  // says what is there.
   const nearOwnsSlot = slot?.state === 'reading' || slot?.state === 'locating' || slot?.state === 'on';
-  if (typed === '' && groups.length === 0 && divesResolved && catalogue.resolved && !nearOwnsSlot) {
+  if (typed === '' && groups.length === 0 && divesResolved && catalogue.resolved && siteRead && !nearOwnsSlot) {
     notes.push(t(kind === 'site' ? 'picker.promptSite' : 'picker.promptCenter'));
   }
 
