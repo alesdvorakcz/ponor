@@ -285,7 +285,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   // line is worded from. Held as it was tapped, so the card does not change under the diver's thumb
   // while a live read lands behind it.
   const [card, setCard] = useState<{ row: PickerRow; group: PickerGroupKey } | null>(null);
-  // Steady, so Android's Back listener keeps its place while the card is open (`useBackPress`).
+  // Steady, so the card's Back and Esc listeners keep their place while it is open (`useDismiss`).
   const closeCard = useCallback(() => setCard(null), []);
 
   // The centre picker's *Near [site]*: the site the dive is paired to, when it has a position.

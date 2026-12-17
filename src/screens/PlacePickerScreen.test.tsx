@@ -2,7 +2,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { BackHandler, Keyboard, Platform } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
@@ -46,6 +46,8 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(() => ({ token: 'tok' })),
   // Inert: a test that needs the page to regain focus calls the registered effect itself.
   useFocusEffect: jest.fn(),
+  // The picker on screen; a test that pushes a page over it says when it is not.
+  useIsFocused: jest.fn(() => true),
 }));
 // The hand-back registry at its own seam: its suite proves what completing and forgetting do to
 // the form and the stack. What is left for this file is which of the three the page calls, when,
@@ -918,6 +920,69 @@ describe('the card', () => {
       expect(mockComplete).not.toHaveBeenCalled();
     } finally {
       listen.mockRestore();
+    }
+  });
+
+  // The card stays open under a page pushed from it, and the picker stays mounted there. A listener
+  // it kept would hear Back first (the last to come is the first asked) and shut a card nobody can
+  // see, while the page on screen did not move: a press that does nothing. So Back is the card's only
+  // while the picker is the page on screen.
+  it('Back on a page opened from the card is that page’s, and the card’s again once back', async () => {
+    const held: (() => boolean)[] = [];
+    const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+      held.push(handler as () => boolean);
+      return { remove: () => held.splice(held.indexOf(handler as () => boolean), 1) } as never;
+    });
+    const focused = useIsFocused as jest.Mock;
+    try {
+      divedVis();
+      const t = await showSite();
+      await press(t, 'Vis');
+      expect(held).toHaveLength(1);
+      await press(t, 'See its page');
+      expect(router.push).toHaveBeenCalledTimes(1);
+      // The place's page is on screen: the picker under it holds no Back, so the router's is asked.
+      focused.mockReturnValue(false);
+      await t.rerender(<PlacePickerScreen kind="site" />);
+      expect(held).toHaveLength(0);
+      expect(within(card(t), styles.mapPickCardName)).toBe('Vis');
+      // `‹ Back` there: the picker is on screen again, its card still up, and Back shuts it.
+      focused.mockReturnValue(true);
+      await t.rerender(<PlacePickerScreen kind="site" />);
+      expect(held).toHaveLength(1);
+      let handled = false;
+      await act(async () => {
+        handled = held.at(-1)!();
+      });
+      expect(handled).toBe(true);
+      expect(cardIn(t)).toBeUndefined();
+    } finally {
+      focused.mockReturnValue(true);
+      listen.mockRestore();
+    }
+  });
+
+  // A browser has no Back of the phone's: Esc shuts the card there, as it shuts the rail's drawer.
+  it('Esc in a browser shuts the card', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    const document = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
+    (globalThis as { document?: unknown }).document = document;
+    try {
+      divedVis();
+      const t = await showSite();
+      expect(document.addEventListener).not.toHaveBeenCalled();
+      await press(t, 'Vis');
+      const [name, onKey] = document.addEventListener.mock.calls.at(-1)! as [string, (event: { key: string }) => void];
+      expect(name).toBe('keydown');
+      await act(async () => {
+        onKey({ key: 'Escape' });
+      });
+      expect(cardIn(t)).toBeUndefined();
+      expect(document.removeEventListener).toHaveBeenCalledWith('keydown', onKey);
+      expect(mockComplete).not.toHaveBeenCalled();
+    } finally {
+      os.restore();
+      delete (globalThis as { document?: unknown }).document;
     }
   });
 });

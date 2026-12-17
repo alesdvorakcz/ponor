@@ -1,6 +1,7 @@
+import { useIsFocused } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
-import { useBackPress } from '../../hooks/useDismiss';
+import { useDismiss } from '../../hooks/useDismiss';
 import { t } from '../../i18n';
 import { makeStyles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
@@ -20,9 +21,12 @@ import { MapPickCard } from '../MapPickCard';
  * in the page's column, which lets every press beside the card through to the scrim.
  *
  * The card is the page's own state, which the router knows nothing of, so Android's Back shuts it
- * and does not leave the page (`useBackPress`). It listens only while the card is mounted, which is
- * while it is open. iOS's edge swipe stays the router's and leaves the page, card and all: no gesture
- * of our own is laid over the native one.
+ * and does not leave the page, and Esc shuts it in a browser (`useDismiss`). Both are heard only while
+ * the card is open and the picker is the page on screen. The card stays up under a page pushed from it
+ * (*See its page*, *Show on map*), with the picker mounted beneath, and a listener kept there would be
+ * asked first and shut a card nobody can see while the page on screen did not move (`DivesScreen`'s
+ * open dive, the same rule). iOS's edge swipe stays the router's and leaves the page, card and all:
+ * no gesture of our own is laid over the native one.
  *
  * What each press does is the page's (`PlacePickerScreen`): this draws the card and says which was
  * pressed.
@@ -52,7 +56,7 @@ export function PlaceCardOverlay({
   bottomInset: number;
 }) {
   const styles = makeStyles(scheme);
-  useBackPress(true, onClose);
+  useDismiss(useIsFocused(), onClose);
   return (
     <View style={styles.pickerCardLayer} accessibilityViewIsModal>
       <Pressable
