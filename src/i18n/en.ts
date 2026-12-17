@@ -580,12 +580,12 @@ export const en = {
       locationDeniedNote:
         'Ponor may not use your location. iOS asks once and never again, so Settings is the only place this can change.',
       locationUndetermined: 'Not asked yet',
-      /** Four controls ask: the create page's *Use current position*, the picker's *Near me*,
-       * and since #30 the picker's *Map* and the create page's *Choose on map* when there is
-       * nothing to frame. The dive form's GPS row asked too from issue #19 until #39 took the
-       * position off the dive. */
+      /** Four controls ask: the create page's *Use current position*, the picker's *Places near
+       * you*, and the picker's *Choose on the map* and the create page's *Choose on map* when there
+       * is nothing to frame. The picker's two were its *Near me* and *Map* pills until #161. The dive
+       * form's GPS row asked too from issue #19 until #39 took the position off the dive. */
       locationUndeterminedNote:
-        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me or Map.',
+        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Places near you or Choose on the map.',
       locationServicesOff: 'Location Services off',
       locationServicesOffNote:
         'Location Services are off for the whole device, so nothing on it can be located. That switch is the device’s, not Ponor’s.',
@@ -1607,11 +1607,8 @@ export const en = {
       searchSites: 'Search sites',
       searchCenters: 'Search centres',
       clearSearch: 'Clear search',
-      nearMe: 'Near me',
       /** The placing page's word over the empty map while the phone answers. */
       locating: 'Locating…',
-      /** The pill beside *Near me* that turns the list into a map (#30). */
-      map: 'Map',
       /** The hint over the picker's map while nothing is chosen on it (#30). */
       mapHint: 'tap a mark to pick it · tap the water for a new one',
       /** A chosen centre's card on the picker's map (#30); a site's says `site.useThisSite`. */
@@ -1646,19 +1643,21 @@ export const en = {
        * *also called Stone Gate · community · HR*. `format/display.ts`' `withAlsoCalled` places it,
        * in the picker and the Sites directory alike. */
       alsoCalled: 'also called {{name}}',
-      nothingNearMatches: 'Nothing within {{distance}} matches “{{query}}”.',
       nothingNear: 'Nothing within {{distance}}.',
       /** In place of *Nothing within…* while the server is still being asked about the fix: nothing
        * on this phone is in range, and the community's rows may yet arrive. */
       lookingNear: 'Looking for places within {{distance}}…',
-      /** Where rows would be on a page with none — a diver with no dives, nothing typed, *Near me*
-       * off — which otherwise opened on a title, a search and a pill with nothing saying that
+      /** Where rows would be on a page with none — a diver with no dives, nothing typed, and no
+       * *Near you* (#161) — which otherwise opened on a title and a search with nothing saying that
        * typing is the way in. `search.prompt`'s job, on this page. */
       promptSite: 'Type a name to find a site or create one.',
       promptCenter: 'Type a name to find a centre or create one.',
-      /** Near me's refusals, worded for a list rather than for a pin that is stored — nothing here
-       * is being pinned, so *"too rough to pin a dive site"* would be a reason that is not one.
-       * `timedOut` and `failed` share a sentence: the diver's next move is the same. */
+      /** A refused rough fix (`roughPositionRefusalSentence`), worded for a list rather than for a
+       * pin that is stored — nothing here is being pinned, so *"too rough to pin a dive site"* would
+       * be a reason that is not one. `timedOut` and `failed` share a sentence: the diver's next move
+       * is the same. *Near me* said them under its pill until #161; now the maps whose opening asks
+       * say them (the picker's map page, the placing map), and the row that asks has its own lines
+       * (`nearDenied` …). */
       locationDenied: 'Location is off for Ponor. Turn it on in the device’s Settings.',
       locationServicesOff: 'Location Services are off for this device.',
       locationFailed: 'Couldn’t find where you are. Try again.',

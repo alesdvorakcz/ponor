@@ -935,10 +935,11 @@ function build(scheme: ColorScheme) {
   };
   /**
    * **A 36 tall outlined pill inside §0.5's 48 dp box** — `mapAction`'s "small visible control,
-   * generous hidden target", which the pill sweep in styles.test.ts holds every `XPill` to. Two
-   * controls draw it: the site picker's *Near me* (issue #19) and the *New dive site* page's *+ Add
-   * a name* (issue #31), which the canvas draws as the same pill. Hoisted so they are one
-   * definition. Fully rounded with a hairline outline; the label is a control's, in Archivo Medium.
+   * generous hidden target", which the pill sweep in styles.test.ts holds every `XPill` to. The
+   * site picker's *Near me* drew it first (issue #19, gone with #161), then the *New dive site*
+   * page's *+ Add a name* (issue #31), which the canvas draws as the same pill, and the shared act
+   * pill (`OutlinePill`, #5). Hoisted so they are one definition. Fully rounded with a hairline
+   * outline; the label is a control's, in Archivo Medium.
    */
   const outlinePillBox: ViewStyle = {
     minHeight: 48,
@@ -5852,8 +5853,8 @@ function build(scheme: ColorScheme) {
       gap: 10,
     },
     formFeaturesNote: { ...rowTag },
-    // *+ Other features* (*+ Features* with no site): the outlined pill in its 48 dp box, the
-    // picker's *Near me* as the canvas draws it, on the column's leading edge.
+    // *+ Other features* (*+ Features* with no site): the outlined pill in its 48 dp box, *+ Add a
+    // name*'s as the canvas draws it, on the column's leading edge.
     formFeaturesMore: { ...outlinePillBox, alignSelf: 'flex-start' },
     formFeaturesMorePill: outlinePill,
     formFeaturesMoreLabel: outlinePillLabel,
@@ -7070,11 +7071,11 @@ function build(scheme: ColorScheme) {
     // ------------------------------------------------------------------------------------
     // The site and centre picker (issue #19, `PlacePickerScreen`)
     // ------------------------------------------------------------------------------------
-    // A pushed page over the dive form: `‹ Cancel`, a title, the *Selected* line, the search,
-    // the *Near me* pill and one grouped list. Nearly every piece is a definition this sheet
-    // already holds under a name that says where it is placed — `detailBack`/`formBack`'s
-    // precedent — and the few new values are the canvas's own (the search field's 12 radius,
-    // the pill's 36, the row's 64).
+    // A pushed page over the dive form: `‹ Cancel`, a title, the *Selected* line, the search and
+    // one grouped list (its *Near me* and *Map* pills went with #161). Nearly every piece is a
+    // definition this sheet already holds under a name that says where it is placed —
+    // `detailBack`/`formBack`'s precedent — and the few new values are the canvas's own (the
+    // search field's 12 radius, the row's 64).
     //
     // The way out: `backControl` on the column, exactly as the form's own `‹ Cancel` is.
     pickerBack: {
@@ -7140,24 +7141,9 @@ function build(scheme: ColorScheme) {
       fontSize: 16,
       color: theme.fg,
     },
-    // The row of toggle pills under the field — *Near me* today, *Map* with #30.
-    pickerPills: {
-      ...pageColumn,
-      flexDirection: 'row',
-      gap: 8,
-      paddingHorizontal: CONTENT_INSET,
-      paddingTop: 4,
-    },
-    // *Near me*: the outlined pill in its 48 dp box (`outlinePill`); while on, the inverted ink of
-    // every chosen thing in the app (`selectedFill`/`selectedInk` — the form's chips, the Map's
-    // switched-on glyph).
-    pickerNearMe: outlinePillBox,
-    pickerNearMePill: outlinePill,
-    pickerNearMePillOn: selectedFill,
-    pickerNearMeLabel: outlinePillLabel,
-    pickerNearMeLabelOn: selectedInk,
-    // A sentence where rows would be or under the pills — Near me's refusal, *Nothing within 50
-    // km*, the unreadable catalogue, and the prompt a page with nothing to list opens on.
+    // A sentence where rows would be — *Looking for places within 50 km…*, *Nothing within 50 km*,
+    // the unreadable catalogue, and the prompt a page with nothing to list opens on — and over the
+    // picker's map page, the unreadable catalogue and a refused location (#161).
     // `captionBlock`/`captionText`, the sentence-under-a-block Settings already speaks in.
     pickerNote: {
       ...pageColumn,
@@ -7452,8 +7438,9 @@ function build(scheme: ColorScheme) {
     // *Close*: §0.5's 48 dp target, the back control's face.
     mapPickCardClose: backControl,
     mapPickCardCloseLabel: backControlLabel,
-    // *+ Add a name*, under a site's *Other names* rows (issue #31): the picker's *Near me* pill
-    // (`outlinePill`), as the canvas draws it, on a row of its own on the column.
+    // *+ Add a name*, under a site's *Other names* rows (issue #31): the outlined pill
+    // (`outlinePill`), the picker's *Near me* until #161, as the canvas draws it, on a row of its
+    // own on the column.
     newPlaceAddNames: {
       flexDirection: 'row',
       paddingHorizontal: CONTENT_INSET,

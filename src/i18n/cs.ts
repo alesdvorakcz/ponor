@@ -531,7 +531,7 @@ export const cs = {
       /** `aplikace`, for `locationGrantedNote`'s reason: the sentence said *připnete ponor* until
        * #39. */
       locationUndeterminedNote:
-        'Nikdo se zatím neptal — aplikace se zeptá, až poprvé připnete nové místo nebo klepnete na „V okolí“ či „Mapa“.',
+        'Nikdo se zatím neptal — aplikace se zeptá, až poprvé připnete nové místo nebo klepnete na „Místa ve vašem okolí“ či „Vybrat z mapy“.',
       locationServicesOff: 'Polohové služby vypnuté',
       locationServicesOffNote:
         'Polohové služby jsou vypnuté pro celé zařízení, takže na něm nelze nic lokalizovat. Ten přepínač patří zařízení, ne Ponoru.',
@@ -1342,9 +1342,7 @@ export const cs = {
       searchSites: 'Hledat lokality',
       searchCenters: 'Hledat centra',
       clearSearch: 'Vymazat hledání',
-      nearMe: 'V okolí',
       locating: 'Zjišťuji polohu…',
-      map: 'Mapa',
       mapHint: 'klepnutím na značku ji vyberete · klepnutím na vodu přidáte novou',
       useThisCenter: 'Použít toto centrum',
       mapHintFar: 'klepnutím na značku ji vyberete · pro špendlík mapu přibližte',
@@ -1373,7 +1371,6 @@ export const cs = {
       dived: 'navštíveno',
       /** *Jiným názvem*, not *také zvaná*: gender-neutral, so it never has to agree with *lokalita*. */
       alsoCalled: 'jiným názvem {{name}}',
-      nothingNearMatches: 'V okruhu {{distance}} nic neodpovídá „{{query}}“.',
       nothingNear: 'V okruhu {{distance}} nic není.',
       lookingNear: 'Hledám místa v okruhu {{distance}}…',
       /** *Novou* / *nové*: the adjective agrees with the noun it leaves out — lokalita is feminine,
