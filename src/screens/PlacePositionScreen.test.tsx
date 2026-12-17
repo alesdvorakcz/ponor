@@ -13,6 +13,7 @@ import { assignDiveNumbers } from '../domain/diveNumber';
 import { dive } from '../domain/diveFixture';
 import { zoomTowards } from '../domain/pickerMap';
 import { type Dive, type DiveSite } from '../domain/types';
+import { formatCoordinates } from '../format/display';
 import {
   completePositionPick,
   forgetPositionPick,
@@ -20,8 +21,9 @@ import {
   type PositionPickRequest,
 } from '../navigation/positionPick';
 import { currentPosition, roughPosition, type PositionOutcome } from '../platform/location';
-import { locationPermission, requestLocationPermission } from '../platform/locationPermission';
+import { locationPermission, requestLocationPermission, type LocationPermissionState } from '../platform/locationPermission';
 import { makeStyles, screenTopInset } from '../theme/styles';
+import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import PlacePositionScreen from './PlacePositionScreen';
 
@@ -405,6 +407,43 @@ it('a press asks the phone, turns the ring, and a second press asks nothing more
   expect(mockCurrent).toHaveBeenCalledTimes(1);
 });
 
+// **Two presses in one moment ask the phone once** (review of PR #203): the capsule keeps its
+// handler until the page has drawn the ring, so the guard is the page's own, and synchronous
+// (`doubleTap`: the second tap meets the glyph as the first found it).
+it('two presses before the ring is drawn ask the phone once', async () => {
+  phoneAnswer();
+  const t = await show();
+  await doubleTap(locateButton(t));
+  expect(mockCurrent).toHaveBeenCalledTimes(1);
+});
+
+// **A fix that answers after the diver moved the map leaves the map where they put it** (review of
+// PR #203): a locate takes up to 20 s, and a diver who gave up and moved the map to the site has
+// chosen that point. The fix is kept all the same: the dot shows, and back on it, *your position*.
+it('a fix that answers after the map was moved leaves the pin where the diver put it', async () => {
+  const answer = phoneAnswer();
+  const t = await show();
+  await press(t, 'Show where I am');
+  await settle(t, AWAY);
+  await answer({ found: true, ...FIX });
+  expect(mapView(t)?.props.__camera).not.toEqual(zoomTowards(FIX));
+  expect(textIn(t)).toContain(formatCoordinates(AWAY.latitude, AWAY.longitude));
+  expect(mapView(t)?.props.showsUserLocation).toBe(true);
+  await settle(t, zoomTowards(FIX));
+  expect(locateButton(t).props.accessibilityState).toMatchObject({ selected: true });
+});
+
+// A change of zoom alone is no move (`movedFrom`): the fix still brings the map to it.
+it('a fix that answers after the map was only zoomed still flies there', async () => {
+  const answer = phoneAnswer();
+  const t = await show();
+  await press(t, 'Show where I am');
+  const opened = zoomTowards(PIN);
+  await settle(t, { ...opened, latitudeDelta: opened.latitudeDelta / 2, longitudeDelta: opened.longitudeDelta / 2 });
+  await answer({ found: true, ...FIX });
+  expect(mapView(t)?.props.__camera).toEqual(zoomTowards(FIX));
+});
+
 it('found, the map comes to the fix close enough to place, and the dot shows', async () => {
   openOnDived();
   const answer = phoneAnswer();
@@ -499,9 +538,10 @@ it('reads the permission again on a return to the app, and draws the dot once it
 /**
  * Runs `body` with the app's foreground events in the test's hands, as the test above does (the
  * preset's `addEventListener` mock implementation is saved and put back, never spied on), handing
- * it a function that is the diver coming back from Settings with the permission now `granted`.
+ * it a function that is the diver coming back from Settings with the permission now `granted`, or
+ * in the state it is given.
  */
-async function withReturnToApp(body: (returnGranted: () => Promise<void>) => Promise<void>) {
+async function withReturnToApp(body: (returnWith: (state?: LocationPermissionState) => Promise<void>) => Promise<void>) {
   let handlers: ((state: AppStateStatus) => void)[] = [];
   const listen = jest.mocked(AppState.addEventListener);
   const before = listen.getMockImplementation();
@@ -511,8 +551,8 @@ async function withReturnToApp(body: (returnGranted: () => Promise<void>) => Pro
     return { remove: () => (handlers = handlers.filter((h) => h !== listener)) } as ReturnType<typeof AppState.addEventListener>;
   });
   try {
-    await body(async () => {
-      mockPermission.mockResolvedValue('granted');
+    await body(async (state = 'granted') => {
+      mockPermission.mockResolvedValue(state);
       for (const next of ['background', 'active'] as const) {
         await act(async () => {
           for (const handler of handlers) handler(next);
@@ -553,6 +593,32 @@ it('a return to the app with the permission granted takes a locate’s denial aw
     await returnGranted();
     expect(mapView(t)?.props.showsUserLocation).toBe(true);
     expect(textIn(t)).not.toContain(locateDenied);
+    await t.unmount();
+  });
+});
+
+// **A read of the permission asked before a locate answered is older than that answer** (review of
+// PR #203): the page opens reading, the diver presses at once and allows access, the fix lands, and
+// then the opening's read, asked before the grant, says *undetermined*. A read that fails says
+// nothing either way. A read asked afterwards still counts: location turned off in Settings takes
+// the dot away.
+it('a permission read older than the fix, or one that failed, leaves the dot drawn', async () => {
+  let openingRead: (state: LocationPermissionState) => void = () => {};
+  mockPermission.mockReturnValueOnce(new Promise((resolve) => (openingRead = resolve)));
+  await withReturnToApp(async (returnWith) => {
+    const answer = phoneAnswer();
+    const t = await show();
+    await press(t, 'Show where I am');
+    await answer({ found: true, ...FIX });
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
+    await act(async () => {
+      openingRead('undetermined');
+    });
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
+    await returnWith('unknown');
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
+    await returnWith('denied');
+    expect(mapView(t)?.props.showsUserLocation).toBe(false);
     await t.unmount();
   });
 });

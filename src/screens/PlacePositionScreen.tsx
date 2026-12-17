@@ -60,10 +60,13 @@ import { makeStyles, screenTopInset } from '../theme/styles';
  *   one permission sheet.
  * - ***Show where I am***, one glyph in a capsule at the level of *‹ Cancel*, is the diver's own
  *   act, so it may ask: `currentPosition()` as it is (precise, 20 s, the 100 m rule). While it
- *   looks the glyph is the ring and a second press does nothing (`CapsuleAction.running`). Found,
+ *   looks the glyph is the ring and a second press does nothing (`CapsuleAction.running`, and the
+ *   page's own guard for two taps before the ring is drawn). Found,
  *   the map flies to a single place's view of the fix (`zoomTowards`), which is precise enough, and
- *   the fix counts as the diver's choice, so *Use this position* is live there. Refused, the
- *   refusal's sentence stands in the page's note, over the opening's rough one, until a later fix;
+ *   the fix counts as the diver's choice, so *Use this position* is live there — unless the diver
+ *   moved the map while the phone looked, when the map stays where they put it and the fix is only
+ *   kept. Refused, the refusal's sentence stands in the page's note, over the opening's rough one,
+ *   until a later fix, or, for a refusal about the permission, until a read finds access granted;
  *   the map still moves by hand. Nothing locates on its own: opened on the page's pin, the map
  *   stays on it.
  * - **On the phone's position** — the pin within `ON_YOUR_POSITION_M` of the fix — the glyph stands
@@ -214,6 +217,13 @@ function PlacingMap({
   });
   // Where the map came to rest: the pin's point. Until it reports, where it opened.
   const [camera, setCamera] = useState<MapRegion | null>(null);
+  /** The camera as last recorded, for a locate's answer that lands renders after its press. */
+  const cameraNow = useRef<MapRegion | null>(null);
+  const toCamera = useCallback((region: MapRegion) => {
+    cameraNow.current = region;
+    setCamera(region);
+  }, []);
+  const opened = opening.state === 'open' ? opening.region : null;
   const map = useRef<DiveMapHandle | null>(null);
   /** Whether the page is still there for an answer the phone gives late (a locate takes up to 20 s). */
   const alive = useRef(true);
@@ -233,9 +243,18 @@ function PlacingMap({
   const [granted, setGranted] = useState(false);
   /** The reason the last locate was refused, until a later one succeeds (or the permission is granted). */
   const [refusal, setRefusal] = useState<PositionRefusal | null>(null);
+  /** How many locates have answered: a read asked before the latest answer is older than it. */
+  const answers = useRef(0);
   const readPermission = useCallback(() => {
+    const asked = answers.current;
     void locationPermission().then((state) => {
       if (!alive.current) return;
+      // **A read older than a locate's answer is dropped** (review of PR #203): the page opens
+      // reading, the diver presses at once and allows access, and the opening's read, asked before
+      // the grant, would answer *undetermined* over the found fix and take the dot away.
+      if (asked !== answers.current) return;
+      // **A read that failed says nothing** (`unknown`): the dot stays as it was.
+      if (state === 'unknown') return;
       setGranted(state === 'granted');
       // **A grant outdates a sentence about the permission** (final review): the diver turned
       // location on in Settings and came back, and the dot is drawn, so a locate's *denied* or
@@ -256,11 +275,20 @@ function PlacingMap({
    */
   const [fix, setFix] = useState<{ latitude: number; longitude: number; altitude?: number } | null>(null);
   const [locating, setLocating] = useState(false);
+  /** Whether a locate is out, known at once: the capsule keeps its handler until the ring is drawn,
+   * so two taps in one frame would otherwise both ask (review of PR #203). */
+  const asking = useRef(false);
   const locate = () => {
+    if (asking.current) return;
+    asking.current = true;
     setLocating(true);
+    // Where the map stood at the press, to tell whether the diver moved it while the phone looked.
+    const atPress = cameraNow.current ?? opened;
     void currentPosition().then((outcome) => {
+      asking.current = false;
       // Left before the phone answered: nothing here is anyone's any more.
       if (!alive.current) return;
+      answers.current += 1;
       setLocating(false);
       if (!outcome.found) {
         setRefusal(outcome.reason);
@@ -270,17 +298,22 @@ function PlacingMap({
       setRefusal(null);
       setFix(found);
       setGranted(true);
+      // **Moved meanwhile, the map stays** (review of PR #203): a locate takes up to 20 s, and a
+      // diver who gave up waiting and moved the map to the site has chosen that point. The fix is
+      // kept, so the dot shows and moving onto it says *your position*; a change of zoom alone is
+      // no move (`movedFrom`).
+      const now = cameraNow.current ?? opened;
+      if (atPress !== null && now !== null && movedFrom(atPress, now)) return;
       // The destination is recorded as the map is sent there, as the Map tab records its own moves:
       // the card says where the pin is going at once, and a press of *Use this position* during the
       // flight places the fix, not the point the map is leaving. The map's own report at the end of
       // the flight follows as any settle does.
       const to = zoomTowards(found);
-      setCamera(to);
+      toCamera(to);
       map.current?.moveTo(to);
     });
   };
 
-  const opened = opening.state === 'open' ? opening.region : null;
   const shown = camera ?? opened;
   const precise = shown !== null && preciseEnough(shown);
   // **A point nobody chose is never placed** (final review): opened anywhere but on the page's own
@@ -368,7 +401,7 @@ function PlacingMap({
               ref={map}
               scheme={scheme}
               region={opening.region}
-              onRegionSettled={setCamera}
+              onRegionSettled={toCamera}
               marks={marks}
               selected={null}
               // Drawn so a duplicate is in sight; nothing to open here.
