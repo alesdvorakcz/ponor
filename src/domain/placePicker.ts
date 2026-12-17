@@ -26,10 +26,12 @@ import { ACTIVE_CATALOGUE_STATUS, type Dive, type DiveSite } from './types';
  * moment ago was unfindable (the design's defects 1, 3, 4 and 5). Typing is never limited by
  * distance either — a diver at home back-fills a dive from another country.
  *
- * `'near'` is Near me and `'nearSite'` is the centre picker's "near the site this dive is at";
- * both are groups of their own because each answers a different question than history does, and
- * each *replaces* the history groups rather than sitting beside them (Near me is one list, the
- * design says; a row then needs no second appearance).
+ * `'near'` is **Near you** and `'nearSite'` is the centre picker's "near the site this dive is at";
+ * both are groups of their own because each answers a different question than history does. Near
+ * you is not a mode the diver switches on (issue #161): with nothing typed and the diver's position
+ * known it simply **leads the list**, a few places close by, with *Dived here* under it. A place
+ * stands once — a dived place among the nearest shown is under Near you only — so the diver never
+ * reads the same row twice. `'nearSite'` still sits beside *Dived with*, as it always did.
  *
  * ── Which dives count, and why this does not match ids itself ─────────────────────────────
  *
@@ -64,8 +66,14 @@ export type PlaceKind = 'site' | 'center';
  */
 export type Provenance = 'community' | 'yours' | 'inReview' | 'onlyYours' | 'phoneOnly';
 
-/** Near me's radius (the design: **NEAR YOU · WITHIN 50 KM**). */
+/** Near you's radius (the design: **NEAR YOU · WITHIN 50 KM**). */
 export const NEAR_ME_RADIUS_KM = 50;
+
+/**
+ * How many places Near you shows before the diver asks for the rest: enough to see what is close
+ * by, few enough that *Dived here* is not pushed off the screen the diver opened the picker for.
+ */
+export const NEAR_YOU_SHOWN = 5;
 
 /** How close a centre must be to the dive's site to be offered under **NEAR [SITE]**. */
 export const NEAR_SITE_RADIUS_KM = 10;
@@ -86,6 +94,8 @@ export type PickerPlace = Pick<
   research?: DiveSite['research'];
   notice?: DiveSite['notice'];
   regionId?: DiveSite['regionId'];
+  /** The catalogue's description of a site (a centre has none); read for the row's card (#161). */
+  description?: string | null;
 };
 
 /** One line of the list, as far as the rules go; wording and formatting belong to the screen. */
@@ -108,12 +118,21 @@ export interface PickerRow {
   alsoCalled: string | null;
   /** Research's one word for the row (`listMark`, #93): *unconfirmed*, *diving prohibited*, or none. */
   mark: ListMark | null;
+  /** The place's catalogue description, trimmed; null when it has none or it is blank (#161). */
+  description: string | null;
+  /** Where the place is, when its coordinates make a usable point (`pointOf`); else null (#161). */
+  point: MapPoint | null;
 }
 
 export type PickerGroupKey = 'dived' | 'other' | 'near' | 'nearSite';
 export interface PickerGroup {
   key: PickerGroupKey;
   rows: PickerRow[];
+  /**
+   * On the `'near'` group only, and only when it is capped and more places qualify: how many places
+   * are within `NEAR_ME_RADIUS_KM` in all, so the screen can offer *Show all N* (#161).
+   */
+  allCount?: number;
 }
 
 export interface PickerInput {
@@ -128,8 +147,14 @@ export interface PickerInput {
   dives: readonly Dive[];
   query: string;
   selectedId: string | null;
-  /** The Near me fix; null = off. */
+  /**
+   * **The diver's position**, read or asked for; null when it is not known. It is used **only with
+   * nothing typed**, to lead the list with Near you; typing never looks at it, so a diver
+   * back-filling a dive from another country is not steered by where they are now.
+   */
   near: MapPoint | null;
+  /** Whether Near you lists every place within `NEAR_ME_RADIUS_KM`; false shows the nearest `NEAR_YOU_SHOWN`. */
+  showAllNear: boolean;
   /** Centre picker only: the position of the site the dive is paired to. */
   nearSite: MapPoint | null;
   viewer: { signedIn: boolean; userId: string | null };
@@ -245,6 +270,8 @@ function rowOf(place: PickerPlace, paired: readonly Dive[], distance: number | n
     selected: context.selectedId !== null && place.id === context.selectedId,
     alsoCalled: alsoCalled(place, context.text),
     mark: listMark(place),
+    description: typeof place.description === 'string' && place.description.trim() !== '' ? place.description.trim() : null,
+    point: pointOf(place),
   };
 }
 
@@ -255,32 +282,24 @@ const ranksLower = (row: PickerRow): boolean => row.mark === 'unclear';
 
 /**
  * The part of an answer the list and the map share: the readable places the query matches, the
- * dives each has seen happen (`divedAt`, over the logbook's pairing lookup), the Near me fix as a
- * usable point, and the rows' context.
+ * dives each has seen happen (`divedAt`, over the logbook's pairing lookup), the diver's position as
+ * a usable point, and the rows' context.
  */
 function prepare(input: PickerInput) {
   const places = Array.isArray(input.places) ? input.places.filter(isReadable) : [];
   // The lookup files every dive, so there is no filter of its own here.
   const lookup = lookupFor(input.kind, Array.isArray(input.dives) ? input.dives : NO_DIVES);
   const text = typeof input.query === 'string' ? input.query : '';
-  const near = input.near ? pointOf(input.near) : null;
   const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text, today: input.today };
   const dived = (place: PickerPlace) => divedAt(lookup, place, input.today);
   const foldedRegionOf = (place: PickerPlace): string | null =>
     typeof place.regionId === 'string' ? (input.foldedRegionNames.get(place.regionId) ?? null) : null;
-  return { matching: browseCatalogue(places, text, foldedRegionOf), dived, text, near, rowContext };
+  return { matching: browseCatalogue(places, text, foldedRegionOf), dived, text, rowContext };
 }
 
 /**
  * The picker's groups, empty ones omitted.
  *
- * - **Near me on** → one `'near'` group: every row with a position within 50 km of the fix,
- *   dived or not, nearest first, and the query still filters. A row with no usable position
- *   cannot be placed on a distance list and is left out; it is still found by typing. **An
- *   unconfirmed place sorts after every other at the same distance as a metric row shows it**
- *   (#93) — `shownBin`: tens of metres under 1 km, tenths of a kilometre under 10 km, whole
- *   kilometres from 10; the bins follow the metric figure whatever unit the diver reads — and only
- *   there, so the list stays a distance list: moving it further would make Near me lie about what is near.
  * - **Something typed** → `'dived'` (every dived row the query finds — by its name, another name it
  *   goes by, or its region's name (#93), so typing a region lists the places the diver dived there
  *   first — most recent first, by each row's latest dive in the logbook's order, so a same-day tie
@@ -290,15 +309,30 @@ function prepare(input: PickerInput) {
  *   region's name (#93); inside each tier the catalogue's own alphabetical order from
  *   `browseCatalogue`, with the unconfirmed places last). `'dived'` comes first and is untouched by
  *   the marks: an unconfirmed place is never above a place the diver dived, and one the diver dived
- *   keeps its place there.
- * - **Nothing typed** → `'dived'` alone — and, for the centre picker with the dive's site
- *   positioned, `'nearSite'`: every catalogue centre with a usable position within 10 km of it, nearest first, minus
- *   any already in `'dived'` so no row appears twice. Whatever its provenance: a centre the diver
- *   added and never dived with is as near as any other.
+ *   keeps its place there. **The position plays no part** (`near` is ignored).
+ * - **Nothing typed, the position known** (`near`) → `'near'` first (#161): every readable place
+ *   with a usable position within 50 km, dived or not, nearest first, capped at `NEAR_YOU_SHOWN`
+ *   unless `showAllNear` — when capped and more qualify, `allCount` says how many. **An
+ *   unconfirmed place sorts after every other at the same distance as a metric row shows it**
+ *   (#93) — `shownBin`: tens of metres under 1 km, tenths of a kilometre under 10 km, whole
+ *   kilometres from 10; the bins follow the metric figure whatever unit the diver reads — and only
+ *   there, so the list stays a distance list: moving it further would make Near you lie about what
+ *   is near. A row with no usable position cannot be placed on a distance list and is left out; it
+ *   is still found by typing. Then `'dived'` as below, **minus the places already shown under Near
+ *   you**: one place once. A dived place within 50 km but beyond the cap stays in `'dived'` only —
+ *   until `showAllNear` brings it up into `'near'`.
+ * - **Nothing typed, otherwise** → `'dived'` alone — and, for the centre picker with the dive's
+ *   site positioned, `'nearSite'`: every catalogue centre with a usable position within 10 km of
+ *   it, nearest first, minus any already in `'dived'` so no row appears twice. Whatever its
+ *   provenance: a centre the diver added and never dived with is as near as any other. That centre
+ *   picker has no Near you: the site's neighbourhood answers *where* better than the diver's
+ *   position does, whatever it is. Without a positioned site it leads with Near you like the site
+ *   picker.
  *
  * `selected` is a mark on whichever row is the field's value wherever it already qualifies. The
  * selected place is never added to a group it does not belong to — a site created a moment ago
- * has no dives, so with nothing typed it is in no group, and the screen's *Selected* line shows it.
+ * has no dives, so with nothing typed it is in no group unless it is near, and the screen's
+ * *Selected* line shows it.
  *
  * A row *matches* by its name or by any other name it goes by (`browseCatalogue`, #31), and one
  * found only by another name carries that name in `alsoCalled` for its meta line to say. It is
@@ -307,11 +341,12 @@ function prepare(input: PickerInput) {
  * about it: under `'other'` it follows every name match; a place the diver dived there stands in
  * `'dived'` like any other dived match, but after the dived rows found by a name or another name
  * (each part by its latest dive), so a short query never buries a name match under a region's
- * places. Under Near me, distance ties are binned by `shownBin`: the figure a metric row shows.
+ * places. Under Near you, distance ties are binned by `shownBin`: the figure a metric row shows.
  */
 export function pickerGroups(input: PickerInput): PickerGroup[] {
   const { kind } = input;
-  const { matching, dived: divedAtPlace, text, near, rowContext } = prepare(input);
+  const { matching, dived: divedAtPlace, text, rowContext } = prepare(input);
+  const near = input.near ? pointOf(input.near) : null;
   const needle = foldForMatching(text);
   const typed = needle !== '';
   const nearSite = input.nearSite ? pointOf(input.nearSite) : null;
@@ -327,24 +362,6 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
     const at = pointOf(place);
     return at === null ? null : distanceKm(from, at);
   };
-
-  if (near !== null) {
-    const rows: { row: PickerRow; km: number }[] = [];
-    for (const place of matching) {
-      const km = distanceTo(near, place);
-      if (km === null || km > NEAR_ME_RADIUS_KM) continue;
-      rows.push({ row: row(place, pairedOf.get(place.id) ?? [], km), km });
-    }
-    rows.sort((a, b) => {
-      const shown = shownBin(a.km) - shownBin(b.km);
-      if (shown !== 0) return shown;
-      const lower = Number(ranksLower(a.row)) - Number(ranksLower(b.row));
-      return lower !== 0 ? lower : a.km - b.km;
-    });
-    return rows.length > 0
-      ? [{ key: 'near', rows: rows.map((r) => r.row) }]
-      : [];
-  }
 
   const groups: PickerGroup[] = [];
 
@@ -375,8 +392,33 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
       return order !== 0 ? order : a.index - b.index;
     })
     .map((entry) => entry.row);
-  if (dived.length > 0) groups.push({ key: 'dived', rows: dived });
-  const divedIds = new Set(dived.map((r) => r.id));
+
+  // Near you leads, with nothing typed and the position known — except for the centre picker whose
+  // dive's site is positioned, which keeps Dived with and Near [site] whatever the position.
+  let shown: PickerRow[] = [];
+  let allCount: number | undefined;
+  if (!typed && near !== null && !(kind === 'center' && nearSite !== null)) {
+    const within: { row: PickerRow; km: number }[] = [];
+    for (const place of matching) {
+      const km = distanceTo(near, place);
+      if (km === null || km > NEAR_ME_RADIUS_KM) continue;
+      within.push({ row: row(place, pairedOf.get(place.id) ?? [], km), km });
+    }
+    within.sort((a, b) => {
+      const bins = shownBin(a.km) - shownBin(b.km);
+      if (bins !== 0) return bins;
+      const lower = Number(ranksLower(a.row)) - Number(ranksLower(b.row));
+      return lower !== 0 ? lower : a.km - b.km;
+    });
+    const capped = !input.showAllNear && within.length > NEAR_YOU_SHOWN;
+    shown = within.slice(0, capped ? NEAR_YOU_SHOWN : within.length).map((entry) => entry.row);
+    if (capped) allCount = within.length;
+    if (shown.length > 0) groups.push(allCount === undefined ? { key: 'near', rows: shown } : { key: 'near', rows: shown, allCount });
+  }
+  const shownIds = new Set(shown.map((r) => r.id));
+  const divedRows = dived.filter((r) => !shownIds.has(r.id));
+  if (divedRows.length > 0) groups.push({ key: 'dived', rows: divedRows });
+  const divedIds = new Set(divedRows.map((r) => r.id));
 
   if (typed) {
     // By tier, then confirmed before unconfirmed, then the catalogue's alphabet — by position, so
@@ -412,7 +454,7 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
 }
 
 /** Which part of the picker a mark's card speaks for — the list's own group keys (#30). */
-export type PickerMapGroup = 'dived' | 'other' | 'near';
+export type PickerMapGroup = 'dived' | 'other';
 
 /** One mark on the picker's map: the row the list would give the place, and where it is. */
 export interface PickerMapPlace {
@@ -422,7 +464,7 @@ export interface PickerMapPlace {
 }
 
 /**
- * **The distance as a metric Near me row shows it, as a whole number to compare** — as
+ * **The distance as a metric Near you row shows it, as a whole number to compare** — as
  * `formatDistance` words it in metric: under 1 km by tens of metres, under 10 km by tenths of a
  * kilometre, from 10 km by whole kilometres. Two rows with the same key show the same metric figure,
  * so there an unconfirmed place ranks after a confirmed one only at a distance the diver reads as
@@ -444,23 +486,22 @@ export function shownBin(km: number): number {
  *
  * The list shows the diver's history until something is typed; the map shows every place it can
  * draw, so a place can be found by where it is. `group` is the list's word for each one —
- * `'near'` (with its distance) while *Near me* is on, at any distance, since the map frames what
- * it shows; else `'dived'` for a place with a dive; else `'other'` — so its card reads
- * exactly as that place's list row (`formatPickerMeta`). Dived places come first, in the list's
- * own order, then the rest in the catalogue's.
+ * `'dived'` for a place with a dive, else `'other'` — so its card reads exactly as that place's
+ * list row (`formatPickerMeta`). Dived places come first, in the list's own order, then the rest
+ * in the catalogue's. **The diver's position (`near`) is ignored**: the map frames what it shows
+ * itself, and a card here carries no distance (#161).
  */
 export function pickerMapPlaces(input: PickerInput): PickerMapPlace[] {
-  const { matching, dived: divedAtPlace, near, rowContext } = prepare(input);
+  const { matching, dived: divedAtPlace, rowContext } = prepare(input);
   const dived: { place: PickerMapPlace; latest: Dive; index: number }[] = [];
   const rest: PickerMapPlace[] = [];
   matching.forEach((place, index) => {
     const point = pointOf(place);
     if (point === null) return;
     const paired = divedAtPlace(place);
-    const row = rowOf(place, paired, near === null ? null : distanceKm(near, point), rowContext);
+    const row = rowOf(place, paired, null, rowContext);
     const latest = latestOf(paired);
-    if (near !== null) rest.push({ row, group: 'near', point });
-    else if (row.dived !== null && latest !== null) dived.push({ place: { row, group: 'dived', point }, latest, index });
+    if (row.dived !== null && latest !== null) dived.push({ place: { row, group: 'dived', point }, latest, index });
     else rest.push({ row, group: 'other', point });
   });
   dived.sort((a, b) => {

@@ -100,6 +100,7 @@ function PlacingPage({
         query: '',
         selectedId: null,
         near: null,
+        showAllNear: false,
         nearSite: null,
         viewer: { signedIn, userId },
         today,
