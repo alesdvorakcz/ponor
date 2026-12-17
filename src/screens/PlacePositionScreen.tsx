@@ -99,6 +99,7 @@ function PlacingPage({
         dives,
         query: '',
         selectedId: null,
+        selectedName: null,
         near: null,
         showAllNear: false,
         nearSite: null,

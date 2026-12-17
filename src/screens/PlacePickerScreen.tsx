@@ -341,6 +341,8 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   const signedIn = session !== null;
   const userId = session?.user.id ?? null;
   const selectedId = request?.selected?.id ?? null;
+  // The value as it reads: it decides the marked row only when it has no id (`selectedName`).
+  const selectedSpelling = request?.selected?.name ?? null;
   // *Dived here* counts only dives that have happened (`hasHappened`, #40's review); read per
   // render as the Stats tab reads it, and a string, so the memo below moves only when the day does.
   const today = todayCalendarDate();
@@ -352,6 +354,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
         dives: history,
         query,
         selectedId,
+        selectedName: selectedSpelling,
         near: fix,
         showAllNear,
         nearSite,
@@ -359,7 +362,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
         today,
         foldedRegionNames,
       }),
-    [kind, places, history, query, selectedId, fix, showAllNear, nearSite, signedIn, userId, today, foldedRegionNames],
+    [kind, places, history, query, selectedId, selectedSpelling, fix, showAllNear, nearSite, signedIn, userId, today, foldedRegionNames],
   );
 
   // Leaving by swipe-back forgets the request exactly as `‹ Cancel` does, so the registry does not

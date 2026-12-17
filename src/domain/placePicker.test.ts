@@ -22,6 +22,7 @@ const input = (over: Partial<PickerInput> = {}): PickerInput => ({
   dives: [],
   query: '',
   selectedId: null,
+  selectedName: null,
   near: null,
   showAllNear: false,
   nearSite: null,
@@ -385,6 +386,25 @@ describe('pickerGroups', () => {
       expect(typed[0]?.rows[0]?.selected).toBe(true);
       const other = pickerGroups(input({ places: [place({ id: 't', name: 'Vis' })], selectedId: 's', query: 'vi' }));
       expect(other[0]?.rows[0]?.selected).toBe(false);
+    });
+
+    // A value carried from a dive that names its place without pairing it (#161, found on the
+    // simulator): the row its dive is counted under is the row the field holds, by the same rule.
+    it('is marked by its name when it has no id, as its dives are counted', () => {
+      const places = [place({ id: 's', name: 'Nautica Vis' }), place({ id: 't', name: 'Nautica' })];
+      const dives = [dive({ siteId: null, siteName: 'nautica vis' })];
+      const rows = pickerGroups(input({ places, dives, selectedName: 'Nautica Vis' }))[0]?.rows ?? [];
+      expect(rows.map((r) => [r.id, r.selected])).toEqual([['s', true]]);
+      const typed = pickerGroups(input({ places, query: 'nau', selectedName: 'NAUTICA VIS' }))[0]?.rows ?? [];
+      expect(typed.find((r) => r.id === 's')?.selected).toBe(true);
+      expect(typed.find((r) => r.id === 't')?.selected).toBe(false);
+    });
+
+    // An id decides on its own: a value paired to another row is not this one, however it is spelled.
+    it('is decided by its id when it has one, not by its name', () => {
+      const places = [place({ id: 's', name: 'Vis' })];
+      const typed = pickerGroups(input({ places, query: 'vi', selectedId: 'elsewhere', selectedName: 'Vis' }));
+      expect(typed[0]?.rows[0]?.selected).toBe(false);
     });
 
     it('is not added to a group it does not belong to', () => {

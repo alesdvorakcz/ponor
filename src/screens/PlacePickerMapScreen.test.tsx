@@ -304,6 +304,19 @@ it('opens on the held place without reading the position', async () => {
   expect(mockRough).not.toHaveBeenCalled();
 });
 
+// A value carried from a dive that names its place without pairing it (#161): the list marks the row
+// its dives are counted under, and the map holds the same place.
+it('opens on a held place that has only a name, as the list marks it', async () => {
+  const vis = site({ name: 'Vis', ...VIS });
+  mockUseDiveSites.mockReturnValue(sitesState([vis, site({ name: 'Ravnik', ...RAVNIK })]));
+  mockRequest.mockReturnValue(request({ selected: { id: null, name: 'vis' } }));
+  mockPermission.mockResolvedValue('granted');
+  const t = await show();
+  expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(VIS));
+  expect(mockPermission).not.toHaveBeenCalled();
+  expect(mockRough).not.toHaveBeenCalled();
+});
+
 it('the centre map opens on the dive’s site, without reading the position', async () => {
   const anchor = site({ id: 's-vis', name: 'Vis', ...VIS });
   mockUseDiveSiteRead.mockImplementation((id) => ({ site: id === anchor.id ? anchor : null, resolved: true }));

@@ -194,6 +194,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
   const signedIn = session !== null;
   const userId = session?.user.id ?? null;
   const selectedId = request?.selected?.id ?? null;
+  const selectedName = request?.selected?.name ?? null;
   // The dive under edit is not history (the list's rule, DiveFormScreen.tsx's `history`), so a mark's
   // card counts what the list's row counts.
   const editingId = request?.dive.diveId ?? null;
@@ -211,6 +212,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
         dives: history,
         query: '',
         selectedId,
+        selectedName,
         near: null,
         showAllNear: false,
         nearSite: anchor,
@@ -219,7 +221,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
         // Nothing is typed on this page, so nothing is found by a region's name.
         foldedRegionNames: NO_REGION_NAMES,
       }),
-    [kind, places, history, selectedId, anchor, signedIn, userId, today],
+    [kind, places, history, selectedId, selectedName, anchor, signedIn, userId, today],
   );
   // A mark's card reads as a *Dived here* or *Other* row, which name neither a site nor a radius.
   const wording: PickerWording = { siteName: '', nearRadiusKm: NEAR_ME_RADIUS_KM, system: units };
@@ -244,7 +246,8 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
       id === null ? null : (mapped.find((place) => place.row.id === id)?.point ?? null);
     const input = {
       chosen: pointFor(chosen),
-      selected: pointFor(selectedId),
+      // The mark the list marks, by the same rule: a carried name-only value holds its place too.
+      selected: mapped.find((place) => place.row.selected)?.point ?? null,
       anchor,
       dived: mapped.filter((place) => place.group === 'dived').map((place) => place.point),
     };
@@ -254,7 +257,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
       if (!alive.current) return;
       open(pickerMapOpening({ ...input, fix }), every);
     })();
-  }, [readsAnswered, mapped, chosen, selectedId, anchor, open]);
+  }, [readsAnswered, mapped, chosen, anchor, open]);
 
   // **The first way off wins** (the list's rule): a second *Use* would be nothing to the registry, but
   // a push or `‹ Back` landing while a pick's dismiss is under way would not be. Released on focus:

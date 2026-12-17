@@ -1,4 +1,4 @@
-import { divesOfRow, type CatalogueDiveLookup } from './catalogueDives';
+import { diveBelongsToCatalogueRow, divesOfRow, type CatalogueDiveLookup } from './catalogueDives';
 import { centerDiveLookup } from './centerDives';
 import { compareDiveOrder } from './diveNumber';
 import { distanceKm } from './geo';
@@ -148,6 +148,14 @@ export interface PickerInput {
   query: string;
   selectedId: string | null;
   /**
+   * **The field's value as it reads** — its name, which decides which row it is only when it has
+   * no id (`selectedId` null): a value carried from a dive that names its place without pairing it,
+   * as old and imported dives do. Such a value is marked by the rule its dives are counted by
+   * (`diveBelongsToCatalogueRow`'s folded name), so the row the list counts that dive under is the
+   * row it marks as the field's (#161, found on the simulator).
+   */
+  selectedName: string | null;
+  /**
    * **The diver's position**, read or asked for; null when it is not known. It is used **only with
    * nothing typed**, to lead the list with Near you; typing never looks at it, so a diver
    * back-filling a dive from another country is not steered by where they are now.
@@ -250,6 +258,7 @@ function latestOf(paired: readonly Dive[]): Dive | null {
 /** What every row of one answer shares: the field's value, the viewer, the typed text and today. */
 interface RowContext {
   selectedId: string | null;
+  selectedName: string | null;
   viewer: PickerInput['viewer'];
   text: string;
   today: string;
@@ -267,7 +276,9 @@ function rowOf(place: PickerPlace, paired: readonly Dive[], distance: number | n
     provenance: provenanceOf(place, context.viewer),
     dived: divedOf(paired, context.today),
     distanceKm: distance,
-    selected: context.selectedId !== null && place.id === context.selectedId,
+    // An id decides on its own; with none, the folded name does — the rule the field's dives are
+    // counted by, so a carried name-only value is marked on the row its dive is counted under.
+    selected: diveBelongsToCatalogueRow({ pairedId: context.selectedId, snapshot: context.selectedName }, place),
     alsoCalled: alsoCalled(place, context.text),
     mark: listMark(place),
     description: typeof place.description === 'string' && place.description.trim() !== '' ? place.description.trim() : null,
@@ -290,7 +301,13 @@ function prepare(input: PickerInput) {
   // The lookup files every dive, so there is no filter of its own here.
   const lookup = lookupFor(input.kind, Array.isArray(input.dives) ? input.dives : NO_DIVES);
   const text = typeof input.query === 'string' ? input.query : '';
-  const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text, today: input.today };
+  const rowContext: RowContext = {
+    selectedId: input.selectedId,
+    selectedName: input.selectedName,
+    viewer: input.viewer,
+    text,
+    today: input.today,
+  };
   const dived = (place: PickerPlace) => divedAt(lookup, place, input.today);
   const foldedRegionOf = (place: PickerPlace): string | null =>
     typeof place.regionId === 'string' ? (input.foldedRegionNames.get(place.regionId) ?? null) : null;

@@ -561,6 +561,23 @@ it('shows Selected: and the name, and checks that row', async () => {
   expect(alpha.props.accessibilityState).toMatchObject({ selected: false });
 });
 
+// A value carried from a dive that names its place without pairing it (#161, found on the
+// simulator): the row its dive is counted under is checked, as a paired value's row is.
+it('checks the row a name-only value names, the one its dive is counted under', async () => {
+  mockRequest.mockReturnValue(request({ selected: { id: null, name: 'Bravo' } }));
+  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' }), site({ id: 's-b', name: 'Bravo' })]));
+  mockUseDives.mockReturnValue(
+    divesState([
+      dive({ siteId: 's-a', date: '2026-01-10' }),
+      dive({ siteId: null, siteName: 'bravo', date: '2026-05-18' }),
+    ]),
+  );
+  const t = await showSite();
+  expect(symbolsIn(rowFor(t, 'Bravo'))).toEqual(['checkmark']);
+  expect(rowFor(t, 'Bravo').props.accessibilityState).toMatchObject({ selected: true });
+  expect(symbolsIn(rowFor(t, 'Alpha'))).toEqual([]);
+});
+
 // --- Typing: the five defects of #19 ---------------------------------------------------------------
 
 it('a catalogue site nobody has dived is listed when its name is typed', async () => {
