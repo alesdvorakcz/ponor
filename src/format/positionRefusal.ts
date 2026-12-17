@@ -48,10 +48,13 @@ import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/locatio
  *
  * §1 binds every one of these: they are text under a control, never a blocked save. A diver who
  * cannot get a pin logs the dive — or makes the site — without one.
+ *
+ * **A browser has no Settings** (#161): there `denied` names the page's permission in the browser,
+ * which is where the switch is, as the maps' sentence below does.
  */
 const POSITION_REFUSAL_SENTENCES: Record<PositionRefusal, () => string> = {
   servicesOff: () => t('form.positionServicesOff'),
-  denied: () => t('form.positionDenied'),
+  denied: () => (Platform.OS === 'web' ? t('form.positionDeniedWeb') : t('form.positionDenied')),
   timedOut: () => t('form.positionTimedOut'),
   // The threshold reaches the sentence as a value rather than as a template literal, so
   // `COARSEST_USABLE_FIX_M` is still the one place that owns the figure and the comma a Czech

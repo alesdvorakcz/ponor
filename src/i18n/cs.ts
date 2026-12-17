@@ -1032,6 +1032,8 @@ export const cs = {
         'Polohové služby jsou pro toto zařízení vypnuté. Zapněte je, abyste mohli místo připnout.',
       positionDenied:
         'Ponor nesmí používat vaši polohu. Povolte ji v Nastavení zařízení a klepněte znovu.',
+      positionDeniedWeb:
+        'Ponor nesmí používat vaši polohu. Povolte ji pro tuto stránku v prohlížeči a klepněte znovu.',
       positionTimedOut: 'Trvalo to příliš dlouho. Zkuste to znovu tam, kde je víc oblohy.',
       positionImprecise:
         'Poloha vyšla přesná jen asi na {{metres, figure}} m — na připnutí lokality je to příliš hrubé. Zkuste to znovu tam, kde je víc oblohy.',

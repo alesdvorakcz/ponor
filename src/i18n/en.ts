@@ -1232,6 +1232,9 @@ export const en = {
       positionServicesOff: 'Location Services are off for this device. Turn them on to pin a place.',
       positionDenied:
         'Ponor is not allowed to use your location. Allow it in the device’s Settings, then tap again.',
+      /** The browser's version of the sentence above: Settings does not exist there (#161). */
+      positionDeniedWeb:
+        'Ponor is not allowed to use your location. Allow it for this page in the browser, then tap again.',
       positionTimedOut: 'That took too long. Try again where there is more sky.',
       positionImprecise:
         'That fix was only good to about {{metres, figure}} m — too rough to pin a dive site. Try again where there is more sky.',

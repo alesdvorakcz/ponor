@@ -27,6 +27,23 @@ it('speaks the language the app is in', () => {
   expect(positionRefusalSentence('denied')).not.toBe(english);
 });
 
+// A pin that was refused sends the diver to the switch too: the browser has no Settings (#161).
+it('sends a refused pin to the browser on the web, and to Settings on a phone', () => {
+  expect(positionRefusalSentence('denied')).toContain('the device’s Settings');
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    expect(positionRefusalSentence('denied')).toBe(
+      'Ponor is not allowed to use your location. Allow it for this page in the browser, then tap again.',
+    );
+    setActiveLanguage('cs');
+    expect(positionRefusalSentence('denied')).toBe(
+      'Ponor nesmí používat vaši polohu. Povolte ji pro tuto stránku v prohlížeči a klepněte znovu.',
+    );
+  } finally {
+    os.restore();
+  }
+});
+
 // A map that asked and was refused sends the diver to the switch: the device's Settings on a phone,
 // the page's permission in a browser, which has no Settings to go to (#161).
 it('sends a refused map to the browser on the web, and to Settings on a phone', () => {

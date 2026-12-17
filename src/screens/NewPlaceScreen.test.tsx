@@ -471,6 +471,22 @@ it.each([
   expect(mockCountry).not.toHaveBeenCalled();
 });
 
+// A browser has no Settings: there a denial names the page's permission instead (#161).
+it('a denial in a browser names the browser, not the device’s Settings', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    mockPosition.mockResolvedValue({ found: false, reason: 'denied' });
+    const t = await showSite();
+    await press(t, 'Use current position');
+    expect(textIn(t)).toContain(
+      'Ponor is not allowed to use your location. Allow it for this page in the browser, then tap again.',
+    );
+    expect(textIn(t).join(' ')).not.toContain('Settings');
+  } finally {
+    os.restore();
+  }
+});
+
 // --- Who is creating ----------------------------------------------------------------------------
 
 it('a guest sees no chips and the guest head', async () => {
