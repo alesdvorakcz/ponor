@@ -431,6 +431,9 @@ const MARK_HOSTS: readonly {
   // A diver's page lists the places and suggestions they sent (#56): a text column and its ›.
   { file: 'src/components/admin/DiverContributions.tsx', row: 'adminMiniRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/OutlinePill.tsx', row: 'outlinePillShape', size: 'line', after: 6 },
+  // The pick card's *See its page ›* and *Show on map ›* (#161): two rows of one style, each ending in its ›.
+  { file: 'src/components/MapPickCard.tsx', row: 'mapPickCardLink', size: 'row', after: 10, spread: 'ends' },
+  { file: 'src/components/MapPickCard.tsx', row: 'mapPickCardLink', size: 'row', after: 10, spread: 'ends' },
   // A Settings hub row (#163): its value and › travel together, as in *Location access*.
   { file: 'src/components/SettingsHubRow.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
 ];

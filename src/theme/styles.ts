@@ -1236,6 +1236,8 @@ function build(scheme: ColorScheme) {
   // A place's description, first under its page's own lines (#31) — the canvas's 16/23 paragraph
   // in full ink, a new value recorded in §0.6. Newlines are the diver's own and no line cap is
   // set: the text is theirs to read whole.
+  /** A text style without its own side inset, for a place already inside a column. */
+  const omitPaddingHorizontal = ({ paddingHorizontal: _inset, ...rest }: TextStyle): TextStyle => rest;
   const catalogueDescription: TextStyle = {
     fontFamily: fonts.sans,
     fontSize: 16,
@@ -7414,21 +7416,22 @@ function build(scheme: ColorScheme) {
       lineHeight: 16,
       color: theme.fgMuted,
     },
-    // The place's description on the list's card (#161): the site page's description face, without
-    // the page's own side inset, since the card's column already has one.
-    mapPickCardDescription: { ...catalogueDescription, paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
-    // *See its page ›* and *Show on map ›* on that card: the dives section's row that opens a page
-    // (`allRow`), on the hairline and inset to the card's column. The two sit directly under each
-    // other, so the card's own gap is taken back between them and under the description.
+    // What the list's card says about the place (#161): its description and the two rows that open
+    // something, in one body with no gap of its own, so the rows sit directly under the description
+    // and under each other whatever gap the card keeps between its parts.
+    mapPickCardBody: {},
+    // The place's description there: the site page's description face. The card's own padding is
+    // the column, so none is added here.
+    mapPickCardDescription: { ...omitPaddingHorizontal(catalogueDescription), paddingTop: 0, paddingBottom: 12 },
+    // *See its page ›* and *Show on map ›*: the dives section's row that opens a page (`allRow`) on
+    // its hairline, standing on the card's column rather than adding a second inset.
     mapPickCardLink: {
       minHeight: 48,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: 0,
       borderTopWidth: 1,
       borderTopColor: theme.border,
-      marginTop: -14,
     },
     // *Close*: §0.5's 48 dp target, the back control's face.
     mapPickCardClose: backControl,

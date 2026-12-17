@@ -56,6 +56,7 @@ export function MapPickCard({
   onMap?: () => void;
 }) {
   const styles = makeStyles(scheme);
+  const hasBody = (description != null && description !== '') || onPage !== undefined || onMap !== undefined;
   return (
     <View style={[styles.mapPickCard, { paddingBottom: sheetBottomInset(bottomInset, FOOT) }]}>
       <View style={styles.mapPickCardHead}>
@@ -69,22 +70,26 @@ export function MapPickCard({
           </Pressable>
         )}
       </View>
-      {description != null && description !== '' && (
-        <Text style={styles.mapPickCardDescription} numberOfLines={4}>
-          {description}
-        </Text>
-      )}
-      {onPage !== undefined && (
-        <Pressable style={pressedStyle(styles, 'row', styles.mapPickCardLink)} onPress={onPage} accessibilityRole="button">
-          <Text style={styles.allRowLabel}>{t('picker.seeItsPage')}</Text>
-          <RowMark kind="page" scheme={scheme} />
-        </Pressable>
-      )}
-      {onMap !== undefined && (
-        <Pressable style={pressedStyle(styles, 'row', styles.mapPickCardLink)} onPress={onMap} accessibilityRole="button">
-          <Text style={styles.allRowLabel}>{t('picker.showOnMap')}</Text>
-          <RowMark kind="page" scheme={scheme} />
-        </Pressable>
+      {hasBody && (
+        <View style={styles.mapPickCardBody}>
+          {description != null && description !== '' && (
+            <Text style={styles.mapPickCardDescription} numberOfLines={4}>
+              {description}
+            </Text>
+          )}
+          {onPage !== undefined && (
+            <Pressable style={pressedStyle(styles, 'row', styles.mapPickCardLink)} onPress={onPage} accessibilityRole="button">
+              <Text style={styles.allRowLabel}>{t('picker.seeItsPage')}</Text>
+              <RowMark kind="page" scheme={scheme} />
+            </Pressable>
+          )}
+          {onMap !== undefined && (
+            <Pressable style={pressedStyle(styles, 'row', styles.mapPickCardLink)} onPress={onMap} accessibilityRole="button">
+              <Text style={styles.allRowLabel}>{t('picker.showOnMap')}</Text>
+              <RowMark kind="page" scheme={scheme} />
+            </Pressable>
+          )}
+        </View>
       )}
       <ActionButton kind="primary" label={action} onPress={onAction} running={false} unavailable={disabled} scheme={scheme} />
     </View>
