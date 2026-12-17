@@ -7402,6 +7402,22 @@ function build(scheme: ColorScheme) {
       lineHeight: 16,
       color: theme.fgMuted,
     },
+    // The place's description on the list's card (#161): the site page's description face, without
+    // the page's own side inset, since the card's column already has one.
+    mapPickCardDescription: { ...catalogueDescription, paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
+    // *See its page ›* and *Show on map ›* on that card: the dives section's row that opens a page
+    // (`allRow`), on the hairline and inset to the card's column. The two sit directly under each
+    // other, so the card's own gap is taken back between them and under the description.
+    mapPickCardLink: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 0,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+      marginTop: -14,
+    },
     // *Close*: §0.5's 48 dp target, the back control's face.
     mapPickCardClose: backControl,
     mapPickCardCloseLabel: backControlLabel,

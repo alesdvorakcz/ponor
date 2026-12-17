@@ -5,6 +5,7 @@ import { pressedStyle } from '../theme/pressed';
 import { makeStyles, sheetBottomInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { ActionButton } from './ActionButton';
+import { RowMark } from './RowMark';
 
 /** Under the button where the device has nothing there: the same as beside it. */
 const FOOT = 16;
@@ -21,6 +22,10 @@ const FOOT = 16;
  * action while the map is too far out to keep the point (`preciseEnough`, domain/pickerMap.ts):
  * dimmed rather than hidden, so the diver sees what the button will do once they zoom in.
  *
+ * The list's card (#161) may also carry the place's `description` (four lines at most) and two rows
+ * that open something: `onPage` (*See its page ›*) and `onMap` (*Show on map ›*). Each shows only
+ * with its handler, so the map's own cards are as they were.
+ *
  * It stands on the map's bottom edge, clear of the device's safe area (`bottomInset`), absolutely, so
  * the map keeps its size when the card comes and goes — a map that shrank under a card would move
  * every mark on it.
@@ -34,6 +39,9 @@ export function MapPickCard({
   onClose,
   disabled = false,
   bottomInset,
+  description,
+  onPage,
+  onMap,
 }: {
   scheme: ColorScheme;
   name: string;
@@ -43,6 +51,9 @@ export function MapPickCard({
   onClose?: () => void;
   disabled?: boolean;
   bottomInset: number;
+  description?: string | null;
+  onPage?: () => void;
+  onMap?: () => void;
 }) {
   const styles = makeStyles(scheme);
   return (
@@ -58,6 +69,23 @@ export function MapPickCard({
           </Pressable>
         )}
       </View>
+      {description != null && description !== '' && (
+        <Text style={styles.mapPickCardDescription} numberOfLines={4}>
+          {description}
+        </Text>
+      )}
+      {onPage !== undefined && (
+        <Pressable style={pressedStyle(styles, 'row', styles.mapPickCardLink)} onPress={onPage} accessibilityRole="button">
+          <Text style={styles.allRowLabel}>{t('picker.seeItsPage')}</Text>
+          <RowMark kind="page" scheme={scheme} />
+        </Pressable>
+      )}
+      {onMap !== undefined && (
+        <Pressable style={pressedStyle(styles, 'row', styles.mapPickCardLink)} onPress={onMap} accessibilityRole="button">
+          <Text style={styles.allRowLabel}>{t('picker.showOnMap')}</Text>
+          <RowMark kind="page" scheme={scheme} />
+        </Pressable>
+      )}
       <ActionButton kind="primary" label={action} onPress={onAction} running={false} unavailable={disabled} scheme={scheme} />
     </View>
   );

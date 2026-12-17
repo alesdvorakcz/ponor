@@ -1325,6 +1325,16 @@ export const cs = {
      * Vrak Teti* — *poblíž* would want a genitive no template can give a name. *Přidáno vámi* is
      * passive for the same reason one sentence serves a lokalita and a centrum. */
     picker: {
+      mapRow: 'Vybrat z mapy',
+      nearAskName: 'Místa ve vašem okolí',
+      nearAsk: 'zeptá se na polohu · nic se neukládá',
+      nearDenied: 'poloha je pro Ponor vypnutá · zapněte ji v Nastavení',
+      nearDeniedWeb: 'poloha je pro tuto stránku zablokovaná · povolte ji v prohlížeči',
+      nearServicesOff: 'služby určování polohy jsou v zařízení vypnuté',
+      nearFailed: 'polohu se nepodařilo zjistit · zkuste znovu',
+      showAll: 'Zobrazit všech {{count, figure}}',
+      seeItsPage: 'Zobrazit stránku',
+      showOnMap: 'Zobrazit na mapě',
       titleSite: 'Vyberte lokalitu',
       titleCenter: 'Vyberte centrum',
       leave: 'Odejít bez výběru',

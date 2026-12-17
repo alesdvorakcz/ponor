@@ -1583,6 +1583,21 @@ export const en = {
      * from, tied to `domain/placePicker.ts`'s list at compile time like every vocabulary above.
      */
     picker: {
+      /** The list's row that turns it into a map page (#161), and that page's heading. */
+      mapRow: 'Choose on the map',
+      /** The row that asks for the position before *Near you* can show anything (#161). */
+      nearAskName: 'Places near you',
+      nearAsk: 'asks where you are · nothing is kept',
+      nearDenied: 'location is off for Ponor · turn it on in Settings',
+      /** The browser's version of the line above: Settings does not exist there. */
+      nearDeniedWeb: 'location is blocked for this page · allow it in the browser',
+      nearServicesOff: 'Location Services are off for this device',
+      nearFailed: 'couldn’t find where you are · try again',
+      /** Opens the rest of *Near you*; only from six places on, so no plural forms. */
+      showAll: 'Show all {{count, figure}}',
+      /** The picker card's two rows: the place's page, and the place on the picker's map (#161). */
+      seeItsPage: 'See its page',
+      showOnMap: 'Show on map',
       titleSite: 'Choose a site',
       titleCenter: 'Choose a centre',
       /** What a screen reader is told `‹ Cancel` does here — nothing is saved on this page, so
