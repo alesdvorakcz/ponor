@@ -1,8 +1,7 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 
-import { regionFor } from '../domain/mapSites';
 import { zoomTowards } from '../domain/pickerMap';
-import { type PickerMapPlace } from '../domain/placePicker';
+import { type PickerMapPlace, type PickerRow } from '../domain/placePicker';
 import { formatCoordinates } from '../format/display';
 import { makeStyles } from '../theme/styles';
 import { PickerMap } from './PickerMap';
@@ -33,17 +32,21 @@ const textIn = (t: RenderResult) =>
     .flatMap((n) => n.children)
     .filter((c): c is string => typeof c === 'string');
 
-function picker(region = CLOSE, onCreateAt = jest.fn(), near: { latitude: number; longitude: number } | null = null) {
+function picker(
+  region = CLOSE,
+  onCreateAt = jest.fn(),
+  { initialChosen, onPage = jest.fn(), places = [VIS] }: { initialChosen?: string | null; onPage?: (row: PickerRow) => void; places?: PickerMapPlace[] } = {},
+) {
   return (
     <PickerMap
       kind="site"
       scheme="light"
-      places={[VIS]}
+      places={places}
       region={region}
-      query=""
-      near={near}
+      initialChosen={initialChosen}
       wording={{ siteName: '', nearRadiusKm: 50, system: 'metric' }}
       onUse={() => {}}
+      onPage={onPage}
       onCreateAt={onCreateAt}
       bottomInset={34}
     />
@@ -118,45 +121,39 @@ it('keeps the hint inside the screen’s column, however long its words', async 
   expect(rows[0]?.queryAll((c) => typeof c.type === 'string' && stylesOf(c).includes(styles.pickerMapHint))).toHaveLength(1);
 });
 
-// ***Near me* moves the map** (#30, final review): the diver who presses it while the map is open
-// expects to see what is near them, not only a distance on a card. A fix the map opened on is
-// where it already is.
-it('moves to the diver when Near me finds them while the map is open', async () => {
-  const t = await draw();
-  const fix = { latitude: 43.2, longitude: 16.5 };
-  await t.rerender(picker(CLOSE, jest.fn(), fix));
-  expect(mapView(t).props.__camera).toEqual(zoomTowards(fix));
+// **The map page opens on a place the list's card asked to see** (#161): *Show on map ›* hands its id
+// over, and the map opens with that place's card up — the camera clear of the card, by the rule a
+// chosen mark follows (`CARD_REACH`): at `BOTH`, Vis stands nine tenths of the way down, under the
+// card, so the map opens with it a quarter of the way down instead.
+it('opens with initialChosen’s card open', async () => {
+  const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+  expect(textIn(t)).toEqual(expect.arrayContaining(['Vis', 'Use this site']));
+  expect(textIn(t)).not.toContain('tap a mark to pick it · tap the water for a new one');
+  expect(mapView(t).props.initialRegion).toEqual({ ...BOTH, latitude: expect.closeTo(VIS.point.latitude - BOTH.latitudeDelta / 4, 9) });
+  // The mark is grown and haloed as chosen, as a tap on it would grow it.
+  const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
+  expect(vis.queryAll((c) => stylesOf(c).includes(styles.mapMarkHalo))).toHaveLength(1);
 });
 
-it('does not move for a fix it already had when it opened', async () => {
-  const fix = { latitude: 43.2, longitude: 16.5 };
-  const t = await render(picker(CLOSE, jest.fn(), fix));
-  await t.rerender(picker(CLOSE, jest.fn(), fix));
-  expect(mapView(t).props.__camera).toEqual(CLOSE);
+it('opens with nothing chosen for an id it does not draw', async () => {
+  const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'gone' }));
+  expect(textIn(t)).not.toContain('Use this site');
+  expect(mapView(t).props.initialRegion).toEqual(BOTH);
 });
 
-// **Rows that land after the letters are framed too** (#30, final review): a signed-in diver's
-// search also asks the online catalogue, whose rows reach the map a moment after the query does.
-// A query that has found nothing yet is still waiting for them.
-it('frames what a search found when its rows land after the query', async () => {
-  const kut: PickerMapPlace = { ...VIS, row: { ...VIS.row, id: 'kut', name: 'Kut' }, point: { latitude: 43.3, longitude: 16.6 } };
-  const searching = (query: string, places: PickerMapPlace[]) => (
-    <PickerMap
-      kind="site"
-      scheme="light"
-      places={places}
-      region={CLOSE}
-      query={query}
-      near={null}
-      wording={{ siteName: '', nearRadiusKm: 50, system: 'metric' }}
-      onUse={() => {}}
-      onCreateAt={() => {}}
-      bottomInset={34}
-    />
-  );
-  const t = await render(searching('', [VIS]));
-  await t.rerender(searching('kut', []));
-  expect(mapView(t).props.__camera).toEqual(CLOSE);
-  await t.rerender(searching('kut', [kut]));
-  expect(mapView(t).props.__camera).toEqual(regionFor([kut.point]));
+// A mark's card is the list's, less *Show on map ›* — the diver is on the map already (#161).
+it('a place card offers its page', async () => {
+  const onPage = jest.fn();
+  const described: PickerMapPlace = { ...VIS, row: { ...VIS.row, description: 'A wall off the island’s west cape.' } };
+  const t = await render(picker(BOTH, jest.fn(), { onPage, places: [described] }));
+  const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
+  await act(async () => {
+    (vis.props.onPress as () => void)();
+  });
+  expect(textIn(t)).toEqual(expect.arrayContaining(['A wall off the island’s west cape.', 'See its page']));
+  expect(textIn(t)).not.toContain('Show on map');
+  await act(async () => {
+    fireEvent.press(t.getByRole('button', { name: 'See its page' }));
+  });
+  expect(onPage).toHaveBeenCalledWith(described.row);
 });

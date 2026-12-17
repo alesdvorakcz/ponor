@@ -1,0 +1,314 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
+import { Pressable, Text, View, useColorScheme } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { PickerMap } from '../components/PickerMap';
+import { useAuthSession } from '../cloud/useAuthSession';
+import { useDiveCenters } from '../db/useDiveCenters';
+import { useDives } from '../db/useDives';
+import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSites } from '../db/useDiveSites';
+import { useUnitSystem } from '../db/useUnitSystem';
+import { todayCalendarDate } from '../domain/datetime';
+import { catalogueUnreadable } from '../domain/logbook';
+import { pointOf, type MapPoint } from '../domain/mapSites';
+import { needsPosition, pickerMapOpening } from '../domain/pickerMap';
+import {
+  NEAR_ME_RADIUS_KM,
+  NO_REGION_NAMES,
+  pickerMapPlaces,
+  type PickerPlace,
+  type PickerRow,
+  type PlaceKind,
+} from '../domain/placePicker';
+import { type PickerWording } from '../format/display';
+import { roughPositionRefusalSentence } from '../format/positionRefusal';
+import { useMapOpening } from '../hooks/useMapOpening';
+import { t, useT } from '../i18n';
+import { backToDives } from '../navigation/leaveScreen';
+import { completePlacePick, depthParam, firstParam, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
+import { grantedPosition } from '../platform/location';
+import { locationPermission } from '../platform/locationPermission';
+import { pressedStyle } from '../theme/pressed';
+import { resolveScheme } from '../theme/resolve';
+import { makeStyles, screenTopInset } from '../theme/styles';
+
+/**
+ * How many screens a pick from this page closes when its opener said nothing (#161's `depth`): itself
+ * and the list under it. What it pushes for the same pick stands one deeper.
+ */
+const MAP_PAGE_DEPTH = 2;
+
+/**
+ * A place's own page, opened from a mark's card with the form's token as `pick`, so the page offers
+ * *Use this site* / *Use this centre*, and one screen deeper than this one, so that pick closes this
+ * page and the list too. Checked by typed routes.
+ */
+function placePageHref(kind: PlaceKind, id: string, token: string, depth: number): Href {
+  return {
+    pathname: kind === 'site' ? '/site/[id]' : '/center/[id]',
+    params: { id, pick: token, depth: String(depth + 1) },
+  };
+}
+
+/**
+ * The create page opened on a dropped pin, one screen deeper than this one. The point goes to five
+ * decimals, the app's coordinates' precision (`formatCoordinates`), about a metre, and the page opens on
+ * it (`pointFromParams`). The name is blank: this page has no search to have typed one in. Checked by
+ * typed routes.
+ */
+function newPlaceAtHref(kind: PlaceKind, token: string, at: MapPoint, depth: number): Href {
+  return {
+    pathname: kind === 'site' ? '/site/new' : '/center/new',
+    params: {
+      token,
+      name: '',
+      latitude: at.latitude.toFixed(5),
+      longitude: at.longitude.toFixed(5),
+      depth: String(depth + 1),
+    },
+  };
+}
+
+/**
+ * **Where the diver is, read only where Ponor may already know it.** The standing answer is read
+ * (`locationPermission`, which never raises a sheet), and only a grant takes a fix (`grantedPosition`,
+ * 2 s at most). Anything else is no position, and the opening rule goes on without one.
+ */
+async function quietPosition(): Promise<MapPoint | null> {
+  try {
+    return (await locationPermission()) === 'granted' ? await grantedPosition() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * **Choose on the map** (`/pick/site/map`, `/pick/center/map`; issue #161) — the picker's map as a
+ * page of its own, pushed over the list by its first row, or by a place card's *Show on map ›* with
+ * that place as `chosen`. The placing page's grammar (`PlacePositionScreen`): `‹ Back`, the heading,
+ * and the map to the bottom of the display. **There is no search**: a name is found in the list and a
+ * place by where it is, and *Show on map ›* joins the two.
+ *
+ * ── What it draws, and where it opens ──────────────────────────────────────────────────────────
+ *
+ * Every place with a position (`pickerMapPlaces` with nothing typed), each mark's card reading as
+ * that place's list row would (`PickerMap`). It opens where `pickerMapOpening` says: on the place the
+ * card asked to see, with its card up; else on the place the field holds; else, for a centre, on the
+ * dive's site; else on where the diver is; else framing the places dived; else it asks.
+ *
+ * **Where the diver is is read last, and only when nothing before it answers** (`needsPosition`): a
+ * held place beats it, so an old dive edited at home opens on its site, not on home. Read, it is read
+ * without asking (`quietPosition`). **The one ask is the rule's own** (`useMapOpening`), when there is
+ * nothing at all to frame — the diver's own press on *Choose on the map* brought them here, as their
+ * press on the old *Map* pill did (#30, the owner's call). Nothing about the position is kept.
+ *
+ * **Nothing is decided before the logbook has answered** (carried from the *Map* pill, review of PR
+ * #88): until the catalogue and the dives are read, both are `[]`, and the rule would take "nothing to
+ * frame" for the truth and ask for the location — the permission sheet, on a first run — instead of
+ * opening on the places dived. Until then, and while any position is out, the page shows the map's
+ * ground. An answer that lands after the page has gone opens nothing, and above all asks nothing.
+ *
+ * ── The ways off ────────────────────────────────────────────────────────────────────────────────
+ *
+ * A mark's *Use this site* completes the form's request (`completePlacePick`), closing this page and
+ * the list under it (`depth`, 2 unless the opener said more). *See its page ›* and a pin's *Create a
+ * site here* push the place's page and the create page one deeper, and each completes the same request
+ * itself. **`‹ Back` and the swipe return to the list and forget nothing**: the list underneath still
+ * holds the pick, with its query, its *Show all* and its fix, and it is the list's own leaving that
+ * forgets the token. The first way off wins, as on the list (`once`), and the claim is released when
+ * the page is focused again, since every push here can come back.
+ */
+export default function PlacePickerMapScreen({ kind }: { kind: PlaceKind }) {
+  const params = useLocalSearchParams<{
+    token?: string | string[];
+    chosen?: string | string[];
+    depth?: string | string[];
+  }>();
+  const token = firstParam(params.token) ?? '';
+  const chosen = firstParam(params.chosen) ?? null;
+  const depth = depthParam(params.depth, MAP_PAGE_DEPTH);
+  // Read once, as the list reads it: completing the request forgets it.
+  const [request] = useState(() => placePickRequest(token));
+  const source = { token, request, chosen, depth };
+  return kind === 'site' ? <SiteMap {...source} /> : <CentreMap {...source} />;
+}
+
+interface MapSource {
+  token: string;
+  request: PlacePickRequest | null;
+  /** The place a card's *Show on map ›* asked to see, by id; null from the list's row. */
+  chosen: string | null;
+  /** How many screens a pick from this page closes. */
+  depth: number;
+}
+
+/** The site map's reads: the sites table, and nothing of the centres' (#36). */
+function SiteMap(source: MapSource) {
+  const { sites, resolved, error } = useDiveSites();
+  return <MapPage kind="site" {...source} places={sites} catalogue={{ resolved, error }} anchor={null} />;
+}
+
+/** The centre map's reads: the centres table, and the dive's one site by id, which it opens on (#36). */
+function CentreMap(source: MapSource) {
+  const { centers, resolved, error } = useDiveCenters();
+  const pairedSite = useDiveSite(source.request?.dive.siteId ?? null);
+  const anchor = useMemo(() => (pairedSite === null ? null : pointOf(pairedSite)), [pairedSite]);
+  return <MapPage kind="center" {...source} places={centers} catalogue={{ resolved, error }} anchor={anchor} />;
+}
+
+interface MapPageProps extends MapSource {
+  kind: PlaceKind;
+  /** The table this page draws, live. */
+  places: readonly PickerPlace[];
+  /** That table's read state. */
+  catalogue: { resolved: boolean; error: Error | undefined };
+  /** The centre map's dive site, when it has a position; null for sites. */
+  anchor: MapPoint | null;
+}
+
+function MapPage({ kind, token, request, chosen, depth, places, catalogue, anchor }: MapPageProps) {
+  // The subscription that repaints this screen when the diver changes the language (src/i18n).
+  useT();
+  const scheme = resolveScheme(useColorScheme());
+  const styles = makeStyles(scheme);
+  const insets = useSafeAreaInsets();
+  const units = useUnitSystem();
+  const { dives, resolved: divesResolved } = useDives();
+  const { session } = useAuthSession();
+  const signedIn = session !== null;
+  const userId = session?.user.id ?? null;
+  const selectedId = request?.selected?.id ?? null;
+  // The dive under edit is not history (the list's rule, DiveFormScreen.tsx's `history`), so a mark's
+  // card counts what the list's row counts.
+  const editingId = request?.dive.diveId ?? null;
+  const history = useMemo(
+    () => (editingId === null ? dives : dives.filter((d) => d.id !== editingId)),
+    [dives, editingId],
+  );
+  // *Dived here* counts only dives that have happened, read per render as the list reads it.
+  const today = todayCalendarDate();
+  const mapped = useMemo(
+    () =>
+      pickerMapPlaces({
+        kind,
+        places,
+        dives: history,
+        query: '',
+        selectedId,
+        near: null,
+        showAllNear: false,
+        nearSite: anchor,
+        viewer: { signedIn, userId },
+        today,
+        // Nothing is typed on this page, so nothing is found by a region's name.
+        foldedRegionNames: NO_REGION_NAMES,
+      }),
+    [kind, places, history, selectedId, anchor, signedIn, userId, today],
+  );
+  // A mark's card reads as a *Dived here* or *Other* row, which name neither a site nor a radius.
+  const wording: PickerWording = { siteName: '', nearRadiusKm: NEAR_ME_RADIUS_KM, system: units };
+
+  const { opening, open } = useMapOpening();
+  const readsAnswered = catalogue.resolved && divesResolved;
+  // Whether the page is still here when a position comes back: a late answer must not open the map,
+  // and must not ask (`open('ask')` would reach the system sheet on a page the diver has left).
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // The rule runs once, on the reads' first answer; a live read landing later moves no camera.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!readsAnswered || opened.current) return;
+    opened.current = true;
+    const pointFor = (id: string | null) =>
+      id === null ? null : (mapped.find((place) => place.row.id === id)?.point ?? null);
+    const input = {
+      chosen: pointFor(chosen),
+      selected: pointFor(selectedId),
+      anchor,
+      dived: mapped.filter((place) => place.group === 'dived').map((place) => place.point),
+    };
+    const every = () => mapped.map((place) => place.point);
+    void (async () => {
+      const fix = needsPosition(input) ? await quietPosition() : null;
+      if (!alive.current) return;
+      open(pickerMapOpening({ ...input, fix }), every);
+    })();
+  }, [readsAnswered, mapped, chosen, selectedId, anchor, open]);
+
+  // **The first way off wins** (the list's rule): a second *Use* would be nothing to the registry, but
+  // a push or `‹ Back` landing while a pick's dismiss is under way would not be. Released on focus:
+  // `‹ Back` on a page this one pushed comes back here, and the diver may still pick.
+  const leaving = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      leaving.current = false;
+    }, []),
+  );
+  const once = (go: () => void) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    go();
+  };
+  // With nothing under the page (a browser's reload, #177) it leaves for the dives, as the list does.
+  const back = () => once(backToDives);
+  // With no request there is no form waiting (`placePick.ts`), so a pick only leaves, as the list's does.
+  const pick = (row: PickerRow) =>
+    once(() => {
+      if (request === null) backToDives();
+      else completePlacePick(token, { id: row.id, name: row.name ?? '' }, depth);
+    });
+  const openPage = (row: PickerRow) => once(() => router.push(placePageHref(kind, row.id, token, depth)));
+  const createAt = (point: MapPoint) => once(() => router.push(newPlaceAtHref(kind, token, point, depth)));
+
+  // What stands over the map: a catalogue that could not be read leaves it empty, and without the
+  // reason a diver would drop a pin for a place that is there; and why the location was refused, when
+  // the rule asked and the map opened zoomed out instead.
+  const notes: string[] = [];
+  if (catalogue.error !== undefined) notes.push(catalogueUnreadable());
+  if (opening.state === 'open' && opening.refusal !== null) notes.push(roughPositionRefusalSentence(opening.refusal));
+
+  return (
+    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
+      <Pressable
+        style={pressedStyle(styles, 'dim', styles.pickerBack)}
+        onPress={back}
+        accessibilityRole="button"
+        accessibilityLabel={t('back.anyLabel')}
+      >
+        <Text style={styles.pickerBackLabel}>{t('back.any')}</Text>
+      </Pressable>
+      <Text style={styles.pickerHeading} accessibilityRole="header">
+        {t('picker.mapRow')}
+      </Text>
+      {notes.map((note) => (
+        <View key={note} style={styles.pickerNote}>
+          <Text style={styles.pickerNoteText}>{note}</Text>
+        </View>
+      ))}
+      {opening.state === 'open' ? (
+        <PickerMap
+          kind={kind}
+          scheme={scheme}
+          places={mapped}
+          region={opening.region}
+          initialChosen={chosen}
+          wording={wording}
+          onUse={pick}
+          onPage={openPage}
+          onCreateAt={createAt}
+          bottomInset={insets.bottom}
+        />
+      ) : (
+        // The map's ground while the reads, a position or the phone's answer are out.
+        <View style={styles.pickerMap} />
+      )}
+    </View>
+  );
+}
