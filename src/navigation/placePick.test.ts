@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import {
   completePlacePick,
   depthParam,
+  PICK_DEPTH_MAX,
   firstParam,
   forgetPlacePick,
   openPlacePicker,
@@ -157,4 +158,11 @@ it('complete given 0 or NaN closes one screen', () => {
     completePlacePick(pushedToken(), { id: 'a', name: 'A' }, bad);
     expect(mockDismiss).toHaveBeenCalledWith(1);
   }
+});
+
+it('depthParam falls back above PICK_DEPTH_MAX', () => {
+  expect(PICK_DEPTH_MAX).toBe(4);
+  expect(depthParam('4', 1)).toBe(4);
+  expect(depthParam('5', 1)).toBe(1);
+  expect(depthParam('99', 1)).toBe(1);
 });
