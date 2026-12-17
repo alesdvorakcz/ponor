@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 
 import {
   completePlacePick,
+  depthParam,
   firstParam,
   forgetPlacePick,
   openPlacePicker,
@@ -130,4 +131,30 @@ it('says whether a pick has been answered, which a token it never saw has not', 
   completePlacePick(token, { id: 's1', name: 'Vis' }, 3);
   expect(placePickSettled(token)).toBe(true);
   expect(placePickSettled('never-seen')).toBe(false);
+});
+
+it("depthParam reads '3' as 3 and ['2','5'] as 2", () => {
+  expect(depthParam('3', 1)).toBe(3);
+  expect(depthParam(['2', '5'], 1)).toBe(2);
+});
+
+it("depthParam falls back for undefined, '', '0', '-1', '1.5' and 'abc'", () => {
+  for (const bad of [undefined, '', '0', '-1', '1.5', 'abc']) expect(depthParam(bad, 7)).toBe(7);
+});
+
+it('complete closes four screens when asked to', () => {
+  const r = request();
+  openPlacePicker(r);
+  completePlacePick(pushedToken(), { id: 'a', name: 'A' }, 4);
+  expect(mockDismiss).toHaveBeenCalledWith(4);
+});
+
+it('complete given 0 or NaN closes one screen', () => {
+  for (const bad of [0, NaN]) {
+    mockDismiss.mockClear();
+    const r = request();
+    openPlacePicker(r);
+    completePlacePick(pushedToken(), { id: 'a', name: 'A' }, bad);
+    expect(mockDismiss).toHaveBeenCalledWith(1);
+  }
 });
