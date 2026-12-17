@@ -7423,8 +7423,9 @@ function build(scheme: ColorScheme) {
     // and under each other whatever gap the card keeps between its parts.
     mapPickCardBody: {},
     // The place's description there: the site page's description face. The card's own padding is
-    // the column, so none is added here.
-    mapPickCardDescription: { ...omitPaddingHorizontal(catalogueDescription), paddingTop: 0, paddingBottom: 12 },
+    // the column, so none is added here. The 12 dp to the first row is a margin, not padding: the
+    // web clamps the lines at the padding box, so padding here would show a piece of a fifth line.
+    mapPickCardDescription: { ...omitPaddingHorizontal(catalogueDescription), paddingTop: 0, paddingBottom: 0, marginBottom: 12 },
     // *See its page ›* and *Show on map ›*: the dives section's row that opens a page (`allRow`) on
     // its hairline, standing on the card's column rather than adding a second inset.
     mapPickCardLink: {

@@ -90,3 +90,16 @@ it('draws neither link without its handler', async () => {
   expect(textIn(t)).not.toContain('See its page');
   expect(textIn(t)).not.toContain('Show on map');
 });
+
+it('carries no vertical padding on a Text that clamps its lines', async () => {
+  // The web clamps at the padding box, so padding under a clamped Text shows a piece of the next line.
+  const t = await render(<MapPickCard {...base} description="A long text." onPage={() => {}} onAction={() => {}} />);
+  const clamped = t.root?.queryAll((n) => n.type === 'Text' && n.props.numberOfLines != null) ?? [];
+  expect(clamped.length).toBeGreaterThan(0);
+  for (const n of clamped) {
+    const s = StyleSheet.flatten(n.props.style) ?? {};
+    expect(s.paddingTop ?? 0).toBe(0);
+    expect(s.paddingBottom ?? 0).toBe(0);
+    expect(s.paddingVertical ?? 0).toBe(0);
+  }
+});
