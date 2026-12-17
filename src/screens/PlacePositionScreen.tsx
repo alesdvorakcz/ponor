@@ -169,6 +169,7 @@ function PlacingMap({
       start !== null
         ? zoomTowards(start)
         : pickerMapOpening({
+            chosen: null,
             fix: null,
             selected: null,
             anchor: null,
