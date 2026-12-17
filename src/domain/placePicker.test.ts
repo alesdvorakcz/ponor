@@ -22,7 +22,9 @@ const input = (over: Partial<PickerInput> = {}): PickerInput => ({
   dives: [],
   query: '',
   selectedId: null,
+  selectedName: null,
   near: null,
+  showAllNear: false,
   nearSite: null,
   viewer: me,
   today: '2026-12-01',
@@ -234,38 +236,91 @@ describe('pickerGroups', () => {
     expect(groups[0]?.rows[0]?.name).toBeNull();
   });
 
-  describe('Near me', () => {
+  describe('Near you', () => {
     const fix = { latitude: 43.0, longitude: 16.0 };
-    const places = [
-      place({ id: 'mid', name: 'Vis Mid', latitude: 43.2, longitude: 16.0 }), // ~22 km
-      place({ id: 'close', name: 'Vis Close', latitude: 43.05, longitude: 16.0 }), // ~5.5 km
-      place({ id: 'far', name: 'Vis Far', latitude: 44.0, longitude: 16.0 }), // ~111 km
-      place({ id: 'nopos', name: 'Vis Nowhere' }),
-      place({ id: 'other', name: 'Krk Close', latitude: 43.01, longitude: 16.0 }),
-    ];
+    const north = (km: number) => ({ latitude: 43.0 + km / 111.195, longitude: 16.0 });
+    // Seven places within 50 km, nearest first by id, and a dived place 200 km away.
+    const nearby = Array.from({ length: 7 }, (_, i) =>
+      place({ id: `n${i + 1}`, name: `Vis ${i + 1}`, ...north((i + 1) * 5) }),
+    );
+    const farDived = place({ id: 'farDived', name: 'Vis Far', ...north(200) });
+    const places = [...nearby, farDived];
+    const dives = [dive({ siteId: 'farDived' })];
 
-    it('is one near group within 50 km, nearest first, dived or not, with places lacking a position left out', () => {
-      const groups = pickerGroups(input({ places, near: fix, dives: [dive({ siteId: 'mid' })] }));
-      expect(groups.map((g) => g.key)).toEqual(['near']);
-      expect(ids(groups[0])).toEqual(['other', 'close', 'mid']);
-      const mid = groups[0]?.rows.find((r) => r.id === 'mid');
-      expect(mid?.dived).not.toBeNull();
-      expect(mid?.distanceKm).toBeGreaterThan(21);
-      expect(mid?.distanceKm).toBeLessThan(23);
+    it('with nothing typed and a position, Near you leads with the nearest five, nearest first, then Dived here', () => {
+      const groups = pickerGroups(input({ places, dives, near: fix }));
+      expect(groups.map((g) => g.key)).toEqual(['near', 'dived']);
+      expect(groups[0]?.rows.length).toBe(5);
+      expect(groups[0]?.allCount).toBe(7);
+      expect(ids(groups[0])).toEqual(['n1', 'n2', 'n3', 'n4', 'n5']);
+      const km = groups[0]?.rows.map((r) => r.distanceKm ?? 0) ?? [];
+      expect(km).toEqual([...km].sort((a, b) => a - b));
+      expect(ids(groups[1])).toEqual(['farDived']);
     });
 
-    it('the query still filters', () => {
-      const groups = pickerGroups(input({ places, near: fix, query: 'vis' }));
-      expect(ids(groups[0])).toEqual(['close', 'mid']);
+    it('showAllNear lists every place within 50 km and drops allCount', () => {
+      const groups = pickerGroups(input({ places, dives, near: fix, showAllNear: true }));
+      expect(groups[0]?.rows.length).toBe(7);
+      expect(groups[0]?.allCount).toBeUndefined();
     });
 
-    it('is empty when nothing is in range', () => {
-      expect(pickerGroups(input({ places, near: fix, query: 'far' }))).toEqual([]);
+    it('a dived place among the five shown stands only under Near you', () => {
+      const groups = pickerGroups(input({ places, dives: [dive({ siteId: 'n2' })], near: fix }));
+      expect(ids(groups.find((g) => g.key === 'near'))).toContain('n2');
+      expect(groups.find((g) => g.key === 'dived')).toBeUndefined();
+      expect(groups[0]?.rows.find((r) => r.id === 'n2')?.dived?.dives).toBe(1);
+    });
+
+    it('a dived place within 50 km but beyond the five stays in Dived here until showAllNear', () => {
+      const d = [dive({ siteId: 'n7' })];
+      const capped = pickerGroups(input({ places, dives: d, near: fix }));
+      expect(ids(capped.find((g) => g.key === 'dived'))).toEqual(['n7']);
+      expect(ids(capped.find((g) => g.key === 'near'))).not.toContain('n7');
+      const all = pickerGroups(input({ places, dives: d, near: fix, showAllNear: true }));
+      expect(ids(all.find((g) => g.key === 'near'))).toContain('n7');
+      expect(all.find((g) => g.key === 'dived')).toBeUndefined();
+    });
+
+    it('five or fewer within range carry no allCount', () => {
+      const groups = pickerGroups(input({ places: nearby.slice(0, 5), near: fix }));
+      expect(groups[0]?.rows.length).toBe(5);
+      expect(groups[0]?.allCount).toBeUndefined();
+    });
+
+    it('a place with no usable position is never under Near you', () => {
+      const groups = pickerGroups(input({ places: [...nearby.slice(0, 2), place({ id: 'nopos', name: 'Vis Nowhere' })], near: fix }));
+      expect(ids(groups[0])).toEqual(['n1', 'n2']);
+    });
+
+    it('typed, the position plays no part', () => {
+      const typed = pickerGroups(input({ places, dives, near: fix, query: 'vis' }));
+      const without = pickerGroups(input({ places, dives, query: 'vis' }));
+      expect(typed.map((g) => g.key)).toEqual(['dived', 'other']);
+      expect(typed).toEqual(without);
     });
 
     it('leaves distance null outside the near groups', () => {
       const groups = pickerGroups(input({ places, query: 'vis' }));
       expect(groups[0]?.rows.every((r) => r.distanceKm === null)).toBe(true);
+    });
+
+    it('rows carry the description and the point', () => {
+      const rows = pickerGroups(
+        input({
+          places: [
+            place({ id: 'blank', name: 'Blank', description: '  ', ...north(1) }),
+            place({ id: 'ridge', name: 'Ridge', description: 'Ridge', ...north(2) }),
+            place({ id: 'none', name: 'None' }),
+          ],
+          dives: [dive({ siteId: 'none' })],
+          near: fix,
+        }),
+      ).flatMap((g) => g.rows);
+      const byId = (id: string) => rows.find((r) => r.id === id);
+      expect(byId('blank')?.description).toBeNull();
+      expect(byId('ridge')?.description).toBe('Ridge');
+      expect(byId('ridge')?.point).toEqual(north(2));
+      expect(byId('none')?.point).toBeNull();
     });
   });
 
@@ -304,11 +359,20 @@ describe('pickerGroups', () => {
       expect(forSite).toEqual([]);
     });
 
-    it('Near me takes the list over', () => {
+    it('the centre picker with a positioned dive site keeps Dived with and Near [site], whatever the position', () => {
       const groups = pickerGroups(
         input({ kind: 'center', places: centers, dives, nearSite: site, near: { latitude: 43.0, longitude: 16.0 } }),
       );
+      expect(groups.map((g) => g.key)).toEqual(['dived', 'nearSite']);
+    });
+
+    it('the centre picker with no positioned site leads with Near you as the site picker does', () => {
+      const groups = pickerGroups(
+        input({ kind: 'center', places: centers, dives, near: { latitude: 43.0, longitude: 16.0 } }),
+      );
+      // The dived centre is within range, so it stands once, under Near you.
       expect(groups.map((g) => g.key)).toEqual(['near']);
+      expect(groups[0]?.rows.find((r) => r.id === 'dived')?.dived).not.toBeNull();
     });
   });
 
@@ -322,6 +386,25 @@ describe('pickerGroups', () => {
       expect(typed[0]?.rows[0]?.selected).toBe(true);
       const other = pickerGroups(input({ places: [place({ id: 't', name: 'Vis' })], selectedId: 's', query: 'vi' }));
       expect(other[0]?.rows[0]?.selected).toBe(false);
+    });
+
+    // A value carried from a dive that names its place without pairing it (#161, found on the
+    // simulator): the row its dive is counted under is the row the field holds, by the same rule.
+    it('is marked by its name when it has no id, as its dives are counted', () => {
+      const places = [place({ id: 's', name: 'Nautica Vis' }), place({ id: 't', name: 'Nautica' })];
+      const dives = [dive({ siteId: null, siteName: 'nautica vis' })];
+      const rows = pickerGroups(input({ places, dives, selectedName: 'Nautica Vis' }))[0]?.rows ?? [];
+      expect(rows.map((r) => [r.id, r.selected])).toEqual([['s', true]]);
+      const typed = pickerGroups(input({ places, query: 'nau', selectedName: 'NAUTICA VIS' }))[0]?.rows ?? [];
+      expect(typed.find((r) => r.id === 's')?.selected).toBe(true);
+      expect(typed.find((r) => r.id === 't')?.selected).toBe(false);
+    });
+
+    // An id decides on its own: a value paired to another row is not this one, however it is spelled.
+    it('is decided by its id when it has one, not by its name', () => {
+      const places = [place({ id: 's', name: 'Vis' })];
+      const typed = pickerGroups(input({ places, query: 'vi', selectedId: 'elsewhere', selectedName: 'Vis' }));
+      expect(typed[0]?.rows[0]?.selected).toBe(false);
     });
 
     it('is not added to a group it does not belong to', () => {
@@ -574,12 +657,14 @@ describe('pickerMapPlaces', () => {
     expect(mapped[0]?.row.alsoCalled).toBe('Stone Gate');
   });
 
-  it('measures from the Near me fix at any distance', () => {
-    const places = [place({ id: 'far', name: 'Far', ...at(44.08, 16.0) })];
-    const mapped = pickerMapPlaces(input({ places, near: at(43.0, 16.0) }));
-    expect(mapped.map((m) => m.group)).toEqual(['near']);
-    expect(mapped[0]?.row.distanceKm).toBeGreaterThan(119);
-    expect(mapped[0]?.row.distanceKm).toBeLessThan(121);
+  it('ignores the position: dived places are dived, the rest other', () => {
+    const places = [place({ id: 'far', name: 'Far', ...at(44.08, 16.0) }), place({ id: 'dived', name: 'Dived', ...at(43.0, 16.1) })];
+    const mapped = pickerMapPlaces(input({ places, dives: [dive({ siteId: 'dived' })], near: at(43.0, 16.0) }));
+    expect(mapped.map((m) => [m.row.id, m.group])).toEqual([
+      ['dived', 'dived'],
+      ['far', 'other'],
+    ]);
+    expect(mapped.every((m) => m.row.distanceKm === null)).toBe(true);
   });
 
   it('never maps a place whose coordinates are not a usable point', () => {

@@ -580,12 +580,13 @@ export const en = {
       locationDeniedNote:
         'Ponor may not use your location. iOS asks once and never again, so Settings is the only place this can change.',
       locationUndetermined: 'Not asked yet',
-      /** Four controls ask: the map page's *Show where I am* (#162), the picker's *Near me*, and
-       * since #30 the picker's *Map* and the map page the create page's *Set position* opens, when
-       * there is nothing to frame. The create page's own *Use current position* asked from issue #19
-       * until #162, and the dive form's GPS row until #39 took the position off the dive. */
+      /** Four controls ask: the map page's *Show where I am* (#162), the picker's *Places near you*,
+       * and the picker's *Choose on the map* and the map page the create page's *Set position* opens,
+       * when there is nothing to frame. The picker's two were its *Near me* and *Map* pills until #161.
+       * The create page's own *Use current position* asked from issue #19 until #162, and the dive
+       * form's GPS row until #39 took the position off the dive. */
       locationUndeterminedNote:
-        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me or Map.',
+        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Places near you or Choose on the map.',
       locationServicesOff: 'Location Services off',
       locationServicesOffNote:
         'Location Services are off for the whole device, so nothing on it can be located. That switch is the device’s, not Ponor’s.',
@@ -1231,6 +1232,9 @@ export const en = {
       positionServicesOff: 'Location Services are off for this device. Turn them on to pin a place.',
       positionDenied:
         'Ponor is not allowed to use your location. Allow it in the device’s Settings, then tap again.',
+      /** The browser's version of the sentence above: Settings does not exist there (#161). */
+      positionDeniedWeb:
+        'Ponor is not allowed to use your location. Allow it for this page in the browser, then tap again.',
       positionTimedOut: 'That took too long. Try again where there is more sky.',
       positionImprecise:
         'That fix was only good to about {{metres, figure}} m — too rough to pin a dive site. Try again where there is more sky.',
@@ -1583,6 +1587,21 @@ export const en = {
      * from, tied to `domain/placePicker.ts`'s list at compile time like every vocabulary above.
      */
     picker: {
+      /** The list's row that turns it into a map page (#161), and that page's heading. */
+      mapRow: 'Choose on the map',
+      /** The row that asks for the position before *Near you* can show anything (#161). */
+      nearAskName: 'Places near you',
+      nearAsk: 'asks where you are · nothing is kept',
+      nearDenied: 'location is off for Ponor · turn it on in Settings',
+      /** The browser's version of the line above: Settings does not exist there. */
+      nearDeniedWeb: 'location is blocked for this page · allow it in the browser',
+      nearServicesOff: 'Location Services are off for this device',
+      nearFailed: 'couldn’t find where you are · try again',
+      /** Opens the rest of *Near you*; only from six places on, so no plural forms. */
+      showAll: 'Show all {{count, figure}}',
+      /** The picker card's two rows: the place's page, and the place on the picker's map (#161). */
+      seeItsPage: 'See its page',
+      showOnMap: 'Show on map',
       titleSite: 'Choose a site',
       titleCenter: 'Choose a centre',
       /** What a screen reader is told `‹ Cancel` does here — nothing is saved on this page, so
@@ -1592,11 +1611,9 @@ export const en = {
       searchSites: 'Search sites',
       searchCenters: 'Search centres',
       clearSearch: 'Clear search',
-      nearMe: 'Near me',
-      /** The placing page's word over the empty map while the phone answers. */
+      /** The placing page's and the picker's map page's word over the empty map while the phone
+       * answers (#161 for the map page). */
       locating: 'Locating…',
-      /** The pill beside *Near me* that turns the list into a map (#30). */
-      map: 'Map',
       /** The hint over the picker's map while nothing is chosen on it (#30). */
       mapHint: 'tap a mark to pick it · tap the water for a new one',
       /** A chosen centre's card on the picker's map (#30); a site's says `site.useThisSite`. */
@@ -1631,20 +1648,24 @@ export const en = {
        * *also called Stone Gate · community · HR*. `format/display.ts`' `withAlsoCalled` places it,
        * in the picker and the Sites directory alike. */
       alsoCalled: 'also called {{name}}',
-      nothingNearMatches: 'Nothing within {{distance}} matches “{{query}}”.',
       nothingNear: 'Nothing within {{distance}}.',
       /** In place of *Nothing within…* while the server is still being asked about the fix: nothing
        * on this phone is in range, and the community's rows may yet arrive. */
       lookingNear: 'Looking for places within {{distance}}…',
-      /** Where rows would be on a page with none — a diver with no dives, nothing typed, *Near me*
-       * off — which otherwise opened on a title, a search and a pill with nothing saying that
+      /** Where rows would be on a page with none — a diver with no dives, nothing typed, and no
+       * *Near you* (#161) — which otherwise opened on a title and a search with nothing saying that
        * typing is the way in. `search.prompt`'s job, on this page. */
       promptSite: 'Type a name to find a site or create one.',
       promptCenter: 'Type a name to find a centre or create one.',
-      /** Near me's refusals, worded for a list rather than for a pin that is stored — nothing here
-       * is being pinned, so *"too rough to pin a dive site"* would be a reason that is not one.
-       * `timedOut` and `failed` share a sentence: the diver's next move is the same. */
+      /** A refused rough fix (`roughPositionRefusalSentence`), worded for a list rather than for a
+       * pin that is stored — nothing here is being pinned, so *"too rough to pin a dive site"* would
+       * be a reason that is not one. `timedOut` and `failed` share a sentence: the diver's next move
+       * is the same. *Near me* said them under its pill until #161; now the maps whose opening asks
+       * say them (the picker's map page, the placing map), and the row that asks has its own lines
+       * (`nearDenied` …). */
       locationDenied: 'Location is off for Ponor. Turn it on in the device’s Settings.',
+      /** The browser's version of the sentence above: Settings does not exist there (#161). */
+      locationDeniedWeb: 'Location is blocked for this page. Allow it in the browser.',
       locationServicesOff: 'Location Services are off for this device.',
       locationFailed: 'Couldn’t find where you are. Try again.',
     },

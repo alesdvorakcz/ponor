@@ -139,7 +139,9 @@ function PlacingPage({
         dives,
         query: '',
         selectedId: null,
+        selectedName: null,
         near: null,
+        showAllNear: false,
         nearSite: null,
         viewer: { signedIn, userId },
         today,
@@ -208,6 +210,7 @@ function PlacingMap({
       start !== null
         ? zoomTowards(start)
         : pickerMapOpening({
+            chosen: null,
             fix: null,
             selected: null,
             anchor: null,

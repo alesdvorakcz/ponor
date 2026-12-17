@@ -1,17 +1,23 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { useIsFocused } from 'expo-router';
+import { BackHandler, Platform } from 'react-native';
 
-import { regionFor } from '../domain/mapSites';
 import { zoomTowards } from '../domain/pickerMap';
-import { type PickerMapPlace } from '../domain/placePicker';
+import { type PickerMapPlace, type PickerRow } from '../domain/placePicker';
 import { formatCoordinates } from '../format/display';
 import { makeStyles } from '../theme/styles';
 import { PickerMap } from './PickerMap';
+
+jest.mock('expo-router', () => ({
+  // The map's page on screen; a test that pushes a page over it says when it is not.
+  useIsFocused: jest.fn(() => true),
+}));
 
 const styles = makeStyles('light');
 const WATER = { latitude: 43.09847, longitude: 16.24955 };
 const OTHER_WATER = { latitude: 43.1, longitude: 16.26 };
 const VIS: PickerMapPlace = {
-  row: { id: 'vis', name: 'Vis', country: 'HR', provenance: 'community', dived: null, distanceKm: null, selected: false, alsoCalled: null, mark: null },
+  row: { id: 'vis', name: 'Vis', country: 'HR', provenance: 'community', dived: null, distanceKm: null, selected: false, alsoCalled: null, mark: null, description: null, point: null },
   group: 'other',
   point: { latitude: 43.06, longitude: 16.18 },
 };
@@ -33,17 +39,21 @@ const textIn = (t: RenderResult) =>
     .flatMap((n) => n.children)
     .filter((c): c is string => typeof c === 'string');
 
-function picker(region = CLOSE, onCreateAt = jest.fn(), near: { latitude: number; longitude: number } | null = null) {
+function picker(
+  region = CLOSE,
+  onCreateAt = jest.fn(),
+  { initialChosen, onPage = jest.fn(), places = [VIS] }: { initialChosen?: string | null; onPage?: (row: PickerRow) => void; places?: PickerMapPlace[] } = {},
+) {
   return (
     <PickerMap
       kind="site"
       scheme="light"
-      places={[VIS]}
+      places={places}
       region={region}
-      query=""
-      near={near}
+      initialChosen={initialChosen}
       wording={{ siteName: '', nearRadiusKm: 50, system: 'metric' }}
       onUse={() => {}}
+      onPage={onPage}
       onCreateAt={onCreateAt}
       bottomInset={34}
     />
@@ -118,45 +128,126 @@ it('keeps the hint inside the screen’s column, however long its words', async 
   expect(rows[0]?.queryAll((c) => typeof c.type === 'string' && stylesOf(c).includes(styles.pickerMapHint))).toHaveLength(1);
 });
 
-// ***Near me* moves the map** (#30, final review): the diver who presses it while the map is open
-// expects to see what is near them, not only a distance on a card. A fix the map opened on is
-// where it already is.
-it('moves to the diver when Near me finds them while the map is open', async () => {
-  const t = await draw();
-  const fix = { latitude: 43.2, longitude: 16.5 };
-  await t.rerender(picker(CLOSE, jest.fn(), fix));
-  expect(mapView(t).props.__camera).toEqual(zoomTowards(fix));
+// **The map page opens on a place the list's card asked to see** (#161): *Show on map ›* hands its id
+// over, and the map opens with that place's card up — the camera clear of the card, by the rule a
+// chosen mark follows (`CARD_REACH`): at `BOTH`, Vis stands nine tenths of the way down, under the
+// card, so the map opens with it a quarter of the way down instead.
+it('opens with initialChosen’s card open', async () => {
+  const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+  expect(textIn(t)).toEqual(expect.arrayContaining(['Vis', 'Use this site']));
+  expect(textIn(t)).not.toContain('tap a mark to pick it · tap the water for a new one');
+  expect(mapView(t).props.initialRegion).toEqual({ ...BOTH, latitude: expect.closeTo(VIS.point.latitude - BOTH.latitudeDelta / 4, 9) });
+  // The mark is grown and haloed as chosen, as a tap on it would grow it.
+  const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
+  expect(vis.queryAll((c) => stylesOf(c).includes(styles.mapMarkHalo))).toHaveLength(1);
 });
 
-it('does not move for a fix it already had when it opened', async () => {
-  const fix = { latitude: 43.2, longitude: 16.5 };
-  const t = await render(picker(CLOSE, jest.fn(), fix));
-  await t.rerender(picker(CLOSE, jest.fn(), fix));
-  expect(mapView(t).props.__camera).toEqual(CLOSE);
+it('opens with nothing chosen for an id it does not draw', async () => {
+  const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'gone' }));
+  expect(textIn(t)).not.toContain('Use this site');
+  expect(mapView(t).props.initialRegion).toEqual(BOTH);
 });
 
-// **Rows that land after the letters are framed too** (#30, final review): a signed-in diver's
-// search also asks the online catalogue, whose rows reach the map a moment after the query does.
-// A query that has found nothing yet is still waiting for them.
-it('frames what a search found when its rows land after the query', async () => {
-  const kut: PickerMapPlace = { ...VIS, row: { ...VIS.row, id: 'kut', name: 'Kut' }, point: { latitude: 43.3, longitude: 16.6 } };
-  const searching = (query: string, places: PickerMapPlace[]) => (
-    <PickerMap
-      kind="site"
-      scheme="light"
-      places={places}
-      region={CLOSE}
-      query={query}
-      near={null}
-      wording={{ siteName: '', nearRadiusKm: 50, system: 'metric' }}
-      onUse={() => {}}
-      onCreateAt={() => {}}
-      bottomInset={34}
-    />
-  );
-  const t = await render(searching('', [VIS]));
-  await t.rerender(searching('kut', []));
-  expect(mapView(t).props.__camera).toEqual(CLOSE);
-  await t.rerender(searching('kut', [kut]));
-  expect(mapView(t).props.__camera).toEqual(regionFor([kut.point]));
+// A mark's card is the list's, less *Show on map ›* — the diver is on the map already (#161).
+it('a place card offers its page', async () => {
+  const onPage = jest.fn();
+  const described: PickerMapPlace = { ...VIS, row: { ...VIS.row, description: 'A wall off the island’s west cape.' } };
+  const t = await render(picker(BOTH, jest.fn(), { onPage, places: [described] }));
+  const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
+  await act(async () => {
+    (vis.props.onPress as () => void)();
+  });
+  expect(textIn(t)).toEqual(expect.arrayContaining(['A wall off the island’s west cape.', 'See its page']));
+  expect(textIn(t)).not.toContain('Show on map');
+  await act(async () => {
+    fireEvent.press(t.getByRole('button', { name: 'See its page' }));
+  });
+  expect(onPage).toHaveBeenCalledWith(described.row);
+});
+
+// --- Back and Esc ---------------------------------------------------------------------------------
+//
+// A card is the map's own state, which the router knows nothing of: Android's Back must put it away
+// and not leave the page under it, as the list's card does (`useDismiss`). Heard only while a card is
+// up and the map's page is the one on screen: the card stays up under a page pushed from it (*See its
+// page*, *Create a site here*), and a listener kept there would shut a card nobody can see while the
+// page on screen did not move.
+describe('Back and Esc', () => {
+  const held: (() => boolean)[] = [];
+  let listen: jest.SpyInstance;
+  beforeEach(() => {
+    held.length = 0;
+    listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+      held.push(handler as () => boolean);
+      return { remove: () => held.splice(held.indexOf(handler as () => boolean), 1) } as never;
+    });
+  });
+  afterEach(() => {
+    listen.mockRestore();
+    (useIsFocused as jest.Mock).mockReturnValue(true);
+  });
+
+  async function back() {
+    let handled = false;
+    await act(async () => {
+      handled = held.at(-1)!();
+    });
+    return handled;
+  }
+
+  it('Android’s Back closes a mark’s card before the page', async () => {
+    const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+    expect(textIn(t)).toContain('Use this site');
+    expect(held).toHaveLength(1);
+    expect(await back()).toBe(true);
+    expect(textIn(t)).not.toContain('Use this site');
+    expect(textIn(t)).toContain('tap a mark to pick it · tap the water for a new one');
+    // With no card up, Back is the router's again.
+    expect(held).toHaveLength(0);
+  });
+
+  it('Android’s Back puts a dropped pin and its card away', async () => {
+    const t = await draw(CLOSE);
+    expect(held).toHaveLength(0);
+    await tapWater(t, WATER);
+    expect(held).toHaveLength(1);
+    expect(await back()).toBe(true);
+    expect(pins(t)).toHaveLength(0);
+    expect(textIn(t)).not.toContain('Create a site here');
+    expect(held).toHaveLength(0);
+  });
+
+  it('is the page’s own Back while a page pushed from the card is on screen', async () => {
+    const focused = useIsFocused as jest.Mock;
+    const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+    expect(held).toHaveLength(1);
+    focused.mockReturnValue(false);
+    await t.rerender(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+    expect(held).toHaveLength(0);
+    expect(textIn(t)).toContain('Use this site');
+    focused.mockReturnValue(true);
+    await t.rerender(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+    expect(held).toHaveLength(1);
+    expect(await back()).toBe(true);
+    expect(textIn(t)).not.toContain('Use this site');
+  });
+
+  it('Esc in a browser closes the card', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    const document = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
+    (globalThis as { document?: unknown }).document = document;
+    try {
+      const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+      const [name, onKey] = document.addEventListener.mock.calls.at(-1)! as [string, (event: { key: string }) => void];
+      expect(name).toBe('keydown');
+      await act(async () => {
+        onKey({ key: 'Escape' });
+      });
+      expect(textIn(t)).not.toContain('Use this site');
+      expect(document.removeEventListener).toHaveBeenCalledWith('keydown', onKey);
+    } finally {
+      os.restore();
+      delete (globalThis as { document?: unknown }).document;
+    }
+  });
 });

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { regionFor, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import { preciseEnough, zoomTowards } from '../domain/pickerMap';
 import { type PickerMapPlace, type PickerRow, type PlaceKind } from '../domain/placePicker';
 import {
@@ -14,6 +15,7 @@ import {
   unnamedSite,
   type PickerWording,
 } from '../format/display';
+import { useDismiss } from '../hooks/useDismiss';
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -27,6 +29,14 @@ import { MapPickCard } from './MapPickCard';
  */
 const CARD_REACH = 0.6;
 const CLEARANCE = 0.25;
+
+/** Where the camera goes so `point` stands clear of the card, or null when it already does. */
+function clearOfCard(camera: MapRegion, point: MapPoint): MapRegion | null {
+  const north = camera.latitude + camera.latitudeDelta / 2;
+  return (north - point.latitude) / camera.latitudeDelta > CARD_REACH
+    ? { ...camera, latitude: point.latitude - camera.latitudeDelta * CLEARANCE }
+    : null;
+}
 
 /** Which mark a place is: the diver's own dived site carries its count; a centre is the square. */
 function kindOf(kind: PlaceKind, place: PickerMapPlace): MapMarkKind {
@@ -58,36 +68,43 @@ function markOf(kind: PlaceKind, place: PickerMapPlace, unnamed: () => string): 
 }
 
 /**
- * **The picker's map** (issue #30) — what the site and centre pickers show under their search
- * while *Map* is on, in place of the list.
+ * **The picker's map** (issue #30) — the map page's (`PlacePickerMapScreen`, #161), which the site and
+ * centre pickers open from their list's *Choose on the map* row and a card's *Show on map ›*.
  *
- * It draws `places` (`pickerMapPlaces`, domain/placePicker.ts: every place the search finds that
- * has a position) as #84's marks: a site the diver has dived as the ink pill with its count, any
- * other site hollow, a centre as the square, filled when the diver has dived with it. **Choosing a
- * mark** grows it (DiveMap's chosen state) and puts its card up: the name, the line its list row
- * would carry (`formatPickerMeta`, so a mark and a row can never describe a place two ways) and
- * *Use this site* / *Use this centre*, which the screen turns into the same pick a row makes.
+ * It draws `places` (`pickerMapPlaces`, domain/placePicker.ts: every place with a position) as #84's
+ * marks: a site the diver has dived as the ink pill with its count, any other site hollow, a centre
+ * as the square, filled when the diver has dived with it. **Choosing a mark** grows it (DiveMap's
+ * chosen state) and puts its card up: the name, the line its list row would carry with nothing typed
+ * (`formatPickerMeta`, so a mark and a row can never describe a place two ways), its description,
+ * *See its page ›* and *Use this site* / *Use this centre*, which the screen turns into the same pick
+ * the list's card makes. There is no *Show on map ›*: the diver is on the map.
  *
- * **The map follows the search**, and *Near me*: a new query moves the camera to frame what it
- * found, a fix that lands while the map is open moves it to the diver, and a mark the search has
- * taken off the map takes its card with it — a card for a place the map no longer shows would
- * offer to pick something the diver cannot see.
+ * **It opens on `initialChosen`'s card** when the list's card asked to see that place, with the camera
+ * clear of the card by the same rule a tap on a mark follows (`CARD_REACH`). **Nothing typed moves
+ * it** (#161): the page has no search, because a name is found in the list and a place by where it is.
  *
  * **A tap on the water drops a pin** (the owner's look A) and its card offers *Create a site here*,
  * which the screen turns into the create page opened on that point. A second tap moves the pin;
  * choosing a mark puts it away. **Too far out to keep the point** (`preciseEnough`), the tap flies
  * the camera in on it instead, and the hint says so: a pin dropped on a map showing a country
  * would be kilometres off and look exact (M2l's 100 m rule).
+ *
+ * **Android's Back and a browser's Esc put a card away** — a mark's or a pin's, the pin with it —
+ * before they would leave the page, as the list's card does (`PlaceCardOverlay`): a card is this
+ * map's own state, which the router knows nothing of. Both are heard only while a card is up and the
+ * map's page is the one on screen. The card stays up under a page pushed from it (*See its page*,
+ * *Create a site here*), with this page mounted beneath, and a listener kept there would be asked
+ * first and shut a card nobody can see while the page on screen did not move.
  */
 export function PickerMap({
   kind,
   scheme,
   places,
   region,
-  query,
-  near,
+  initialChosen = null,
   wording,
   onUse,
+  onPage,
   onCreateAt,
   bottomInset,
 }: {
@@ -96,20 +113,28 @@ export function PickerMap({
   places: readonly PickerMapPlace[];
   /** Where the map opens — read once, as `DiveMap`'s `region` is. */
   region: MapRegion;
-  /** The search, so the camera can move when it changes. */
-  query: string;
-  /** *Near me*'s fix, so the camera can go to the diver when one lands while the map is open. */
-  near: MapPoint | null;
+  /** The place whose card is up as the map opens (a card's *Show on map ›*) — read once. */
+  initialChosen?: string | null;
   wording: PickerWording;
   onUse: (row: PickerRow) => void;
+  /** A place card's *See its page ›*. */
+  onPage: (row: PickerRow) => void;
   /** *Create a site here* on a dropped pin. */
   onCreateAt: (point: MapPoint) => void;
   bottomInset: number;
 }) {
   const styles = makeStyles(scheme);
   const map = useRef<DiveMapHandle | null>(null);
-  const [camera, setCamera] = useState<MapRegion>(region);
-  const [chosen, setChosen] = useState<string | null>(null);
+  // Where the map opens, and on whose card: `region`, moved clear of the card when one is up from the
+  // start. Read once, as `region` is, so a place that lands later opens no card.
+  const [start] = useState((): { region: MapRegion; chosen: string | null } => {
+    const first = places.find((place) => place.row.id === initialChosen);
+    return first === undefined
+      ? { region, chosen: null }
+      : { region: clearOfCard(region, first.point) ?? region, chosen: first.row.id };
+  });
+  const [camera, setCamera] = useState<MapRegion>(start.region);
+  const [chosen, setChosen] = useState<string | null>(start.chosen);
   const [pin, setPin] = useState<MapPoint | null>(null);
   // A move this map asks for is where the camera is from then on: a real map reports it when the
   // flight ends, and nothing here should judge precision from where the camera was before it.
@@ -119,43 +144,26 @@ export function PickerMap({
   };
   const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
   const marks = useMemo(() => pickerMarks(kind, places), [kind, places]);
-  // Derived, not stored: a chosen place the search has filtered out simply has no card.
+  // Derived, not stored: a chosen place the live read has since dropped simply has no card.
   const chosenPlace = chosen === null ? null : (places.find((place) => place.row.id === chosen) ?? null);
-
-  // A new search moves the camera to what it found. The camera state follows when the map reports
-  // where it came to rest (`onRegionSettled`), as after any flight this component did not start.
-  // A query that has found nothing yet is still waiting: a signed-in diver's online rows land a
-  // moment after the letters do (final review), and those are what it found.
-  const framed = useRef(query);
-  useEffect(() => {
-    if (framed.current === query) return;
-    const found = regionFor(places.map((place) => place.point));
-    if (found === null) return;
-    framed.current = query;
-    map.current?.moveTo(found);
-  }, [query, places]);
-
-  // ***Near me* pressed while the map is open goes to the diver** (final review): what is near
-  // them is what they asked to see. A fix the map already had when it opened is where it opened.
-  const lastNear = useRef(near);
-  useEffect(() => {
-    if (lastNear.current === near) return;
-    lastNear.current = near;
-    if (near !== null) map.current?.moveTo(zoomTowards(near));
-  }, [near]);
+  // Whichever card is up; the pin and a chosen mark never stand together. Steady, so the listeners
+  // keep their place while a card is open (`useDismiss`).
+  const closeCard = useCallback(() => {
+    setPin(null);
+    setChosen(null);
+  }, []);
+  useDismiss(useIsFocused() && (pin !== null || chosenPlace !== null), closeCard);
 
   /** Brings `point` clear of the card when the card would stand over it. */
-  const clearOfCard = (point: MapPoint) => {
-    const north = camera.latitude + camera.latitudeDelta / 2;
-    if ((north - point.latitude) / camera.latitudeDelta > CARD_REACH) {
-      moveTo({ ...camera, latitude: point.latitude - camera.latitudeDelta * CLEARANCE });
-    }
+  const bringClear = (point: MapPoint) => {
+    const to = clearOfCard(camera, point);
+    if (to !== null) moveTo(to);
   };
 
   const choose = (mark: MapMark) => {
     setChosen(mark.key);
     setPin(null);
-    clearOfCard(mark.point);
+    bringClear(mark.point);
   };
 
   const pressWater = (point: MapPoint) => {
@@ -165,7 +173,7 @@ export function PickerMap({
     }
     setPin(point);
     setChosen(null);
-    clearOfCard(point);
+    bringClear(point);
   };
 
   return (
@@ -173,7 +181,7 @@ export function PickerMap({
       <DiveMap
         ref={map}
         scheme={scheme}
-        region={region}
+        region={start.region}
         onRegionSettled={setCamera}
         marks={marks}
         selected={chosenPlace === null ? null : { kind: kindOf(kind, chosenPlace), key: chosenPlace.row.id }}
@@ -203,6 +211,8 @@ export function PickerMap({
           scheme={scheme}
           name={chosenPlace.row.name ?? unnamed()}
           meta={formatPickerMeta(chosenPlace.row, chosenPlace.group, kind, wording)}
+          description={chosenPlace.row.description}
+          onPage={() => onPage(chosenPlace.row)}
           action={t(kind === 'site' ? 'site.useThisSite' : 'picker.useThisCenter')}
           onAction={() => onUse(chosenPlace.row)}
           onClose={() => setChosen(null)}

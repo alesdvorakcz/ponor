@@ -71,7 +71,7 @@ import {
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { t, useT } from '../i18n';
 import { backToSites } from '../navigation/leaveScreen';
-import { completePlacePick, firstParam, placePickRequest } from '../navigation/placePick';
+import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
 import { showOnMap } from '../platform/showOnMap';
 import { type UnitSystem } from '../format/units';
 import { RowMark } from '../components/RowMark';
@@ -147,7 +147,8 @@ import { type ColorScheme } from '../theme/tokens';
  * same place before using it). Then, and only while the registry still holds that request, the
  * page carries **Use this site** — the inverted primary button, in the form's footer — which hands
  * the site to the form through `completePlacePick` and closes this page, the create page and the
- * picker. `‹ Back` returns to the create page as it was left. Either one is the way off, once: the
+ * picker (three screens with no `depth`; the opener passes one more than its own, so a page opened
+ * from the map's card closes the map too). `‹ Back` returns to the create page as it was left. Either one is the way off, once: the
  * pick's dismiss and a `‹ Back` landing during it would otherwise pop the dive form too.
  *
  * ── What research found, openly sourced (#93) ───────────────────────────────────────────────
@@ -399,7 +400,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   const styles = makeStyles(scheme);
   const units = useUnitSystem();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ id?: string | string[]; pick?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; pick?: string | string[]; depth?: string | string[] }>();
   const routeId = Array.isArray(params.id) ? params.id[0] : params.id;
   const id = idProp ?? routeId;
   // Opened from a near-match on *New dive site*: the form's token, and whether its request is still
@@ -679,7 +680,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
 
   const pickThisSite = () =>
     once(() => {
-      if (pickToken !== undefined) completePlacePick(pickToken, { id: site.id, name: site.name ?? '' }, 3);
+      if (pickToken !== undefined) completePlacePick(pickToken, { id: site.id, name: site.name ?? '' }, depthParam(params.depth, 3));
     });
 
   return (

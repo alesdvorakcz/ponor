@@ -480,7 +480,7 @@ export function formatDistance(km: number, system: UnitSystem): string {
 /**
  * The values a picker row's meta and headings are worded from. `siteName` is the display name of
  * the site the dive is paired to — the centre picker's *Near Vrak Teti* — and `''` where there is
- * none, which no group that reads it can then be drawn for. `nearRadiusKm` is Near me's radius,
+ * none, which no group that reads it can then be drawn for. `nearRadiusKm` is *Near you*'s radius,
  * handed in rather than imported: `domain/placePicker.ts` owns it and reaches this module at
  * runtime, so a value import back would be the cycle the type imports above avoid.
  */

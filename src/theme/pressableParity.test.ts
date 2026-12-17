@@ -215,6 +215,7 @@ const EXEMPTIONS: Record<string, readonly Exemption[]> = {
   'src/components/ActionsSheet.tsx': ['scrim'],
   'src/screens/AddProfileGas.tsx': ['scrim'],
   'src/components/AppRail.tsx': ['scrim'],
+  'src/components/picker/PlaceCardOverlay.tsx': ['scrim'],
   'src/components/FormField.tsx': ['focus'],
   'src/screens/DiveFormGasFields.tsx': ['focus'],
   'src/components/DateTimeField.tsx': ['held'],
@@ -292,7 +293,8 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/screens/SearchScreen.tsx': 'a list: what the search found (pick 2 B)',
       'src/components/place/PlaceDivesPage.tsx': 'a list: every dive at a place, a site’s or a centre’s (pick 2 B)',
       'src/screens/DiveCentersScreen.tsx': 'a list: the centres directory (pick 2 B)',
-      'src/screens/PlacePickerScreen.tsx': 'a list: the picker’s rows pick and close, and its + row makes a place (pick 2 B)',
+      'src/screens/PlacePickerScreen.tsx': 'a list: a place’s row opens its card (#161), whose rows to a page are `MapPickCard`’s and marked there; the map row and the + row are the list’s own acts (pick 2 B)',
+      'src/screens/PlacePickerMapScreen.tsx': 'the picker’s map page (#161): a mark’s card’s *See its page ›* is `MapPickCard`’s row and marked there, and a pin’s *Create a site here* is the card’s primary button',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
       'src/components/place/PlaceStateSection.tsx': 'a sheet row: the confirm sheet’s Make an account',
       'src/screens/AccountDataScreen.tsx': 'the guest’s account offer (#24): its button is a control on the card, and the page’s other presses are acts',
@@ -433,6 +435,9 @@ const MARK_HOSTS: readonly {
   // A diver's page lists the places and suggestions they sent (#56): a text column and its ›.
   { file: 'src/components/admin/DiverContributions.tsx', row: 'adminMiniRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/OutlinePill.tsx', row: 'outlinePillShape', size: 'line', after: 6 },
+  // The pick card's *See its page ›* and *Show on map ›* (#161): two rows of one style, each ending in its ›.
+  { file: 'src/components/MapPickCard.tsx', row: 'mapPickCardLink', size: 'row', after: 10, spread: 'ends' },
+  { file: 'src/components/MapPickCard.tsx', row: 'mapPickCardLink', size: 'row', after: 10, spread: 'ends' },
   // A Settings hub row (#163): its value and › travel together, as in *Location access*.
   { file: 'src/components/SettingsHubRow.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
 ];

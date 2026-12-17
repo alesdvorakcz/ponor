@@ -935,10 +935,11 @@ function build(scheme: ColorScheme) {
   };
   /**
    * **A 36 tall outlined pill inside §0.5's 48 dp box** — `mapAction`'s "small visible control,
-   * generous hidden target", which the pill sweep in styles.test.ts holds every `XPill` to. Two
-   * controls draw it: the site picker's *Near me* (issue #19) and the *New dive site* page's *+ Add
-   * a name* (issue #31), which the canvas draws as the same pill. Hoisted so they are one
-   * definition. Fully rounded with a hairline outline; the label is a control's, in Archivo Medium.
+   * generous hidden target", which the pill sweep in styles.test.ts holds every `XPill` to. The
+   * site picker's *Near me* drew it first (issue #19, gone with #161), then the *New dive site*
+   * page's *+ Add a name* (issue #31), which the canvas draws as the same pill, and the shared act
+   * pill (`OutlinePill`, #5). Hoisted so they are one definition. Fully rounded with a hairline
+   * outline; the label is a control's, in Archivo Medium.
    */
   const outlinePillBox: ViewStyle = {
     minHeight: 48,
@@ -1226,13 +1227,16 @@ function build(scheme: ColorScheme) {
   // **No colour, and the `deepest` in it is why that is a rule**: an aggregate over the dives at
   // a place is a claim no single band is true of (§0.6's own argument for the Dives header, and
   // §10 has now ruled it three times).
+  const catalogueSummaryGap = 8;
   const catalogueSummary: TextStyle = {
     fontFamily: fonts.mono,
     fontSize: 11.5,
     color: theme.fgMuted,
     paddingHorizontal: CONTENT_INSET,
-    paddingBottom: 8,
+    paddingBottom: catalogueSummaryGap,
   };
+  /** A text style without its own side inset, for a place already inside a column. */
+  const omitPaddingHorizontal = ({ paddingHorizontal: _inset, ...rest }: TextStyle): TextStyle => rest;
   // A place's description, first under its page's own lines (#31) — the canvas's 16/23 paragraph
   // in full ink, a new value recorded in §0.6. Newlines are the diver's own and no line cap is
   // set: the text is theirs to read whole.
@@ -1263,6 +1267,22 @@ function build(scheme: ColorScheme) {
   // the second line 3 under the name. The picker's row (`pickerRow`) is the taller 64, because it
   // carries a figure or a glyph beside the name.
   const directoryRow: ViewStyle = { ...hairlineRow, minHeight: 56, gap: 3, paddingVertical: 10 };
+
+  // **One line of the site and centre picker** (issue #19): the canvas's 64 tall row with the
+  // hairline on its top edge, the name over its meta leading and a figure or a glyph trailing — the
+  // inline suggestion row's design (`formSuggestion`) at the height the canvas gives a list you
+  // scroll rather than glance at. Hoisted (#161) because the list's short action rows are the same
+  // row at 48.
+  const pickerRowShape: ViewStyle = {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: CONTENT_INSET,
+    borderTopWidth: 1,
+    borderTopColor: theme.border,
+  };
 
   return StyleSheet.create({
     // Every screen's root: the app's ground, and the flex that lets its content fill.
@@ -5834,8 +5854,8 @@ function build(scheme: ColorScheme) {
       gap: 10,
     },
     formFeaturesNote: { ...rowTag },
-    // *+ Other features* (*+ Features* with no site): the outlined pill in its 48 dp box, the
-    // picker's *Near me* as the canvas draws it, on the column's leading edge.
+    // *+ Other features* (*+ Features* with no site): the outlined pill in its 48 dp box, *+ Add a
+    // name*'s as the canvas draws it, on the column's leading edge.
     formFeaturesMore: { ...outlinePillBox, alignSelf: 'flex-start' },
     formFeaturesMorePill: outlinePill,
     formFeaturesMoreLabel: outlinePillLabel,
@@ -6419,6 +6439,11 @@ function build(scheme: ColorScheme) {
     // at a centre is a claim no single band is true of (§0.6's own argument for the Dives
     // header, and §10 has now ruled it three times).
     centerSummary: catalogueSummary,
+    // **The summary's 8 below the name when there is no summary** (#161, found on the simulator).
+    // A centre the diver has not dived with has no line under its name (`diveSummaryShown`), and
+    // a centre's page has no region line to stand in for it, as a site's does; so whatever came
+    // next — *Show on map*'s card above all — sat against the name with no air at all.
+    centerSummaryGap: { height: catalogueSummaryGap },
     // A named group on either screen — the centre page's *Contact* and *Services*, and the
     // directory's own heading. *Your dives with them* is drawn by `PlaceDivesSection` in
     // `siteSectionTitle`, the same definition (#166). `settingsSectionTitle`'s composition of
@@ -7052,11 +7077,11 @@ function build(scheme: ColorScheme) {
     // ------------------------------------------------------------------------------------
     // The site and centre picker (issue #19, `PlacePickerScreen`)
     // ------------------------------------------------------------------------------------
-    // A pushed page over the dive form: `‹ Cancel`, a title, the *Selected* line, the search,
-    // the *Near me* pill and one grouped list. Nearly every piece is a definition this sheet
-    // already holds under a name that says where it is placed — `detailBack`/`formBack`'s
-    // precedent — and the few new values are the canvas's own (the search field's 12 radius,
-    // the pill's 36, the row's 64).
+    // A pushed page over the dive form: `‹ Cancel`, a title, the *Selected* line, the search and
+    // one grouped list (its *Near me* and *Map* pills went with #161). Nearly every piece is a
+    // definition this sheet already holds under a name that says where it is placed —
+    // `detailBack`/`formBack`'s precedent — and the few new values are the canvas's own (the
+    // search field's 12 radius, the row's 64).
     //
     // The way out: `backControl` on the column, exactly as the form's own `‹ Cancel` is.
     pickerBack: {
@@ -7122,24 +7147,9 @@ function build(scheme: ColorScheme) {
       fontSize: 16,
       color: theme.fg,
     },
-    // The row of toggle pills under the field — *Near me* today, *Map* with #30.
-    pickerPills: {
-      ...pageColumn,
-      flexDirection: 'row',
-      gap: 8,
-      paddingHorizontal: CONTENT_INSET,
-      paddingTop: 4,
-    },
-    // *Near me*: the outlined pill in its 48 dp box (`outlinePill`); while on, the inverted ink of
-    // every chosen thing in the app (`selectedFill`/`selectedInk` — the form's chips, the Map's
-    // switched-on glyph).
-    pickerNearMe: outlinePillBox,
-    pickerNearMePill: outlinePill,
-    pickerNearMePillOn: selectedFill,
-    pickerNearMeLabel: outlinePillLabel,
-    pickerNearMeLabelOn: selectedInk,
-    // A sentence where rows would be or under the pills — Near me's refusal, *Nothing within 50
-    // km*, the unreadable catalogue, and the prompt a page with nothing to list opens on.
+    // A sentence where rows would be — *Looking for places within 50 km…*, *Nothing within 50 km*,
+    // the unreadable catalogue, and the prompt a page with nothing to list opens on — and over the
+    // picker's map page, the unreadable catalogue and a refused location (#161).
     // `captionBlock`/`captionText`, the sentence-under-a-block Settings already speaks in.
     pickerNote: {
       ...pageColumn,
@@ -7161,18 +7171,14 @@ function build(scheme: ColorScheme) {
       paddingTop: 16,
       paddingBottom: 8,
     },
-    // One place: the canvas's 64 tall row with the hairline on its top edge, the name over its
-    // meta leading and a figure or a glyph trailing — the inline suggestion row's design
-    // (`formSuggestion`) at the height the canvas gives a list you scroll rather than glance at.
-    pickerRow: {
-      minHeight: 64,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingVertical: 12,
-      paddingHorizontal: CONTENT_INSET,
-      borderTopWidth: 1,
-      borderTopColor: theme.border,
+    // One place, *Create “…”*, and the row that asks for the position (#161) — `pickerRowShape`.
+    pickerRow: pickerRowShape,
+    // The list's two short rows that act rather than name a place (#161): *Choose on the map*, its
+    // name in ink and the map glyph trailing, and *Show all N* in the meta voice. The same row at
+    // 48, §0.5's tap floor: each carries one line, and at 64 they would read as places.
+    pickerActionRowShort: {
+      ...pickerRowShape,
+      minHeight: 48,
     },
     pickerRowBody: {
       flex: 1,
@@ -7208,6 +7214,22 @@ function build(scheme: ColorScheme) {
     pickerGlyphMuted: {
       color: theme.fgMuted,
     },
+    // **A place's card over the list** (#161): a tap on a place opens its `MapPickCard` on the page's
+    // bottom edge, over the list dimmed in the sheets' own `scrim`. The layer lies over the whole page
+    // (the way out, the title and the search with it), so nothing under the card answers a press
+    // while it is open; the scrim fills it, and a press there shuts the card as a sheet's does. The
+    // card stands in the page's column, as the list does, so in a wide window it is the list's width
+    // and not the window's — the map's own card is the map's width for the same reason.
+    pickerCardLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+    pickerCardScrim: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      backgroundColor: theme.scrim,
+    },
+    pickerCardColumn: { ...pageColumn, flex: 1 },
     // ------------------------------------------------------------------------------------
     // The *New dive site / New dive centre* page (issue #19, `NewPlaceScreen`)
     // ------------------------------------------------------------------------------------
@@ -7403,11 +7425,30 @@ function build(scheme: ColorScheme) {
       lineHeight: 16,
       color: theme.fgMuted,
     },
+    // What the list's card says about the place (#161): its description and the two rows that open
+    // something, in one body with no gap of its own, so the rows sit directly under the description
+    // and under each other whatever gap the card keeps between its parts.
+    mapPickCardBody: {},
+    // The place's description there: the site page's description face. The card's own padding is
+    // the column, so none is added here. The 12 dp to the first row is a margin, not padding: the
+    // web clamps the lines at the padding box, so padding here would show a piece of a fifth line.
+    mapPickCardDescription: { ...omitPaddingHorizontal(catalogueDescription), paddingTop: 0, paddingBottom: 0, marginBottom: 12 },
+    // *See its page ›* and *Show on map ›*: the dives section's row that opens a page (`allRow`) on
+    // its hairline, standing on the card's column rather than adding a second inset.
+    mapPickCardLink: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
     // *Close*: §0.5's 48 dp target, the back control's face.
     mapPickCardClose: backControl,
     mapPickCardCloseLabel: backControlLabel,
-    // *+ Add a name*, under a site's *Other names* rows (issue #31): the picker's *Near me* pill
-    // (`outlinePill`), as the canvas draws it, on a row of its own on the column.
+    // *+ Add a name*, under a site's *Other names* rows (issue #31): the outlined pill
+    // (`outlinePill`), the picker's *Near me* until #161, as the canvas draws it, on a row of its
+    // own on the column.
     newPlaceAddNames: {
       flexDirection: 'row',
       paddingHorizontal: CONTENT_INSET,

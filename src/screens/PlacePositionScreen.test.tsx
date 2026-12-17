@@ -2,7 +2,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { AppState, StyleSheet, type AppStateStatus } from 'react-native';
+import { AppState, Platform, StyleSheet, type AppStateStatus } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -500,6 +500,27 @@ it('a locate’s refusal replaces the opening’s, and a fix takes both away', a
   await found({ found: true, ...FIX });
   expect(textIn(t)).not.toContain(locateTimedOut);
   expect(textIn(t)).not.toContain(openingDenied);
+});
+
+// A browser has no Settings to send the diver to (#161): there both refusals, the opening's and
+// *Show where I am*'s, name the page's permission in the browser instead.
+it('in a browser, a refusal names the browser’s permission, not the device’s Settings', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    mockRequest.mockReturnValue(request({ start: null }));
+    mockRough.mockResolvedValue({ found: false, reason: 'denied' });
+    const t = await show();
+    expect(textIn(t)).toContain('Location is blocked for this page. Allow it in the browser.');
+    const refused = phoneAnswer();
+    await press(t, 'Show where I am');
+    await refused({ found: false, reason: 'denied' });
+    expect(textIn(t)).toContain(
+      'Ponor is not allowed to use your location. Allow it for this page in the browser, then tap again.',
+    );
+    expect(textIn(t).join(' ')).not.toContain('Settings');
+  } finally {
+    os.restore();
+  }
 });
 
 // **The dot follows the system's switch** (#162, as the Map tab's does): the switch is in Settings,

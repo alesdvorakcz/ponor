@@ -3,6 +3,7 @@ import {
   PLACING_MAX_DELTA,
   WORLD_REGION,
   movedFrom,
+  needsPosition,
   onYourPosition,
   pickerMapOpening,
   preciseEnough,
@@ -12,23 +13,48 @@ import {
 } from './pickerMap';
 
 const at = (latitude: number, longitude: number) => ({ latitude, longitude });
-const nothing: OpeningInput = { fix: null, selected: null, anchor: null, dived: [] };
+const nothing: OpeningInput = { chosen: null, fix: null, selected: null, anchor: null, dived: [] };
 
 describe('pickerMapOpening', () => {
-  it('opens on the Near me fix before anything else', () => {
-    const region = pickerMapOpening({ ...nothing, fix: at(43, 16), selected: at(45, 14), dived: [at(44, 15)] });
-    expect(region).toMatchObject({ latitude: 43, longitude: 16 });
+  it('opens on the chosen place before anything else', () => {
+    const region = pickerMapOpening({
+      ...nothing,
+      chosen: at(42, 15),
+      selected: at(45, 14),
+      anchor: at(44, 13),
+      fix: at(43, 16),
+      dived: [at(44, 15)],
+    });
+    expect(region).toEqual(zoomTowards(at(42, 15)));
   });
 
-  it('opens on the selected place, then the anchor, then the dived places', () => {
-    expect(pickerMapOpening({ ...nothing, selected: at(45, 14), anchor: at(44, 13), dived: [at(1, 1)] })).toMatchObject(at(45, 14));
-    expect(pickerMapOpening({ ...nothing, anchor: at(44, 13), dived: [at(1, 1)] })).toMatchObject(at(44, 13));
+  it('opens on the held place before the position', () => {
+    const region = pickerMapOpening({ ...nothing, selected: at(45, 14), fix: at(43, 16), dived: [at(44, 15)] });
+    expect(region).toMatchObject(at(45, 14));
+  });
+
+  it("opens on the dive's site before the position", () => {
+    const region = pickerMapOpening({ ...nothing, anchor: at(44, 13), fix: at(43, 16), dived: [at(1, 1)] });
+    expect(region).toMatchObject(at(44, 13));
+  });
+
+  it('opens on the position before the places dived', () => {
+    expect(pickerMapOpening({ ...nothing, fix: at(43, 16), dived: [at(44, 15)] })).toMatchObject(at(43, 16));
     const framed = pickerMapOpening({ ...nothing, dived: [at(43, 16), at(44, 17)] });
     expect(framed).toMatchObject({ latitude: 43.5, longitude: 16.5 });
   });
 
-  it('asks when there is nothing to frame', () => {
+  it('asks when there is nothing at all', () => {
     expect(pickerMapOpening(nothing)).toBe('ask');
+  });
+});
+
+describe('needsPosition', () => {
+  it('is true only with no chosen, held or anchor place', () => {
+    expect(needsPosition({ chosen: null, selected: null, anchor: null, dived: [at(1, 1)] })).toBe(true);
+    expect(needsPosition({ chosen: at(1, 1), selected: null, anchor: null, dived: [] })).toBe(false);
+    expect(needsPosition({ chosen: null, selected: at(1, 1), anchor: null, dived: [] })).toBe(false);
+    expect(needsPosition({ chosen: null, selected: null, anchor: at(1, 1), dived: [] })).toBe(false);
   });
 });
 

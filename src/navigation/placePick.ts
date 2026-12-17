@@ -13,7 +13,9 @@ import type { Entry, Salinity, WaterBody } from '../domain/types';
  * page stacked on *New dive site*) are routes pushed over the dive form, which stays mounted underneath with its half-typed values. A route's params are
  * strings in a URL, so a callback cannot travel through them; instead the form registers a
  * request here under a fresh token, pushes the picker with only that token as its param, and the
- * picker (or a page stacked above it) completes the token. Completing calls the form's
+ * picker (or a page stacked above it) completes the token. Today those are the picker's rows, the
+ * *New dive site / centre* pages, a near-match's site page, and — added with #161 — the map page
+ * (`/pick/site/map`, `/pick/center/map`) and a centre's page (`/center/[id]`) opened from a card. Completing calls the form's
  * `onPick` once and closes the screens that were pushed for the pick.
  *
  * **The registry is module state on purpose.** A request holds a function and the form's live
@@ -100,6 +102,27 @@ export function pointFromParams(latitude: string | undefined, longitude: string 
   return pointOf({ latitude: Number(latitude), longitude: Number(longitude) });
 }
 
+/**
+ * The most screens a pick can ever close: the deepest page is a near-match's site page on a create
+ * page opened from the map page's pin (picker 1 + map 2 + create 3 + site page 4). Dismissing more
+ * would pop past the picker and take the dive form itself, losing what was typed in it.
+ */
+export const PICK_DEPTH_MAX = 4;
+
+/**
+ * How many screens a pick closes, as a page was told in its `depth` route param. The picker now
+ * has pages of its own — a map, a place's page opened from a card — so a pick can sit one, two or
+ * more screens above the form, and each page passes on its own depth plus one. A param is text
+ * anyone can type into a link, so only a whole number from 1 up to `PICK_DEPTH_MAX` counts; anything else is the
+ * `fallback` the page would have closed anyway.
+ */
+export function depthParam(param: string | string[] | undefined, fallback: number): number {
+  const text = firstParam(param);
+  if (text === undefined || !/^\d+$/.test(text.trim())) return fallback;
+  const depth = Number(text);
+  return Number.isInteger(depth) && depth >= 1 && depth <= PICK_DEPTH_MAX ? depth : fallback;
+}
+
 /** The request behind a token, or null when it was completed, forgotten or lost to a reload. */
 export function placePickRequest(token: string): PlacePickRequest | null {
   return requests.get(token) ?? null;
@@ -107,12 +130,13 @@ export function placePickRequest(token: string): PlacePickRequest | null {
 
 /**
  * Delivers the pick to the form once, settles the token, and closes `screensToClose` screens —
- * 1 from the picker itself, 2 from a create page stacked on it, 3 from a near-match's site page
- * stacked on that (*Use this site*, PR #35). A token already settled does
+ * 1 from the picker itself, 2 from a create page or the map page stacked on it, 3 from a near-match's
+ * site page stacked on that (*Use this site*, PR #35), and more from pages opened on those (#161).
+ * Anything that is not a whole number of 1 or more closes just 1, never none. A token already settled does
  * nothing; one this module never saw (a reload) still closes the screens. The screens close even
  * when `onPick` throws, so a failure in the form cannot leave the picker standing over it.
  */
-export function completePlacePick(token: string, pick: PlacePick, screensToClose: 1 | 2 | 3): void {
+export function completePlacePick(token: string, pick: PlacePick, screensToClose: number): void {
   if (settled.has(token)) return;
   const request = requests.get(token);
   requests.delete(token);
@@ -120,7 +144,7 @@ export function completePlacePick(token: string, pick: PlacePick, screensToClose
   try {
     request?.onPick(pick);
   } finally {
-    router.dismiss(screensToClose);
+    router.dismiss(Number.isInteger(screensToClose) && screensToClose >= 1 ? screensToClose : 1);
   }
 }
 

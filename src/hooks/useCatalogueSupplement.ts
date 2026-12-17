@@ -111,7 +111,7 @@ const pointOf = (key: string): MapPoint => {
  * key inside the effect (a module-level function, so it is stable).
  *
  * **`reports` decides whether it answers whether the question under the current `key` is still
- * out**, and only Near me asks. Knowing costs a render when the answer lands — state set from the
+ * out**, and only the picker's *Near you* asks. Knowing costs a render when the answer lands — state set from the
  * effect — and the name search runs on every pause in typing on Sites, Centres and the picker,
  * where what it writes already reaches the screen through the live query and an empty answer
  * changes nothing at all. So the name search keeps no state, and its screen renders for its rows

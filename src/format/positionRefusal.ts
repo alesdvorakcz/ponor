@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { t } from '../i18n';
 import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/location';
 
@@ -18,8 +20,9 @@ import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/locatio
  * **One control asks this question since #162**: the map page's *Show where I am* (the create page's
  * own *Use current position* went in #162, and the dive form's GPS row (M2l) before it in #39),
  * which is why this is a module of its own rather than a page's. It calls `currentPosition`, the
- * request for a pin that will be stored, so *"too rough to pin a dive site"* is the true reason. (The picker's *Near me* asks a
- * different question — `roughPosition`, for a list — and words its refusals for a list.)
+ * request for a pin that will be stored, so *"too rough to pin a dive site"* is the true reason. (The
+ * picker asks a different question — `roughPosition`, for a list, from its row that asks, or
+ * `grantedPosition` as it opens when access is already granted — and words its refusals for a list.)
  *
  * **That a denial says something at all is the load-bearing part** (§10's "a local save failure is
  * shown to the diver", applied to the one other thing on these screens that can fail without the
@@ -45,10 +48,13 @@ import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/locatio
  *
  * §1 binds every one of these: they are text under a control, never a blocked save. A diver who
  * cannot get a pin logs the dive — or makes the site — without one.
+ *
+ * **A browser has no Settings** (#161): there `denied` names the page's permission in the browser,
+ * which is where the switch is, as the maps' sentence below does.
  */
 const POSITION_REFUSAL_SENTENCES: Record<PositionRefusal, () => string> = {
   servicesOff: () => t('form.positionServicesOff'),
-  denied: () => t('form.positionDenied'),
+  denied: () => (Platform.OS === 'web' ? t('form.positionDeniedWeb') : t('form.positionDenied')),
   timedOut: () => t('form.positionTimedOut'),
   // The threshold reaches the sentence as a value rather than as a template literal, so
   // `COARSEST_USABLE_FIX_M` is still the one place that owns the figure and the comma a Czech
@@ -63,15 +69,20 @@ export function positionRefusalSentence(reason: PositionRefusal): string {
 }
 
 /**
- * **What a refused rough fix says** — *Near me*'s, worded for a list rather than for a pin that is
- * stored, and since #30 the same for the maps that ask for that fix (the picker's map, and the
+ * **What a refused rough fix says** — worded for a list rather than for a pin that is stored
+ * (*Near me*'s until #161, whose row that asks now has its own lines), and since #30 the words of
+ * the maps that ask for that fix (the picker's map, and the
  * placing screen's). A timeout and a failure ask the same of the diver, so they share a sentence;
  * `roughPosition` never answers `imprecise`, and it would mean the same if it did.
+ *
+ * **A browser has no Settings to send the diver to** (#161): there the switch is the page's own
+ * permission in the browser, so `denied` names that instead — as the picker's *Near you* row does
+ * with `nearDeniedWeb`.
  */
 export function roughPositionRefusalSentence(reason: PositionRefusal): string {
   switch (reason) {
     case 'denied':
-      return t('picker.locationDenied');
+      return Platform.OS === 'web' ? t('picker.locationDeniedWeb') : t('picker.locationDenied');
     case 'servicesOff':
       return t('picker.locationServicesOff');
     case 'timedOut':

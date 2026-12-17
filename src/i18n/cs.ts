@@ -531,7 +531,7 @@ export const cs = {
       /** `aplikace`, for `locationGrantedNote`'s reason: the sentence said *připnete ponor* until
        * #39. */
       locationUndeterminedNote:
-        'Nikdo se zatím neptal — aplikace se zeptá, až poprvé připnete nové místo nebo klepnete na „V okolí“ či „Mapa“.',
+        'Nikdo se zatím neptal — aplikace se zeptá, až poprvé připnete nové místo nebo klepnete na „Místa ve vašem okolí“ či „Vybrat z mapy“.',
       locationServicesOff: 'Polohové služby vypnuté',
       locationServicesOffNote:
         'Polohové služby jsou vypnuté pro celé zařízení, takže na něm nelze nic lokalizovat. Ten přepínač patří zařízení, ne Ponoru.',
@@ -1031,6 +1031,8 @@ export const cs = {
         'Polohové služby jsou pro toto zařízení vypnuté. Zapněte je, abyste mohli místo připnout.',
       positionDenied:
         'Ponor nesmí používat vaši polohu. Povolte ji v Nastavení zařízení a klepněte znovu.',
+      positionDeniedWeb:
+        'Ponor nesmí používat vaši polohu. Povolte ji pro tuto stránku v prohlížeči a klepněte znovu.',
       positionTimedOut: 'Trvalo to příliš dlouho. Zkuste to znovu tam, kde je víc oblohy.',
       positionImprecise:
         'Poloha vyšla přesná jen asi na {{metres, figure}} m — na připnutí lokality je to příliš hrubé. Zkuste to znovu tam, kde je víc oblohy.',
@@ -1324,6 +1326,16 @@ export const cs = {
      * Vrak Teti* — *poblíž* would want a genitive no template can give a name. *Přidáno vámi* is
      * passive for the same reason one sentence serves a lokalita and a centrum. */
     picker: {
+      mapRow: 'Vybrat z mapy',
+      nearAskName: 'Místa ve vašem okolí',
+      nearAsk: 'zeptá se na polohu · nic se neukládá',
+      nearDenied: 'poloha je pro Ponor vypnutá · zapněte ji v Nastavení',
+      nearDeniedWeb: 'poloha je pro tuto stránku zablokovaná · povolte ji v prohlížeči',
+      nearServicesOff: 'služby určování polohy jsou v zařízení vypnuté',
+      nearFailed: 'polohu se nepodařilo zjistit · zkuste znovu',
+      showAll: 'Zobrazit všech {{count, figure}}',
+      seeItsPage: 'Zobrazit stránku',
+      showOnMap: 'Zobrazit na mapě',
       titleSite: 'Vyberte lokalitu',
       titleCenter: 'Vyberte centrum',
       leave: 'Odejít bez výběru',
@@ -1331,9 +1343,7 @@ export const cs = {
       searchSites: 'Hledat lokality',
       searchCenters: 'Hledat centra',
       clearSearch: 'Vymazat hledání',
-      nearMe: 'V okolí',
       locating: 'Zjišťuji polohu…',
-      map: 'Mapa',
       mapHint: 'klepnutím na značku ji vyberete · klepnutím na vodu přidáte novou',
       useThisCenter: 'Použít toto centrum',
       mapHintFar: 'klepnutím na značku ji vyberete · pro špendlík mapu přibližte',
@@ -1362,7 +1372,6 @@ export const cs = {
       dived: 'navštíveno',
       /** *Jiným názvem*, not *také zvaná*: gender-neutral, so it never has to agree with *lokalita*. */
       alsoCalled: 'jiným názvem {{name}}',
-      nothingNearMatches: 'V okruhu {{distance}} nic neodpovídá „{{query}}“.',
       nothingNear: 'V okruhu {{distance}} nic není.',
       lookingNear: 'Hledám místa v okruhu {{distance}}…',
       /** *Novou* / *nové*: the adjective agrees with the noun it leaves out — lokalita is feminine,
@@ -1370,6 +1379,7 @@ export const cs = {
       promptSite: 'Napište název a najděte lokalitu, nebo vytvořte novou.',
       promptCenter: 'Napište název a najděte centrum, nebo vytvořte nové.',
       locationDenied: 'Poloha je pro Ponor vypnutá. Zapněte ji v Nastavení zařízení.',
+      locationDeniedWeb: 'Poloha je pro tuto stránku zablokovaná. Povolte ji v prohlížeči.',
       locationServicesOff: 'Polohové služby jsou pro toto zařízení vypnuté.',
       locationFailed: 'Nepodařilo se zjistit, kde jste. Zkuste to znovu.',
     },

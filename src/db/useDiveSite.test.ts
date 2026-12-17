@@ -6,7 +6,7 @@ import { db } from './client';
 import { placeVersionRowsQuery, saveOwnChanges } from './placeVersions';
 import { placeVersions } from './schema';
 import type { TestDb } from './testDb';
-import { useDiveSite } from './useDiveSite';
+import { useDiveSite, useDiveSiteRead } from './useDiveSite';
 import { useLiveQuery } from './useLiveQuery';
 
 /**
@@ -34,13 +34,13 @@ const mockVersionsQuery = placeVersionRowsQuery as unknown as jest.Mock;
 const ANSWERED = new Date('2026-08-16T09:15:00.000Z');
 const row = { id: 's1', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489 };
 
-type Answer = { data?: unknown[]; updatedAt?: Date };
+type Answer = { data?: unknown[]; updatedAt?: Date; error?: Error };
 
 /** Each read answers for itself: the row query with `rowRead`, the diver's versions with `versions`. */
 function stubQueries(rowRead: Answer, versions: Answer = { data: [], updatedAt: ANSWERED }) {
   mockUseLiveQuery.mockImplementation((query: unknown) => {
     const state = query === 'the versions query' ? versions : rowRead;
-    return { data: state.data ?? [], error: undefined, updatedAt: state.updatedAt };
+    return { data: state.data ?? [], error: state.error, updatedAt: state.updatedAt };
   });
 }
 
@@ -115,6 +115,64 @@ describe('which reads it makes, and what it answers', () => {
     const { result } = await renderHook(() => useDiveSite(null));
     expect(result.current).toBeNull();
     expect(mockRowQuery).toHaveBeenCalledWith(db, '');
+  });
+});
+
+// **Whether the read has answered, beside what it answered** (#161): the centre picker's map opens once,
+// on the dive's site, so it must tell a site not read yet from a site that is not there. A gone site
+// answers `null` and resolved, and the map moves on; one not read yet holds the map until it is.
+describe('useDiveSiteRead', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    openLiveDb();
+    mockRowQuery.mockImplementation(() => 'the one-row query');
+    mockVersionsQuery.mockImplementation(() => 'the versions query');
+  });
+
+  it('is not resolved until the row and the diver’s versions have both answered', async () => {
+    stubQueries({ data: [] }, { data: [] });
+    expect((await renderHook(() => useDiveSiteRead('s1'))).result.current).toEqual({ site: null, resolved: false });
+    stubQueries({ data: [row], updatedAt: ANSWERED }, { data: [] });
+    expect((await renderHook(() => useDiveSiteRead('s1'))).result.current).toEqual({ site: null, resolved: false });
+    stubQueries({ data: [] }, { data: [], updatedAt: ANSWERED });
+    expect((await renderHook(() => useDiveSiteRead('s1'))).result.current).toEqual({ site: null, resolved: false });
+  });
+
+  it('hands over the row, resolved, once both have', async () => {
+    stubQueries({ data: [row], updatedAt: ANSWERED });
+    expect((await renderHook(() => useDiveSiteRead('s1'))).result.current).toEqual({ site: row, resolved: true });
+  });
+
+  it('answers a row this device does not hold as no site, resolved', async () => {
+    stubQueries({ data: [], updatedAt: ANSWERED });
+    expect((await renderHook(() => useDiveSiteRead('gone'))).result.current).toEqual({ site: null, resolved: true });
+  });
+
+  // A failed read is an answer too (`isResolved`, db/liveQuery.ts): a page waiting on it would
+  // otherwise wait for ever.
+  it('answers a failed read as no site, resolved', async () => {
+    stubQueries({ data: [], error: new Error('nope') });
+    expect((await renderHook(() => useDiveSiteRead('s1'))).result.current).toEqual({ site: null, resolved: true });
+  });
+
+  // `useLiveQuery` keeps the previous id's answer until the new query returns, `updatedAt` with it:
+  // read as resolved, the old answer would say the new site is not there.
+  it('is not resolved after its id changes until the new id’s read answers', async () => {
+    stubQueries({ data: [row], updatedAt: ANSWERED });
+    const { result, rerender } = await renderHook(({ id }: { id: string }) => useDiveSiteRead(id), {
+      initialProps: { id: 's1' },
+    });
+    expect(result.current).toEqual({ site: row, resolved: true });
+    await rerender({ id: 's2' });
+    expect(result.current).toEqual({ site: null, resolved: false });
+    stubQueries({ data: [], updatedAt: new Date('2026-08-16T09:16:00.000Z') });
+    await rerender({ id: 's2' });
+    expect(result.current).toEqual({ site: null, resolved: true });
+  });
+
+  it('is what useDiveSite answers, without the flag', async () => {
+    stubQueries({ data: [row], updatedAt: ANSWERED });
+    expect((await renderHook(() => useDiveSite('s1'))).result.current).toBe(row);
   });
 });
 

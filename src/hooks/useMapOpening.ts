@@ -16,7 +16,7 @@ export type MapOpening =
  * the placing screen's, one path so they can never ask two ways.
  *
  * `open(rule, every)` takes `pickerMapOpening`'s answer (domain/pickerMap.ts). A region opens at
- * once. `'ask'` — nothing to frame — asks `roughPosition`, as *Near me* does (the owner's call,
+ * once. `'ask'` — nothing to frame — asks `roughPosition`, as the picker's row that asks does (the owner's call,
  * 2026-11-29): a fix opens on that point, a single place's view; a refusal opens on `every()`
  * place the phone holds, zoomed out (`refusedRegion`), and carries the reason for the screen to
  * say. The fix centres the map and is kept nowhere.

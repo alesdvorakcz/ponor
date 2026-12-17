@@ -73,7 +73,7 @@ import { displayNumber, displayValueFor, parseAltitudeMetres, storedValueFor, un
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { t, useT } from '../i18n';
 import { backToPlace, backToPlaces } from '../navigation/leaveScreen';
-import { completePlacePick, placePickSettled, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
+import { completePlacePick, depthParam, placePickSettled, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
 import { openPositionPicker } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { pressedStyle } from '../theme/pressed';
@@ -171,10 +171,11 @@ function matchSentence(match: SiteTwin): string {
 
 /**
  * A near-match's own page, opened over this one with the form's token as `pick`, so the page can
- * offer *Use this site* (`DiveSiteScreen`). Checked by typed routes.
+ * offer *Use this site* (`DiveSiteScreen`), and one screen deeper than this one (`depth`), so its pick
+ * closes this page as well. Checked by typed routes.
  */
-function twinHref(id: string, token: string): Href {
-  return { pathname: '/site/[id]', params: { id, pick: token } };
+function twinHref(id: string, token: string, depth: number): Href {
+  return { pathname: '/site/[id]', params: { id, pick: token, depth: String(depth) } };
 }
 
 /**
@@ -239,7 +240,7 @@ function twinHref(id: string, token: string): Href {
  * check if it's really a duplicate"*), whose *Use this site* picks it through the same
  * `completePlacePick` and closes all three pages; `‹ Back` there returns here exactly as it was left. A centre
  * saves straight away. The row is then written, handed to the form two screens down and both pages
- * close (`completePlacePick(…, 2)`) — or, for a token the registry lost to a reload, the row is
+ * close (`completePlacePick(…, 2)`, or the `depth` the opener passed) — or, for a token the registry lost to a reload, the row is
  * written and this page just goes back. A failed write says so and changes nothing on the dive.
  *
  * Three refs keep each press to one outcome (Review Focus 1, 2): `inFlight` shuts Save from the
@@ -352,8 +353,12 @@ function PlaceForm({
     name?: string | string[];
     latitude?: string | string[];
     longitude?: string | string[];
+    depth?: string | string[];
   }>();
   const token = firstParam(params.token) ?? '';
+  // How many screens this page closes to reach the form: two from the picker, three from the map's
+  // card — the opener says so. Its near-match's page is one deeper.
+  const pickDepth = depthParam(params.depth, 2);
   // Read once, as the picker reads it: completing forgets the token.
   // Edit answers no pick: the page is opened from the place's own page.
   const [request] = useState(() => (existing ? null : placePickRequest(token)));
@@ -627,7 +632,7 @@ function PlaceForm({
     leave(() => {
       leaveFreely();
       if (request === null) goBack();
-      else completePlacePick(token, pick, 2);
+      else completePlacePick(token, pick, pickDepth);
     });
   // With something written the diver is asked first, and the page has to be the same page if the
   // answer is no: so it is not claimed here.
@@ -903,7 +908,7 @@ function PlaceForm({
   // Opens the match's own page; *Use this site* there picks it (`DiveSiteScreen`).
   const openMatch = (match: SiteTwin) => {
     if (inFlight.current) return;
-    leave(() => router.push(twinHref(match.id, token)));
+    leave(() => router.push(twinHref(match.id, token, pickDepth + 1)));
   };
 
   // Live as soon as there is a name (#162): a shared place with no position asks on the press instead.

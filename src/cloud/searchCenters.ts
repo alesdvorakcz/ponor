@@ -33,8 +33,9 @@ export async function searchCenters(cloud: Cloud, query: string): Promise<Pulled
 }
 
 /**
- * Asks the server for the centres within `radiusM` metres of `point`, with no name — the site
- * picker's *Near me* list, which has a fix and no query. Same rows, same contract as
+ * Asks the server for the centres within `radiusM` metres of `point`, with no name — the
+ * picker's *Near you* list, which has a fix and no query: read as the picker opens when location
+ * access is already granted (#161, §8), else after a press of the row that asks. Same rows, same contract as
  * `searchCenters`: empty whenever the call could not be made or believed.
  */
 export async function searchCentersNear(

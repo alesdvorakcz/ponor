@@ -643,7 +643,7 @@ const LOCATION_LINES: [LocationPermissionState, string, string][] = [
   [
     'undetermined',
     'Not asked yet',
-    'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me or Map.',
+    'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Places near you or Choose on the map.',
   ],
   [
     'servicesOff',

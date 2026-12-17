@@ -9,7 +9,7 @@ import * as Location from 'expo-location';
  * different — and the whole reason this module exists is that two screens are about to ask
  * this question: the dive form's *use my location* row (M2l; gone since #39, its place taken by
  * the create page's *Use current position* — since #162 the map page's *Show where I am* — and the
- * picker's *Near me*), and §3's Settings screen,
+ * picker's *Near you*), and §3's Settings screen,
  * which shows the standing answer and offers a way into the device's own Settings app to change it.
  *
  * - `granted` — the app may ask for a fix.

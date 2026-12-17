@@ -1,8 +1,9 @@
-import { type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '../components/ActionButton';
 import { MapCard } from '../components/MapCard';
 import { CreditLines } from '../components/site/CreditLines';
 import { OwnVersionLine, publicPositionLine, publicValueLine } from '../components/place/OwnVersionLine';
@@ -29,6 +30,7 @@ import { type DiveCenter } from '../domain/types';
 import { formatCoordinates, formatPlaceTokens, formatRegionLine, formatSiteSummary, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { backToCenters } from '../navigation/leaveScreen';
+import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
 import { openAddressInMaps } from '../platform/mapsLink';
 import { mailtoUrl, openContactUrl, telUrl } from '../platform/openContact';
 import { isOpenableWebsite, openWebsite } from '../platform/openWebsite';
@@ -37,7 +39,7 @@ import { RowMark } from '../components/RowMark';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 
 /**
  * **One dive centre's own page** (`/center/[id]`, M3c) — the screen `dive_centers` never had.
@@ -115,12 +117,23 @@ function centerLabel(center: { name: string | null }): string {
  * in**; this page has three (the directory, a mark on the Map's centres layer, and a dive's own
  * *Centre* row), and the directory in `backToCenters` is a fallback for a cold deep link rather
  * than a promise the control may make.
+ *
+ * ── Opened from a pick, it can be picked (#161) ─────────────────────────────────────────────
+ *
+ * The centre picker's card opens a place's page with the dive form's pick token as `pick` and, in
+ * `depth`, how many screens stand between this page and the form — so a diver can read about a
+ * centre before using it, the way a near-match's site page lets them check a site. Then, and only
+ * while the registry still holds that request, the page carries **Use this centre** in the form's
+ * footer, which hands the centre to the form through `completePlacePick` and closes that many
+ * screens (two with no `depth`). `‹ Back` goes to where the diver came from. Either one is the way
+ * off, once: the pick's dismiss and a `‹ Back` landing during it would otherwise pop the dive
+ * form too. Opened any other way, the page is as it always was.
  */
-function BackButton({ styles }: { styles: Styles }) {
+function BackButton({ styles, onPress = backToCenters }: { styles: Styles; onPress?: () => void }) {
   return (
     <Pressable
       style={pressedStyle(styles, 'dim', styles.detailBack)}
-      onPress={backToCenters}
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
     >
@@ -212,9 +225,21 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   const styles = makeStyles(scheme);
   const units = useUnitSystem();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; pick?: string | string[]; depth?: string | string[] }>();
   const routeId = Array.isArray(params.id) ? params.id[0] : params.id;
   const id = idProp ?? routeId;
+  // Opened from a pick: the form's token, and whether its request is still there to answer — read
+  // once, as the site page reads its own.
+  const pickToken = firstParam(params.pick);
+  const [picking] = useState(() => pickToken !== undefined && placePickRequest(pickToken) !== null);
+  const leaving = useRef(false);
+  const once = (go: () => void) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    go();
+  };
+  // Only while picking is `‹ Back` claimed with *Use this centre*; otherwise it is the page's own.
+  const back = picking ? () => once(backToCenters) : backToCenters;
 
   const viewer = usePlaceViewer();
   const catalogue = useDiveCenters();
@@ -347,7 +372,13 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           rejectionNote={center.rejectionNote}
         />
       )}
-      {summary !== null && <Text style={styles.centerSummary}>{summary}</Text>}
+      {summary !== null ? (
+        <Text style={styles.centerSummary}>{summary}</Text>
+      ) : (
+        // No line under the name, but its 8 below it (#161): without them *Show on map*'s card,
+        // or whatever comes first, sits against the name.
+        logbookError === undefined && <View style={styles.centerSummaryGap} />
+      )}
       {/* The one failure that has to be said here: the centre is on screen and readable, and it
           is the logbook underneath it that could not be opened — `logbookUnreadable()`
           (domain/logbook.ts), the same sentence four other screens say about the same event. */}
@@ -473,10 +504,15 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
     </View>
   );
 
+  const pickThisCenter = () =>
+    once(() => {
+      if (pickToken !== undefined) completePlacePick(pickToken, { id: center.id, name: center.name ?? '' }, depthParam(params.depth, 2));
+    });
+
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       <View style={styles.detailTopBar}>
-        <BackButton styles={styles} />
+        <BackButton styles={styles} onPress={back} />
         <View style={styles.detailTopActions}>
           <PlaceTopWord
             scheme={scheme}
@@ -494,7 +530,8 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           row would otherwise sit under the Liquid Glass. */}
       <ScrollView
         style={styles.centerScroll}
-        contentContainerStyle={[styles.centerContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
+        // While picking, the footer below clears the home indicator instead.
+        contentContainerStyle={[styles.centerContent, { paddingBottom: picking ? 24 : screenBottomInset(insets.bottom) }]}
       >
         {header}
         {/* **Your dives with them** (#166, the owner's call of 2026-12-15): as a site's page ends —
@@ -516,6 +553,11 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             saved copy, so that is the only line it can earn; a diver's own centre draws none. */}
         <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null })} styles={styles} />
       </ScrollView>
+      {picking && (
+        <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
+          <ActionButton kind="primary" label={t('picker.useThisCenter')} onPress={pickThisCenter} running={false} />
+        </View>
+      )}
     </View>
   );
 }

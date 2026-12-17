@@ -64,7 +64,9 @@ export function zoomTowards(point: MapPoint): MapRegion {
 
 /** What the map could open on, most telling first (see `pickerMapOpening`). */
 export interface OpeningInput {
-  /** The *Near me* fix, when that is on. */
+  /** A place the diver asked to see on the map (a card's *Show on map*), when they did. */
+  chosen: MapPoint | null;
+  /** The diver's position, when access is already granted and it was read quietly. */
   fix: MapPoint | null;
   /** The place the field already holds, when it has a position. */
   selected: MapPoint | null;
@@ -76,17 +78,31 @@ export interface OpeningInput {
 }
 
 /**
- * **Where the picker's map opens** (the owner's design, 2026-11-29): on the *Near me* fix when that
- * is on; else on the place the field holds; else, in the centre picker, on the dive's own site —
- * the centres near it are the likely ones; else on the places the diver has dived. **With none of
- * those it answers `'ask'`**: the screen asks for the rough location, as *Near me* would (the
- * owner's call), and opens on `refusedRegion` if that is refused.
+ * **Where the picker's map opens** (issue #161, spec section 4): on the place the diver asked to see
+ * (`chosen`, zoomed towards); else on the place the field already holds; else, in the centre
+ * picker, on the dive's own site — the centres near it are the likely ones; else on the diver's
+ * position; else framing the places the diver has dived. **With none of those it answers
+ * `'ask'`**: the screen asks for the rough location and opens on `refusedRegion` if that is refused.
+ *
+ * The held place now beats the position. The position used to lead because it was only ever there
+ * after a *Near me* press, an explicit "show me where I am". Now it is read quietly whenever access
+ * is already granted, so it is always there, and letting it win would pull the map away from a
+ * place the dive already holds, which is what the diver came to look at.
  */
 export function pickerMapOpening(input: OpeningInput): MapRegion | 'ask' {
-  for (const point of [input.fix, input.selected, input.anchor]) {
+  for (const point of [input.chosen, input.selected, input.anchor, input.fix]) {
     if (point !== null) return zoomTowards(point);
   }
   return regionFor(input.dived) ?? 'ask';
+}
+
+/**
+ * **Whether the screen needs the diver's position to decide where the map opens**: only when no
+ * place was asked for, held or anchored, since each of those wins over the position. The screen
+ * skips the quiet read (and any prompt) when this is false.
+ */
+export function needsPosition(input: Omit<OpeningInput, 'fix'>): boolean {
+  return input.chosen === null && input.selected === null && input.anchor === null;
 }
 
 /**

@@ -279,6 +279,10 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     '`Modal`, the record-actions sheet\'s scrim over again, so its height is the display\'s and no ' +
     'number a style could state. The sheet\'s own action and Cancel rows are 56 and are swept like ' +
     'every other control.',
+  pickerCardScrim:
+    'The page under a place\'s card on the picker\'s list (issue #161): laid over the page at all four ' +
+    'edges, absolutely, so its height is the page\'s and no number a style could state. The card\'s ' +
+    'own *Close*, its two rows to a page and its *Use* button are 48 and are swept like every other control.',
   railScrimPress:
     'The page under the open rail in a window with no room for both (issue #143): `flex: 1` in a ' +
     'layer laid over the whole window, so its height is the window\'s and no number a style could ' +
@@ -1352,10 +1356,8 @@ describe('the app content column', () => {
     // negative margin exactly undoes it, so what the card holds sits on the column. That
     // cancellation is asserted on its own below rather than taken on trust here.
     'formFieldCard',
-    // The site picker's *Near me* pill (issue #19): the label's air inside the pill. The row of
-    // pills it sits in is `pickerPills`, which is in the column and asserted below.
-    'pickerNearMePill',
-    // The same pill as *+ Add a name* on the *New dive site* page (issue #31); its row,
+    // The outlined pill as *+ Add a name* on the *New dive site* page (issue #31; the site picker's
+    // *Near me* drew it from #19 until #161): the label's air inside the pill. Its row,
     // `newPlaceAddNames`, is on the column.
     'newPlaceAddNamePill',
     // ...and as the GPS altitude offer under *Altitude* (issue #31, round 4); its row,
@@ -1456,15 +1458,15 @@ describe('the app content column', () => {
     'siteRow',
     'siteFactsNote',
     // The site and centre picker (issue #19): a pushed page of rows over the dive form, on the
-    // form's own column — its way out, its title, the *Selected* line, the pill row, its notes,
-    // its group headers and its rows.
+    // form's own column — its way out, its title, the *Selected* line, its notes, its group headers
+    // and its rows (its pill row went with #161).
     'pickerBack',
     'pickerHeading',
     'pickerSelected',
-    'pickerPills',
     'pickerNote',
     'pickerGroupTitle',
     'pickerRow',
+    'pickerActionRowShort',
     // The *New dive site / New dive centre* page it pushes: its way out, its header, the
     // failed-write note and the row the altitude offer stands in. Its rows are the form's own,
     // asserted above. (Its *POSITION* label went with *Use current position*, #162.)
@@ -1796,32 +1798,34 @@ describe('the account screen', () => {
  * island phone that is 34 pt of nothing between a button and the keys under it.
  */
 describe('the New dive site page', () => {
-  // Issue #31: the canvas draws *+ Add a name* as the same 36 pill as the picker's *Near me*.
-  it.each(['dark', 'light'] as const)('draws + Add a name as the picker’s Near me pill, not a copy of it (%s)', (scheme) => {
+  // Issue #31: the canvas draws *+ Add a name* as the same 36 pill as the picker's *Near me*, which
+  // went with #161; the pill is the shared act pill's (`OutlinePill`, #5) — its box and its label the
+  // very same definitions, and its shape the same but for the row `OutlinePill` lays its ring in.
+  it.each(['dark', 'light'] as const)('draws + Add a name as the shared outlined pill, not a copy of it (%s)', (scheme) => {
     const styles = makeStyles(scheme);
-    expect(styles.newPlaceAddName).toBe(styles.pickerNearMe);
-    expect(styles.newPlaceAddNamePill).toBe(styles.pickerNearMePill);
-    expect(styles.newPlaceAddNameLabel).toBe(styles.pickerNearMeLabel);
+    expect(styles.newPlaceAddName).toBe(styles.outlinePillBoxed);
+    expect(styles.outlinePillShape).toEqual({ ...styles.newPlaceAddNamePill, flexDirection: 'row' });
+    expect(styles.newPlaceAddNameLabel).toBe(styles.outlinePillLabelBoxed);
   });
 
   // Issue #31, round 4: the GPS altitude offer is the same quiet pill again, right-aligned under
   // the *Altitude* row as the canvas draws it.
   it.each(['dark', 'light'] as const)('draws the altitude offer as the same pill, at the row’s end (%s)', (scheme) => {
     const styles = makeStyles(scheme);
-    expect(styles.newPlaceAltitudeOffer).toBe(styles.pickerNearMe);
-    expect(styles.newPlaceAltitudeOfferPill).toBe(styles.pickerNearMePill);
-    expect(styles.newPlaceAltitudeOfferLabel).toBe(styles.pickerNearMeLabel);
+    expect(styles.newPlaceAltitudeOffer).toBe(styles.newPlaceAddName);
+    expect(styles.newPlaceAltitudeOfferPill).toBe(styles.newPlaceAddNamePill);
+    expect(styles.newPlaceAltitudeOfferLabel).toBe(styles.newPlaceAddNameLabel);
     expect(styles.newPlaceAltitudeOffers).toMatchObject({ flexDirection: 'row', justifyContent: 'flex-end' });
   });
 });
 
 // #63: *+ Other features* under the dive form's *On this dive* set is the same pill again.
 describe('the dive form’s On this dive set', () => {
-  it.each(['dark', 'light'] as const)('draws + Other features as the picker’s Near me pill (%s)', (scheme) => {
+  it.each(['dark', 'light'] as const)('draws + Other features as + Add a name’s pill (%s)', (scheme) => {
     const styles = makeStyles(scheme);
-    expect(styles.formFeaturesMore).toMatchObject(styles.pickerNearMe);
-    expect(styles.formFeaturesMorePill).toBe(styles.pickerNearMePill);
-    expect(styles.formFeaturesMoreLabel).toBe(styles.pickerNearMeLabel);
+    expect(styles.formFeaturesMore).toMatchObject(styles.newPlaceAddName);
+    expect(styles.formFeaturesMorePill).toBe(styles.newPlaceAddNamePill);
+    expect(styles.formFeaturesMoreLabel).toBe(styles.newPlaceAddNameLabel);
   });
 });
 

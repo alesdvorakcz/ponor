@@ -61,3 +61,45 @@ it.each(['dark', 'light'] as const)('paints nothing the stylesheet does not own 
   const t = await render(<MapPickCard {...base} scheme={scheme} onAction={() => {}} onClose={() => {}} />);
   expect(unexpectedGraphics(t, scheme)).toEqual([]);
 });
+
+it('shows the description in at most four lines', async () => {
+  const t = await render(<MapPickCard {...base} description="A wall dropping to 40 m." onAction={() => {}} />);
+  const node = t.getByText('A wall dropping to 40 m.');
+  expect(node.props.numberOfLines).toBe(4);
+});
+
+it.each([[undefined], [null]])('draws no description when there is none or it is null (%s)', async (description) => {
+  const t = await render(<MapPickCard {...base} description={description} onAction={() => {}} />);
+  expect(textIn(t)).toEqual(['Modrá stěna', '3 dives · last 22 Nov 2026', 'Use this site']);
+});
+
+it('See its page and Show on map each call their own handler', async () => {
+  const onPage = jest.fn();
+  const onMap = jest.fn();
+  const t = await render(<MapPickCard {...base} onAction={() => {}} onPage={onPage} onMap={onMap} />);
+  await fireEvent.press(t.getByText('See its page'));
+  expect(onPage).toHaveBeenCalledTimes(1);
+  expect(onMap).not.toHaveBeenCalled();
+  await fireEvent.press(t.getByText('Show on map'));
+  expect(onMap).toHaveBeenCalledTimes(1);
+  expect(onPage).toHaveBeenCalledTimes(1);
+});
+
+it('draws neither link without its handler', async () => {
+  const t = await render(<MapPickCard {...base} onAction={() => {}} />);
+  expect(textIn(t)).not.toContain('See its page');
+  expect(textIn(t)).not.toContain('Show on map');
+});
+
+it('carries no vertical padding on a Text that clamps its lines', async () => {
+  // The web clamps at the padding box, so padding under a clamped Text shows a piece of the next line.
+  const t = await render(<MapPickCard {...base} description="A long text." onPage={() => {}} onAction={() => {}} />);
+  const clamped = t.root?.queryAll((n) => n.type === 'Text' && n.props.numberOfLines != null) ?? [];
+  expect(clamped.length).toBeGreaterThan(0);
+  for (const n of clamped) {
+    const s = StyleSheet.flatten(n.props.style) ?? {};
+    expect(s.paddingTop ?? 0).toBe(0);
+    expect(s.paddingBottom ?? 0).toBe(0);
+    expect(s.paddingVertical ?? 0).toBe(0);
+  }
+});

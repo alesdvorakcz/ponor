@@ -68,8 +68,10 @@ import { type Cloud } from './supabase';
  * response differently. **The query is always sent; the point only when the caller asks for one.**
  * `p_latitude`/`p_longitude`/`p_radius_m` narrow the search to a point, and a directory has no
  * point — asking the device for one would spend §3's one-and-only location permission on a list
- * (M2m), which the Map tab itself is forbidden to do. The site picker's *Near me* list is the one
- * caller that already holds a fix, and passes it in (`near`); nothing here ever asks for one.
+ * (M2m), which the Map tab itself is forbidden to do. The picker's *Near you* list is the one
+ * caller that already holds a fix, and passes it in (`near`); nothing here ever asks for one. It
+ * holds one whenever the picker opens with location access already granted (#161, §8), and after a
+ * press of the row that asks otherwise.
  * `p_query` is `null` for a point-only search — the SQL accepts a null query beside a position and
  * raises `22023` for neither. `p_limit` is left to each function's own default rather than
  * restated here, exactly as `similarSites` leaves its three.
@@ -96,7 +98,7 @@ interface SearchCatalogueArgs {
  *
  * **With `near`, the empty query is allowed** and goes over as `null`: "everything within
  * `radiusM` of here" is a question the device cannot answer for rows it has not pulled, which is
- * exactly what the *Near me* list asks the server. The point is sent as given — validating a fix
+ * exactly what the picker's *Near you* list asks the server. The point is sent as given — validating a fix
  * is the caller's business, and a server that dislikes it answers an error, which is `[]` here.
  */
 export async function searchCatalogue(

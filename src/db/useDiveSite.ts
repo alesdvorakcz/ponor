@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import { overlaySite } from '../domain/ownVersion';
 import { type DiveSite } from '../domain/types';
 import { diveSiteRowQuery } from './catalogue';
 import { db } from './client';
+import { isResolved } from './liveQuery';
 import { useLiveQuery } from './useLiveQuery';
 import { useOwnVersions } from './useOwnVersions';
 
@@ -30,11 +31,10 @@ import { useOwnVersions } from './useOwnVersions';
  * would point the map at the place the dive no longer names. A row is this id's answer only if it
  * says so.
  *
- * No `resolved` beside it, unlike the other live reads: every caller treats "not read yet" and
- * "not there" alike — the dive detail (its *Show on map* card), and since #36 the dive form's *Site* row
- * (no caption) and the centre picker (no *Near [site]*) — and keeping such a flag true after an id
- * change would need bookkeeping of its own: `updatedAt` is just as stale as `data` until the new
- * query returns, and an empty answer carries no id to check.
+ * No `resolved` beside it: the dive detail (its *Show on map* card) and the dive form's *Site* row (no
+ * caption) treat "not read yet" and "not there" alike, since each redraws when the row lands. **A
+ * caller that decides once must tell them apart**, and reads `useDiveSiteRead` below, which this
+ * answers from.
  *
  * `null` reads no row (an id that cannot match), so a caller can pass "no site" without a hook
  * that comes and goes. **Keyed on the id** (`useLiveQuery`'s deps), for the reason
@@ -46,10 +46,35 @@ import { useOwnVersions } from './useOwnVersions';
  * no version it is the row exactly as read.
  */
 export function useDiveSite(id: string | null): DiveSite | null {
+  return useDiveSiteRead(id).site;
+}
+
+/**
+ * **`useDiveSite`, with whether its answer is in** (#161) — for a screen that acts once on it: the
+ * centre picker's map page opens on the dive's site, and opened before the row has landed it would open
+ * on the diver instead, or ask where they are; the centre picker's list reads where the diver is only
+ * beside a site with no position, and read before the row has landed it would take the fix and ask the
+ * server about it for a page that reads nothing. `resolved` is true once the row read has answered or
+ * failed **for this id** and the diver's versions have been read; `site` is then the site, or `null`
+ * for one that is gone, merged away or never pulled, and the caller moves on.
+ *
+ * **For this id**, because `useLiveQuery` keeps the previous id's answer, `updatedAt` and all, until the
+ * new query returns (the note above): read as an answer, it would say the new id's site is not there. So
+ * the hook marks which id was asked when an answer last came in — `updatedAt` or the error changing —
+ * and counts the read answered only while that is the id it is asked now. The mark is taken during
+ * render, as `useCurrentError` (db/liveQuery.ts) takes its own: React renders again with it before
+ * committing anything.
+ */
+export function useDiveSiteRead(id: string | null): { site: DiveSite | null; resolved: boolean } {
   const rows = useLiveQuery(diveSiteRowQuery(db, id ?? ''), [id]);
   const own = useOwnVersions();
+  const [mark, setMark] = useState(() => ({ id, at: rows.updatedAt, error: rows.error }));
+  const landed = mark.at !== rows.updatedAt || mark.error !== rows.error;
+  if (landed) setMark({ id, at: rows.updatedAt, error: rows.error });
+  const answeredFor = landed ? id : mark.id;
   const row = rows.data.at(0);
   const held = row !== undefined && row.id === id && own.resolved ? row : null;
   const version = held === null ? undefined : own.versions.get(held.id);
-  return useMemo(() => (held === null ? null : overlaySite(held, version)), [held, version]);
+  const site = useMemo(() => (held === null ? null : overlaySite(held, version)), [held, version]);
+  return { site, resolved: answeredFor === id && isResolved(rows) && own.resolved };
 }
