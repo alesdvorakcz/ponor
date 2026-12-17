@@ -92,6 +92,7 @@ const mockForget = forgetPlacePick as jest.MockedFunction<typeof forgetPlacePick
 const mockUsePickerLocation = usePickerLocation as jest.MockedFunction<typeof usePickerLocation>;
 const mockAsk = jest.fn();
 const mockOpenSettings = jest.fn();
+const mockRecheck = jest.fn();
 const mockSearchSites = searchSites as jest.MockedFunction<typeof searchSites>;
 const mockSearchSitesNear = searchSitesNear as jest.MockedFunction<typeof searchSitesNear>;
 const mockSearchCenters = searchCenters as jest.MockedFunction<typeof searchCenters>;
@@ -209,7 +210,7 @@ async function settleNearby() {
 
 /** What `usePickerLocation` answers from now on: the state, and its two acts as spies. */
 function located(location: PickerLocation) {
-  mockUsePickerLocation.mockReturnValue({ location, ask: mockAsk, openSettings: mockOpenSettings });
+  mockUsePickerLocation.mockReturnValue({ location, ask: mockAsk, openSettings: mockOpenSettings, recheck: mockRecheck });
 }
 
 /** The fix every test with a position has: a point in the Adriatic, where the near places below are. */
@@ -1586,10 +1587,14 @@ describe('a double tap', () => {
     await press(t, 'Alpha');
     await press(t, 'Use this site');
     expect(mockComplete).not.toHaveBeenCalled();
+    mockRecheck.mockClear();
     const focused = mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0];
     await act(async () => {
       focused?.();
     });
+    // …and reads the location again: the map page may have asked and been allowed, which in a
+    // browser nothing but this return can notice (review of PR #204).
+    expect(mockRecheck).toHaveBeenCalledTimes(1);
     await press(t, 'Use this site');
     expect(mockComplete).toHaveBeenCalledWith(token, { id: 's-a', name: 'Alpha' }, 1);
   });

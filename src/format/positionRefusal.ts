@@ -21,8 +21,9 @@ import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/locatio
  * current position* (issue #19). The dive form's GPS row (M2l) asked it too until #39 took the
  * position off the dive, which is why this is a module of its own rather than the page's. It calls
  * `currentPosition`, the request for a pin that will be stored, so *"too rough to pin a dive site"*
- * is the true reason. (The picker's *Near me* asks a
- * different question — `roughPosition`, for a list — and words its refusals for a list.)
+ * is the true reason. (The picker asks a different question — `roughPosition`, for a list, from
+ * its row that asks, or `grantedPosition` as it opens when access is already granted — and words
+ * its refusals for a list.)
  *
  * **That a denial says something at all is the load-bearing part** (§10's "a local save failure is
  * shown to the diver", applied to the one other thing on these screens that can fail without the
@@ -69,8 +70,9 @@ export function positionRefusalSentence(reason: PositionRefusal): string {
 }
 
 /**
- * **What a refused rough fix says** — *Near me*'s, worded for a list rather than for a pin that is
- * stored, and since #30 the same for the maps that ask for that fix (the picker's map, and the
+ * **What a refused rough fix says** — worded for a list rather than for a pin that is stored
+ * (*Near me*'s until #161, whose row that asks now has its own lines), and since #30 the words of
+ * the maps that ask for that fix (the picker's map, and the
  * placing screen's). A timeout and a failure ask the same of the diver, so they share a sentence;
  * `roughPosition` never answers `imprecise`, and it would mean the same if it did.
  *

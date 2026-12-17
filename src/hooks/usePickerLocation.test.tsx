@@ -185,6 +185,35 @@ describe('usePickerLocation', () => {
     expect(result.current.location).toEqual({ state: 'on', fix: FIX });
   });
 
+  // A browser's prompt changes no app state, so the map page's yes reaches the list only when the
+  // list is focused again (review of PR #204): `recheck` is the same re-read, for the page to call.
+  it('recheck, from the row that asks, turns it into Near you once access is granted', async () => {
+    permission.mockResolvedValue('undetermined');
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    expect(result.current.location).toEqual({ state: 'ask' });
+    permission.mockResolvedValue('granted');
+    granted.mockResolvedValue(FIX);
+    await act(async () => result.current.recheck());
+    await settle();
+    expect(result.current.location).toEqual({ state: 'on', fix: FIX });
+    expect(rough).not.toHaveBeenCalled();
+  });
+
+  it('recheck while the phone is answering a press asks nothing more', async () => {
+    permission.mockResolvedValue('undetermined');
+    const answer = deferred<{ found: false; reason: 'denied' }>();
+    rough.mockReturnValue(answer.promise);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    await act(async () => result.current.ask());
+    permission.mockClear();
+    await act(async () => result.current.recheck());
+    await settle();
+    expect(permission).not.toHaveBeenCalled();
+    expect(result.current.location).toEqual({ state: 'asking', at: 'slot' });
+  });
+
   it('coming back with access still refused changes nothing', async () => {
     permission.mockResolvedValue('denied');
     const { result } = await renderHook(() => usePickerLocation(true));

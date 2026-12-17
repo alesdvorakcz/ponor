@@ -50,7 +50,9 @@ export type PickerLocation =
  * **Coming back from Settings re-reads the permission** (`useForegroundReturn`), because the diver
  * leaves to flip a switch and returns to a row that is wrong unless something looks again. If it is now
  * granted the page takes a fix and the row becomes *Near you*; if not, nothing changes. A fix already on
- * is left alone.
+ * is left alone. **So does coming back to the page** (`recheck`, which the page calls when it is focused
+ * again): the map page it pushed may have asked and been allowed, and in a browser that answer changes
+ * no app state, so only the page's own return can notice it (review of PR #204).
  *
  * **`openSettings` is never a dead control.** Where the platform has no settings page to open (a
  * browser: `Linking.openSettings` rejects there) it asks instead, which is a press and so allowed to.
@@ -67,6 +69,8 @@ export function usePickerLocation(active: boolean): {
   location: PickerLocation;
   ask: () => void;
   openSettings: () => void;
+  /** Read the permission again, as a return to the foreground does: for the page's own return. */
+  recheck: () => void;
 } {
   const [location, setLocation] = useState<PickerLocation>({ state: 'reading' });
   // What the callbacks decide from: the state they would otherwise close over is a render behind.
@@ -143,7 +147,8 @@ export function usePickerLocation(active: boolean): {
     })();
   }, [set]);
 
-  useForegroundReturn(() => {
+  /** Only from the row that asks or a refusal: a fix on, coming or being asked for is left alone. */
+  const recheck = useCallback(() => {
     if (!active || busy.current) return;
     const { state } = current.current;
     if (state !== 'ask' && state !== 'refused') return;
@@ -156,12 +161,14 @@ export function usePickerLocation(active: boolean): {
       const now = current.current.state;
       if (permission === 'granted' && (now === 'ask' || now === 'refused')) void locate();
     })();
-  });
+  }, [active, locate]);
+
+  useForegroundReturn(recheck);
 
   const openSettings = useCallback(() => {
     // The rejection is the browser's, where there is no such page: ask instead of doing nothing.
     void Linking.openSettings().catch(() => ask());
   }, [ask]);
 
-  return { location, ask, openSettings };
+  return { location, ask, openSettings, recheck };
 }

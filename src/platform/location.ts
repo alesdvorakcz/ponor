@@ -94,8 +94,8 @@ export const POSITION_TIMEOUT_MS = 20_000;
  * data, and it isn't."
  *
  * **What settles it is that a stored position is published.** A new site or centre is a
- * community row (§5), and its position is where every diver's map draws it and where *Near me*
- * measures from — and since #39 where the diver's own dives there are drawn too. A rough fix is
+ * community row (§5), and its position is where every diver's map draws it and where the picker's
+ * *Near you* measures from — and since #39 where the diver's own dives there are drawn too. A rough fix is
  * not a detail added to one diver's logbook; it is the community's pin for that place, and half a
  * kilometre is not good enough to be that. (Until #39 the argument was that a dive's own point
  * *outranked* the site's surveyed pin on the diver's map, so it had to be better than what it
@@ -206,14 +206,14 @@ async function permissionRefusal(): Promise<PositionOutcome | null> {
 }
 
 /**
- * How old a cached position may be for Near me to use it, ten minutes. The list it draws
+ * How old a cached position may be for the picker's *Near you* to use it, ten minutes. The list it draws
  * reaches 50 km, so where the phone was a few minutes ago is as good as where it is now, and
  * taking it spares the diver a receiver warm-up.
  */
 export const ROUGH_POSITION_MAX_AGE_MS = 600_000;
 
 /**
- * How long Near me waits for a fresh fix before saying so. Half of `POSITION_TIMEOUT_MS`: a
+ * How long the row that asks waits for a fresh fix before saying so. Half of `POSITION_TIMEOUT_MS`: a
  * balanced fix comes from network and Wi-Fi in a second or two, so ten seconds with nothing is
  * a receiver that is not going to answer, not one still warming up.
  */
@@ -224,7 +224,7 @@ export const ROUGH_POSITION_TIMEOUT_MS = 10_000;
  *
  * `currentPosition` exists to store a place's pin: it asks for `High` accuracy, waits twenty
  * seconds and refuses anything rougher than `COARSEST_USABLE_FIX_M`, because a stored pin
- * becomes a permanent one-metre claim. Near me stores nothing; it orders sites within 50 km,
+ * becomes a permanent one-metre claim. *Near you* stores nothing; it orders sites within 50 km,
  * so a fix good to a few kilometres is all it needs and refusing one as `imprecise` would
  * leave a diver on a ferry with a dead button. Hence a separate function rather than a flag
  * on that one: the two disagree on every parameter and on what a refusal is.
@@ -260,8 +260,9 @@ export const GRANTED_POSITION_TIMEOUT_MS = 2_000;
 /**
  * **Where the diver is, if Ponor may already know** (#158) — what the Map tab opens around.
  *
- * `roughPosition` without its first step, and that step is the point: it asks, because *Near me* is a
- * press, while opening a map is a press about nothing to do with location. So this reads the standing
+ * `roughPosition` without its first step, and that step is the point: it asks, because the picker's
+ * row that asks is a press, while opening a map, or the picker (#161), is a press about nothing to do
+ * with location. So this reads the standing
  * permission and, on anything but `granted`, says null without touching the device. One sentence for
  * every way of not knowing: the map opens all the same, so there is nobody to tell a reason to.
  *

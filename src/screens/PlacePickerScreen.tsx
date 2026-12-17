@@ -312,7 +312,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   // the thumb. A site that lands only later, after a read that found none, sets aside whatever the
   // hook had answered by then.
   const locationActive = kind === 'site' || (siteRead && nearSite === null);
-  const { location, ask, openSettings } = usePickerLocation(locationActive);
+  const { location, ask, openSettings, recheck } = usePickerLocation(locationActive);
   const slot = locationActive ? location : null;
   const fix = slot?.state === 'on' ? slot.fix : null;
 
@@ -382,12 +382,15 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   // `‹ Cancel`, *Create*, *Choose on the map* and the card's *See its page* and *Show on map* each
   // claim this before acting and do nothing once it is claimed. Every push is a way off that can
   // come back — `‹ Back` on the page it opened returns here with the query, and any card, as they
-  // were — so the claim is released whenever the page is focused again.
+  // were — so the claim is released whenever the page is focused again. The location is read again
+  // then too (`recheck`): the map page may have asked and been allowed, which a browser's prompt
+  // tells nobody else (review of PR #204).
   const leaving = useRef(false);
   useFocusEffect(
     useCallback(() => {
       leaving.current = false;
-    }, []),
+      recheck();
+    }, [recheck]),
   );
   const once = (go: () => void) => {
     if (leaving.current) return;
