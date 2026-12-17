@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
@@ -14,6 +15,7 @@ import {
   unnamedSite,
   type PickerWording,
 } from '../format/display';
+import { useDismiss } from '../hooks/useDismiss';
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -86,6 +88,13 @@ function markOf(kind: PlaceKind, place: PickerMapPlace, unnamed: () => string): 
  * choosing a mark puts it away. **Too far out to keep the point** (`preciseEnough`), the tap flies
  * the camera in on it instead, and the hint says so: a pin dropped on a map showing a country
  * would be kilometres off and look exact (M2l's 100 m rule).
+ *
+ * **Android's Back and a browser's Esc put a card away** — a mark's or a pin's, the pin with it —
+ * before they would leave the page, as the list's card does (`PlaceCardOverlay`): a card is this
+ * map's own state, which the router knows nothing of. Both are heard only while a card is up and the
+ * map's page is the one on screen. The card stays up under a page pushed from it (*See its page*,
+ * *Create a site here*), with this page mounted beneath, and a listener kept there would be asked
+ * first and shut a card nobody can see while the page on screen did not move.
  */
 export function PickerMap({
   kind,
@@ -137,6 +146,13 @@ export function PickerMap({
   const marks = useMemo(() => pickerMarks(kind, places), [kind, places]);
   // Derived, not stored: a chosen place the live read has since dropped simply has no card.
   const chosenPlace = chosen === null ? null : (places.find((place) => place.row.id === chosen) ?? null);
+  // Whichever card is up; the pin and a chosen mark never stand together. Steady, so the listeners
+  // keep their place while a card is open (`useDismiss`).
+  const closeCard = useCallback(() => {
+    setPin(null);
+    setChosen(null);
+  }, []);
+  useDismiss(useIsFocused() && (pin !== null || chosenPlace !== null), closeCard);
 
   /** Brings `point` clear of the card when the card would stand over it. */
   const bringClear = (point: MapPoint) => {

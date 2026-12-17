@@ -36,6 +36,8 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(() => ({ token: 'tok' })),
   // Inert: a test that needs the page to regain focus calls the registered effect itself.
   useFocusEffect: jest.fn(),
+  // The map's page on screen, which a card's Back and Esc are heard on (`PickerMap.test.tsx`).
+  useIsFocused: jest.fn(() => true),
 }));
 // The hand-back registry at its own seam, as the list's suite holds it: what completing and
 // forgetting do is `placePick.test.ts`'s. The depth and param readers are the real ones.

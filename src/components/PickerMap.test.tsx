@@ -1,10 +1,17 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { useIsFocused } from 'expo-router';
+import { BackHandler, Platform } from 'react-native';
 
 import { zoomTowards } from '../domain/pickerMap';
 import { type PickerMapPlace, type PickerRow } from '../domain/placePicker';
 import { formatCoordinates } from '../format/display';
 import { makeStyles } from '../theme/styles';
 import { PickerMap } from './PickerMap';
+
+jest.mock('expo-router', () => ({
+  // The map's page on screen; a test that pushes a page over it says when it is not.
+  useIsFocused: jest.fn(() => true),
+}));
 
 const styles = makeStyles('light');
 const WATER = { latitude: 43.09847, longitude: 16.24955 };
@@ -156,4 +163,91 @@ it('a place card offers its page', async () => {
     fireEvent.press(t.getByRole('button', { name: 'See its page' }));
   });
   expect(onPage).toHaveBeenCalledWith(described.row);
+});
+
+// --- Back and Esc ---------------------------------------------------------------------------------
+//
+// A card is the map's own state, which the router knows nothing of: Android's Back must put it away
+// and not leave the page under it, as the list's card does (`useDismiss`). Heard only while a card is
+// up and the map's page is the one on screen: the card stays up under a page pushed from it (*See its
+// page*, *Create a site here*), and a listener kept there would shut a card nobody can see while the
+// page on screen did not move.
+describe('Back and Esc', () => {
+  const held: (() => boolean)[] = [];
+  let listen: jest.SpyInstance;
+  beforeEach(() => {
+    held.length = 0;
+    listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+      held.push(handler as () => boolean);
+      return { remove: () => held.splice(held.indexOf(handler as () => boolean), 1) } as never;
+    });
+  });
+  afterEach(() => {
+    listen.mockRestore();
+    (useIsFocused as jest.Mock).mockReturnValue(true);
+  });
+
+  async function back() {
+    let handled = false;
+    await act(async () => {
+      handled = held.at(-1)!();
+    });
+    return handled;
+  }
+
+  it('Android’s Back closes a mark’s card before the page', async () => {
+    const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+    expect(textIn(t)).toContain('Use this site');
+    expect(held).toHaveLength(1);
+    expect(await back()).toBe(true);
+    expect(textIn(t)).not.toContain('Use this site');
+    expect(textIn(t)).toContain('tap a mark to pick it · tap the water for a new one');
+    // With no card up, Back is the router's again.
+    expect(held).toHaveLength(0);
+  });
+
+  it('Android’s Back puts a dropped pin and its card away', async () => {
+    const t = await draw(CLOSE);
+    expect(held).toHaveLength(0);
+    await tapWater(t, WATER);
+    expect(held).toHaveLength(1);
+    expect(await back()).toBe(true);
+    expect(pins(t)).toHaveLength(0);
+    expect(textIn(t)).not.toContain('Create a site here');
+    expect(held).toHaveLength(0);
+  });
+
+  it('is the page’s own Back while a page pushed from the card is on screen', async () => {
+    const focused = useIsFocused as jest.Mock;
+    const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+    expect(held).toHaveLength(1);
+    focused.mockReturnValue(false);
+    await t.rerender(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+    expect(held).toHaveLength(0);
+    expect(textIn(t)).toContain('Use this site');
+    focused.mockReturnValue(true);
+    await t.rerender(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+    expect(held).toHaveLength(1);
+    expect(await back()).toBe(true);
+    expect(textIn(t)).not.toContain('Use this site');
+  });
+
+  it('Esc in a browser closes the card', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    const document = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
+    (globalThis as { document?: unknown }).document = document;
+    try {
+      const t = await render(picker(BOTH, jest.fn(), { initialChosen: 'vis' }));
+      const [name, onKey] = document.addEventListener.mock.calls.at(-1)! as [string, (event: { key: string }) => void];
+      expect(name).toBe('keydown');
+      await act(async () => {
+        onKey({ key: 'Escape' });
+      });
+      expect(textIn(t)).not.toContain('Use this site');
+      expect(document.removeEventListener).toHaveBeenCalledWith('keydown', onKey);
+    } finally {
+      os.restore();
+      delete (globalThis as { document?: unknown }).document;
+    }
+  });
 });
