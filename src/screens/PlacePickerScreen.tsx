@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-ro
 import { SymbolView } from 'expo-symbols';
 import {
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearFieldControl } from '../components/ClearFieldControl';
 import { PickerNearRow } from '../components/picker/PickerNearRow';
+import { PlaceCardOverlay } from '../components/picker/PlaceCardOverlay';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
@@ -97,10 +99,32 @@ function newPlaceHref(kind: PlaceKind, token: string, name: string): Href {
 
 /**
  * The map page for `kind` (#161), carrying the form's token: `/pick/site/map` or
- * `/pick/center/map`, where a mark's card completes the same request. Checked by typed routes.
+ * `/pick/center/map`, where a mark's card completes the same request. *Show on map ›* on a place's
+ * card adds the place as `chosen`, and the map opens on it with its card up. Checked by typed routes.
  */
-function mapPageHref(kind: PlaceKind, token: string): Href {
-  return { pathname: kind === 'site' ? '/pick/site/map' : '/pick/center/map', params: { token } };
+function mapPageHref(kind: PlaceKind, token: string, chosen?: string): Href {
+  return {
+    pathname: kind === 'site' ? '/pick/site/map' : '/pick/center/map',
+    params: chosen === undefined ? { token } : { token, chosen },
+  };
+}
+
+/**
+ * How many screens a pick from this list closes: itself (#161's `depth`). What it pushes for the same
+ * pick stands one deeper and closes one more, so its *Use this site* takes this page with it.
+ */
+const PICKER_DEPTH = 1;
+
+/**
+ * A place's own page, opened from its card (#161) with the form's token as `pick`, so the page offers
+ * *Use this site* / *Use this centre* in its footer, and one screen deeper than this list (`depth`),
+ * so that pick closes the list as well. Checked by typed routes.
+ */
+function placePageHref(kind: PlaceKind, id: string, token: string): Href {
+  return {
+    pathname: kind === 'site' ? '/site/[id]' : '/center/[id]',
+    params: { id, pick: token, depth: String(PICKER_DEPTH + 1) },
+  };
 }
 
 /**
@@ -118,9 +142,9 @@ type PickerItem =
 
 /**
  * **Choose a site / Choose a centre** (`/pick/site`, `/pick/center`; issue #19) — the page the dive
- * form's *Site* and *Centre* rows push, and the one way a place reaches a dive: picked from the
- * list, from the map page, or created through the *Create "…"* row. The site-picker design's *The
- * picker page* is the description this follows, and #161's spec what changed in it.
+ * form's *Site* and *Centre* rows push, and the one way a place reaches a dive: picked from a place's
+ * card on the list, from the map page, or created through the *Create "…"* row. The site-picker
+ * design's *The picker page* is the description this follows, and #161's spec what changed in it.
  *
  * ── The list is `pickerGroups`', the page decides nothing about it ─────────────────────────
  *
@@ -143,15 +167,25 @@ type PickerItem =
  * The kind is fixed per route (`/pick/site`, `/pick/center`), so the choice between them never
  * flips under mounted hooks.
  *
- * ── Four ways off, and the form hears about one ─────────────────────────────────────────────
+ * ── A tap on a place opens its card; the card picks (#161) ────────────────────────────────
  *
- * A pick completes the form's request through `navigation/placePick.ts`,
+ * Every place row, the checked one included, opens the place's card over the dimmed list
+ * (`PlaceCardOverlay`): its line, its description, *See its page ›*, *Show on map ›* when it has a
+ * position, and *Use this site* / *Use this centre*. This page alone departs from #5's *a list picks
+ * on every row*, on purpose: two places with similar names could not be told apart before one of
+ * them was on the dive, and a look costs a second tap. The rows that are not places — *Create*,
+ * *Choose on the map*, the row that asks and *Show all N* — keep their own acts.
+ *
+ * ── The ways off, and the form hears about one ──────────────────────────────────────────────
+ *
+ * A pick (the card's *Use*) completes the form's request through `navigation/placePick.ts`,
  * which hands the form the place and closes this page. `‹ Cancel` and swipe-back forget the request
  * and leave the form as it was. *Create* pushes the create page with the same token and the typed
- * name, and *Choose on the map* the map page with the same token (#161); each of those completes
- * the request itself. A token the registry no longer knows (a JS reload under an open page) costs
- * only the *Selected* line and the centre picker's *Near [site]*: the list, the search and *Create*
- * work, and a pick simply closes the page.
+ * name, *Choose on the map* the map page with the same token, and the card's *See its page* and
+ * *Show on map* the place's page and the map page opened on it; each of those completes the request
+ * itself, closing what was pushed with this page (`depth`). A token the registry no longer knows
+ * (a JS reload under an open page) costs only the *Selected* line and the centre picker's
+ * *Near [site]*: the list, the search and *Create* work, and a pick simply closes the page.
  *
  * ── The page never asks where the diver is by itself (#161, §0.6) ───────────────────────────
  *
@@ -247,6 +281,12 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   const [query, setQuery] = useState('');
   // *Show all N* pressed: Near you lists every place within 50 km for as long as the page is open.
   const [showAllNear, setShowAllNear] = useState(false);
+  // The place whose card stands over the list (#161), with the group its row was under, which its
+  // line is worded from. Held as it was tapped, so the card does not change under the diver's thumb
+  // while a live read lands behind it.
+  const [card, setCard] = useState<{ row: PickerRow; group: PickerGroupKey } | null>(null);
+  // Steady, so Android's Back listener keeps its place while the card is open (`useBackPress`).
+  const closeCard = useCallback(() => setCard(null), []);
 
   // The centre picker's *Near [site]*: the site the dive is paired to, when it has a position.
   const nearSite = useMemo(() => (pairedSite === null ? null : pointOf(pairedSite)), [pairedSite]);
@@ -319,10 +359,10 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   // and are not: `‹ Cancel` landing while a pick's dismiss is under way would `back()` past the
   // form, a pick landing while *Create* is pushing would dismiss the create page and leave this one
   // standing on a settled token, and a second *Create* would stack two create pages. So a pick,
-  // `‹ Cancel`, *Create* and *Choose on the map* each claim this before acting and do nothing once
-  // it is claimed. *Create* and the map page are the ways off that can come back — `‹ Back` on
-  // either returns here with the query intact — so the claim is released whenever the page is
-  // focused again.
+  // `‹ Cancel`, *Create*, *Choose on the map* and the card's *See its page* and *Show on map* each
+  // claim this before acting and do nothing once it is claimed. Every push is a way off that can
+  // come back — `‹ Back` on the page it opened returns here with the query, and any card, as they
+  // were — so the claim is released whenever the page is focused again.
   const leaving = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -426,11 +466,19 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   const selectedName =
     selected === null ? null : selected.name !== '' ? selected.name : selected.id !== null ? unnamed() : null;
 
-  // With no request there is no form waiting (`placePick.ts`), so a pick only leaves, as *‹ Cancel* does.
+  // A tap on a place opens its card rather than picking it (#161): the keyboard, up since the page
+  // opened, goes, so the card and the list above it are in view. Closing the card leaves it down —
+  // the diver came to look, not to type.
+  const openCard = (row: PickerRow, group: PickerGroupKey) => {
+    Keyboard.dismiss();
+    setCard({ row, group });
+  };
+  // The card's *Use this site*. With no request there is no form waiting (`placePick.ts`), so a pick
+  // only leaves, as *‹ Cancel* does.
   const pick = (row: PickerRow) =>
     once(() => {
       if (request === null) backToDives();
-      else completePlacePick(token, { id: row.id, name: row.name ?? '' }, 1);
+      else completePlacePick(token, { id: row.id, name: row.name ?? '' }, PICKER_DEPTH);
     });
   const leave = () =>
     once(() => {
@@ -439,6 +487,8 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
     });
   const create = (name: string) => once(() => router.push(newPlaceHref(kind, token, name)));
   const openMap = () => once(() => router.push(mapPageHref(kind, token)));
+  const openPage = (row: PickerRow) => once(() => router.push(placePageHref(kind, row.id, token)));
+  const openMapAt = (row: PickerRow) => once(() => router.push(mapPageHref(kind, token, row.id)));
 
   const renderItem = ({ item }: { item: PickerItem }) => {
     switch (item.type) {
@@ -472,7 +522,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
             figure={formatPickerFigure(item.row, item.group, kind, units)}
             distance={item.group === 'near' || item.group === 'nearSite'}
             styles={styles}
-            onPress={() => pick(item.row)}
+            onPress={() => openCard(item.row, item.group)}
           />
         );
       case 'showAll':
@@ -552,11 +602,26 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
           )
         }
         contentContainerStyle={[styles.pickerListContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
-        // `SearchScreen`'s pair: a drag reads, so the keyboard goes; a tap still picks the row
-        // rather than being spent putting the keyboard away.
+        // `SearchScreen`'s pair: a drag reads, so the keyboard goes; a tap still reaches the row
+        // rather than being spent putting the keyboard away (a place's card puts it away itself).
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
       />
+      {card !== null && (
+        <PlaceCardOverlay
+          scheme={scheme}
+          name={card.row.name ?? unnamed()}
+          meta={formatPickerMeta(card.row, card.group, kind, wording)}
+          description={card.row.description}
+          actionLabel={t(kind === 'site' ? 'site.useThisSite' : 'picker.useThisCenter')}
+          onUse={() => pick(card.row)}
+          onPage={() => openPage(card.row)}
+          // A map opened on a place with no position would open on nothing.
+          onMap={card.row.point === null ? undefined : () => openMapAt(card.row)}
+          onClose={closeCard}
+          bottomInset={insets.bottom}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }

@@ -41,6 +41,7 @@ const OUTSIDE: Record<string, string> = {
   FocusChainProvider: 'draws nothing of its own',
   PairingSheet: 'a sheet, over the page',
   PickerMap: 'its own root wears `pickerMap`, which is the column',
+  PlaceCardOverlay: 'a place’s card over the picker (#161): its scrim dims the whole page, and its card stands in `pickerCardColumn`, which is the column',
   EmptyState: 'stands in a column of its own, in its own suite',
   wideDetailColumn: 'the open dive beside the list: its own page, read in its own screen',
 };

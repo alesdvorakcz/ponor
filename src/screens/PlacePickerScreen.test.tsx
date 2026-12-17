@@ -1,7 +1,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { BackHandler, Keyboard, Platform } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
@@ -339,6 +339,18 @@ const before = (t: RenderResult, upper: string, lower: string): boolean => {
 
 const notes = (t: RenderResult) => hosts(t, styles.pickerNoteText).map(textOf);
 
+/** The place's card standing over the list (#161), or undefined while none is open. */
+const cardIn = (t: RenderResult): Node | undefined => hosts(t, styles.mapPickCard)[0];
+
+function card(t: RenderResult): Node {
+  const found = cardIn(t);
+  if (found === undefined) throw new Error('the picker shows no card');
+  return found;
+}
+
+/** The dimmed list under an open card: the scrim a press on which shuts it. */
+const scrimIn = (t: RenderResult): Node | undefined => hosts(t, styles.pickerCardScrim)[0];
+
 const showSite = () => render(<PlacePickerScreen kind="site" />);
 const showCenter = () => render(<PlacePickerScreen kind="center" />);
 
@@ -563,6 +575,7 @@ it('typing an existing site’s full name lists it above Create, and picking it 
   await type(t, 'Vis');
   expect(rowNames(t)).toEqual(['Vis', 'Create “Vis”']);
   await press(t, 'Vis');
+  await press(t, 'Use this site');
   expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's-vis', name: 'Vis' }, 1);
   expect(router.push).not.toHaveBeenCalled();
 });
@@ -680,6 +693,233 @@ it('guest: the create row says kept on this phone', async () => {
   const t = await showSite();
   await type(t, 'Vis');
   expect(metaOf(rowFor(t, 'Create “Vis”'))).toBe('new site · kept on this phone until you sign in');
+});
+
+// --- The card: a look before the pick (#161) --------------------------------------------------------
+//
+// A tap on a place no longer picks it: it opens the place's card over the dimmed list, so two places
+// with similar names can be told apart before one is picked — by their line, their description,
+// their page or where they are. #5's *a list picks on every row* still holds everywhere but here.
+
+describe('the card', () => {
+  const VIS_TEXT = 'A wall on the island’s south side, down to 40 m, with a cave at 18 m.';
+  /** A site the diver has dived, with a position and a description: its card offers everything. */
+  function divedVis(over: Partial<DiveSite> = {}) {
+    mockUseDiveSites.mockReturnValue(
+      sitesState([site({ id: 's-vis', name: 'Vis', latitude: 43.05, longitude: 16.1, description: VIS_TEXT, ...over })]),
+    );
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-vis', date: '2026-05-18' })]));
+  }
+  /** The same for the centre picker: a centre the diver has dived with. */
+  function divedShop() {
+    mockRequest.mockReturnValue(request({ kind: 'center' }));
+    mockUseDiveCenters.mockReturnValue(
+      centersState([center({ id: 'c-shop', name: 'Ponorka', latitude: 43.05, longitude: 16.1, description: 'A shop on the quay.' })]),
+    );
+    mockUseDives.mockReturnValue(divesState([dive({ centerId: 'c-shop', date: '2026-05-18' })]));
+  }
+
+  it('a tap on a place opens its card and picks nothing', async () => {
+    divedVis();
+    const t = await showSite();
+    const line = metaOf(rowFor(t, 'Vis'));
+    expect(line).toBe('1 dive · last 18 May 2026');
+    expect(cardIn(t)).toBeUndefined();
+    expect(scrimIn(t)).toBeUndefined();
+    await press(t, 'Vis');
+    expect(mockComplete).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+    // The place's name over its row's own line, then what the catalogue says of it.
+    const shown = card(t);
+    expect(within(shown, styles.mapPickCardName)).toBe('Vis');
+    expect(within(shown, styles.mapPickCardMeta)).toBe(line);
+    expect(within(shown, styles.mapPickCardDescription)).toBe(VIS_TEXT);
+    // Its page and the map, each a row that opens a page, then the pick.
+    expect(before(t, VIS_TEXT, 'See its page')).toBe(true);
+    expect(before(t, 'See its page', 'Show on map')).toBe(true);
+    expect(before(t, 'Show on map', 'Use this site')).toBe(true);
+    // The list stays under it, dimmed.
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Vis']);
+    expect(scrimIn(t)).toBeDefined();
+  });
+
+  it('Use this site picks it and closes the picker', async () => {
+    divedVis();
+    const t = await showSite();
+    await press(t, 'Vis');
+    await press(t, 'Use this site');
+    await press(t, 'Use this site');
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's-vis', name: 'Vis' }, 1);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('the centre card says Use this centre', async () => {
+    divedShop();
+    const t = await showCenter();
+    await press(t, 'Ponorka');
+    expect(within(card(t), styles.mapPickCardDescription)).toBe('A shop on the quay.');
+    expect(textIn(t)).not.toContain('Use this site');
+    await press(t, 'Use this centre');
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 'c-shop', name: 'Ponorka' }, 1);
+  });
+
+  // The place's page offers its own *Use this site* / *Use this centre*, which closes that page and
+  // this one: two screens above the form (the spec's section 5).
+  it.each([
+    ['site', '/site/[id]', 's-vis', 'Vis'],
+    ['center', '/center/[id]', 'c-shop', 'Ponorka'],
+  ] as const)('See its page opens the place’s page for the pick, two deep (%s)', async (kind, pathname, id, name) => {
+    if (kind === 'site') divedVis();
+    else divedShop();
+    const t = await (kind === 'site' ? showSite() : showCenter());
+    await press(t, name);
+    await press(t, 'See its page');
+    expect(router.push).toHaveBeenCalledWith({ pathname, params: { id, pick: 'tok', depth: '2' } });
+    expect(mockComplete).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['site', '/pick/site/map', 's-vis', 'Vis'],
+    ['center', '/pick/center/map', 'c-shop', 'Ponorka'],
+  ] as const)('Show on map opens the map page with the place chosen (%s)', async (kind, pathname, id, name) => {
+    if (kind === 'site') divedVis();
+    else divedShop();
+    const t = await (kind === 'site' ? showSite() : showCenter());
+    await press(t, name);
+    await press(t, 'Show on map');
+    expect(router.push).toHaveBeenCalledWith({ pathname, params: { token: 'tok', chosen: id } });
+    expect(mockComplete).not.toHaveBeenCalled();
+  });
+
+  // Each is a way off that comes back (`‹ Back` on the page it opened): one page per press, and
+  // nothing else leaves until the diver is here again — where the card still stands, to be used.
+  it.each(['See its page', 'Show on map'])('a double press on %s pushes one page', async (link) => {
+    divedVis();
+    const t = await showSite();
+    await press(t, 'Vis');
+    await press(t, link);
+    await press(t, link);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    await press(t, 'Use this site');
+    expect(mockComplete).not.toHaveBeenCalled();
+    const focused = mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0];
+    await act(async () => {
+      focused?.();
+    });
+    expect(within(card(t), styles.mapPickCardName)).toBe('Vis');
+    await press(t, 'Use this site');
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's-vis', name: 'Vis' }, 1);
+  });
+
+  // A map opened on a place with no position would open on nothing.
+  it('a place with no position has no Show on map', async () => {
+    divedVis({ latitude: null, longitude: null });
+    const t = await showSite();
+    await press(t, 'Vis');
+    expect(textIn(t)).toContain('See its page');
+    expect(textIn(t)).not.toContain('Show on map');
+    expect(within(card(t), styles.mapPickCardDescription)).toBe(VIS_TEXT);
+  });
+
+  it('a place with no description shows none', async () => {
+    divedVis({ description: null });
+    const t = await showSite();
+    await press(t, 'Vis');
+    expect(within(card(t), styles.mapPickCardDescription)).toBeUndefined();
+    expect(textIn(t)).toContain('See its page');
+  });
+
+  it('Close and the dimmed list both shut the card, and the query stays', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-vis', name: 'Vis' }), site({ id: 's-vi', name: 'Vila' })]));
+    const t = await showSite();
+    await type(t, 'vi');
+    expect(rowNames(t)).toEqual(['Vila', 'Vis', 'Create “vi”']);
+    await press(t, 'Vis');
+    await press(t, 'Close');
+    expect(cardIn(t)).toBeUndefined();
+    expect(scrimIn(t)).toBeUndefined();
+    expect(labelled(t, 'Search sites').props.value).toBe('vi');
+    expect(rowNames(t)).toEqual(['Vila', 'Vis', 'Create “vi”']);
+    await press(t, 'Vila');
+    expect(within(card(t), styles.mapPickCardName)).toBe('Vila');
+    const scrim = scrimIn(t);
+    expect(scrim).toBeDefined();
+    // The scrim says what a press on it does, in the app's word for closing.
+    expect(scrim?.props.accessibilityLabel).toBe('Close');
+    await fireEvent.press(scrim!);
+    expect(cardIn(t)).toBeUndefined();
+    expect(labelled(t, 'Search sites').props.value).toBe('vi');
+    expect(rowNames(t)).toEqual(['Vila', 'Vis', 'Create “vi”']);
+    expect(mockComplete).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(mockForget).not.toHaveBeenCalled();
+  });
+
+  it('the selected place’s row opens its card too', async () => {
+    divedVis();
+    mockRequest.mockReturnValue(request({ selected: { id: 's-vis', name: 'Vis' } }));
+    const t = await showSite();
+    expect(symbolsIn(rowFor(t, 'Vis'))).toEqual(['checkmark']);
+    await press(t, 'Vis');
+    expect(mockComplete).not.toHaveBeenCalled();
+    expect(within(card(t), styles.mapPickCardName)).toBe('Vis');
+    await press(t, 'Use this site');
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's-vis', name: 'Vis' }, 1);
+  });
+
+  // The rows that are not places keep their own acts: none of them opens a card.
+  it('Create still goes straight to the create page', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-vis', name: 'Vis' })]));
+    const t = await showSite();
+    await type(t, 'Vis');
+    await press(t, 'Create “Vis”');
+    expect(cardIn(t)).toBeUndefined();
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/site/new', params: { token: 'tok', name: 'Vis' } });
+  });
+
+  it('opening the card puts the keyboard away', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    try {
+      divedVis();
+      const t = await showSite();
+      expect(dismiss).not.toHaveBeenCalled();
+      await press(t, 'Vis');
+      expect(dismiss).toHaveBeenCalledTimes(1);
+    } finally {
+      dismiss.mockRestore();
+    }
+  });
+
+  // The card is the page's own state, which the router knows nothing of: Back must shut it and not
+  // leave the picker under it (`useBackPress`, #143). iOS's edge swipe is the router's and leaves.
+  it('Android’s back closes the card before the page', async () => {
+    const held: (() => boolean)[] = [];
+    const listen = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+      held.push(handler as () => boolean);
+      return { remove: () => held.splice(held.indexOf(handler as () => boolean), 1) } as never;
+    });
+    try {
+      divedVis();
+      const t = await showSite();
+      // With no card open, Back is the router's.
+      expect(held).toHaveLength(0);
+      await press(t, 'Vis');
+      expect(held).toHaveLength(1);
+      let handled = false;
+      await act(async () => {
+        handled = held.at(-1)!();
+      });
+      expect(handled).toBe(true);
+      expect(cardIn(t)).toBeUndefined();
+      expect(held).toHaveLength(0);
+      expect(router.back).not.toHaveBeenCalled();
+      expect(mockForget).not.toHaveBeenCalled();
+      expect(mockComplete).not.toHaveBeenCalled();
+    } finally {
+      listen.mockRestore();
+    }
+  });
 });
 
 // --- The near slot (#161) ----------------------------------------------------------------------------
@@ -1084,7 +1324,8 @@ it('with no request behind the token it still lists, searches and creates, and a
   await type(t, 'vis');
   expect(rowNames(t)).toEqual(['Vis', 'Create “vis”']);
   await press(t, 'Vis');
-  await press(t, 'Vis');
+  await press(t, 'Use this site');
+  await press(t, 'Use this site');
   expect(router.back).toHaveBeenCalledTimes(1);
   expect(mockComplete).not.toHaveBeenCalled();
 });
@@ -1129,6 +1370,7 @@ it('so does a pick', async () => {
   const t = await showSite();
   await type(t, 'vis');
   await press(t, 'Vis');
+  await press(t, 'Use this site');
   expect(router.replace).toHaveBeenCalledWith('/');
   expect(router.back).not.toHaveBeenCalled();
 });
@@ -1151,12 +1393,14 @@ describe('a double tap', () => {
     mockParams.mockReturnValue({ token: 'tok' });
   });
 
-  it('on a row completes once and closes one screen', async () => {
+  // A row opens the card (#161): it is the card's *Use this site* that picks.
+  it('on a row’s Use completes once and closes one screen', async () => {
     mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
     mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
     const t = await showSite();
     await press(t, 'Alpha');
-    await press(t, 'Alpha');
+    await press(t, 'Use this site');
+    await press(t, 'Use this site');
     expect(mockComplete).toHaveBeenCalledTimes(1);
     expect(router.dismiss).toHaveBeenCalledTimes(1);
     expect(router.dismiss).toHaveBeenCalledWith(1);
@@ -1178,6 +1422,7 @@ describe('a double tap', () => {
     expect(router.push).toHaveBeenCalledTimes(1);
     // Nothing else leaves while the create page is the way off…
     await press(t, 'Vis');
+    await press(t, 'Use this site');
     expect(mockComplete).not.toHaveBeenCalled();
     // …until `‹ Back` on the create page brings the diver here again.
     const focused = mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0];
@@ -1185,7 +1430,7 @@ describe('a double tap', () => {
     await act(async () => {
       focused?.();
     });
-    await press(t, 'Vis');
+    await press(t, 'Use this site');
     expect(mockComplete).toHaveBeenCalledWith(token, { id: 's-vis', name: 'Vis' }, 1);
   });
 
@@ -1199,12 +1444,13 @@ describe('a double tap', () => {
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenCalledWith({ pathname: '/pick/site/map', params: { token } });
     await press(t, 'Alpha');
+    await press(t, 'Use this site');
     expect(mockComplete).not.toHaveBeenCalled();
     const focused = mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0];
     await act(async () => {
       focused?.();
     });
-    await press(t, 'Alpha');
+    await press(t, 'Use this site');
     expect(mockComplete).toHaveBeenCalledWith(token, { id: 's-a', name: 'Alpha' }, 1);
   });
 });
@@ -1227,6 +1473,13 @@ it('paints nothing of its own', async () => {
   // The row that asks, its ring turning: ink on the hairline track, like every other ring (#153).
   located({ state: 'asking', at: 'slot' });
   expect(unexpectedGraphics(await showSite(), 'light')).toEqual([]);
+  await cleanup();
+  // A place's card open over the list (#161): the scrim is the sheets' own, the card the sheet's ground.
+  located({ state: 'reading' });
+  const open = await showSite();
+  await press(open, 'Alpha');
+  expect(cardIn(open)).toBeDefined();
+  expect(unexpectedGraphics(open, 'light')).toEqual([]);
 });
 
 describe('in Czech', () => {

@@ -7222,6 +7222,22 @@ function build(scheme: ColorScheme) {
     pickerGlyphMuted: {
       color: theme.fgMuted,
     },
+    // **A place's card over the list** (#161): a tap on a place opens its `MapPickCard` on the page's
+    // bottom edge, over the list dimmed in the sheets' own `scrim`. The layer lies over the whole page
+    // (the way out, the title and the search with it), so nothing under the card answers a press
+    // while it is open; the scrim fills it, and a press there shuts the card as a sheet's does. The
+    // card stands in the page's column, as the list does, so in a wide window it is the list's width
+    // and not the window's — the map's own card is the map's width for the same reason.
+    pickerCardLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+    pickerCardScrim: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      backgroundColor: theme.scrim,
+    },
+    pickerCardColumn: { ...pageColumn, flex: 1 },
     // ------------------------------------------------------------------------------------
     // The *New dive site / New dive centre* page (issue #19, `NewPlaceScreen`)
     // ------------------------------------------------------------------------------------
