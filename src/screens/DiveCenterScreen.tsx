@@ -372,7 +372,13 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           rejectionNote={center.rejectionNote}
         />
       )}
-      {summary !== null && <Text style={styles.centerSummary}>{summary}</Text>}
+      {summary !== null ? (
+        <Text style={styles.centerSummary}>{summary}</Text>
+      ) : (
+        // No line under the name, but its 8 below it (#161): without them *Show on map*'s card,
+        // or whatever comes first, sits against the name.
+        logbookError === undefined && <View style={styles.centerSummaryGap} />
+      )}
       {/* The one failure that has to be said here: the centre is on screen and readable, and it
           is the logbook underneath it that could not be opened — `logbookUnreadable()`
           (domain/logbook.ts), the same sentence four other screens say about the same event. */}

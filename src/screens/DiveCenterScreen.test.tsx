@@ -615,6 +615,24 @@ it('puts the card under the page’s own lines and above the centre’s facts', 
   expect(lines.indexOf('Show on map')).toBeLessThan(lines.indexOf('Contact'));
 });
 
+// A centre the diver has not dived with has no line under its name, and the card then sat against
+// the name (#161, found on the simulator): the line's 8 below it stay when the line does not.
+it('keeps the summary line’s space under the name when there is no summary', async () => {
+  const styles = makeStyles('light');
+  const drawn = (t: RenderResult, style: object) => allNodes(t).some((n) => [n.props?.style].flat(5).includes(style));
+  mockUseDiveCenters.mockReturnValue(catalogueState([centre({ latitude: 43.0611, longitude: 16.1834 })]));
+  const none = await show();
+  expect(drawn(none, styles.centerSummary)).toBe(false);
+  expect(drawn(none, styles.centerSummaryGap)).toBe(true);
+  expect(styles.centerSummaryGap.height).toBe(styles.centerSummary.paddingBottom);
+  await cleanup();
+
+  mockUseDives.mockReturnValue(divesState([withPonorka()]));
+  const dived = await show();
+  expect(drawn(dived, styles.centerSummary)).toBe(true);
+  expect(drawn(dived, styles.centerSummaryGap)).toBe(false);
+});
+
 // --- What a centre says about itself (#31) -----------------------------------------------------
 
 const nautica = (over: Partial<DiveCenter> = {}) =>

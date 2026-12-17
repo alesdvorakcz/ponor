@@ -1227,12 +1227,13 @@ function build(scheme: ColorScheme) {
   // **No colour, and the `deepest` in it is why that is a rule**: an aggregate over the dives at
   // a place is a claim no single band is true of (§0.6's own argument for the Dives header, and
   // §10 has now ruled it three times).
+  const catalogueSummaryGap = 8;
   const catalogueSummary: TextStyle = {
     fontFamily: fonts.mono,
     fontSize: 11.5,
     color: theme.fgMuted,
     paddingHorizontal: CONTENT_INSET,
-    paddingBottom: 8,
+    paddingBottom: catalogueSummaryGap,
   };
   /** A text style without its own side inset, for a place already inside a column. */
   const omitPaddingHorizontal = ({ paddingHorizontal: _inset, ...rest }: TextStyle): TextStyle => rest;
@@ -6438,6 +6439,11 @@ function build(scheme: ColorScheme) {
     // at a centre is a claim no single band is true of (§0.6's own argument for the Dives
     // header, and §10 has now ruled it three times).
     centerSummary: catalogueSummary,
+    // **The summary's 8 below the name when there is no summary** (#161, found on the simulator).
+    // A centre the diver has not dived with has no line under its name (`diveSummaryShown`), and
+    // a centre's page has no region line to stand in for it, as a site's does; so whatever came
+    // next — *Show on map*'s card above all — sat against the name with no air at all.
+    centerSummaryGap: { height: catalogueSummaryGap },
     // A named group on either screen — the centre page's *Contact* and *Services*, and the
     // directory's own heading. *Your dives with them* is drawn by `PlaceDivesSection` in
     // `siteSectionTitle`, the same definition (#166). `settingsSectionTitle`'s composition of
