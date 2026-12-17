@@ -138,11 +138,30 @@ describe('usePickerLocation', () => {
     const { result } = await renderHook(() => usePickerLocation(true));
     await settle();
     await act(async () => result.current.ask());
-    expect(result.current.location).toEqual({ state: 'asking' });
+    expect(result.current.location).toEqual({ state: 'asking', at: 'slot' });
     await act(async () => result.current.ask());
     expect(rough).toHaveBeenCalledTimes(1);
     await act(async () => answer.resolve({ found: true, ...FIX }));
     expect(result.current.location).toEqual({ state: 'on', fix: FIX });
+  });
+
+  // #153 and the anti-goal of a list that shifts under the thumb: the ring turns on the row that was
+  // pressed, where it stands, and the row moves only once the phone has answered.
+  it.each([
+    ['a refusal at the end', 'denied', null, 'end'],
+    ['a fix that did not come, in the slot', 'granted', null, 'slot'],
+    ['the row that asks, in the slot', 'undetermined', undefined, 'slot'],
+  ] as const)('a press on %s asks where the row stands', async (_label, standing, fix, at) => {
+    permission.mockResolvedValue(standing);
+    granted.mockResolvedValue(fix);
+    const answer = deferred<unknown>();
+    rough.mockReturnValue(answer.promise);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    await act(async () => result.current.ask());
+    expect(result.current.location).toEqual({ state: 'asking', at });
+    await act(async () => answer.resolve({ found: false, reason: 'timedOut' }));
+    expect(result.current.location).toEqual({ state: 'refused', reason: 'failed', at: 'end' });
   });
 
   it('ask from a refusal asks again', async () => {

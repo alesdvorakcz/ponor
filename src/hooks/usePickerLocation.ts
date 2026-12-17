@@ -14,7 +14,7 @@ export type PickerLocation =
   | { state: 'locating' } // granted, the fix is coming (the Looking line)
   | { state: 'on'; fix: MapPoint }
   | { state: 'ask' } // undetermined or unknown: the row that asks, in the slot
-  | { state: 'asking' } // pressed, the phone answers (the turning ring)
+  | { state: 'asking'; at: 'slot' | 'end' } // pressed, the phone answers (the ring, where the row stood)
   | { state: 'refused'; reason: NearRefusal; at: 'slot' | 'end' };
 
 /**
@@ -35,13 +35,17 @@ export type PickerLocation =
  * | `granted`                         | `locating`, then `on`         |                              |
  * | `granted`, no fix in time         | `refused` failed, in the slot | asks again                   |
  * | `undetermined`, `unknown`         | `ask`                         | `ask`: the system sheet      |
+ * | a press, while the phone answers  | `asking`, where the row stood | nothing                      |
  * | `denied`, `servicesOff` at open   | `refused`, at the end         | opens the phone's Settings   |
  * | a press found a position          | `on`                          |                              |
  * | a press was refused               | `refused`, at the end         | Settings, or asks again      |
  *
  * **A refusal known at open stands at the end from the first frame, and a refusal that answers a press
- * moves there**, so a row only ever moves as the answer to the diver's own act. A refusal that is not
- * about a switch (`timedOut`, `imprecise`, `failed`) is one `failed`: all three say *try again*.
+ * moves there**, so a row only ever moves as the answer to the diver's own act. **While the phone
+ * answers, the row stays where it was pressed** (`asking`'s `at`): its ring turns on the control the
+ * diver touched (#153), and a row pressed at the end does not jump up to the slot and back. A refusal
+ * that is not about a switch (`timedOut`, `imprecise`, `failed`) is one `failed`: all three say *try
+ * again*.
  *
  * **Coming back from Settings re-reads the permission** (`useForegroundReturn`), because the diver
  * leaves to flip a switch and returns to a row that is wrong unless something looks again. If it is now
@@ -112,10 +116,10 @@ export function usePickerLocation(active: boolean): {
   }, [active, locate, set]);
 
   const ask = useCallback(() => {
-    const { state } = current.current;
-    if (busy.current || (state !== 'ask' && state !== 'refused')) return;
+    const from = current.current;
+    if (busy.current || (from.state !== 'ask' && from.state !== 'refused')) return;
     busy.current = true;
-    set({ state: 'asking' });
+    set({ state: 'asking', at: from.state === 'refused' ? from.at : 'slot' });
     void (async () => {
       let outcome: PositionOutcome;
       try {

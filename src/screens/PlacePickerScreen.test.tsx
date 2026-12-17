@@ -791,8 +791,11 @@ describe('the near slot', () => {
   });
 
   it('asking turns the ring in the row', async () => {
-    located({ state: 'asking' });
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+    located({ state: 'asking', at: 'slot' });
     const t = await showSite();
+    expect(rowNames(t)).toEqual([MAP_ROW, ASK_ROW, 'Alpha']);
     const row = rowFor(t, ASK_ROW);
     expect(metaOf(row)).toBe('asks where you are · nothing is kept');
     expect(ringsIn(row)).toHaveLength(1);
@@ -816,6 +819,24 @@ describe('the near slot', () => {
     await press(t, ASK_ROW);
     expect(mockOpenSettings).toHaveBeenCalledTimes(1);
     expect(mockAsk).not.toHaveBeenCalled();
+  });
+
+  // #153: an act on its way shows on the control that was pressed. A press at the end must not lift
+  // the row into the slot (pushing every group down) and drop it back when the phone answers.
+  it('a press on the row at the end turns its ring there and keeps it last', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+    located({ state: 'refused', reason: 'failed', at: 'end' });
+    const t = await showSite();
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Alpha', ASK_ROW]);
+    await press(t, ASK_ROW);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    // The hook's answer to that press: asking, where the row stood.
+    located({ state: 'asking', at: 'end' });
+    await t.rerender(<PlacePickerScreen kind="site" />);
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Alpha', ASK_ROW]);
+    expect(groupTitles(t)).toEqual(['Dived here']);
+    expect(ringsIn(rowFor(t, ASK_ROW))).toHaveLength(1);
   });
 
   it('with Location Services off the row says so and opens Settings', async () => {
@@ -889,8 +910,12 @@ describe('the near slot', () => {
   });
 
   // Your own position adds nothing beside the dive's site: the centre picker keeps today's list and
-  // reads nothing — even an answer the hook gave before the site's row arrived is not drawn.
-  it('the centre picker with a positioned site keeps Dived with and Near [site] and asks nothing', async () => {
+  // reads nothing — even an answer the hook gave before the site's row arrived is not drawn: neither
+  // a row that asks nor a fix, which would otherwise lead with Near you and ask the server about it.
+  it.each([
+    ['the row that asks', { state: 'ask' }],
+    ['a fix', { state: 'on', fix: FIX }],
+  ] as const)('the centre picker with a positioned site keeps Dived with and Near [site] and asks nothing (%s)', async (_label, answer) => {
     mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...noDive, siteId: 's-teti' } }));
     mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-teti', name: 'Vrak Teti', latitude: 43, longitude: 16 })]));
     mockUseDiveCenters.mockReturnValue(
@@ -900,8 +925,10 @@ describe('the near slot', () => {
       ]),
     );
     mockUseDives.mockReturnValue(divesState([dive({ centerId: 'c-dived', siteId: 's-teti', date: '2026-05-18' })]));
-    located({ state: 'ask' });
+    located(answer);
     const t = await showCenter();
+    // A fix would start the nearby search on a timer: let it fire, so its absence means something.
+    await settleNearby();
     expect(mockUsePickerLocation).toHaveBeenCalledWith(false);
     expect(mockUsePickerLocation).not.toHaveBeenCalledWith(true);
     expect(groupTitles(t)).toEqual(['Dived with', 'Near Vrak Teti']);
@@ -1198,7 +1225,7 @@ it('paints nothing of its own', async () => {
   expect(unexpectedGraphics(await showSite(), 'light')).toEqual([]);
   await cleanup();
   // The row that asks, its ring turning: ink on the hairline track, like every other ring (#153).
-  located({ state: 'asking' });
+  located({ state: 'asking', at: 'slot' });
   expect(unexpectedGraphics(await showSite(), 'light')).toEqual([]);
 });
 

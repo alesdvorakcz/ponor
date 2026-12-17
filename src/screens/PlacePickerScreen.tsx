@@ -379,12 +379,13 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
         });
         break;
       case 'ask':
-      case 'asking':
         items.push({ type: 'nearRow', key: 'near-ask', location: slot });
         break;
+      case 'asking':
       case 'refused':
         // A fix that did not come in time keeps the slot, so nothing below it moves; a no answered
-        // to a press, or known at open, stands at the end instead.
+        // to a press, or known at open, stands at the end instead. While the phone answers, the row
+        // stays where it was pressed, its ring turning there (#153).
         if (slot.at === 'slot') items.push({ type: 'nearRow', key: 'near-ask', location: slot });
         break;
       case 'reading':
@@ -403,7 +404,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
     if (group.allCount !== undefined) items.push({ type: 'showAll', key: 'show-all', count: group.allCount });
   }
   if (typed !== '') items.push({ type: 'create', key: 'create', name: typed });
-  else if (slot?.state === 'refused' && slot.at === 'end') items.push({ type: 'nearRow', key: 'near-ask', location: slot });
+  else if ((slot?.state === 'refused' || slot?.state === 'asking') && slot.at === 'end') {
+    items.push({ type: 'nearRow', key: 'near-ask', location: slot });
+  }
 
   // What stands above the rows. A failed read is said and the list is still drawn from whatever
   // the read last held (Review Focus 4).
