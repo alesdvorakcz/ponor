@@ -1,7 +1,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { Platform, processColor } from 'react-native';
+import { Platform } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
@@ -18,6 +18,7 @@ import { dive } from '../domain/diveFixture';
 import { catalogueUnreadable } from '../domain/logbook';
 import { type Dive, type DiveCenter, type DiveRegion, type DiveSite } from '../domain/types';
 import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
+import { usePickerLocation, type PickerLocation } from '../hooks/usePickerLocation';
 import { setActiveLanguage } from '../i18n';
 import {
   completePlacePick,
@@ -25,7 +26,6 @@ import {
   placePickRequest,
   type PlacePickRequest,
 } from '../navigation/placePick';
-import { roughPosition, type PositionOutcome } from '../platform/location';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
@@ -56,8 +56,10 @@ jest.mock('../navigation/placePick', () => ({
   forgetPlacePick: jest.fn(),
   firstParam: jest.requireActual('../navigation/placePick').firstParam,
 }));
-// Near me's question to the device, answered by each test.
-jest.mock('../platform/location', () => ({ roughPosition: jest.fn() }));
+// Where the diver is, at the hook's own seam: its suite proves when it reads, asks and re-reads
+// (`usePickerLocation.test.tsx`). What is left for this file is what the page draws for each of
+// its answers, and which of its two acts a press calls. Each test says its answer (`located`).
+jest.mock('../hooks/usePickerLocation', () => ({ usePickerLocation: jest.fn() }));
 // The online supplement's two halves, mocked where `DiveSitesScreen.test.tsx` mocks them: the
 // RPC clients (whose own suites prove what they ask) and the catalogue writers.
 jest.mock('../cloud/searchSites', () => ({
@@ -85,7 +87,9 @@ const mockUseAuthSession = useAuthSession as jest.MockedFunction<typeof useAuthS
 const mockRequest = placePickRequest as jest.MockedFunction<typeof placePickRequest>;
 const mockComplete = completePlacePick as jest.MockedFunction<typeof completePlacePick>;
 const mockForget = forgetPlacePick as jest.MockedFunction<typeof forgetPlacePick>;
-const mockRough = roughPosition as jest.MockedFunction<typeof roughPosition>;
+const mockUsePickerLocation = usePickerLocation as jest.MockedFunction<typeof usePickerLocation>;
+const mockAsk = jest.fn();
+const mockOpenSettings = jest.fn();
 const mockSearchSites = searchSites as jest.MockedFunction<typeof searchSites>;
 const mockSearchSitesNear = searchSitesNear as jest.MockedFunction<typeof searchSitesNear>;
 const mockSearchCenters = searchCenters as jest.MockedFunction<typeof searchCenters>;
@@ -184,7 +188,7 @@ const request = (over: Partial<PlacePickRequest> = {}): PlacePickRequest => ({
 const signedIn = () =>
   mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } } as never, resolved: true });
 
-/** A promise the test settles by hand — Near me's fix, held in flight. */
+/** A promise the test settles by hand — the server's answer about a fix, held in flight. */
 function deferred<T>() {
   let resolve: (value: T) => void = () => {};
   const promise = new Promise<T>((settle) => {
@@ -193,13 +197,24 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-/** Lets the fix land and the server's answer about it come back (the supplement asks on a timer). */
-async function settleNearMe() {
+/** Lets the server's answer about the fix come back (the supplement asks on a timer). */
+async function settleNearby() {
   await act(async () => {});
   await act(async () => {
     await new Promise((done) => setTimeout(done, 0));
   });
 }
+
+/** What `usePickerLocation` answers from now on: the state, and its two acts as spies. */
+function located(location: PickerLocation) {
+  mockUsePickerLocation.mockReturnValue({ location, ask: mockAsk, openSettings: mockOpenSettings });
+}
+
+/** The fix every test with a position has: a point in the Adriatic, where the near places below are. */
+const FIX = { latitude: 43, longitude: 16 };
+
+const MAP_ROW = 'Choose on the map';
+const ASK_ROW = 'Places near you';
 
 const RED_SEA: DiveRegion = {
   id: 'r-red',
@@ -234,6 +249,9 @@ beforeEach(() => {
   mockSearchSitesNear.mockResolvedValue([]);
   mockSearchCenters.mockResolvedValue([]);
   mockSearchCentersNear.mockResolvedValue([]);
+  // The permission read still out: the page draws no near slot yet. A test about the slot says
+  // which answer it is about.
+  located({ state: 'reading' });
 });
 
 // --- Reading what was drawn ---------------------------------------------------------------------
@@ -305,11 +323,21 @@ function textNode(t: RenderResult, text: string): Node {
 /** The turning rings inside a control (#153): an act on its way shows on the control that was pressed. */
 const ringsIn = (node: Node): Node[] => node.queryAll((n) => n.props?.testID === 'busy-ring');
 
-const nearMe = (t: RenderResult) => {
-  const [pill] = hosts(t, styles.pickerNearMe);
-  if (pill === undefined) throw new Error('the picker drew no Near me pill');
-  return pill;
+/** The list's short action row reading `text`: *Choose on the map* or *Show all N* (#161). */
+function actionRow(t: RenderResult, text: string): Node {
+  const row = hosts(t, styles.pickerActionRowShort).find((n) => textOf(n) === text);
+  if (row === undefined) throw new Error(`the picker drew no action row reading ${text}`);
+  return row;
+}
+
+/** The order the page reads in, top to bottom: every string drawn, so a heading, a sentence and
+ * a row's name can be placed against each other. */
+const before = (t: RenderResult, upper: string, lower: string): boolean => {
+  const text = textIn(t);
+  return text.includes(upper) && text.includes(lower) && text.indexOf(upper) < text.indexOf(lower);
 };
+
+const notes = (t: RenderResult) => hosts(t, styles.pickerNoteText).map(textOf);
 
 const showSite = () => render(<PlacePickerScreen kind="site" />);
 const showCenter = () => render(<PlacePickerScreen kind="center" />);
@@ -338,10 +366,47 @@ it('opens with Dived here, most recently dived first, and the search focused', a
   const t = await showSite();
   expect(textIn(t)).toContain('Choose a site');
   expect(groupTitles(t)).toEqual(['Dived here']);
-  expect(rowNames(t)).toEqual(['Bravo', 'Alpha']);
+  expect(rowNames(t)).toEqual([MAP_ROW, 'Bravo', 'Alpha']);
   expect(labelled(t, 'Search sites').props.autoFocus).toBe(true);
   // What is typed can become a new place's name: a capital on its first letter only.
   expect(labelled(t, 'Search sites').props.autoCapitalize).toBe('sentences');
+});
+
+// #161: the list is the page. Both pills went — *Near me* to the near slot, *Map* to the list's
+// first row and a page of its own.
+it('has no pills: neither Near me nor Map', async () => {
+  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha', latitude: 43.01, longitude: 16 })]));
+  mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+  located({ state: 'on', fix: FIX });
+  const t = await showSite();
+  await settleNearby();
+  expect(textIn(t)).not.toContain('Near me');
+  expect(textIn(t)).not.toContain('Map');
+  expect(t.queryByRole('button', { name: 'Near me' })).toBeNull();
+  expect(t.queryByRole('button', { name: 'Map' })).toBeNull();
+});
+
+it('opens with Choose on the map first, which pushes the map page with the token once', async () => {
+  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
+  mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+  located({ state: 'ask' });
+  const t = await showSite();
+  expect(rowNames(t)[0]).toBe(MAP_ROW);
+  // A short row in ink, its map glyph trailing.
+  expect(symbolsIn(actionRow(t, MAP_ROW))).toEqual(['map']);
+  expect(within(actionRow(t, MAP_ROW), styles.pickerRowName)).toBe(MAP_ROW);
+  await press(t, MAP_ROW);
+  await press(t, MAP_ROW);
+  expect(router.push).toHaveBeenCalledTimes(1);
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/pick/site/map', params: { token: 'tok' } });
+  expect(mockComplete).not.toHaveBeenCalled();
+});
+
+it('the centre picker’s map row pushes /pick/center/map', async () => {
+  mockRequest.mockReturnValue(request({ kind: 'center' }));
+  const t = await showCenter();
+  await press(t, MAP_ROW);
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/pick/center/map', params: { token: 'tok' } });
 });
 
 // The form's rule (DiveFormScreen.tsx's `history`) carried to the picker: the dive under edit is
@@ -362,7 +427,7 @@ it('editing a dive leaves that dive out of Dived here and its counts', async () 
     request({ selected: { id: 's-wrong', name: 'Wrong Reef' }, dive: { ...noDive, siteId: 's-wrong', diveId: 'd-edit' } }),
   );
   const t = await showSite();
-  expect(rowNames(t)).toEqual(['Alpha']);
+  expect(rowNames(t)).toEqual([MAP_ROW, 'Alpha']);
   expect(metaOf(rowFor(t, 'Alpha'))).toBe('2 dives · last 18 May 2026');
   // What the dive holds now is still said, on the Selected line.
   const [line] = hosts(t, styles.pickerSelectedText);
@@ -379,45 +444,54 @@ it('editing a dive still counts the others at its site', async () => {
   );
   mockRequest.mockReturnValue(request({ dive: { ...noDive, siteId: 's-a', diveId: 'd-edit' } }));
   const t = await showSite();
-  expect(rowNames(t)).toEqual(['Alpha']);
+  expect(rowNames(t)).toEqual([MAP_ROW, 'Alpha']);
   expect(metaOf(rowFor(t, 'Alpha'))).toBe('1 dive · last 10 Jan 2026');
 });
 
 // A new diver opened a page holding a title, a search and a pill and nothing else — no row, no
-// sentence, nothing saying that typing is the way in. One muted line says it, and only there.
+// sentence, nothing saying that typing is the way in. One muted line says it, and only there. The
+// row that asks for the position is not a place, so it does not count as something listed (#161).
 describe('the prompt', () => {
   const SITE_PROMPT = 'Type a name to find a site or create one.';
   const CENTRE_PROMPT = 'Type a name to find a centre or create one.';
-  const notes = (t: RenderResult) => hosts(t, styles.pickerNoteText).map(textOf);
 
-  it('stands where rows would be for a diver with nothing to list, and goes once a name is typed', async () => {
+  it('stands above the rows for a diver with nothing to list, and goes once a name is typed', async () => {
+    located({ state: 'ask' });
     const t = await showSite();
     expect(notes(t)).toEqual([SITE_PROMPT]);
-    expect(rowNames(t)).toEqual([]);
+    expect(rowNames(t)).toEqual([MAP_ROW, ASK_ROW]);
+    expect(before(t, SITE_PROMPT, MAP_ROW)).toBe(true);
     await type(t, 'Vis');
     expect(textIn(t)).not.toContain(SITE_PROMPT);
     expect(rowNames(t)).toEqual(['Create “Vis”']);
   });
 
   it('is not shown once Dived here lists something', async () => {
+    located({ state: 'ask' });
     mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
     mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a', date: '2026-01-10' })]));
     const t = await showSite();
-    expect(rowNames(t)).toEqual(['Alpha']);
+    expect(rowNames(t)).toEqual([MAP_ROW, ASK_ROW, 'Alpha']);
     expect(textIn(t)).not.toContain(SITE_PROMPT);
   });
 
-  it('is not shown under Near me', async () => {
-    mockRough.mockResolvedValue({ found: true, latitude: 43, longitude: 16 });
+  // With access the slot is Near you's: its rows, its Looking line, or *Nothing within 50 km.*
+  it('is not shown while Near you looks or once it has answered', async () => {
+    located({ state: 'locating' });
+    const looking = await showSite();
+    expect(textIn(looking)).not.toContain(SITE_PROMPT);
+    await looking.unmount();
+    located({ state: 'on', fix: FIX });
     const t = await showSite();
-    await press(t, 'Near me');
-    await settleNearMe();
+    await settleNearby();
     expect(textIn(t)).not.toContain(SITE_PROMPT);
     expect(textIn(t)).toContain('Nothing within 50 km.');
   });
 
-  // A read that has not answered states nothing — the dived rows may be a moment away.
-  it('says nothing before the logbook and the catalogue have answered', async () => {
+  // A read that has not answered states nothing — the dived rows, or the places near the diver,
+  // may be a moment away.
+  it('says nothing before the logbook, the catalogue and the permission have answered', async () => {
+    located({ state: 'ask' });
     mockUseDives.mockReturnValue({ ...divesState([]), resolved: false });
     const t = await showSite();
     expect(textIn(t)).not.toContain(SITE_PROMPT);
@@ -426,16 +500,22 @@ describe('the prompt', () => {
     mockUseDiveSites.mockReturnValue(sitesState([], { resolved: false }));
     const again = await showSite();
     expect(textIn(again)).not.toContain(SITE_PROMPT);
+    await again.unmount();
+    mockUseDiveSites.mockReturnValue(sitesState([]));
+    located({ state: 'reading' });
+    const reading = await showSite();
+    expect(textIn(reading)).not.toContain(SITE_PROMPT);
   });
 
   // The centre picker says it in its own words, and stands alone as the site picker's does: it has
   // no row that empties the field, which is the form's ring (#145).
   it('in the centre picker, stands alone', async () => {
+    located({ state: 'ask' });
     mockRequest.mockReturnValue(request({ kind: 'center' }));
     const t = await showCenter();
     expect(notes(t)).toEqual([CENTRE_PROMPT]);
     expect(groupTitles(t)).toEqual([]);
-    expect(rowNames(t)).toEqual([]);
+    expect(rowNames(t)).toEqual([MAP_ROW, ASK_ROW]);
     await type(t, 'Ponorka', 'Search centres');
     expect(textIn(t)).not.toContain(CENTRE_PROMPT);
   });
@@ -471,7 +551,7 @@ it('shows Selected: and the name, and checks that row', async () => {
 it('a catalogue site nobody has dived is listed when its name is typed', async () => {
   mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Kotelna', country: 'CZ' })]));
   const t = await showSite();
-  expect(rowNames(t)).toEqual([]);
+  expect(rowNames(t)).toEqual([MAP_ROW]);
   await type(t, 'kot');
   expect(groupTitles(t)).toEqual(['Other sites · 1']);
   expect(rowNames(t)).toEqual(['Kotelna', 'Create “kot”']);
@@ -602,130 +682,246 @@ it('guest: the create row says kept on this phone', async () => {
   expect(metaOf(rowFor(t, 'Create “Vis”'))).toBe('new site · kept on this phone until you sign in');
 });
 
-// --- Near me ---------------------------------------------------------------------------------------
+// --- The near slot (#161) ----------------------------------------------------------------------------
+//
+// What stands under *Choose on the map* with nothing typed, for each answer `usePickerLocation`
+// gives: Near you's rows, its heading over a sentence, or the row that asks. Which answer comes
+// when is the hook's (its own suite); the rows Near you holds are `pickerGroups`' (placePicker.test.ts).
 
-describe('Near me', () => {
-  const fix = { latitude: 43, longitude: 16 };
-
-  it('turns the ring in Near me, then shows one Near you list nearest first, with distances', async () => {
+describe('the near slot', () => {
+  /** Six community places north of the fix, 1.1 to 6.7 km off, a dived place 33 km off and one
+   * out of range. Seven within 50 km: Near you shows five and offers the rest. Few enough that the
+   * list's first render holds every line (a `FlatList` draws ten at first). */
+  function aroundTheFix() {
     mockUseDiveSites.mockReturnValue(
       sitesState([
+        ...[1, 2, 3, 4, 5, 6].map((n) => site({ id: `s-n${n}`, name: `N${n}`, latitude: 43 + n / 100, longitude: 16 })),
         site({ id: 's-far', name: 'Far', latitude: 43.3, longitude: 16 }),
-        site({ id: 's-near', name: 'Near', latitude: 43.01, longitude: 16 }),
-        site({ id: 's-out', name: 'Out of range', latitude: 44, longitude: 16 }),
-        site({ id: 's-nowhere', name: 'Nowhere' }),
+        site({ id: 's-out', name: 'Pula', latitude: 44, longitude: 16 }),
       ]),
     );
     mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-far', date: '2026-05-18' })]));
-    const located = deferred<PositionOutcome>();
-    mockRough.mockReturnValue(located.promise);
+  }
+
+  it('with a position, Near you leads with five and Show all N, then Dived here', async () => {
+    aroundTheFix();
+    located({ state: 'on', fix: FIX });
     const t = await showSite();
-    expect(groupTitles(t)).toEqual(['Dived here']);
-
-    await press(t, 'Near me');
-    // Its word stays and the ring turns before it (#153), in a pill that is not switched on yet.
-    expect(textIn(t)).toContain('Near me');
-    expect(ringsIn(nearMe(t))).toHaveLength(1);
-    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: false, busy: true });
-
-    await act(async () => located.resolve({ found: true, ...fix }));
-    expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
-    expect(rowNames(t)).toEqual(['Near', 'Far']);
-    expect(within(rowFor(t, 'Near'), styles.pickerRowDistance)).toBe('1.1 km');
-    expect(within(rowFor(t, 'Far'), styles.pickerRowDistance)).toBe('33 km');
-    expect(metaOf(rowFor(t, 'Far'))).toBe('dived · 1 dive');
-    expect(metaOf(rowFor(t, 'Near'))).toBe('community');
-    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: true, busy: false });
-    expect(ringsIn(nearMe(t))).toHaveLength(0);
-    // The query still filters, and *Near you* takes no count: its heading already states a bound.
-    await type(t, 'ar');
-    expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
-    expect(rowNames(t)).toEqual(['Near', 'Far', 'Create “ar”']);
-    await type(t, '');
-    // The same RPC, asked around the fix (§2.3's supplement, by position).
-    expect(mockSearchSitesNear).toHaveBeenCalledWith(expect.anything(), fix, 50_000);
+    await settleNearby();
+    expect(groupTitles(t)).toEqual(['Near you · within 50 km', 'Dived here']);
+    // Far is within 50 km but behind five closer places, so it stays under Dived here — once.
+    expect(rowNames(t)).toEqual([MAP_ROW, 'N1', 'N2', 'N3', 'N4', 'N5', 'Far']);
+    expect(within(rowFor(t, 'N1'), styles.pickerRowDistance)).toBe('1.1 km');
+    expect(metaOf(rowFor(t, 'N1'))).toBe('community');
+    // *Show all* counts every place within 50 km, dived or not, in the muted meta voice.
+    expect(within(actionRow(t, 'Show all 7'), styles.pickerRowMeta)).toBe('Show all 7');
+    expect(before(t, 'N5', 'Show all 7')).toBe(true);
+    expect(before(t, 'Show all 7', 'Dived here')).toBe(true);
+    expect(textIn(t)).not.toContain(ASK_ROW);
+    // The server is asked around the fix too, for this page's table only (§2.3's supplement).
+    expect(mockSearchSitesNear).toHaveBeenCalledWith(expect.anything(), FIX, 50_000);
     expect(mockSearchCentersNear).not.toHaveBeenCalled();
-
-    // Pressed again, it turns off and the history comes back.
-    await press(t, 'Near me');
-    expect(groupTitles(t)).toEqual(['Dived here']);
-    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: false });
   });
 
-  // The phone holds nothing near yet, and the community's rows are on their way: the page must not
+  it('Show all lists every place within 50 km in place', async () => {
+    aroundTheFix();
+    located({ state: 'on', fix: FIX });
+    const t = await showSite();
+    await settleNearby();
+    await press(t, 'Show all 7');
+    expect(rowNames(t)).toEqual([MAP_ROW, 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'Far']);
+    // A dived place under Near you says so, with its count; it is no longer under Dived here.
+    expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
+    expect(metaOf(rowFor(t, 'Far'))).toBe('dived · 1 dive');
+    expect(within(rowFor(t, 'Far'), styles.pickerRowDistance)).toBe('33 km');
+    expect(textIn(t).join(' ')).not.toContain('Show all');
+    expect(router.push).not.toHaveBeenCalled();
+    expect(mockComplete).not.toHaveBeenCalled();
+  });
+
+  // The one step the design accepts: the line becomes the rows when the fix lands.
+  it('while locating, the Near you heading and Looking for places stand above Dived here', async () => {
+    aroundTheFix();
+    located({ state: 'locating' });
+    const t = await showSite();
+    expect(groupTitles(t)).toEqual(['Near you · within 50 km', 'Dived here']);
+    expect(notes(t)).toEqual(['Looking for places within 50 km…']);
+    expect(before(t, 'Near you · within 50 km', 'Looking for places within 50 km…')).toBe(true);
+    expect(before(t, 'Looking for places within 50 km…', 'Dived here')).toBe(true);
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Far']);
+    expect(mockSearchSitesNear).not.toHaveBeenCalled();
+  });
+
+  // The phone holds nothing near, and the community's rows may be on their way: the page must not
   // say nothing is near and then be contradicted a moment later.
-  it('says it is looking while the server is asked, and that nothing is near only once it has answered', async () => {
-    mockRough.mockResolvedValue({ found: true, ...fix });
+  it('nothing in range says Nothing within 50 km under the heading', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', latitude: 44, longitude: 16 })]));
     const asked = deferred<Awaited<ReturnType<typeof searchSitesNear>>>();
     mockSearchSitesNear.mockReturnValue(asked.promise);
+    located({ state: 'on', fix: FIX });
     const t = await showSite();
-    await press(t, 'Near me');
-    await settleNearMe();
+    await settleNearby();
     expect(mockSearchSitesNear).toHaveBeenCalled();
-    expect(textIn(t)).toContain('Looking for places within 50 km…');
-    expect(textIn(t).join(' ')).not.toContain('Nothing within');
+    expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
+    expect(notes(t)).toEqual(['Looking for places within 50 km…']);
     await act(async () => asked.resolve([]));
-    await settleNearMe();
-    expect(textIn(t)).toContain('Nothing within 50 km.');
-    expect(textIn(t).join(' ')).not.toContain('Looking for places');
+    await settleNearby();
+    expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
+    expect(notes(t)).toEqual(['Nothing within 50 km.']);
+    expect(before(t, 'Near you · within 50 km', 'Nothing within 50 km.')).toBe(true);
+    expect(rowNames(t)).toEqual([MAP_ROW]);
   });
 
-  it('says so when nothing is in range, and keeps Create while something is typed', async () => {
-    mockRough.mockResolvedValue({ found: true, ...fix });
-    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', latitude: 44, longitude: 16 })]));
+  it('without access, the row that asks stands under the map row and asks on a press', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+    located({ state: 'ask' });
     const t = await showSite();
-    await press(t, 'Near me');
-    await settleNearMe();
-    expect(textIn(t)).toContain('Nothing within 50 km.');
-    await type(t, 'vis');
-    expect(textIn(t)).toContain('Nothing within 50 km matches “vis”.');
-    expect(rowNames(t)).toEqual(['Create “vis”']);
+    expect(rowNames(t)).toEqual([MAP_ROW, ASK_ROW, 'Alpha']);
+    expect(groupTitles(t)).toEqual(['Dived here']);
+    const row = rowFor(t, ASK_ROW);
+    expect(metaOf(row)).toBe('asks where you are · nothing is kept');
+    expect(symbolsIn(row)).toEqual(['location']);
+    expect(ringsIn(row)).toHaveLength(0);
+    await press(t, ASK_ROW);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    expect(mockOpenSettings).not.toHaveBeenCalled();
+    // The site picker reads the position; it is the press that asks for it.
+    expect(mockUsePickerLocation).toHaveBeenCalledWith(true);
   });
 
-  it.each([
-    ['denied', 'Location is off for Ponor. Turn it on in the device’s Settings.'],
-    ['servicesOff', 'Location Services are off for this device.'],
-    ['timedOut', 'Couldn’t find where you are. Try again.'],
-    ['failed', 'Couldn’t find where you are. Try again.'],
-  ] as const)('refused (%s) turns the pill off and says why', async (reason, sentence) => {
-    mockRough.mockResolvedValue({ found: false, reason });
+  it('asking turns the ring in the row', async () => {
+    located({ state: 'asking' });
     const t = await showSite();
-    await press(t, 'Near me');
-    await act(async () => {});
-    expect(textIn(t)).toContain(sentence);
-    expect(textIn(t)).toContain('Near me');
-    expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: false, busy: false });
-    expect(ringsIn(nearMe(t))).toHaveLength(0);
+    const row = rowFor(t, ASK_ROW);
+    expect(metaOf(row)).toBe('asks where you are · nothing is kept');
+    expect(ringsIn(row)).toHaveLength(1);
+    expect(symbolsIn(row)).toEqual([]);
+    expect(row.props.accessibilityState).toMatchObject({ busy: true });
+    // The phone is answering: a second press asks nothing.
+    await press(t, ASK_ROW);
+    expect(mockAsk).not.toHaveBeenCalled();
   });
 
-  it('pressed twice while locating asks once', async () => {
-    const located = deferred<PositionOutcome>();
-    mockRough.mockReturnValue(located.promise);
+  // A row moves only as the answer to the diver's own press, and a no moves it out of the way.
+  it('after a no the row stands at the end and a press opens Settings', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+    located({ state: 'refused', reason: 'denied', at: 'end' });
     const t = await showSite();
-    await fireEvent.press(nearMe(t));
-    await fireEvent.press(nearMe(t));
-    expect(mockRough).toHaveBeenCalledTimes(1);
-    await act(async () => located.resolve({ found: true, ...fix }));
-    // The fix starts the nearby search on a timer, and its answer sets state. Settled here, inside
-    // act(); left in flight, it landed after the test's last act() whenever the run was busy, and
-    // React said so (#61).
-    await settleNearMe();
-    expect(mockRough).toHaveBeenCalledTimes(1);
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Alpha', ASK_ROW]);
+    const row = rowFor(t, ASK_ROW);
+    expect(metaOf(row)).toBe('location is off for Ponor · turn it on in Settings');
+    expect(symbolsIn(row)).toEqual(['location']);
+    await press(t, ASK_ROW);
+    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+    expect(mockAsk).not.toHaveBeenCalled();
   });
 
-  // Pins the OUTCOME, not the `alive` guard: under React 19 a state update after unmount is a
-  // silent no-op, so this stays green with the guard removed (checked). The guard is kept for
-  // Review Focus 2 all the same; what this asserts is that nothing reaches the server or the form,
-  // and that nothing is logged, which the suite-wide console check enforces (#61).
-  it('a fix arriving after the page closed changes nothing', async () => {
-    const located = deferred<PositionOutcome>();
-    mockRough.mockReturnValue(located.promise);
+  it('with Location Services off the row says so and opens Settings', async () => {
+    located({ state: 'refused', reason: 'servicesOff', at: 'end' });
     const t = await showSite();
-    await press(t, 'Near me');
-    await t.unmount();
-    await act(async () => located.resolve({ found: true, ...fix }));
+    expect(metaOf(rowFor(t, ASK_ROW))).toBe('Location Services are off for this device');
+    await press(t, ASK_ROW);
+    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+    expect(mockAsk).not.toHaveBeenCalled();
+  });
+
+  // Granted, but no fix in time: the row takes the slot, so nothing below it moves.
+  it('a failed fix says to try again and asks again', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+    located({ state: 'refused', reason: 'failed', at: 'slot' });
+    const t = await showSite();
+    expect(rowNames(t)).toEqual([MAP_ROW, ASK_ROW, 'Alpha']);
+    expect(metaOf(rowFor(t, ASK_ROW))).toBe('couldn’t find where you are · try again');
+    await press(t, ASK_ROW);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    expect(mockOpenSettings).not.toHaveBeenCalled();
+  });
+
+  // A browser has no Settings page to open: a denied row says where the switch is, and a press asks
+  // again rather than doing nothing.
+  it('on the web a denied row says so for the browser and asks again', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      located({ state: 'refused', reason: 'denied', at: 'end' });
+      const t = await showSite();
+      expect(metaOf(rowFor(t, ASK_ROW))).toBe('location is blocked for this page · allow it in the browser');
+      await press(t, ASK_ROW);
+      expect(mockAsk).toHaveBeenCalledTimes(1);
+      expect(mockOpenSettings).not.toHaveBeenCalled();
+    } finally {
+      os.restore();
+    }
+  });
+
+  it('a new diver without access sees the map row, the row that asks and Type a name', async () => {
+    located({ state: 'ask' });
+    const t = await showSite();
+    expect(rowNames(t)).toEqual([MAP_ROW, ASK_ROW]);
+    expect(groupTitles(t)).toEqual([]);
+    expect(notes(t)).toEqual(['Type a name to find a site or create one.']);
+  });
+
+  // The position plays no part in a typed list: Near me's near-only mode is gone with the pill.
+  it('typing hides the map row and the slot and lists as today', async () => {
+    aroundTheFix();
+    located({ state: 'on', fix: FIX });
+    const t = await showSite();
+    await settleNearby();
+    await type(t, 'n');
+    expect(groupTitles(t)).toEqual(['Other sites · 6']);
+    expect(rowNames(t)).toEqual(['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'Create “n”']);
+    expect(textIn(t)).not.toContain(MAP_ROW);
+    expect(textIn(t).join(' ')).not.toContain('Show all');
+    await type(t, 'far');
+    expect(groupTitles(t)).toEqual(['Dived here · 1']);
+    expect(metaOf(rowFor(t, 'Far'))).toBe('1 dive · last 18 May 2026');
+    await cleanup();
+
+    // …and the row that asks goes with it, wherever it stood.
+    located({ state: 'refused', reason: 'denied', at: 'end' });
+    const refused = await showSite();
+    expect(textIn(refused)).toContain(ASK_ROW);
+    await type(refused, 'Vis');
+    expect(rowNames(refused)).toEqual(['Create “Vis”']);
+  });
+
+  // Your own position adds nothing beside the dive's site: the centre picker keeps today's list and
+  // reads nothing — even an answer the hook gave before the site's row arrived is not drawn.
+  it('the centre picker with a positioned site keeps Dived with and Near [site] and asks nothing', async () => {
+    mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...noDive, siteId: 's-teti' } }));
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-teti', name: 'Vrak Teti', latitude: 43, longitude: 16 })]));
+    mockUseDiveCenters.mockReturnValue(
+      centersState([
+        center({ id: 'c-dived', name: 'Dived Shop', latitude: 43.01, longitude: 16 }),
+        center({ id: 'c-near', name: 'Near Shop', latitude: 43.03, longitude: 16 }),
+      ]),
+    );
+    mockUseDives.mockReturnValue(divesState([dive({ centerId: 'c-dived', siteId: 's-teti', date: '2026-05-18' })]));
+    located({ state: 'ask' });
+    const t = await showCenter();
+    expect(mockUsePickerLocation).toHaveBeenCalledWith(false);
+    expect(mockUsePickerLocation).not.toHaveBeenCalledWith(true);
+    expect(groupTitles(t)).toEqual(['Dived with', 'Near Vrak Teti']);
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Dived Shop', 'Near Shop']);
+    expect(textIn(t)).not.toContain(ASK_ROW);
+    expect(mockSearchCentersNear).not.toHaveBeenCalled();
+  });
+
+  // Without a positioned site the centre picker does what the site picker does, on its own table.
+  it('the centre picker without a site leads with Near you, asked of the centres', async () => {
+    mockRequest.mockReturnValue(request({ kind: 'center' }));
+    mockUseDiveCenters.mockReturnValue(centersState([center({ id: 'c-near', name: 'Near Shop', latitude: 43.03, longitude: 16 })]));
+    located({ state: 'on', fix: FIX });
+    const t = await showCenter();
+    await settleNearby();
+    expect(mockUsePickerLocation).toHaveBeenCalledWith(true);
+    expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
+    expect(rowNames(t)).toEqual([MAP_ROW, 'Near Shop']);
+    expect(mockSearchCentersNear).toHaveBeenCalledWith(expect.anything(), FIX, 50_000);
     expect(mockSearchSitesNear).not.toHaveBeenCalled();
-    expect(mockComplete).not.toHaveBeenCalled();
   });
 });
 
@@ -754,7 +950,7 @@ it('offers no Near [site] when the dive’s site is not in the catalogue', async
   mockUseDiveCenters.mockReturnValue(centersState([center({ id: 'c-near', name: 'Near Shop', latitude: 43.03, longitude: 16 })]));
   const t = await showCenter();
   expect(groupTitles(t)).toEqual([]);
-  expect(rowNames(t)).toEqual([]);
+  expect(rowNames(t)).toEqual([MAP_ROW]);
 });
 
 it('centre: Near Vrak Teti leaves out centres already under Dived with', async () => {
@@ -771,7 +967,7 @@ it('centre: Near Vrak Teti leaves out centres already under Dived with', async (
   const t = await showCenter();
   expect(textIn(t)).toContain('Choose a centre');
   expect(groupTitles(t)).toEqual(['Dived with', 'Near Vrak Teti']);
-  expect(rowNames(t)).toEqual(['Dived Shop', 'Near Shop']);
+  expect(rowNames(t)).toEqual([MAP_ROW, 'Dived Shop', 'Near Shop']);
   expect(metaOf(rowFor(t, 'Dived Shop'))).toBe('1 dive · 1 site · last 18 May 2026');
   // Where it came from, as on every other row; the distance trails it and the heading names the site.
   expect(metaOf(rowFor(t, 'Near Shop'))).toBe('community');
@@ -793,6 +989,25 @@ describe('the live supplement', () => {
     expect(mockSearchCenters).toHaveBeenCalledWith(expect.anything(), 'Ponorka');
     expect(mockSearchSites).not.toHaveBeenCalled();
   });
+
+  // The near half is fed by the hook's fix, and only once there is one: no question while the
+  // position is still being read or found.
+  it('asks the server around the diver only once the fix is known', async () => {
+    located({ state: 'locating' });
+    const t = await showSite();
+    await act(async () => {
+      jest.advanceTimersByTime(LIVE_SEARCH_DELAY_MS);
+    });
+    expect(mockSearchSitesNear).not.toHaveBeenCalled();
+    located({ state: 'on', fix: FIX });
+    await t.rerender(<PlacePickerScreen kind="site" />);
+    await act(async () => {
+      jest.advanceTimersByTime(0);
+    });
+    expect(mockSearchSitesNear).toHaveBeenCalledTimes(1);
+    expect(mockSearchSitesNear).toHaveBeenCalledWith(expect.anything(), FIX, 50_000);
+    expect(mockSearchCentersNear).not.toHaveBeenCalled();
+  });
 });
 
 // --- When things go wrong ----------------------------------------------------------------------------
@@ -802,7 +1017,7 @@ it('a failed catalogue read still lists Dived here, shows the unreadable message
   mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
   const t = await showSite();
   expect(groupTitles(t)).toEqual(['Dived here']);
-  expect(rowNames(t)).toEqual(['Alpha']);
+  expect(rowNames(t)).toEqual([MAP_ROW, 'Alpha']);
   expect(textIn(t)).toContain(catalogueUnreadable());
   await type(t, 'Zlatá');
   expect(rowNames(t)).toEqual(['Create “Zlatá”']);
@@ -813,22 +1028,24 @@ it('a failed catalogue read still lists Dived here, shows the unreadable message
 // says it could not read the catalogue, and never also says that nothing is near — a failed read
 // counts as resolved (db/liveQuery.ts), so "resolved" alone would let the false empty through.
 it('a first catalogue read that failed says so, never calls the catalogue empty, and offers Create', async () => {
-  mockRough.mockResolvedValue({ found: true, latitude: 43, longitude: 16 });
   mockUseDiveSites.mockReturnValue(sitesState([], { error: new Error('nope') }));
   mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
   const t = await showSite();
-  expect(rowNames(t)).toEqual([]);
+  expect(rowNames(t)).toEqual([MAP_ROW]);
   expect(textIn(t)).toContain(catalogueUnreadable());
-  await press(t, 'Near me');
-  // The fix starts the nearby search on a timer; settled here, as every test that ends with Near
-  // me still on does, rather than left to whichever later act() the timer happens to fire in (#61).
-  await settleNearMe();
-  expect(nearMe(t).props.accessibilityState).toMatchObject({ selected: true });
-  expect(textIn(t)).toContain(catalogueUnreadable());
-  expect(textIn(t).join(' ')).not.toContain('Nothing within');
-  await type(t, 'Vis');
-  expect(rowNames(t)).toEqual(['Create “Vis”']);
-  expect(textIn(t).join(' ')).not.toContain('Nothing within');
+  await t.unmount();
+  // With a position too: Near you's heading is not drawn over a table the page could not read.
+  located({ state: 'on', fix: FIX });
+  const withFix = await showSite();
+  // The fix starts the nearby search on a timer; settled here, as every test that ends with a fix
+  // does, rather than left to whichever later act() the timer happens to fire in (#61).
+  await settleNearby();
+  expect(textIn(withFix)).toContain(catalogueUnreadable());
+  expect(textIn(withFix).join(' ')).not.toContain('Nothing within');
+  expect(groupTitles(withFix)).toEqual([]);
+  await type(withFix, 'Vis');
+  expect(rowNames(withFix)).toEqual(['Create “Vis”']);
+  expect(textIn(withFix).join(' ')).not.toContain('Nothing within');
 });
 
 // Lost to a reload, or forgotten when the page closed and a browser's Forward opened it again (#177):
@@ -944,6 +1161,25 @@ describe('a double tap', () => {
     await press(t, 'Vis');
     expect(mockComplete).toHaveBeenCalledWith(token, { id: 's-vis', name: 'Vis' }, 1);
   });
+
+  // The map page is the other way off that comes back (#161): `‹ Back` there returns to this list.
+  it('on Choose on the map pushes one map page, and coming back from it lets the diver pick', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+    const t = await showSite();
+    await press(t, MAP_ROW);
+    await press(t, MAP_ROW);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/pick/site/map', params: { token } });
+    await press(t, 'Alpha');
+    expect(mockComplete).not.toHaveBeenCalled();
+    const focused = mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0];
+    await act(async () => {
+      focused?.();
+    });
+    await press(t, 'Alpha');
+    expect(mockComplete).toHaveBeenCalledWith(token, { id: 's-a', name: 'Alpha' }, 1);
+  });
 });
 
 // Swipe-back leaves the same way Cancel does: the page unmounts and the request goes with it.
@@ -960,6 +1196,10 @@ it('paints nothing of its own', async () => {
   mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha', maxDepthM: 42 })]));
   mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a', maxDepthM: 41 })]));
   expect(unexpectedGraphics(await showSite(), 'light')).toEqual([]);
+  await cleanup();
+  // The row that asks, its ring turning: ink on the hairline track, like every other ring (#153).
+  located({ state: 'asking' });
+  expect(unexpectedGraphics(await showSite(), 'light')).toEqual([]);
 });
 
 describe('in Czech', () => {
@@ -971,322 +1211,15 @@ describe('in Czech', () => {
     setActiveLanguage('en');
   });
 
-  it('titles the page and words the create row in Czech', async () => {
+  it('titles the page, words the map row, the row that asks and the create row in Czech', async () => {
+    located({ state: 'ask' });
     const t = await showSite();
     expect(textIn(t)).toContain('Vyberte lokalitu');
     expect(textIn(t)).toContain('Napište název a najděte lokalitu, nebo vytvořte novou.');
+    expect(rowNames(t)).toEqual(['Vybrat z mapy', 'Místa ve vašem okolí']);
+    expect(metaOf(rowFor(t, 'Místa ve vašem okolí'))).toBe('zeptá se na polohu · nic se neukládá');
     await type(t, 'Vis', 'Hledat lokality');
     expect(rowNames(t)).toEqual(['Vytvořit „Vis“']);
     expect(textIn(t)).not.toContain('Choose a site');
-  });
-});
-
-// --- The map (#30) ------------------------------------------------------------------------------
-
-describe('the map (#30)', () => {
-  const at = (latitude: number, longitude: number) => ({ latitude, longitude });
-
-  // With nothing dived to frame, the map opens on the rough location: here, beside Vis, where
-  // these tests' places are — only the marks near the camera are drawn (#113). Said here rather
-  // than left to whatever an earlier test's answer was (`clearAllMocks` keeps implementations).
-  beforeEach(() => mockRough.mockResolvedValue({ found: true, ...at(43.06, 16.19) }));
-
-  async function show(kind: 'site' | 'center' = 'site') {
-    const t = await render(<PlacePickerScreen kind={kind} />);
-    await act(async () => {});
-    return t;
-  }
-
-  async function pressMap(t: RenderResult) {
-    await act(async () => {
-      fireEvent.press(t.getByRole('button', { name: 'Map' }));
-    });
-  }
-
-  const marks = (t: RenderResult) => allNodes(t).filter((n) => n.props?.coordinate !== undefined && n.props?.accessibilityLabel !== undefined);
-  const markLabels = (t: RenderResult) => marks(t).map((n) => String(n.props.accessibilityLabel));
-  const mapView = (t: RenderResult) => allNodes(t).find((n) => n.props?.initialRegion !== undefined);
-
-  async function pressMark(t: RenderResult, label: string) {
-    const mark = marks(t).find((n) => n.props.accessibilityLabel === label);
-    if (mark === undefined) throw new Error(`no mark labelled ${label}`);
-    await act(async () => {
-      (mark.props.onPress as () => void)();
-    });
-  }
-
-  const cardName = (t: RenderResult) => hosts(t, styles.mapPickCardName).map(textOf)[0];
-  const cardMeta = (t: RenderResult) => hosts(t, styles.mapPickCardMeta).map(textOf)[0];
-
-  it('offers Map beside Near me, inverted while on', async () => {
-    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) })]));
-    const t = await show();
-    expect(mapView(t)).toBeUndefined();
-    await pressMap(t);
-    expect(t.getByRole('button', { name: 'Map' }).props.accessibilityState).toMatchObject({ selected: true });
-    expect(mapView(t)).toBeDefined();
-    expect(hosts(t, styles.pickerRow)).toHaveLength(0);
-  });
-
-  // **The list's notes stand over the map too** (review of PR #88): a catalogue that could not be
-  // read leaves the map empty, and without the reason a diver would drop a pin for a place that is
-  // there. The typing prompt stays the list's: the map has its own hint.
-  it('says the catalogue could not be read over the map, as over the list', async () => {
-    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) })], { error: new Error('nope') }));
-    const t = await show();
-    await pressMap(t);
-    expect(mapView(t)).toBeDefined();
-    expect(textIn(t)).toContain(catalogueUnreadable());
-  });
-
-  it('draws your sites with their count and the rest hollow', async () => {
-    const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
-    // Beside it, so on the map that opens on it (#113).
-    mockUseDiveSites.mockReturnValue(sitesState([dived, site({ name: 'Stupišće', ...at(43.098, 16.296) })]));
-    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id }), dive({ siteId: dived.id, date: '2026-05-20' })]));
-    const t = await show();
-    await pressMap(t);
-    expect(markLabels(t)).toEqual(['Modrá stěna, 2 dives', 'Stupišće, dive site']);
-  });
-
-  it('picks a mark through the same path as a row', async () => {
-    const vis = site({ name: 'Vis', ...at(43.06, 16.18) });
-    mockUseDiveSites.mockReturnValue(sitesState([vis]));
-    const t = await show();
-    await pressMap(t);
-    await pressMark(t, 'Vis, dive site');
-    expect(cardName(t)).toBe('Vis');
-    await act(async () => {
-      fireEvent.press(t.getByRole('button', { name: 'Use this site' }));
-    });
-    expect(mockComplete).toHaveBeenCalledTimes(1);
-    expect(mockComplete).toHaveBeenCalledWith('tok', { id: vis.id, name: 'Vis' }, 1);
-  });
-
-  it('says a mark’s line as its list row does', async () => {
-    const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
-    mockUseDiveSites.mockReturnValue(sitesState([dived]));
-    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id, date: '2026-11-22' })]));
-    const t = await show();
-    const listed = metaOf(rowFor(t, 'Modrá stěna'));
-    await pressMap(t);
-    await pressMark(t, 'Modrá stěna, 1 dive');
-    expect(cardMeta(t)).toBe(listed);
-  });
-
-  it('closes the card when the search takes its mark off the map', async () => {
-    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) }), site({ name: 'Ravnik', ...at(43.06, 16.28) })]));
-    const t = await show();
-    await pressMap(t);
-    await pressMark(t, 'Vis, dive site');
-    expect(cardName(t)).toBe('Vis');
-    await act(async () => {
-      fireEvent.changeText(t.getByLabelText('Search sites'), 'Rav');
-    });
-    expect(markLabels(t)).toEqual(['Ravnik, dive site']);
-    expect(cardName(t)).toBeUndefined();
-  });
-
-  it('moves the map to show what the search found', async () => {
-    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) }), site({ name: 'Brač', ...at(43.3, 16.6) })]));
-    mockUseDives.mockReturnValue(divesState([]));
-    mockRequest.mockReturnValue(request({ selected: { id: null, name: '' } }));
-    const t = await show();
-    await pressMap(t);
-    await act(async () => {
-      fireEvent.changeText(t.getByLabelText('Search sites'), 'Bra');
-    });
-    expect(mapView(t)?.props.__camera).toMatchObject({ latitude: 43.3 });
-    await act(async () => {
-      fireEvent.changeText(t.getByLabelText('Search sites'), 'nothing here');
-    });
-    expect(mapView(t)?.props.__camera).toMatchObject({ latitude: 43.3 });
-  });
-
-  it('fills the square of a centre you have dived with', async () => {
-    const used = center({ name: 'Nautica Vis', ...at(43.06, 16.18) });
-    mockUseDiveCenters.mockReturnValue(centersState([used, center({ name: 'Blue Bay', ...at(43.05, 16.2) })]));
-    mockUseDives.mockReturnValue(divesState([dive({ centerId: used.id })]));
-    mockRequest.mockReturnValue(request({ kind: 'center' }));
-    const t = await show('center');
-    await pressMap(t);
-    expect(hosts(t, styles.mapSquareDived)).toHaveLength(1);
-    expect(hosts(t, styles.mapSquare)).toHaveLength(2);
-  });
-
-  // Until #26 the browser's map was a sentence and the pill was not drawn there.
-  it('draws the Map pill on the web too, now that the browser draws a real map (#26)', async () => {
-    const os = jest.replaceProperty(Platform, 'OS', 'web');
-    try {
-      const t = await show();
-      expect(t.getByRole('button', { name: 'Map' })).toBeTruthy();
-    } finally {
-      os.restore();
-    }
-  });
-});
-
-describe('a new place on the map (#30)', () => {
-  it('opens the create page with the pinned point and the typed name', async () => {
-    const dived = site({ name: 'Modrá stěna', latitude: 43.1012, longitude: 16.2985 });
-    mockUseDiveSites.mockReturnValue(sitesState([dived]));
-    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id })]));
-    const t = await render(<PlacePickerScreen kind="site" />);
-    await act(async () => {
-      fireEvent.changeText(t.getByLabelText('Search sites'), 'Kut');
-    });
-    await act(async () => {
-      fireEvent.press(t.getByRole('button', { name: 'Map' }));
-    });
-    const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined) as Node;
-    await act(async () => {
-      (map.props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: { latitude: 43.098474, longitude: 16.249551 } } });
-    });
-    await act(async () => {
-      fireEvent.press(t.getByRole('button', { name: 'Create a site here' }));
-    });
-    expect(router.push).toHaveBeenCalledWith({
-      pathname: '/site/new',
-      params: { token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' },
-    });
-  });
-});
-
-describe('a map with nothing to frame (#30)', () => {
-  const at = (latitude: number, longitude: number) => ({ latitude, longitude });
-  const mapView = (t: RenderResult) => allNodes(t).find((n) => n.props?.initialRegion !== undefined);
-
-  async function show() {
-    const t = await render(<PlacePickerScreen kind="site" />);
-    await act(async () => {});
-    return t;
-  }
-
-  async function pressMap(t: RenderResult) {
-    await act(async () => {
-      fireEvent.press(t.getByRole('button', { name: 'Map' }));
-    });
-  }
-
-  it('asks for the rough location only when the map has nothing to frame', async () => {
-    mockRough.mockResolvedValue({ found: true, ...at(43.5, 16.4) });
-    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) })]));
-    const asked = await show();
-    await pressMap(asked);
-    expect(mockRough).toHaveBeenCalledTimes(1);
-    await cleanup();
-
-    mockRough.mockClear();
-    const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
-    mockUseDiveSites.mockReturnValue(sitesState([dived]));
-    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id })]));
-    const framed = await show();
-    await pressMap(framed);
-    expect(mockRough).not.toHaveBeenCalled();
-    expect(mapView(framed)?.props.initialRegion).toMatchObject({ latitude: 43.1, longitude: expect.closeTo(16.3, 9) });
-  });
-
-  // **Not before the logbook has answered** (review of PR #88): before the reads, the places and the
-  // dives are both `[]`, so a press then would take "nothing to frame" for the truth and ask for the
-  // location — the permission sheet, on a first run — instead of opening on the places dived.
-  it('waits for the logbook before Map does anything', async () => {
-    const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
-    mockUseDiveSites.mockReturnValue(sitesState([], { resolved: false }));
-    mockUseDives.mockReturnValue({ ...divesState([]), resolved: false });
-    const t = await show();
-    expect(t.getByRole('button', { name: 'Map' }).props.accessibilityState).toMatchObject({ disabled: true });
-    await pressMap(t);
-    expect(mockRough).not.toHaveBeenCalled();
-    expect(mapView(t)).toBeUndefined();
-
-    mockUseDiveSites.mockReturnValue(sitesState([dived]));
-    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id })]));
-    await t.rerender(<PlacePickerScreen kind="site" />);
-    expect(t.getByRole('button', { name: 'Map' }).props.accessibilityState).toMatchObject({ disabled: false });
-    await pressMap(t);
-    expect(mockRough).not.toHaveBeenCalled();
-    expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.1 });
-  });
-
-  it('opens on the fix, and leaves Near me off', async () => {
-    mockRough.mockResolvedValue({ found: true, ...at(43.5, 16.4) });
-    const t = await show();
-    await pressMap(t);
-    await act(async () => {});
-    expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.5, longitude: expect.closeTo(16.4, 9) });
-    expect(t.getByRole('button', { name: 'Near me' }).props.accessibilityState).toMatchObject({ selected: false });
-  });
-
-  // **The map's refusal goes once Near me has found the diver** (review of PR #88): the map is then
-  // on them, and "couldn't find where you are" above it would say the opposite of what it shows.
-  it('drops the map’s refusal once Near me finds the diver', async () => {
-    mockRough.mockResolvedValueOnce({ found: false, reason: 'timedOut' });
-    const t = await show();
-    await pressMap(t);
-    await act(async () => {});
-    expect(textIn(t)).toContain('Couldn’t find where you are. Try again.');
-    mockRough.mockResolvedValueOnce({ found: true, ...at(43.5, 16.4) });
-    await act(async () => {
-      fireEvent.press(t.getByRole('button', { name: 'Near me' }));
-    });
-    await act(async () => {});
-    expect(t.getByRole('button', { name: 'Near me' }).props.accessibilityState).toMatchObject({ selected: true });
-    expect(textIn(t)).not.toContain('Couldn’t find where you are. Try again.');
-  });
-
-  it('opens zoomed out under the refusal sentence when refused', async () => {
-    mockRough.mockResolvedValue({ found: false, reason: 'denied' });
-    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43, 16) }), site({ name: 'Brač', ...at(44, 17) })]));
-    const t = await show();
-    await pressMap(t);
-    await act(async () => {});
-    expect(textIn(t)).toContain('Location is off for Ponor. Turn it on in the device’s Settings.');
-    expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.5, longitude: expect.closeTo(16.5, 9) });
-  });
-
-  // The pill is inverted while the map is on, so its ring is in its word's colour (#153).
-  it('turns the ring in Map and draws no map while the phone answers', async () => {
-    const fix = deferred<PositionOutcome>();
-    mockRough.mockReturnValue(fix.promise);
-    const t = await show();
-    await pressMap(t);
-    const map = () => t.getByRole('button', { name: 'Map' });
-    expect(map().props.accessibilityState).toMatchObject({ selected: true, busy: true });
-    const [ring] = ringsIn(map());
-    const { actionFg } = themeFor('light');
-    const strokes = ring!.queryAll((n) => n.type === 'RNSVGCircle').map((n) => n.props.stroke.payload);
-    expect(strokes).toEqual([processColor(actionFg), processColor(actionFg)]);
-    expect(mapView(t)).toBeUndefined();
-    await act(async () => {
-      fix.resolve({ found: true, ...at(43.5, 16.4) });
-    });
-    expect(ringsIn(map())).toHaveLength(0);
-    expect(map().props.accessibilityState).toMatchObject({ selected: true, busy: false });
-  });
-
-  /** #30's review focus: an answer that lands after the diver moved on changes nothing. */
-  it('drops a fix that lands after Map was switched off', async () => {
-    const fix = deferred<PositionOutcome>();
-    mockRough.mockReturnValue(fix.promise);
-    const t = await show();
-    await pressMap(t);
-    await pressMap(t);
-    await act(async () => {
-      fix.resolve({ found: true, ...at(43.5, 16.4) });
-    });
-    expect(mapView(t)).toBeUndefined();
-    expect(t.getByRole('button', { name: 'Map' }).props.accessibilityState).toMatchObject({ selected: false });
-  });
-
-  it('drops a fix that lands after the page closed', async () => {
-    const fix = deferred<PositionOutcome>();
-    mockRough.mockReturnValue(fix.promise);
-    const t = await show();
-    await pressMap(t);
-    await t.unmount();
-    await act(async () => {
-      fix.resolve({ found: true, ...at(43.5, 16.4) });
-    });
-    expect(mockRough).toHaveBeenCalledTimes(1);
   });
 });

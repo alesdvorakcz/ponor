@@ -1264,6 +1264,22 @@ function build(scheme: ColorScheme) {
   // carries a figure or a glyph beside the name.
   const directoryRow: ViewStyle = { ...hairlineRow, minHeight: 56, gap: 3, paddingVertical: 10 };
 
+  // **One line of the site and centre picker** (issue #19): the canvas's 64 tall row with the
+  // hairline on its top edge, the name over its meta leading and a figure or a glyph trailing — the
+  // inline suggestion row's design (`formSuggestion`) at the height the canvas gives a list you
+  // scroll rather than glance at. Hoisted (#161) because the list's short action rows are the same
+  // row at 48.
+  const pickerRowShape: ViewStyle = {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: CONTENT_INSET,
+    borderTopWidth: 1,
+    borderTopColor: theme.border,
+  };
+
   return StyleSheet.create({
     // Every screen's root: the app's ground, and the flex that lets its content fill.
     //
@@ -7161,18 +7177,14 @@ function build(scheme: ColorScheme) {
       paddingTop: 16,
       paddingBottom: 8,
     },
-    // One place: the canvas's 64 tall row with the hairline on its top edge, the name over its
-    // meta leading and a figure or a glyph trailing — the inline suggestion row's design
-    // (`formSuggestion`) at the height the canvas gives a list you scroll rather than glance at.
-    pickerRow: {
-      minHeight: 64,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingVertical: 12,
-      paddingHorizontal: CONTENT_INSET,
-      borderTopWidth: 1,
-      borderTopColor: theme.border,
+    // One place, *Create “…”*, and the row that asks for the position (#161) — `pickerRowShape`.
+    pickerRow: pickerRowShape,
+    // The list's two short rows that act rather than name a place (#161): *Choose on the map*, its
+    // name in ink and the map glyph trailing, and *Show all N* in the meta voice. The same row at
+    // 48, §0.5's tap floor: each carries one line, and at 64 they would read as places.
+    pickerActionRowShort: {
+      ...pickerRowShape,
+      minHeight: 48,
     },
     pickerRowBody: {
       flex: 1,

@@ -17,7 +17,7 @@ import { CLOSE_CENTERS_GLYPH } from '../screens/DiveCentersScreen';
 import { CLEAR_REGION_GLYPH, CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
 import { MAP_FILTER_GLYPH } from '../screens/MapScreen';
 import { CURRENT_POSITION_GLYPH } from '../screens/NewPlaceScreen';
-import { CREATE_PLACE_GLYPH, PICKED_PLACE_GLYPH, PICKER_SEARCH_GLYPH } from '../screens/PlacePickerScreen';
+import { CREATE_PLACE_GLYPH, MAP_ROW_GLYPH, PICKED_PLACE_GLYPH, PICKER_SEARCH_GLYPH } from '../screens/PlacePickerScreen';
 import { CLOSE_SEARCH_GLYPH } from '../screens/SearchScreen';
 import { makeStyles } from '../theme/styles';
 import { ACCOUNT_PERK_GLYPHS } from './AccountPerks';
@@ -28,6 +28,7 @@ import { CARRIED_MARK_SYMBOL, CarriedMark } from './CarriedMark';
 import { CLEAR_FIELD_SYMBOL, ClearFieldControl } from './ClearFieldControl';
 import { MapCard, SHOW_ON_MAP_GLYPH } from './MapCard';
 import { FILL_IN_GLYPH, MissingTag } from './MissingTag';
+import { NEAR_ROW_GLYPH, PickerNearRow } from './picker/PickerNearRow';
 import { SEARCH_CAPSULE_GLYPH, SearchCapsule } from './SearchCapsule';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
@@ -163,6 +164,22 @@ const RENDERED_GLYPHS: readonly (readonly [
   ],
   // #40's pencil on the Dives list's missing tag (and, from the dive page's card, the same glyph).
   ['missing tag’s pencil', FILL_IN_GLYPH, 'edit', () => <MissingTag missing={['site']} scheme="dark" />],
+  // #161's row that asks for the position in the picker. Missing its Material name, the row would
+  // say *Places near you* with a hole where the arrow is, on Android and in a browser.
+  [
+    'picker’s row that asks',
+    NEAR_ROW_GLYPH,
+    'near_me',
+    () => (
+      <PickerNearRow
+        location={{ state: 'ask' }}
+        onAsk={() => {}}
+        onOpenSettings={() => {}}
+        styles={makeStyles('dark')}
+        scheme="dark"
+      />
+    ),
+  ],
 ];
 
 it.each(RENDERED_GLYPHS)(
@@ -224,6 +241,8 @@ const NAMED_GLYPHS = [
   ['picker’s chosen-row check', PICKED_PLACE_GLYPH, 'check'],
   ['place page’s suggestion-sent check', SUGGESTION_SENT_GLYPH, 'check'],
   ['picker’s create plus', CREATE_PLACE_GLYPH, 'add'],
+  // #161's *Choose on the map*, the picker list's first row.
+  ['picker’s map row', MAP_ROW_GLYPH, 'map'],
   ['narrow rail’s plus', NEW_DIVE_GLYPH, 'add'],
   // The *New dive site* page's *Use current position* card.
   ['new place’s current-position arrow', CURRENT_POSITION_GLYPH, 'near_me'],

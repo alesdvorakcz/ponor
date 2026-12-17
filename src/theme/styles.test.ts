@@ -1465,6 +1465,7 @@ describe('the app content column', () => {
     'pickerNote',
     'pickerGroupTitle',
     'pickerRow',
+    'pickerActionRowShort',
     // The *New dive site / New dive centre* page it pushes: its way out, its header, the
     // *POSITION* label, the failed-write note and the row the altitude offer stands in. Its rows are
     // the form's own, asserted above.
