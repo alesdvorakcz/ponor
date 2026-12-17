@@ -309,7 +309,8 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   // (`usePickerLocation`; the page comment says why). **The centre picker reads it only once the
   // dive's site has answered without a position**: until then it may be that page, and a fix taken
   // meanwhile would reach the server, and a *Near you* heading drawn meanwhile would go again under
-  // the thumb. Nor does it draw an answer the hook gave before a site that came later.
+  // the thumb. A site that lands only later, after a read that found none, sets aside whatever the
+  // hook had answered by then.
   const locationActive = kind === 'site' || (siteRead && nearSite === null);
   const { location, ask, openSettings } = usePickerLocation(locationActive);
   const slot = locationActive ? location : null;
