@@ -39,6 +39,7 @@ const base = (kind: PlaceKind, dives: readonly Dive[]): PickerInput => ({
   query: '',
   selectedId: null,
   near: null,
+  showAllNear: false,
   nearSite: null,
   viewer: { signedIn: false, userId: null },
   today: '2026-12-01',

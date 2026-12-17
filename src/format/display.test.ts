@@ -2116,6 +2116,8 @@ describe('the place picker', () => {
     selected: false,
     alsoCalled: null,
     mark: null,
+    description: null,
+    point: null,
     ...over,
   });
   const visited = { dives: 4, lastDate: '2026-05-18', deepestM: 34.6, sites: 2 };
