@@ -8,7 +8,8 @@ import { BusyRing } from './BusyRing';
  * **A control's word, with the ring before it while its own act is on its way** (§0.6, *Waiting and
  * acting are one pattern*): the word stays, so the control still says what it is doing. The one
  * place that draws the pair, whatever shape stands round it — a button (`ActionButton`), an act's
- * pill (`OutlinePill`), the picker's *Near me* and *Map*, the account screen's own two.
+ * pill (`OutlinePill`), the account screen's own two (and the picker's *Near me* and *Map* pills
+ * until #161, whose row that asks turns the ring alone, in its glyph's place).
  *
  * `onAction` where the control is inverted, whose ring takes the label's colour; `inPill` for the
  * closer gap of a 36 pt pill, `scheme` where the control is handed its theme. At rest it is the word alone, with nothing round it.

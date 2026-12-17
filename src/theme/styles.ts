@@ -1234,11 +1234,11 @@ function build(scheme: ColorScheme) {
     paddingHorizontal: CONTENT_INSET,
     paddingBottom: 8,
   };
+  /** A text style without its own side inset, for a place already inside a column. */
+  const omitPaddingHorizontal = ({ paddingHorizontal: _inset, ...rest }: TextStyle): TextStyle => rest;
   // A place's description, first under its page's own lines (#31) — the canvas's 16/23 paragraph
   // in full ink, a new value recorded in §0.6. Newlines are the diver's own and no line cap is
   // set: the text is theirs to read whole.
-  /** A text style without its own side inset, for a place already inside a column. */
-  const omitPaddingHorizontal = ({ paddingHorizontal: _inset, ...rest }: TextStyle): TextStyle => rest;
   const catalogueDescription: TextStyle = {
     fontFamily: fonts.sans,
     fontSize: 16,

@@ -94,7 +94,7 @@ export type PickerPlace = Pick<
   research?: DiveSite['research'];
   notice?: DiveSite['notice'];
   regionId?: DiveSite['regionId'];
-  /** The catalogue's description of a site (a centre has none); read for the row's card (#161). */
+  /** The catalogue's description of a site or a centre — both carry one; read for the row's card (#161). */
   description?: string | null;
 };
 
