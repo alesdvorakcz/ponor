@@ -6,7 +6,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
 import { useDives, type DiveListState } from '../db/useDives';
-import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSiteRead } from '../db/useDiveSite';
 import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { assignDiveNumbers } from '../domain/diveNumber';
@@ -23,7 +23,7 @@ import PlacePickerMapScreen from './PlacePickerMapScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
-jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn() }));
+jest.mock('../db/useDiveSite', () => ({ useDiveSiteRead: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
@@ -51,7 +51,7 @@ jest.mock('../platform/locationPermission', () => ({ locationPermission: jest.fn
 jest.mock('../platform/location', () => ({ grantedPosition: jest.fn(), roughPosition: jest.fn() }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
-const mockUseDiveSite = useDiveSite as jest.MockedFunction<typeof useDiveSite>;
+const mockUseDiveSiteRead = useDiveSiteRead as jest.MockedFunction<typeof useDiveSiteRead>;
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
 const mockUseUnitSystem = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
@@ -169,7 +169,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockParams.mockReturnValue({ token: 'tok' });
   mockUseDiveSites.mockReturnValue(sitesState([]));
-  mockUseDiveSite.mockReturnValue(null);
+  mockUseDiveSiteRead.mockReturnValue({ site: null, resolved: true });
   mockUseDiveCenters.mockReturnValue(centersState([]));
   mockUseDives.mockReturnValue(divesState([]));
   mockUseUnitSystem.mockReturnValue('metric');
@@ -303,7 +303,7 @@ it('opens on the held place without reading the position', async () => {
 
 it('the centre map opens on the dive’s site, without reading the position', async () => {
   const anchor = site({ id: 's-vis', name: 'Vis', ...VIS });
-  mockUseDiveSite.mockImplementation((id) => (id === anchor.id ? anchor : null));
+  mockUseDiveSiteRead.mockImplementation((id) => ({ site: id === anchor.id ? anchor : null, resolved: true }));
   mockUseDiveCenters.mockReturnValue(centersState([center({ name: 'Nautica Vis', ...RAVNIK })]));
   mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...request().dive, siteId: anchor.id } }));
   mockPermission.mockResolvedValue('granted');
@@ -311,6 +311,50 @@ it('the centre map opens on the dive’s site, without reading the position', as
   expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(VIS));
   expect(mockPermission).not.toHaveBeenCalled();
   expect(mockUseDiveSites).not.toHaveBeenCalled();
+});
+
+// **The dive's site is read by id, beside the centres** (#36), and its answer can land after theirs —
+// on the web each read answers on its own. Until it has, the rule would take "no site" for the truth
+// and open on the diver, or ask, instead of on the site the centres are near (spec §4, step 3).
+it('the centre map waits for the dive’s site before it opens or asks anything', async () => {
+  const anchor = site({ id: 's-vis', name: 'Vis', ...VIS });
+  mockUseDiveSiteRead.mockReturnValue({ site: null, resolved: false });
+  mockUseDiveCenters.mockReturnValue(centersState([center({ name: 'Nautica Vis', ...RAVNIK })]));
+  mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...request().dive, siteId: anchor.id } }));
+  mockPermission.mockResolvedValue('granted');
+  mockGranted.mockResolvedValue(at(50.08, 14.42));
+  const t = await show('center');
+  expect(mapView(t)).toBeUndefined();
+  expect(hosts(t, styles.pickerMap)).toHaveLength(1);
+  expect(mockPermission).not.toHaveBeenCalled();
+  expect(mockGranted).not.toHaveBeenCalled();
+  expect(mockRough).not.toHaveBeenCalled();
+
+  mockUseDiveSiteRead.mockReturnValue({ site: anchor, resolved: true });
+  await t.rerender(<PlacePickerMapScreen kind="center" />);
+  await act(async () => {});
+  expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(VIS));
+  expect(mockPermission).not.toHaveBeenCalled();
+});
+
+// A site that is gone, or has no position, answers no site once read: the rule moves on to the diver.
+it('the centre map moves on once the dive’s site answers that it is not there', async () => {
+  mockUseDiveSiteRead.mockReturnValue({ site: null, resolved: true });
+  mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...request().dive, siteId: 's-gone' } }));
+  mockPermission.mockResolvedValue('granted');
+  mockGranted.mockResolvedValue(RAVNIK);
+  const t = await show('center');
+  expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(RAVNIK));
+});
+
+// With no site on the dive there is nothing to wait for: the read of no id is not consulted.
+it('the centre map without a dive site does not wait on a site read', async () => {
+  mockUseDiveSiteRead.mockReturnValue({ site: null, resolved: false });
+  mockRequest.mockReturnValue(request({ kind: 'center' }));
+  mockPermission.mockResolvedValue('granted');
+  mockGranted.mockResolvedValue(RAVNIK);
+  const t = await show('center');
+  expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(RAVNIK));
 });
 
 it('with nothing held, reads a granted position and opens on it', async () => {

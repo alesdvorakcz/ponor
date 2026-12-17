@@ -7,7 +7,7 @@ import { PickerMap } from '../components/PickerMap';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
-import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSiteRead } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { todayCalendarDate } from '../domain/datetime';
@@ -107,8 +107,9 @@ async function quietPosition(): Promise<MapPoint | null> {
  * **Nothing is decided before the logbook has answered** (carried from the *Map* pill, review of PR
  * #88): until the catalogue and the dives are read, both are `[]`, and the rule would take "nothing to
  * frame" for the truth and ask for the location — the permission sheet, on a first run — instead of
- * opening on the places dived. Until then, and while any position is out, the page shows the map's
- * ground. An answer that lands after the page has gone opens nothing, and above all asks nothing.
+ * opening on the places dived. The centre map waits for the dive's site as well, for the same reason.
+ * Until then, and while any position is out, the page shows the map's ground. An answer that lands
+ * after the page has gone opens nothing, and above all asks nothing.
  *
  * ── The ways off ────────────────────────────────────────────────────────────────────────────────
  *
@@ -147,14 +148,24 @@ interface MapSource {
 /** The site map's reads: the sites table, and nothing of the centres' (#36). */
 function SiteMap(source: MapSource) {
   const { sites, resolved, error } = useDiveSites();
-  return <MapPage kind="site" {...source} places={sites} catalogue={{ resolved, error }} anchor={null} />;
+  return (
+    <MapPage kind="site" {...source} places={sites} catalogue={{ resolved, error }} anchor={{ point: null, read: true }} />
+  );
 }
 
-/** The centre map's reads: the centres table, and the dive's one site by id, which it opens on (#36). */
+/**
+ * The centre map's reads: the centres table, and the dive's one site by id, which it opens on (#36).
+ * **The site is waited for** when the dive has one: its read answers on its own, on the web after the
+ * centres' at times, and the map opens once. A site that is gone or has no position answers no point,
+ * and the rule moves on.
+ */
 function CentreMap(source: MapSource) {
   const { centers, resolved, error } = useDiveCenters();
-  const pairedSite = useDiveSite(source.request?.dive.siteId ?? null);
-  const anchor = useMemo(() => (pairedSite === null ? null : pointOf(pairedSite)), [pairedSite]);
+  const siteId = source.request?.dive.siteId ?? null;
+  const pairedSite = useDiveSiteRead(siteId);
+  const point = useMemo(() => (pairedSite.site === null ? null : pointOf(pairedSite.site)), [pairedSite.site]);
+  const read = siteId === null || pairedSite.resolved;
+  const anchor = useMemo(() => ({ point, read }), [point, read]);
   return <MapPage kind="center" {...source} places={centers} catalogue={{ resolved, error }} anchor={anchor} />;
 }
 
@@ -164,11 +175,13 @@ interface MapPageProps extends MapSource {
   places: readonly PickerPlace[];
   /** That table's read state. */
   catalogue: { resolved: boolean; error: Error | undefined };
-  /** The centre map's dive site, when it has a position; null for sites. */
-  anchor: MapPoint | null;
+  /** The centre map's dive site — its position, or null for none or for sites — and whether it has
+   * been read, which a site map's and a dive with no site's always has. */
+  anchor: { point: MapPoint | null; read: boolean };
 }
 
-function MapPage({ kind, token, request, chosen, depth, places, catalogue, anchor }: MapPageProps) {
+function MapPage({ kind, token, request, chosen, depth, places, catalogue, anchor: site }: MapPageProps) {
+  const anchor = site.point;
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
@@ -211,7 +224,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
   const wording: PickerWording = { siteName: '', nearRadiusKm: NEAR_ME_RADIUS_KM, system: units };
 
   const { opening, open } = useMapOpening();
-  const readsAnswered = catalogue.resolved && divesResolved;
+  const readsAnswered = catalogue.resolved && divesResolved && site.read;
   // Whether the page is still here when a position comes back: a late answer must not open the map,
   // and must not ask (`open('ask')` would reach the system sheet on a page the diver has left).
   const alive = useRef(true);
