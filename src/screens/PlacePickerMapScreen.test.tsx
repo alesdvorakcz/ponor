@@ -391,16 +391,22 @@ it('with nothing held and no access, asks only through the opening rule', async 
   expect(mapView(asked)?.props.initialRegion).toEqual(zoomTowards(RAVNIK));
 });
 
-it('shows the ground and no map while the phone answers', async () => {
+// The ask can stand for a while — iOS's sheet, then a fix of up to ten seconds — and an empty ground
+// for all of it would look like a page that failed. So the ground carries the placing page's word for
+// the same wait, in the map's hint pill (review of PR #88, carried).
+it('shows the ground and Locating… while the phone answers', async () => {
   const fix = deferred<PositionOutcome>();
   mockRough.mockReturnValue(fix.promise);
   const t = await show();
   expect(mapView(t)).toBeUndefined();
   expect(hosts(t, styles.pickerMap)).toHaveLength(1);
+  const [hint] = hosts(t, styles.pickerMapHintText);
+  expect(hint && textOf(hint)).toBe('Locating…');
   await act(async () => {
     fix.resolve({ found: true, ...RAVNIK });
   });
   expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(RAVNIK));
+  expect(textIn(t)).not.toContain('Locating…');
 });
 
 it('says why when the location was refused, over a map zoomed out on every place', async () => {
@@ -422,6 +428,8 @@ it('waits for the logbook before it opens or asks anything', async () => {
   const t = await show();
   expect(mapView(t)).toBeUndefined();
   expect(hosts(t, styles.pickerMap)).toHaveLength(1);
+  // Nothing is being located yet: the ground says nothing.
+  expect(textIn(t)).not.toContain('Locating…');
   expect(mockPermission).not.toHaveBeenCalled();
   expect(mockGranted).not.toHaveBeenCalled();
   expect(mockRough).not.toHaveBeenCalled();

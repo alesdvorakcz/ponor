@@ -1607,7 +1607,8 @@ export const en = {
       searchSites: 'Search sites',
       searchCenters: 'Search centres',
       clearSearch: 'Clear search',
-      /** The placing page's word over the empty map while the phone answers. */
+      /** The placing page's and the picker's map page's word over the empty map while the phone
+       * answers (#161 for the map page). */
       locating: 'Locating…',
       /** The hint over the picker's map while nothing is chosen on it (#30). */
       mapHint: 'tap a mark to pick it · tap the water for a new one',

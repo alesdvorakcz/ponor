@@ -108,8 +108,9 @@ async function quietPosition(): Promise<MapPoint | null> {
  * #88): until the catalogue and the dives are read, both are `[]`, and the rule would take "nothing to
  * frame" for the truth and ask for the location — the permission sheet, on a first run — instead of
  * opening on the places dived. The centre map waits for the dive's site as well, for the same reason.
- * Until then, and while any position is out, the page shows the map's ground. An answer that lands
- * after the page has gone opens nothing, and above all asks nothing.
+ * Until then, and while any position is out, the page shows the map's ground, which says *Locating…*
+ * while the rule's ask is out. An answer that lands after the page has gone opens nothing, and above
+ * all asks nothing.
  *
  * ── The ways off ────────────────────────────────────────────────────────────────────────────────
  *
@@ -319,8 +320,20 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
           bottomInset={insets.bottom}
         />
       ) : (
-        // The map's ground while the reads, a position or the phone's answer are out.
-        <View style={styles.pickerMap} />
+        // The map's ground while the reads, a position or the phone's answer are out. **While the rule
+        // asks, the ground says *Locating…*** in the map's hint pill, the placing page's word for the
+        // same wait (review of PR #88): iOS's sheet and then a fix of up to ten seconds, and an empty
+        // ground for all of it would look like a page that failed. The reads and a granted position
+        // say nothing: they ask the diver nothing, and a granted fix is two seconds at most.
+        <View style={styles.pickerMap}>
+          {opening.state === 'asking' && (
+            <View style={styles.pickerMapHintRow} pointerEvents="none">
+              <View style={styles.pickerMapHint}>
+                <Text style={styles.pickerMapHintText}>{t('picker.locating')}</Text>
+              </View>
+            </View>
+          )}
+        </View>
       )}
     </View>
   );
