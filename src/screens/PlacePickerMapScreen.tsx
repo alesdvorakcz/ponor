@@ -280,7 +280,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
     },
     [stands],
   );
-  const { granted, fix, refusal, locating, locate, touched } = useLocate({
+  const { granted, fix, here, refusal, locating, locate, touched } = useLocate({
     find: freshRoughPosition,
     camera: stands.now,
     // A nudge is not going elsewhere, and neither is a browser's window being resized.
@@ -288,7 +288,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
     go: (found) => pickerMap.current?.goTo(zoomTowards(found)),
     opened: opening.state === 'open' ? opening.around : null,
   });
-  const onDiver = granted && fix !== null && camera !== null && centredOn(camera, fix);
+  const onDiver = granted && here !== null && camera !== null && centredOn(camera, here);
 
   // **The first way off wins** (the list's rule): a second *Use* would be nothing to the registry, but
   // a push or `‹ Back` landing while a pick's dismiss is under way would not be. Released on focus:

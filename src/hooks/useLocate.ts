@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import { movedFrom } from '../domain/pickerMap';
-import { type PositionOutcome, type PositionRefusal } from '../platform/location';
+import { ROUGH_POSITION_MAX_AGE_MS, type PositionOutcome, type PositionRefusal } from '../platform/location';
 import { locationPermission } from '../platform/locationPermission';
 import { useForegroundReturn } from './useForegroundReturn';
 import { type CameraNow } from './useMapCamera';
@@ -36,6 +36,9 @@ const ABOUT_PERMISSION: readonly PositionRefusal[] = ['denied', 'servicesOff'];
  *   until a later fix, or until a read finds access granted when it was about the permission.
  * - **`opened`** is a position the map's own opening found. It stands in for the fix, so a map that
  *   opened on the diver knows it stands on them.
+ * - **`here`** is the fix while it still says where the diver is: not once they come back to the app more
+ *   than ten minutes after it, the age every rough position in the app is held to. The Map tab is never
+ *   closed, and it would go on standing on the harbour an hour after they sailed from it. `fix` is kept.
  *
  * **The answer leaves the map alone when the diver has gone on since the press** (review of PR #203, and
  * #159's): they moved it, are moving it, or opened or placed something on it (`touched`). A locate takes
@@ -64,6 +67,7 @@ export function useLocate({
 }): {
   granted: boolean;
   fix: LocatedFix | null;
+  here: LocatedFix | null;
   refusal: PositionRefusal | null;
   locating: boolean;
   locate: () => void;
@@ -110,10 +114,17 @@ export function useLocate({
   // As the screen opens, and again when its opening finds the diver: an opening that asked has just
   // been granted what the first read said was undetermined.
   const openedOnThem = opened !== null;
+  /** When the position the map goes by was found, and whether that is too long ago to be where they are. */
+  const foundAt = useRef<number | null>(null);
+  const [outdated, setOutdated] = useState(false);
   useEffect(() => {
+    if (openedOnThem) foundAt.current ??= Date.now();
     readPermission();
   }, [readPermission, openedOnThem]);
-  useForegroundReturn(readPermission);
+  useForegroundReturn(() => {
+    if (foundAt.current !== null && Date.now() - foundAt.current > ROUGH_POSITION_MAX_AGE_MS) setOutdated(true);
+    readPermission();
+  });
 
   /** The phone's fix, kept once found, so that moving the map back onto it counts as being there again. */
   const [fix, setFix] = useState<LocatedFix | null>(null);
@@ -149,6 +160,8 @@ export function useLocate({
       const found = { latitude: outcome.latitude, longitude: outcome.longitude, altitude: outcome.altitude };
       setRefusal(null);
       setFix(found);
+      foundAt.current = Date.now();
+      setOutdated(false);
       setGranted(true);
       if (touches.current !== touchesAtPress) return;
       const now = latest.current.camera();
@@ -160,7 +173,8 @@ export function useLocate({
 
   const forgetRefusal = useCallback(() => setRefusal(null), []);
 
-  return { granted, fix: fix ?? opened, refusal, locating, locate, touched, forgetRefusal };
+  const known = fix ?? opened;
+  return { granted, fix: known, here: outdated ? null : known, refusal, locating, locate, touched, forgetRefusal };
 }
 
 /**

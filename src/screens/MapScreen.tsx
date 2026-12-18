@@ -639,14 +639,15 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    *
    * **Around the diver, as the Map opens on them** (the owner's pick A): `aroundRegion`, over every site
    * on the device whatever is switched on, so the press leads back to the one view this screen calls the
-   * start. Not over a catalogue still coming down: the first places to land are not the nearest ones. The zoom the map had was not kept, because a diver with no dives starts on a continent, and
+   * start. Not over a catalogue still coming down: the first places to land are not the nearest
+   * ones. The zoom the map had was not kept, because a diver with no dives starts on a continent, and
    * centring a continent on them shows them nothing.
    *
    * The open sheet goes, since its place is no longer what the map shows. With no map on the screen by
    * the time the phone answers (the last kind switched off meanwhile) there is nothing to move, and the
    * next map opens where it opens.
    */
-  const { granted, fix, refusal, locating, locate, touched, forgetRefusal } = useLocate({
+  const { granted, here, refusal, locating, locate, touched, forgetRefusal } = useLocate({
     find: freshRoughPosition,
     camera: camera.now,
     // A nudge is not going elsewhere, and neither is the map growing as a line over it goes.
@@ -656,7 +657,6 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
       const around = aroundRegion(at, download === 'running' || download === 'failed' ? [] : held.sites);
       // Recorded as it is sent, as `refit`'s own moves are: the map reports only where the flight ends.
       camera.at(around);
-      setOnDiver(true);
       setChosen(null);
       map.current.moveTo(around);
     },
@@ -670,13 +670,19 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
       return forgetRefusal;
     }, [forgetRefusal]),
   );
-  const rememberCamera = useCallback(
-    (settled: MapRegion) => {
-      camera.at(settled);
-      setOnDiver(fix !== null && centredOn(settled, fix));
-    },
-    [camera, fix],
-  );
+  const standsOnThem = (region: MapRegion | null) => region !== null && here !== null && centredOn(region, here);
+  // **Asked again when where they are changes, not only when the map moves** (review of PR #208), as the
+  // render that brings it: a fix may be kept with the map left alone, and a browser asked for less motion
+  // lands the map, and reports it, before the fix it was sent to has reached this screen.
+  const [askedOf, setAskedOf] = useState(here);
+  if (askedOf !== here) {
+    setAskedOf(here);
+    setOnDiver(standsOnThem(camera.last()));
+  }
+  const rememberCamera = (settled: MapRegion) => {
+    camera.at(settled);
+    setOnDiver(standsOnThem(settled));
+  };
   const refit = (kind: MapMarkKind, next: ReadonlySet<MapMarkKind>) => {
     // **Not for the centres while they wait** (#158): the nearest may be too far out for a centre to be
     // drawn at all. The sheet's row says *when you zoom in*, and the map stays.

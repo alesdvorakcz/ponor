@@ -51,7 +51,12 @@ jest.mock('../navigation/placePick', () => ({
 // Where the diver is, at the device's seam: the standing answer (never a sheet), the quiet fix, and
 // the ask that may raise the sheet. Each test says its answers.
 jest.mock('../platform/locationPermission', () => ({ locationPermission: jest.fn() }));
-jest.mock('../platform/location', () => ({ grantedPosition: jest.fn(), roughPosition: jest.fn(), freshRoughPosition: jest.fn() }));
+jest.mock('../platform/location', () => ({
+  grantedPosition: jest.fn(),
+  roughPosition: jest.fn(),
+  freshRoughPosition: jest.fn(),
+  ROUGH_POSITION_MAX_AGE_MS: 600_000,
+}));
 let mockReturnToApp: () => void;
 jest.mock('../hooks/useForegroundReturn', () => ({
   useForegroundReturn: (back: () => void) => {
@@ -680,6 +685,17 @@ describe('Show where I am', () => {
     await act(async () => mockReturnToApp());
     expect(on(t)).toBe(false);
     expect(mapView(t)?.props.showsUserLocation).toBe(false);
+  });
+
+  it('does not say the map is on the diver by where they were before a long time away', async () => {
+    const t = await show();
+    await locate(t);
+    mockPermission.mockResolvedValue('granted');
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 601_000);
+    await act(async () => mockReturnToApp());
+    now.mockRestore();
+    expect(on(t)).toBe(false);
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
   });
 
   it('stands on when the page opened on a position it may already read', async () => {

@@ -277,6 +277,40 @@ describe('a position the opening found', () => {
   });
 });
 
+/**
+ * **A fix is where the diver was** (round 1 of the review of PR #208). The Map tab is never closed: press
+ * in the harbour, put the phone away, sail for an hour, and the map still stood on the harbour and said it
+ * stood on them, with the live dot somewhere else.
+ */
+describe('a fix after a time away', () => {
+  const away = async (milliseconds: number) => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + milliseconds);
+    await act(async () => onReturn());
+    now.mockRestore();
+  };
+
+  it('is where they are for ten minutes, and only where they were after', async () => {
+    const hook = await locating();
+    expect(hook.result.current.here).toBeNull();
+    await press(hook);
+    await away(599_000);
+    expect(hook.result.current.here).toEqual(DAHAB);
+    await away(601_000);
+    expect(hook.result.current.here).toBeNull();
+    // Kept all the same: the placing page's pin may stand on it, and its refusals stay put away.
+    expect(hook.result.current.fix).toEqual(DAHAB);
+    await press(hook);
+    expect(hook.result.current.here).toEqual(DAHAB);
+  });
+
+  it('ages from when the opening found it, too', async () => {
+    const hook = await locating({ opened: DAHAB });
+    expect(hook.result.current.here).toEqual(DAHAB);
+    await away(601_000);
+    expect(hook.result.current.here).toBeNull();
+  });
+});
+
 describe('what is left of the opening’s refusal', () => {
   const nothing = { fix: null, granted: false };
 

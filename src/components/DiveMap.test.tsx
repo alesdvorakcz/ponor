@@ -474,8 +474,19 @@ describe('a flight that goes nowhere', () => {
     const handle = createRef<DiveMapHandle>();
     const t = await draw({ ref: handle });
     expect(await send(t, handle)).toEqual([{ region: THERE, duration: 400 }]);
-    await act(async () => jest.advanceTimersByTime(400));
+    await act(async () => jest.advanceTimersByTime(100));
     expect(orders(t)).toEqual([{ region: THERE, duration: 400 }, { region: THERE, duration: 0 }]);
+  });
+
+  // A flight says it has begun as it begins. Waiting for the whole of it left most of half a second in
+  // which the diver's own drag passed for the flight, and went unreported (round 1 of the review of PR #208).
+  it('has been ordered again before a finger can have moved the map', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await draw({ ref: handle });
+    await send(t, handle);
+    await act(async () => jest.advanceTimersByTime(150));
+    await act(async () => (mapView(t).props.onRegionChangeStart as () => void)());
+    expect(orders(t).map((order) => order.duration)).toEqual([400, 0]);
   });
 
   it('is left alone when the map did set off', async () => {

@@ -28,7 +28,7 @@ import { freshRoughPosition, grantedPosition, type PositionOutcome } from '../pl
 import { locationPermission, requestLocationPermission } from '../platform/locationPermission';
 import { regionContains, type MapRegion } from '../domain/mapSites';
 import { type MapFocus } from '../domain/mapFocus';
-import { mockPixels } from '../testing/mapPixels';
+import { mockFlights, mockPixels } from '../testing/mapPixels';
 import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor } from '../theme/depth';
@@ -87,7 +87,7 @@ jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn()
 // Where the diver is, when Ponor may already know (#158). `platform/location.test.ts` owns the rule that
 // this never asks; the two halves mocked above say the screen does not either. `freshRoughPosition` is
 // what may ask, and only *Show where I am* calls it (#159).
-jest.mock('../platform/location', () => ({ grantedPosition: jest.fn(), freshRoughPosition: jest.fn() }));
+jest.mock('../platform/location', () => ({ grantedPosition: jest.fn(), freshRoughPosition: jest.fn(), ROUGH_POSITION_MAX_AGE_MS: 600_000 }));
 let mockReturnToApp: () => void;
 jest.mock('../hooks/useForegroundReturn', () => ({
   useForegroundReturn: (back: () => void) => {
@@ -2767,6 +2767,47 @@ describe('Show where I am', () => {
     expect(on(t)).toBe(true);
     // Closer in on the same spot is no move.
     await pan(t, { ...there, latitudeDelta: there.latitudeDelta / 3, longitudeDelta: there.longitudeDelta / 3 });
+    expect(on(t)).toBe(true);
+  });
+
+  // A browser asked for less motion lands the map inside the call that sends it, before the fix it was
+  // sent to has been drawn (round 1 of the review of PR #208).
+  it('stands on when the map lands in the very call that sent it', async () => {
+    mockFlights.landAtOnce = true;
+    try {
+      const t = await show();
+      await locate(t);
+      expect(cameraOf(t)).toEqual(around());
+      expect(on(t)).toBe(true);
+    } finally {
+      mockFlights.landAtOnce = false;
+    }
+  });
+
+  it('goes off when a later fix finds the diver elsewhere and the map is left where it is', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['mine', 'community'], resolved: true });
+    const t = await show();
+    await locate(t);
+    expect(on(t)).toBe(true);
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await locate(t);
+    await tapMark(t, 'Lighthouse, dive site');
+    await act(async () => answer({ found: true, latitude: 27.3, longitude: 33.9 }));
+    expect(cameraOf(t)).toEqual(around());
+    expect(on(t)).toBe(false);
+  });
+
+  it('does not say the map is on the diver by where they were before a long time away', async () => {
+    const t = await show();
+    await locate(t);
+    mockLocationPermission.mockResolvedValue('granted');
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 601_000);
+    await act(async () => mockReturnToApp());
+    now.mockRestore();
+    expect(on(t)).toBe(false);
+    expect(dot(t)).toBe(true);
+    await locate(t);
     expect(on(t)).toBe(true);
   });
 

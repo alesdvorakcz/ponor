@@ -175,6 +175,13 @@ async function clearedCamera(view: MapView, point: MapPoint, size: MapSize, cove
   return { center: to, ...(altitude !== undefined && { altitude: (altitude * cosine(to.latitude)) / cosine(center.latitude) }) };
 }
 
+/**
+ * How long a flight on iOS is given to say it has set off, in milliseconds (`unmoved` below). Long enough
+ * for the map's word to reach the app, short of any drag begun after the press. A word that came later
+ * still would cost the flight its motion and nothing else: the map would be put where it was going.
+ */
+const SET_OFF_MS = 100;
+
 /** A mark sits on its coordinate by its middle — see the `anchor` prop below. Hoisted out of
  * the render so the object identity is stable across renders rather than a new one per mark. */
 const MARK_ANCHOR = { x: 0.5, y: 0.5 } as const;
@@ -240,9 +247,11 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * (`ignoreRegionChanges`, RNMapsMapView.mm) and lets them through again when the map says it has moved.
    * Pressed twice, *Show where I am* sends the map where it is: it never moves, never says so, and the
    * report held back is the diver's own next pan, after which the screen still has the map standing on
-   * them and the names placed for it. The order with no time is the library's one way to lift that, and it moves
-   * nothing. Whether the map set off is what it says itself (`onRegionChangeStart`), not a comparison of
-   * two regions, since it fits a region to its own shape.
+   * them and the names placed for it. The order with no time is the library's one way to lift that, and it
+   * moves nothing. Whether the map set off is what it says itself (`onRegionChangeStart`), not a comparison
+   * of two regions, since it fits a region to its own shape. **It says so as it sets off, so the wait is
+   * for that and not for the flight** (`SET_OFF_MS`; review of PR #208): waiting the flight out, the start
+   * of the diver's own drag passed for the flight's, and their pan was the one that went unreported.
    */
   const unmoved = useRef<ReturnType<typeof setTimeout> | null>(null);
   const setOff = () => {
@@ -263,7 +272,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         unmoved.current = setTimeout(() => {
           unmoved.current = null;
           map.current?.animateToRegion(to, 0);
-        }, REFIT_MS);
+        }, SET_OFF_MS);
       };
       return {
         moveTo,
