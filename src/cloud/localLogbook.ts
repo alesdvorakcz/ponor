@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from '../db/client';
 import { announceLocalWrite } from '../db/dirty';
+import { forgetDivesBefore } from '../db/settings';
 import { getLogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
 import { accountClient, type AccountClient } from './accountClient';
@@ -127,11 +128,15 @@ import { syncEngine } from './syncEngine';
 export type WipeOutcome = { readonly done: true } | { readonly done: false; readonly pending: number };
 
 /**
- * How a start over ended. With either of the last two **nothing was deleted**, here or in the account:
- * the account was not reached (or did not take what this device still owed it), or the logbook or the
- * session is another account's by now.
+ * How a start over ended.
+ *
+ * - `notReached` and `anotherAccount`: **nothing was deleted**, here or in the account. The account was
+ *   not asked, or did not answer, or did not take what this device still owed it; or the logbook or the
+ *   session is another account's by now.
+ * - `deviceKept`: the account is empty and the device is not, because a row written meanwhile could not
+ *   be sent. The next sync that gets through sends it and empties the rest.
  */
-export type StartOverResult = 'done' | 'notReached' | 'anotherAccount';
+export type StartOverResult = 'done' | 'notReached' | 'anotherAccount' | 'deviceKept';
 
 export type LocalLogbook =
   | {
@@ -157,9 +162,9 @@ export type LocalLogbook =
       readonly wipe: () => Promise<WipeOutcome>;
       /**
        * §7.4's **start over**: sends what this device still owes, has the server delete the account's
-       * logbook, and only then erases the device. **All of it or none of it** (#194). **`account` is the
-       * one the diver was asked about.** Rejects only when the erase itself could not run, with the
-       * account already empty.
+       * logbook, and only then erases the device. **Nothing is deleted until the account has answered**
+       * (#194). **`account` is the one the diver was asked about.** Rejects only when this device could
+       * not be cleared, with the account already empty.
        */
       readonly startOver: (account: SessionAccount) => Promise<StartOverResult>;
       /**
@@ -296,7 +301,7 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
 
     /**
      * **§7.4's start over, and the order of its steps is the whole design: push, count, delete in the
-     * account, erase.** All of it or none of it (#194): until the server has answered, nothing is deleted.
+     * account, erase.** Until the server has answered, nothing is deleted (#194).
      *
      * **The account's rows are the server's to delete** (`start_over`, file 4), and it leaves tombstones,
      * which is what carries the deletion to a device that was not there (§7.4). Until #194 this device
@@ -312,37 +317,44 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * deleted a moment later, but a site made on the boat belongs to the community (§5) and is nowhere
      * else. Sent before rather than after, a push that fails finds nothing deleted yet.
      *
-     * **The rows are counted again before the erase.** A save does not wait for the engine's lock, so a
-     * dive can be written while the server answers, and the erase is a hard delete. Then the device is
-     * left as it is, and the sync asked for below sends that dive and brings the tombstones for the rest.
+     * **The gate is asked again before the erase.** A save does not wait for the engine's lock, so a dive
+     * can be written while the server answers, and the erase is a hard delete. So the dive is sent first,
+     * and the next sync brings it back. If it cannot be sent, the device keeps everything and the diver
+     * reads that it was not cleared (`deviceKept`).
+     *
+     * **`dives_before` goes as soon as the account has answered**, not only with the erase: it counts into
+     * the logbook that is gone by then (§2.5), and no sync would ever clear it on a device that was kept.
+     *
+     * **A database that fails before the account is asked is `notReached` too**, since nothing was deleted.
+     * Only a failure after the answer rejects, and then the account really is empty.
      *
      * **That sync is asked for however this ended.** `runExclusive` has dropped the save timer and the
      * retry ladder, and an emptied device has no places until it downloads them again.
      *
-     * **It does not touch the session**, because §7.4's table says the account survives. The erase takes
-     * the local `dives_before` with it; the account's `profiles` row stays, and nothing in §7 pushes or
-     * pulls it (`SYNCED_TABLES`, cloud/sync.ts).
+     * **It does not touch the session**, because §7.4's table says the account survives. The account's
+     * `profiles` row stays, and nothing in §7 pushes or pulls it (`SYNCED_TABLES`, cloud/sync.ts).
      */
     startOver: (account) =>
       deps.exclusive(async () => {
         try {
-          // Asked under the lock, where no claim can change the answer. The platform's question does not
-          // stop the app on a phone, so a mail's link can have signed somebody else in below it. A logbook
-          // nobody has claimed is put down to the account that was asked before any of it is sent (#189).
-          if (!(await claimToStartOver(deps.db, account))) return 'anotherAccount';
           const client = deps.client();
           if (client === null) return 'notReached';
-
           const own = accountClient(client, account.id);
           const refused = () => (own.lost() ? 'anotherAccount' : 'notReached');
-          if ((await pushThenCount(async () => own)) > 0) return refused();
           try {
+            // Asked under the lock, where no claim can change the answer. The platform's question does not
+            // stop the app on a phone, so a mail's link can have signed somebody else in below it. A logbook
+            // nobody has claimed is put down to the account that was asked before any of it is sent (#189).
+            if (!(await claimToStartOver(deps.db, account))) return 'anotherAccount';
+            if ((await pushThenCount(async () => own)) > 0) return refused();
             await startOverInAccount(own);
           } catch {
             return refused();
           }
 
-          if ((await countUnsyncedRows(deps.db)) === 0) await eraseEverything();
+          await forgetDivesBefore(deps.db);
+          if ((await countUnsyncedRows(deps.db)) > 0 && (await pushThenCount(async () => own)) > 0) return 'deviceKept';
+          await eraseEverything();
           return 'done';
         } finally {
           announceLocalWrite();

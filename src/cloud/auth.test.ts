@@ -848,6 +848,17 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
     });
   });
 
+  /** The account is empty and the device is not, whether the erase failed or was held back for a dive
+   * written meanwhile. One sentence for both, and it never says the logbook is empty here. */
+  it('says the device was kept when it was', async () => {
+    const { logbook } = wiredLogbook({ startOver: jest.fn().mockResolvedValue('deviceKept') });
+
+    await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({
+      ok: false,
+      message: 'Your account is empty, but this device’s logbook couldn’t be cleared. Try again.',
+    });
+  });
+
   it('tells a refusal apart from an erase that rejected', async () => {
     const { logbook } = wiredLogbook({
       startOver: jest.fn().mockRejectedValue(new Error('database is locked')),

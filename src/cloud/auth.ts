@@ -383,8 +383,8 @@ export function signOutFailed(): string {
 export function startOverUnavailable(): string {
   return t('auth.startOverUnavailable');
 }
-/** The erase itself rejected, after the server had started over. The account is empty and this
- * device is not; a diver told nothing here would be looking at dives that no longer exist
+/** The device was not cleared, after the server had started over: the erase rejected, or a dive written
+ * meanwhile could not be sent (`deviceKept`). The account is empty and this device is not; a diver told nothing here would be looking at dives that no longer exist
  * anywhere else. */
 export function startOverFailed(): string {
   return t('auth.startOverFailed');
@@ -1054,6 +1054,7 @@ export async function startOver(logbook: LocalLogbook, account: SessionAccount):
   // `deleteAccount`'s sentence, because it is the same fact: the account did not answer, so nothing at
   // all was deleted (#194).
   if (outcome === 'notReached') return { ok: false, message: deleteAccountFailed() };
+  if (outcome === 'deviceKept') return { ok: false, message: startOverFailed() };
 
   return { ok: true };
 }

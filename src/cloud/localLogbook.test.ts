@@ -1,4 +1,4 @@
-import { eq, getTableName } from 'drizzle-orm';
+import { eq, getTableName, sql } from 'drizzle-orm';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -833,26 +833,67 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     expect(await listDives(db)).toHaveLength(1);
   });
 
-  // A save does not wait for the engine's lock, and the server can take seconds to answer.
-  it('does not erase a dive saved while the server was starting over', async () => {
-    await aSyncedLogbook();
-    let saved = '';
+  /** The server's answer to `start_over` with a dive saved here meanwhile: a save does not wait for the
+   * engine's lock. `after` is what every later call gets, the server's own answer when it is left out. */
+  function savesMeanwhile(after?: () => ReturnType<typeof fakeRequest>) {
+    let saved: string | null = null;
     const slow = {
       ...client,
-      rpc: (name: string, args?: Record<string, unknown>) =>
-        fakeRequest(async (authorization) => {
+      rpc: (name: string, args?: Record<string, unknown>) => {
+        if (saved !== null && after !== undefined) return after();
+        return fakeRequest(async (authorization) => {
           const answer = await server.callAs(authorization ?? '', name, args);
           if (name === 'start_over') saved = (await createDive(db, { date: '2026-08-21' })).id;
           return answer;
-        }),
+        });
+      },
     } as unknown as ProtocolClient;
+    return { slow, saved: () => saved };
+  }
+
+  const divesBefore = async () => readDivesBefore(await divesBeforeQuery(db));
+
+  it('sends a dive saved while the server was starting over, and then empties the device', async () => {
+    await aSyncedLogbook();
+    const { slow, saved } = savesMeanwhile();
 
     expect(await wired(seam({ client: slow })).startOver(diver())).toBe('done');
-    await syncNow(db, client);
 
-    expect((await listDives(db)).map((row) => row.id)).toEqual([saved]);
-    expect(live('dives').map((row) => row.id)).toEqual([saved]);
+    expect(await onDevice()).toBe(0);
+    expect(await divesBefore()).toBeNull();
+    await syncNow(db, client);
+    expect((await listDives(db)).map((row) => row.id)).toEqual([saved()]);
+    expect(live('dives').map((row) => row.id)).toEqual([saved()]);
   });
+
+  it('keeps that dive when it cannot be sent, and does not say the device is empty', async () => {
+    await aSyncedLogbook();
+    const { slow, saved } = savesMeanwhile(() =>
+      fakeRequest(async () => ({ data: null, error: { message: 'fetch failed' } })),
+    );
+
+    expect(await wired(seam({ client: slow })).startOver(diver())).toBe('deviceKept');
+
+    expect((await listDives(db)).map((row) => row.id)).toContain(saved());
+    // The account is empty by now, so the dives counted before Ponor go whatever becomes of the device.
+    expect(await divesBefore()).toBeNull();
+    await syncNow(db, client);
+    expect((await listDives(db)).map((row) => row.id)).toEqual([saved()]);
+  });
+
+  it.each(['sync_state', 'queued_suggestions'])(
+    'says nothing was deleted when the device’s own %s fails before the account is asked',
+    async (table) => {
+      await aSyncedLogbook();
+      const before = server.calls.length;
+      db.run(sql.raw(`alter table ${table} rename to ${table}_gone`));
+
+      expect(await wired(seam()).startOver(diver())).toBe('notReached');
+
+      expect(server.calls.slice(before)).toEqual([]);
+      expect(await listDives(db)).toHaveLength(1);
+    },
+  );
 
   /** The lock drops a save's timer and the retry ladder (`runExclusive`), and an emptied device has no
    * places until it downloads them again. So a sync is asked for however the act ended. */
