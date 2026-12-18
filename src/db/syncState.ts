@@ -73,12 +73,6 @@ const GUEST_CATALOGUE_ROW = 'guest_catalogue';
  * guest's.
  */
 const ACCOUNT_ROW = 'account';
-/**
- * A start over whose half on the server has not run yet (#194): the account's `start_over`, which
- * tombstones the rows this device never had. Its `user_id` is the account that started over. A row of
- * its own, and gone with every erase like the rest of this table, so it can never reach another account.
- */
-const START_OVER_ROW = 'start_over';
 
 function watermarkQuery(db: Db, key: string) {
   return db.select().from(syncState).where(eq(syncState.id, key));
@@ -238,40 +232,6 @@ export async function recordLogbookOwner(db: Db, owner: LogbookOwner): Promise<v
     .insert(syncState)
     .values({ id: ACCOUNT_ROW, userId: id, email })
     .onConflictDoUpdate({ target: syncState.id, set: { userId: id, email } });
-}
-
-/** The owed start over's row as a builder, for `useLiveQuery` — it counts among the changes waiting (#194). */
-export function startOverOwedQuery(db: Db) {
-  return watermarkQuery(db, START_OVER_ROW);
-}
-
-/** The account whose start over the server still owes, or `null` for none (#194). Never throws. */
-export function readStartOverOwed(rows: unknown[]): string | null {
-  return storedString(rows, 'userId');
-}
-
-/** The awaited form of the read above. */
-export async function getStartOverOwed(db: Db): Promise<string | null> {
-  return readStartOverOwed(await startOverOwedQuery(db));
-}
-
-/**
- * Records that `accountId` started over and the server has not tombstoned its rows yet (#194). Written
- * by start over alone (`cloud/localLogbook.ts`), before its own tombstones; cleared once `start_over`
- * has answered, and by every erase.
- */
-export async function recordStartOverOwed(db: Db, accountId: string): Promise<void> {
-  const id = accountId.trim();
-  if (id === '') throw new Error('recordStartOverOwed: an account with no id; refusing to store one');
-  await db
-    .insert(syncState)
-    .values({ id: START_OVER_ROW, userId: id })
-    .onConflictDoUpdate({ target: syncState.id, set: { userId: id } });
-}
-
-/** Forgets the owed start over, once the server has run it (#194). */
-export async function forgetStartOverOwed(db: Db): Promise<void> {
-  await db.delete(syncState).where(eq(syncState.id, START_OVER_ROW));
 }
 
 /** `getPullPosition` for a guest's catalogue download — its own row. */

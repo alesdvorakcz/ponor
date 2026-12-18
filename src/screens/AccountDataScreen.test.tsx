@@ -17,7 +17,6 @@ import {
   signOutFailed,
   signOutUnavailable,
   startOver,
-  startOverUnpushed,
   unpushedChanges,
   type DeleteAccountOutcome,
   type SignOutOutcome,
@@ -1170,23 +1169,19 @@ describe('start over and delete account', () => {
       expect(textIn(t)).toContain('Your logbook is empty, here and in your account.');
     });
 
-    /**
-     * §1's "never block" has an offline case here, and **refusing is correct while silence is
-     * not** (M2e's sign-out refusal is the precedent). The sentence is the module's own, so
-     * this cannot drift into asserting the screen's idea of it.
-     */
-    it('says why when the tombstones could not be delivered', async () => {
+    /** §1's "never block" has an offline case here: refusing is correct, silence is not. */
+    it('says why when the account could not be reached', async () => {
       stubUnits();
       stubSession();
       mockStartOver.mockImplementation(
-        async (): Promise<StartOverOutcome> => ({ ok: false, message: startOverUnpushed() }),
+        async (): Promise<StartOverOutcome> => ({ ok: false, message: deleteAccountFailed() }),
       );
       const t = await render(<AccountDataScreen />);
       await pressRow(t, 'Start over');
 
       await confirmTheDialog();
 
-      expect(textIn(t)).toContain(startOverUnpushed());
+      expect(textIn(t)).toContain(deleteAccountFailed());
     });
 
     /**

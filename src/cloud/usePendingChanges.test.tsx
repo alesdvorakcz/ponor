@@ -10,7 +10,6 @@ import { saveOwnChanges } from '../db/placeVersions';
 import type { DiveSite } from '../domain/types';
 import { createDive, softDeleteDive } from '../db/dives';
 import { queueSuggestion } from '../db/suggestionQueue';
-import { recordStartOverOwed } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { SYNCED_TABLES } from './sync';
 import { PENDING_TABLES, usePendingChanges } from './usePendingChanges';
@@ -84,12 +83,6 @@ describe('the count', () => {
 
     await createDive(mockDb, { date: '2026-08-16' });
     expect(await count()).toBe(2);
-  });
-
-  /** #194: a start over the server has not run is owed too, on a phone that holds nothing else. */
-  it('counts a start over waiting for the server', async () => {
-    await recordStartOverOwed(mockDb, 'user-a');
-    expect(await count()).toBe(1);
   });
 
   it('is zero on a device that has written nothing', async () => {

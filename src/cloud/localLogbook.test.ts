@@ -12,7 +12,7 @@ import {
   pendingDiveSites,
   type PulledSite,
 } from '../db/catalogue';
-import type { PushableTable, PushPage } from '../db/dirty';
+import { onLocalWrite, type PushableTable, type PushPage } from '../db/dirty';
 import { createCertification, listCertifications } from '../db/certifications';
 import { createDive, listDives, softDeleteDive } from '../db/dives';
 import { createGearItem, listGearItems } from '../db/gearItems';
@@ -27,14 +27,7 @@ import {
   placeVersions,
   settings,
 } from '../db/schema';
-import {
-  forgetPull,
-  getLastPulledAt,
-  getLogbookOwner,
-  recordLogbookOwner,
-  recordPull,
-  recordStartOverOwed,
-} from '../db/syncState';
+import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
 import { queuedReports, queueReport } from '../db/reportQueue';
 import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
@@ -53,7 +46,7 @@ import {
 } from '../db/settings';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeRequest, fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
-import { accountChanged, deleteAccount, deleteAccountFailed, startOver, startOverUnpushed } from './auth';
+import { accountChanged, deleteAccount, deleteAccountFailed, startOver } from './auth';
 import { createLocalLogbook, localLogbook, type LocalLogbook } from './localLogbook';
 import { countUnsyncedRows, fromWireRow, pullChanges, pushPendingRows, syncNow } from './sync';
 
@@ -324,7 +317,7 @@ describe('the diver’s own versions of places (#55)', () => {
     await pushPendingRows(db, client);
     expect(server.row('place_versions', site.id)?.deleted_at).toBeNull();
 
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: true });
+    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toBe('done');
 
     expect(server.row('place_versions', site.id)?.deleted_at).not.toBeNull();
     expect(server.row('place_versions', site.id)?.fields).toEqual({ name: 'Kotelna 2' });
@@ -696,51 +689,49 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
 });
 
 describe('startOver — §7.4’s "wipes this device AND the account’s data"', () => {
+  const diver = () => ({ id: server.uid, email: server.email });
+
+  /** Every call fails the way a fetch with no network does. */
+  const offline = () =>
+    ({
+      ...client,
+      rpc: () => fakeRequest(async () => ({ data: null, error: { message: 'fetch failed' } })),
+    }) as unknown as ProtocolClient;
+
+  const PERSONAL = ['dives', 'certifications', 'gear_items', 'place_versions', 'dive_samples'] as const;
+  const live = (table: (typeof PERSONAL)[number]) => server.rows(table).filter((row) => row.deleted_at === null);
+
+  async function onDevice(): Promise<number> {
+    let rows = 0;
+    for (const table of SYNCED) rows += (await db.select().from(table)).length;
+    return rows;
+  }
+
   /**
-   * **The assertion this whole describe exists for, and the one an empty logbook could never
-   * make**: the account's copy of the dive comes back carrying a `deleted_at`.
-   *
-   * §7.4 decides the mechanism and states the failure it is avoiding — "a hard delete on the
-   * server leaves a second device holding rows it believes are unsynced, and its next push puts
-   * the whole logbook back. A tombstone is the only form of deletion §7 can carry to a device
-   * that was not there." So what has to be true is not "the phone is empty", which a local
-   * delete achieves on its own; it is that **the deletion reached the server as a row**.
-   *
-   * Read off the fake server rather than off the local database, deliberately. Everything local
-   * is erased by the last step, so a local assertion here can only ever say the erase ran.
+   * §7.4: "a tombstone is the only form of deletion §7 can carry to a device that was not there when it
+   * happened". So the account's copy of each row comes back carrying a `deleted_at`. Read off the fake
+   * server: everything local is erased by the last step, so a local assertion could only say that it ran.
    */
-  it('sends a tombstone for every personal row before it erases anything', async () => {
+  it('leaves a tombstone in the account for every personal row, and nothing on the device', async () => {
     await aSyncedLogbook();
 
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: true });
+    expect(await wired(seam()).startOver(diver())).toBe('done');
 
-    for (const table of ['dives', 'certifications', 'gear_items'] as const) {
-      const rows = server.rows(table);
-      expect(`${table}: ${String(rows.length)}`).toBe(`${table}: 1`);
-      expect(`${table}: ${String(rows[0]?.deleted_at)}`).not.toBe(`${table}: null`);
+    for (const table of ['dives', 'certifications', 'gear_items', 'place_versions'] as const) {
+      expect(`${table}: ${String(server.rows(table).length)}`).toBe(`${table}: 1`);
+      expect(`${table}: ${String(live(table).length)}`).toBe(`${table}: 0`);
     }
-    // …and the device is empty afterwards, tombstones included: the hard delete is the last
-    // step and it runs over the rows the push has just had acknowledged.
-    for (const table of SYNCED) {
-      expect(`${getTableName(table)}: ${String((await db.select().from(table)).length)}`).toBe(
-        `${getTableName(table)}: 0`,
-      );
-    }
+    expect(await onDevice()).toBe(0);
   });
 
   /**
-   * **§7.4 and §5: "community rows are not included."** A site or centre the diver contributed
-   * belongs to everyone who has dived it, and other divers' dives point at it — `delete_account`
-   * severs authorship for the same reason, and start over does the same by leaving the row alone.
-   *
-   * Asserted on the server's copy, which is the only place the distinction survives: the local
-   * catalogue is erased either way, so a device-side check would pass over a start over that had
-   * tombstoned the whole community catalogue and pushed it.
+   * **§7.4 and §5: "community rows are not included."** Other divers' dives point at a place this diver
+   * added. Asserted on the server, since the local catalogue is erased either way.
    */
   it('leaves the sites and centres this diver contributed standing on the server', async () => {
     await aSyncedLogbook();
 
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: true });
+    expect(await wired(seam()).startOver(diver())).toBe('done');
 
     for (const table of ['dive_sites', 'dive_centers'] as const) {
       const rows = server.rows(table);
@@ -749,123 +740,144 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     }
   });
 
-  /**
-   * **The wipe cannot come first, stated as the failure it produces.** A start over that erased
-   * locally before the tombstones had gone up would destroy the very rows that carry the
-   * deletion — so the account would keep a full logbook and the next pull would hand it back.
-   *
-   * The test is what the *account* holds afterwards, because that is where the two orders
-   * differ: both leave this device empty.
-   */
-  it('leaves nothing live in the account, which is what an erase-first order would have', async () => {
-    const { dive } = await aSyncedLogbook();
-    // A second device's view of the same account: everything the server would deliver to a
-    // phone that was not here when this happened.
-    expect(server.row('dives', dive.id)?.deleted_at).toBeNull();
+  // #194: the first download has not finished, so the account holds more than this device.
+  it('deletes the dives in the account that this device has not downloaded', async () => {
+    server.seed('dives', { id: 'not-down-yet-1', date: '2026-08-01' });
+    server.seed('dives', { id: 'not-down-yet-2', date: '2026-08-02' });
 
-    await wired(seam()).startOver({ id: server.uid, email: server.email });
+    expect(await wired(seam()).startOver(diver())).toBe('done');
 
-    expect(server.row('dives', dive.id)?.deleted_at).not.toBeNull();
+    expect(live('dives')).toEqual([]);
+    await syncNow(db, client);
+    expect(await listDives(db)).toEqual([]);
+  });
+
+  it('deletes a dive another device sent after this one last synced (#194)', async () => {
+    await aSyncedLogbook();
+    server.seed('dives', { id: 'from-the-other-phone', date: '2026-08-20' });
+
+    expect(await wired(seam()).startOver(diver())).toBe('done');
+
+    for (const table of PERSONAL) expect(`${table}: ${String(live(table).length)}`).toBe(`${table}: 0`);
+  });
+
+  /** The erase is a hard delete, so a site made on the boat goes up first: it is the community's. */
+  it('sends what the account has not received before it deletes anything', async () => {
+    await createDive(db, { date: '2026-08-16' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
+
+    expect(await wired(seam()).startOver(diver())).toBe('done');
+
+    expect(server.calls.map((call) => call.rpc)).toEqual(['push_changes', 'start_over']);
+    expect(server.rows('dive_sites').map((row) => row.deleted_at)).toEqual([null]);
+    expect(live('dives')).toEqual([]);
   });
 
   /**
-   * **The gate, in the case it exists for**, and it is the same gate sign-out takes: a diver
-   * whose tombstones cannot be sent. What is refused is the *hard delete* — and what stands is
-   * the deletion itself, written, flagged, and hidden from every read.
-   *
-   * That is not a half-finished erase, it is §7.2's own rule ("a tombstone is applied, not
-   * deleted — deleting it would throw away the fact of the deletion") applied to the one case
-   * where the fact has nowhere to go yet.
+   * **All of it or none of it** (the owner's call, #194). With no signal nothing changes, here or there,
+   * and nothing is left waiting: the next sync deletes nothing.
    */
-  it('refuses the erase when the tombstones could not be sent, and keeps them', async () => {
+  it('deletes nothing with no signal, and leaves nothing to be deleted later', async () => {
     const { dive } = await aSyncedLogbook();
+    const before = await onDevice();
+
+    expect(await wired(seam({ client: offline() })).startOver(diver())).toBe('notReached');
+
+    expect(await onDevice()).toBe(before);
+    expect((await listDives(db)).map((row) => row.id)).toEqual([dive.id]);
+    expect(await countUnsyncedRows(db)).toBe(0);
+    await syncNow(db, client);
+    expect((await listDives(db)).map((row) => row.id)).toEqual([dive.id]);
+    expect(live('dives')).toHaveLength(1);
+  });
+
+  it('does not ask the account to start over while something here is unsent', async () => {
+    const { dive } = await aSyncedLogbook();
+    const unsent = await createDiveSite(db, { name: 'From the boat' }, 'pending');
+    const before = server.calls.length;
     server.refusal = { message: 'fetch failed' };
 
-    // Four tombstones, and the server's half of the act (#194), which was the call refused.
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 5 });
+    expect(await wired(seam()).startOver(diver())).toBe('notReached');
 
-    // The rows are still here — so the deletion can still be delivered.
-    expect((await db.select().from(dives)).length).toBe(1);
-    // …tombstoned, so the diver sees what they asked for…
-    expect(await listDives(db)).toEqual([]);
-    expect(await listCertifications(db)).toEqual([]);
-    expect(await listGearItems(db)).toEqual([]);
-    // …and flagged, so the next cycle finishes the job.
-    expect(await flags(dives)).toEqual([true]);
-    expect(await flags(gearItems)).toEqual([true]);
-    expect(await flags(placeVersions)).toEqual([true]);
-    expect(await countUnsyncedRows(db)).toBe(5);
-    // The account still holds the dive, live: nothing was delivered.
-    expect(server.row('dives', dive.id)?.deleted_at).toBeNull();
-    // And the community rows were never tombstoned in the first place.
-    expect((await listDiveSites(db)).length).toBe(1);
-    expect((await listDiveCenters(db)).length).toBe(1);
+    expect(server.calls.slice(before).map((call) => call.rpc)).toEqual(['push_changes']);
+    expect((await listDives(db)).map((row) => row.id)).toEqual([dive.id]);
+    expect((await listDiveSites(db)).map((row) => row.id)).toContain(unsent.id);
+    expect(live('dives')).toHaveLength(1);
   });
 
   /**
-   * **The refusal is a check, not a promise** — `wipe`'s own case, repeated here because it is
-   * the one that catches a gate wired to the pusher's own report. This push *succeeds*: no
-   * error, no throw, and it stores nothing, which is what a server silently dropping a row looks
-   * like from here. A start over gated on "did the push say it worked" erases the logbook off
-   * this phone while the account keeps every dive.
+   * **The gate is a check, not a promise**, `wipe`'s own case: this push says it worked and stores
+   * nothing. Gated on the answer, the erase would take a row that exists nowhere else.
    */
   it('refuses even when the push said it worked, because it counts the rows and not the answer', async () => {
     await createDive(db, { date: '2026-08-16' });
-    let asked = 0;
+    const asked: string[] = [];
     const forgetful = {
       ...client,
-      rpc: () =>
+      rpc: (name: string) =>
         fakeRequest(async () => {
-          asked += 1;
+          asked.push(name);
           return { data: { server_time: server.now(), changes: {} }, error: null };
         }),
     } as unknown as ProtocolClient;
 
-    expect(await wired(seam({ client: forgetful })).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 1 });
-    // `start_over` (#194), then the push that stored nothing.
-    expect(asked).toBe(2);
-    expect((await db.select().from(dives)).length).toBe(1);
+    expect(await wired(seam({ client: forgetful })).startOver(diver())).toBe('notReached');
+    expect(asked).toEqual(['push_changes']);
+    expect(await listDives(db)).toHaveLength(1);
   });
 
-  /** A build with no backend cannot deliver a tombstone to anybody, so the erase is refused for
-   * the same reason and by the same count. */
   it('refuses on a build with no backend at all', async () => {
     await createDive(db, { date: '2026-08-16' });
 
-    // The dive, and the server's half of the act (#194).
-    expect(await wired(seam({ client: null })).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 2 });
-    expect((await db.select().from(dives)).length).toBe(1);
+    expect(await wired(seam({ client: null })).startOver(diver())).toBe('notReached');
+    expect(await listDives(db)).toHaveLength(1);
   });
 
-  /**
-   * **A site the diver created on the boat blocks a start over**, exactly as it blocks a
-   * sign-out, and for the same reason: the erase is a hard delete and that row exists nowhere
-   * else. The exclusion above is about **tombstoning** a community row, never about erasing one
-   * the server has not seen.
-   */
-  it('refuses over an unsent community row, which it never tombstoned', async () => {
-    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
-    server.refusal = { message: 'fetch failed' };
+  // A save does not wait for the engine's lock, and the server can take seconds to answer.
+  it('does not erase a dive saved while the server was starting over', async () => {
+    await aSyncedLogbook();
+    let saved = '';
+    const slow = {
+      ...client,
+      rpc: (name: string, args?: Record<string, unknown>) =>
+        fakeRequest(async (authorization) => {
+          const answer = await server.callAs(authorization ?? '', name, args);
+          if (name === 'start_over') saved = (await createDive(db, { date: '2026-08-21' })).id;
+          return answer;
+        }),
+    } as unknown as ProtocolClient;
 
-    // The site, and the server's half of the act (#194), which was the call refused.
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 2 });
+    expect(await wired(seam({ client: slow })).startOver(diver())).toBe('done');
+    await syncNow(db, client);
 
-    // Still there, and still LIVE: the refusal is about sending it, not about deleting it.
-    expect((await listDiveSites(db)).length).toBe(1);
+    expect((await listDives(db)).map((row) => row.id)).toEqual([saved]);
+    expect(live('dives').map((row) => row.id)).toEqual([saved]);
   });
 
-  /**
-   * **The tombstones are inside the lock, not merely the push and the erase.** Held elsewhere,
-   * nothing happens at all — and "nothing" has to include the tombstones, because a cycle
-   * landing between them and the push would push them itself and clear their flags against a
-   * clock this call is about to compare, leaving the gate reading zero for work it never saw.
-   */
-  it('does nothing at all — not even the tombstones — while the lock is held elsewhere', async () => {
+  /** The lock drops a save's timer and the retry ladder (`runExclusive`), and an emptied device has no
+   * places until it downloads them again. So a sync is asked for however the act ended. */
+  it.each([
+    ['it is done', () => client],
+    ['it was refused', offline],
+  ])('asks for a sync afterwards when %s', async (_, backend) => {
+    await aSyncedLogbook();
+    let asked = 0;
+    const forget = onLocalWrite(() => {
+      asked += 1;
+    });
+
+    await wired(seam({ client: backend() })).startOver(diver());
+    forget();
+
+    expect(asked).toBe(1);
+  });
+
+  it('does nothing at all while the lock is held elsewhere', async () => {
     await createDive(db, { date: '2026-08-16' });
 
     let settled = false;
     void wired(seam({ hold: true }))
-      .startOver({ id: server.uid, email: server.email })
+      .startOver(diver())
       .then(() => {
         settled = true;
       });
@@ -873,158 +885,21 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
 
     expect(settled).toBe(false);
     expect(server.calls).toEqual([]);
-    expect((await listDives(db)).length).toBe(1);
-    expect((await db.select({ deletedAt: dives.deletedAt }).from(dives))[0]?.deletedAt).toBeNull();
+    expect(await listDives(db)).toHaveLength(1);
   });
 
   it('takes the sync engine’s lock, once, around the whole of itself', async () => {
     await createDive(db, { date: '2026-08-16' });
 
     expect(lockedRuns).toBe(0);
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: true });
+    expect(await wired(seam()).startOver(diver())).toBe('done');
     expect(lockedRuns).toBe(1);
   });
 
-  /**
-   * **Written down as the weak test it is.** A start over on an empty device says `done` and
-   * proves nothing whatever about tombstones reaching a server — there were none to send. It is
-   * here because the state is real (a diver who starts over twice) and must not throw, and it is
-   * labelled so nobody reads it as evidence for the case above it.
-   */
-  it('is happy to start over on a device with nothing on it, which proves nothing else', async () => {
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: true });
+  /** A diver who starts over twice: real, and it must not throw. */
+  it('is happy to start over on a device and an account with nothing in them', async () => {
+    expect(await wired(seam()).startOver(diver())).toBe('done');
     expect(server.rows('dives')).toEqual([]);
-  });
-});
-
-/**
- * **#194: what the account holds and this device does not.** A first download that has not finished,
- * or a dive another device sent since this one last synced. The device can tombstone only the rows it
- * has, so the server's `start_over` tombstones the rest — every personal row of the account, there.
- */
-describe('start over and the dives this device has not downloaded (#194)', () => {
-  const diver = () => ({ id: server.uid, email: server.email });
-
-  /** No signal: every call fails the way a fetch with no network does. */
-  const offline = () =>
-    ({
-      ...client,
-      rpc: () => fakeRequest(async () => ({ data: null, error: { message: 'fetch failed' } })),
-    }) as unknown as ProtocolClient;
-
-  const live = (table: 'dives' | 'certifications' | 'gear_items' | 'place_versions' | 'dive_samples') =>
-    server.rows(table).filter((row) => row.deleted_at === null);
-
-  it('deletes the dives in the account that the first download has not brought yet', async () => {
-    server.seed('dives', { id: 'not-down-yet-1', date: '2026-08-01' });
-    server.seed('dives', { id: 'not-down-yet-2', date: '2026-08-02' });
-
-    expect(await wired(seam()).startOver(diver())).toEqual({ done: true });
-
-    expect(live('dives')).toEqual([]);
-    // The next sync starts from nothing, and brings nothing live back.
-    await syncNow(db, client);
-    expect(await listDives(db)).toEqual([]);
-  });
-
-  it('deletes a dive another device sent after this one last synced', async () => {
-    await aSyncedLogbook();
-    server.seed('dives', { id: 'from-the-other-phone', date: '2026-08-20' });
-
-    expect(await wired(seam()).startOver(diver())).toEqual({ done: true });
-
-    expect(live('dives')).toEqual([]);
-    expect(live('certifications')).toEqual([]);
-    expect(live('gear_items')).toEqual([]);
-    expect(live('place_versions')).toEqual([]);
-  });
-
-  it('with no signal, empties the device and does not say the account is empty', async () => {
-    server.seed('dives', { id: 'not-down-yet', date: '2026-08-01' });
-
-    // Nothing is on the device, so nothing but the deletion itself is owed.
-    expect(await wired(seam({ client: offline() })).startOver(diver())).toEqual({ done: false, pending: 1 });
-    expect(await countUnsyncedRows(db)).toBe(1);
-    expect(live('dives')).toHaveLength(1);
-  });
-
-  it('owes the deletion to the next sync, which deletes what the device never had', async () => {
-    await aSyncedLogbook();
-    server.seed('dives', { id: 'from-the-other-phone', date: '2026-08-20' });
-    await wired(seam({ client: offline() })).startOver(diver());
-    expect(await listDives(db)).toEqual([]);
-
-    await syncNow(db, client);
-
-    expect(live('dives')).toEqual([]);
-    expect(await countUnsyncedRows(db)).toBe(0);
-    expect(await listDives(db)).toEqual([]);
-  });
-
-  // The deletion goes up before the push, so a dive logged after the press is not in what it deletes.
-  it('keeps a dive logged on this device after a start over that waited for signal', async () => {
-    await aSyncedLogbook();
-    await wired(seam({ client: offline() })).startOver(diver());
-    const after = await createDive(db, { date: '2026-08-21', notes: 'logged after starting over' });
-    const before = server.calls.length;
-
-    await syncNow(db, client);
-
-    expect(server.calls.slice(before, before + 2).map((call) => call.rpc)).toEqual(['start_over', 'push_changes']);
-    expect(live('dives').map((row) => row.id)).toEqual([after.id]);
-    expect((await listDives(db)).map((dive) => dive.id)).toEqual([after.id]);
-  });
-
-  it('sends nothing else while the deletion it owes is refused', async () => {
-    await wired(seam({ client: offline() })).startOver(diver());
-    await createDive(db, { date: '2026-08-21' });
-    const before = server.calls.length;
-    server.refusal = { message: 'fetch failed' };
-
-    await expect(syncNow(db, client)).rejects.toThrow('start_over');
-
-    expect(server.calls.slice(before).map((call) => call.rpc)).toEqual(['start_over']);
-    expect(server.rows('dives')).toEqual([]);
-    expect(await countUnsyncedRows(db)).toBe(2);
-  });
-
-  it('is sent once: a second cycle does not delete again', async () => {
-    await wired(seam({ client: offline() })).startOver(diver());
-    await syncNow(db, client);
-    const later = await createDive(db, { date: '2026-08-22' });
-
-    await syncNow(db, client);
-
-    expect(server.calls.filter((call) => call.rpc === 'start_over')).toHaveLength(1);
-    expect(live('dives').map((row) => row.id)).toEqual([later.id]);
-  });
-
-  it('is sent before a sign-out erases the device', async () => {
-    server.seed('dives', { id: 'not-down-yet', date: '2026-08-01' });
-    await wired(seam({ client: offline() })).startOver(diver());
-
-    expect(await wired(seam()).wipe()).toEqual({ done: true });
-
-    expect(live('dives')).toEqual([]);
-  });
-
-  it('is sent only while the logbook is still the account’s that started over', async () => {
-    await recordStartOverOwed(db, '33333333-3333-7333-8333-333333333333');
-    await recordLogbookOwner(db, diver());
-
-    await syncNow(db, client);
-
-    expect(server.calls.map((call) => call.rpc)).not.toContain('start_over');
-  });
-
-  it('goes with an erase, so the next account is never sent it', async () => {
-    await wired(seam({ client: offline() })).startOver(diver());
-
-    await wired(seam()).erase();
-
-    expect(await countUnsyncedRows(db)).toBe(0);
-    await syncNow(db, client);
-    expect(server.calls.map((call) => call.rpc)).not.toContain('start_over');
   });
 });
 
@@ -1246,34 +1121,32 @@ describe('an answer that comes after somebody else has signed in (#189)', () => 
     expect(server.calls.slice(before)).toEqual([]);
   });
 
-  // A diver at sea gets the same: the deletion is written down here, and goes up for that account.
-  it('still starts its own logbook over on the device, and sends nothing for the one signed in', async () => {
-    await aSyncedLogbook();
+  it('deletes nothing of its own account’s either, and says the account has changed', async () => {
+    const { dive } = await aSyncedLogbook();
     await recordLogbookOwner(db, JANA);
     const before = server.calls.length;
     petrSignsIn();
 
-    await expect(startOver(seam(), JANA)).resolves.toEqual({ ok: false, message: startOverUnpushed() });
+    await expect(startOver(seam(), JANA)).resolves.toEqual({ ok: false, message: accountChanged() });
 
-    expect(await listDives(db)).toEqual([]);
+    expect((await listDives(db)).map((row) => row.id)).toEqual([dive.id]);
     expect(server.calls.slice(before)).toEqual([]);
   });
 
   // Her sign-in's claim failed, or she has started over once and no cycle has run since: the phone names
-  // no owner, and the account in the dialog is the only one that says whose the deletions are.
+  // no owner, and what the push sends before the deletion must never go up as somebody else's.
   it('keeps a logbook nobody has claimed for the account that was asked', async () => {
-    await createDive(db, { date: '2026-08-19', notes: 'never sent' });
+    const dive = await createDive(db, { date: '2026-08-19', notes: 'never sent' });
     await createDiveSite(db, { name: 'Janas reef' }, 'pending');
     expect(await getLogbookOwner(db)).toBeNull();
     petrSignsIn();
 
-    await expect(startOver(seam(), JANA)).resolves.toEqual({ ok: false, message: startOverUnpushed() });
+    await expect(startOver(seam(), JANA)).resolves.toEqual({ ok: false, message: accountChanged() });
 
-    expect(await listDives(db)).toEqual([]);
+    expect((await listDives(db)).map((row) => row.id)).toEqual([dive.id]);
     expect(server.calls).toEqual([]);
     // And they stay hers when his sign-in, or a cycle, compares him with the phone (#115).
-    // The dive, the site, and the deletion her account still owes (#194).
-    expect(await wired(seam()).claim(PETR)).toEqual({ kind: 'refused', previous: JANA, pending: 3 });
+    expect(await wired(seam()).claim(PETR)).toEqual({ kind: 'refused', previous: JANA, pending: 2 });
   });
 });
 

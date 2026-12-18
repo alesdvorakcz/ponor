@@ -7,7 +7,7 @@ import { forgetNewPassword, oweNewPassword } from '../platform/newPasswordOwed';
 import { accountClient } from './accountClient';
 import { confirmationRedirect } from './authRedirect';
 import { sessionAccount, type SessionAccount } from './claim';
-import { type LocalLogbook, type WipeOutcome } from './localLogbook';
+import { type LocalLogbook, type StartOverResult, type WipeOutcome } from './localLogbook';
 import { askedByOldReset, keepVerifier } from './linkVerifier';
 import { mailLimitReached, type LimitedMail } from './mailLimit';
 import { askedWithinTheMinute, forgetReset, keepReset, noteAsked, rememberReset, resetAskedFor } from './resetAsked';
@@ -372,10 +372,9 @@ export function signOutFailed(): string {
 /*
  * ── §7.4's other two destructive acts (M3j) ───────────────────────────────────────────────
  *
- * Four sentences, and none of them is a reworded copy of a sign-out one, because each names a
- * state sign-out cannot be in. The temptation was `unpushedChanges` for all three refusals; it
- * says "nothing was cleared, and you're still signed in", which is true of sign-out and false
- * of a start over that has already written its tombstones.
+ * None of these sentences is a reworded copy of a sign-out one, because each names a state sign-out
+ * cannot be in. Both acts need the account to answer before anything is deleted, so when it does not
+ * they share `deleteAccountFailed` (#194).
  */
 
 /** The build cannot erase the local logbook, so a start over would delete the account's copy
@@ -384,27 +383,7 @@ export function signOutFailed(): string {
 export function startOverUnavailable(): string {
   return t('auth.startOverUnavailable');
 }
-/**
- * **The tombstones are written and the account has not received them yet.**
- *
- * The one refusal in this app that reports a *partial* act, and it is partial by design
- * (`localLogbook.ts`'s `startOver`): what stopped is the hard delete, and what stands is the
- * deletion itself, flagged and waiting for a push to get through. So this says what is true on
- * this device, what is not true yet in the account, and what will finish it — rather than
- * `unpushedChanges`' "nothing was cleared", which would be a plain lie about a logbook the diver
- * can already see is empty.
- *
- * **What finishes it is a sync that gets through, and nothing the diver must do first** (#74, in
- * the owner's approved words). It said *connect, and it goes up on the next sync*. *Connect* named
- * one of three reasons the push can fall short (offline, a server that is down, a refused row) as
- * the only one. *The next sync* was a promise a row the server keeps refusing would break, since
- * the engine retries a refused push forever (`syncEngine.ts`), so it now says *once a sync gets
- * through*, which is true in every case.
- */
-export function startOverUnpushed(): string {
-  return t('auth.startOverUnpushed');
-}
-/** The erase itself rejected, after the tombstones went up. The account is empty and this
+/** The erase itself rejected, after the server had started over. The account is empty and this
  * device is not; a diver told nothing here would be looking at dives that no longer exist
  * anywhere else. */
 export function startOverFailed(): string {
@@ -1049,7 +1028,7 @@ export async function endSession(
  * | Delete account | wipes both and the account with them |
  *
  * **Every step of it is `localLogbook.startOver`'s**, and that is where the ordering argument
- * lives — tombstone, push, confirm nothing is still owed, erase. This function is the session's
+ * lives — push, confirm nothing is still owed, delete in the account, erase. This function is the session's
  * side of the same act, and the session's side is *nothing*: no sign-out, no token, no call.
  * That is the whole distinction between this and the two acts either side of it, and it is why
  * this takes no client. **`account` is the one the diver was asked about**, as for
@@ -1065,17 +1044,16 @@ export async function endSession(
 export async function startOver(logbook: LocalLogbook, account: SessionAccount): Promise<StartOverOutcome> {
   if (!logbook.wired) return { ok: false, message: startOverUnavailable() };
 
-  let outcome: WipeOutcome | 'anotherAccount';
+  let outcome: StartOverResult;
   try {
     outcome = await logbook.startOver(account);
   } catch {
     return { ok: false, message: startOverFailed() };
   }
   if (outcome === 'anotherAccount') return { ok: false, message: accountChanged() };
-  // Told apart by the value rather than by a thrown class, for `endSession`'s stated reason:
-  // a refusal is the correct answer for a diver at sea and reads differently from an erase
-  // that was attempted and could not be done.
-  if (!outcome.done) return { ok: false, message: startOverUnpushed() };
+  // `deleteAccount`'s sentence, because it is the same fact: the account did not answer, so nothing at
+  // all was deleted (#194).
+  if (outcome === 'notReached') return { ok: false, message: deleteAccountFailed() };
 
   return { ok: true };
 }

@@ -1380,31 +1380,28 @@ end;
 $$;
 
 
--- ─── start_over — the server's half of §7.4's start over (#194) ──────────────────────────
+-- ─── start_over — §7.4's start over, in the account (#194) ────────────────────────────────
 --
--- *Start over* deletes a diver's logbook, here and in the account, and the account survives. The
--- device tombstones every personal row it holds and pushes them (§7.4: tombstones, never a
--- server-side purge, because a tombstone is the only deletion §7 can carry to a device that was not
--- there). That reaches only what the device holds. A first download that has not finished, or a dive
--- another device sent since this one last synced, is in the account and not on the device: it stayed
--- live, and the next sync brought it back to a device whose diver had just read that the account
--- was empty (#194).
+-- *Start over* deletes a diver's logbook, here and in the account, and the account survives. This is
+-- the account's part: every live personal row of the caller's becomes a tombstone, in one statement per
+-- table. Tombstones and never a purge (§7.4), because a tombstone is the only deletion §7 can carry to
+-- a device that was not there; every other device hears of it on its next pull.
 --
--- So the account's own rows are tombstoned here, all of them, in one statement per table: the five
--- personal tables, exactly the ones the device sweeps (`tombstoneAll`, src/cloud/sync.ts;
--- syncRpcParity.test.ts holds the two lists together). Still tombstones, so every other device hears
--- of the deletion on its next pull, as §7.4 requires. Not the community's places, which belong to
--- everyone who has dived them, and not `profiles`, which §7 does not carry.
+-- Until #194 the device wrote the tombstones and pushed them, so a dive it had not downloaded, or that
+-- another device had sent since, stayed live and came back with the next sync.
 --
--- `deleted_at` and `updated_at` are both the transaction clock, as push_changes stamps them (rule 3).
--- Content is kept, as the device's sweep keeps it. `deleted_at is null` leaves a row deleted before as
--- it is: restamping it would send every old tombstone to every device again, and move the moment it
--- was deleted. That is not rule 4's filter: nothing here is read to be sent.
+-- The tables are the ones with a `user_id` that push_changes takes; syncRpcParity.test.ts holds the
+-- list to file 2's, so a personal table added later cannot be left out. Not the community's places,
+-- which belong to everyone who has dived them, and not `profiles`, which a device does not push.
 --
--- The device calls it before it pushes anything, and a start over made with no signal calls it with
--- the first sync that gets through (src/cloud/sync.ts, `sendOwedStartOver`). So a dive logged on the
--- device after the start over goes up after this, and stays. A dive another device sent in between is
--- in the account when this runs, and goes with the rest (DESIGN.md §7.4).
+-- `deleted_at` and `updated_at` are both the transaction clock, as push_changes stamps them (rule 3),
+-- and the content is kept. `deleted_at is null` leaves a row deleted before as it is: restamping it
+-- would send every old tombstone to every device again, and move the moment it was deleted. That is not
+-- rule 4's filter: nothing here is read to be sent.
+--
+-- The device calls it with the diver waiting, after its own push, and erases itself only once this has
+-- answered (src/cloud/localLogbook.ts). It is never kept for a later sync: it deletes whatever the
+-- account holds when it runs, and by then that could be months of another device's dives.
 --
 -- No argument, like `delete_account`: there is nothing through which another account could be named.
 -- SECURITY INVOKER like the rest of this file, so file 3's UPDATE policies apply on top of the `where`.

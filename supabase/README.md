@@ -73,7 +73,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 1 | `migrations/20260902090000_extensions.sql` | `postgis`, `pg_trgm` and `unaccent`, all into the `extensions` schema (§5) |
 | 2 | `migrations/20260902090100_schema.sql` | The eight tables of §6 (#91's `dive_regions` among them), plus the `updated_at` and GiST indexes §5 and §7 need |
 | 3 | `migrations/20260902090200_rls.sql` | Row-Level Security on every table, and every policy |
-| 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol — and `pull_catalogue`, a guest's catalogue download (#28); both pulls answer in pages when asked (#76); `start_over`, the server's half of a start over (#194) |
+| 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol — and `pull_catalogue`, a guest's catalogue download (#28); both pulls answer in pages when asked (#76); `start_over`, a start over's deletion in the account (#194) |
 | 5 | `migrations/20260902090400_site_edits.sql` | The suggestions §5 requires and §6 never listed — `site_edits`, and `center_edits` for a centre (#54) — and their policies |
 | 6 | `migrations/20260902090500_catalogue_rpcs.sql` | `name_fold`, the four helpers that fold a site's other names (#31), `search_sites`, `search_centers`, `similar_sites`, `suggestible_fields`, `suggest_site_edit`, `suggest_center_edit`, `delete_account`, and the three trigram indexes |
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
@@ -1968,9 +1968,9 @@ No row means the `alter` did not run: paste the block again, whole.
 
 ### Applying #194 to a project that already has files 1–14
 
-\#194 gives *Start over* a half on the server. The phone tombstones the rows it holds and pushes them, so
-a dive the account held and the phone had not downloaded stayed live, and the next sync brought it back
-to a phone that had just said the account was empty. File 4's `start_over()` tombstones every personal
+\#194 has the server delete the account's logbook in a *Start over*. The phone used to tombstone the rows
+it held and push them, so a dive the account held and the phone had not downloaded stayed live, and the
+next sync brought it back to a phone that had just said the account was empty. File 4's `start_over()` tombstones every personal
 row of the caller's — dives, profiles, cards, gear and their own versions of places — stamped with the
 server's clock, and leaves the places they added standing. It adds a function and changes no table, so
 the paste is file 4 alone:
@@ -1981,10 +1981,9 @@ begin;
 commit;
 ```
 
-**Paste it before the merge.** ponor.app goes out from `main` at the merge, and a build with #194 calls
-`start_over` before anything else a sync sends while a start over is waiting. Until the paste that call
-fails, so the start over never finishes and that phone's syncs stop there. A build from before #194 never
-calls it and keeps syncing after the paste.
+**Paste it before the merge.** ponor.app goes out from `main` at the merge, and a build with #194 starts
+over through `start_over` alone. Until the paste that call fails, so *Start over* deletes nothing and says
+the account could not be reached. Syncing does not need it, and a build from before #194 never calls it.
 
 `create or replace`, `revoke` and `grant` can all be pasted again: a second paste changes nothing.
 

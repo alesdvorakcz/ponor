@@ -11,8 +11,6 @@ import {
   flagAllRows,
   pendingPage,
   stampLocalWrite,
-  tombstoneAllRows,
-  type LocalWriteStamp,
   type PushPage,
   type PushedRow,
 } from './dirty';
@@ -252,16 +250,6 @@ export async function applyPulledGearItems(db: Db, rows: readonly PulledGearItem
  * (db/dives.ts) carries the reasoning. */
 export async function adoptGearItems(db: Db): Promise<void> {
   await flagAllRows(db, gearItems);
-}
-
-/**
- * §7.4's **start over**, for the gear list — `tombstoneAllRows` (db/dirty.ts) is the rule,
- * including why the act's moment is handed in. The items are the diver's own and they sync, so a
- * start over that left them would leave a gear list standing in an account just emptied of the
- * dives it was for.
- */
-export async function tombstoneAllGearItems(db: Db, stamp: LocalWriteStamp): Promise<string[]> {
-  return tombstoneAllRows(db, gearItems, stamp);
 }
 
 /**

@@ -1,4 +1,4 @@
--- Server-side tests for #194: `start_over`, the server's half of a start over. It tombstones every
+-- Server-side tests for #194: `start_over`, a start over's deletion in the account. It tombstones every
 -- personal row of the caller's, the ones a device never downloaded included. One `\echo case: <name>`
 -- line before each block.
 -- Run: supabase/tests/run.sh fresh supabase/tests/start_over.sql

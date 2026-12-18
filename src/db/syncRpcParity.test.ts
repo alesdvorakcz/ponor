@@ -26,7 +26,6 @@ import {
   type ParsedRead,
   type ParsedUpsert,
 } from '../testing/migrationSql';
-import { SYNCED_TABLES, wireTableName } from '../cloud/sync';
 import { SERVER_TABLES } from '../testing/fakeSyncServer';
 
 /**
@@ -1724,12 +1723,11 @@ describe('a signed-in diver writes only the columns the push writes (#93)', () =
 });
 
 /**
- * **`start_over` — the server's half of §7.4's start over (#194).** The device tombstones what it holds
- * (`tombstonePersonalRows`); this tombstones what the account holds, which includes what the device
- * never downloaded. The two must be the same tables, or a start over leaves a kind of row standing on
- * one side of it.
+ * **`start_over` — §7.4's start over, in the account (#194).** It names its tables one by one, so a
+ * personal table added later could be left out and quietly survive a start over. File 2 says which
+ * tables are somebody's: the ones with a `user_id`. The community's have a `created_by`.
  */
-describe('start_over — the server tombstones what the device never had (#194)', () => {
+describe('start_over — the account’s logbook, tombstoned (#194)', () => {
   const startOver = fn('public.start_over');
   const body = startOver.body.toLowerCase();
   const updates = [...body.matchAll(/update public\.([a-z_]+) set ([^;]*?) where ([^;]*?);/g)];
@@ -1738,12 +1736,11 @@ describe('start_over — the server tombstones what the device never had (#194)'
     expect(startOver.args).toBe('');
   });
 
-  it('tombstones exactly the tables the device sweeps, and no community table', () => {
-    const swept = SYNCED_TABLES.filter((synced) => synced.tombstoneAll !== null).map((synced) =>
-      wireTableName(synced.table),
-    );
-    expect(updates.map((update) => update[1]).sort()).toEqual([...swept].sort());
-    expect(swept.length).toBe(5);
+  it('tombstones every pushed table that is a diver’s own, and no community table', () => {
+    const personal = PUSHED_TABLES.filter((table) => ownershipColumn(table) === 'user_id');
+    expect(updates.map((update) => update[1]).sort()).toEqual([...personal].sort());
+    // Floored: two empty lists are equal.
+    expect(personal.length).toBe(5);
   });
 
   it('stamps a tombstone with the server clock, on the caller’s live rows only', () => {

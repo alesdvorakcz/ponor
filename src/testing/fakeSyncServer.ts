@@ -800,7 +800,7 @@ export class FakeSyncServer {
 
   /**
    * File 4's `start_over` (#194): every live row of the caller's own in the tables it names
-   * (`SWEPT_BY_START_OVER`) becomes a tombstone stamped now, its content kept, as the device's own sweep
+   * (`SWEPT_BY_START_OVER`) becomes a tombstone stamped now, its content kept, as the SQL
    * leaves it. Takes no arguments, as the real function takes none.
    */
   private startOver(args: Record<string, unknown>): RpcResult {
