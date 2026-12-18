@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import { type PositionOutcome } from '../platform/location';
 import { locationPermission, type LocationPermissionState } from '../platform/locationPermission';
-import { standingRefusal, useLocate, type LocatedFix } from './useLocate';
+import { standingRefusal, useLocate, type CameraNow, type LocatedFix } from './useLocate';
 
 jest.mock('../platform/locationPermission', () => ({ locationPermission: jest.fn() }));
 
@@ -38,11 +38,12 @@ interface Props {
   find: () => Promise<PositionOutcome>;
   go: (fix: LocatedFix) => void;
   opened?: MapPoint | null;
+  moved?: (from: MapRegion, to: MapRegion) => boolean;
 }
 
 /** The hook over a camera the test moves, as a finger moves a map. */
 async function locating(over: Partial<Props> = {}) {
-  const camera: { now: MapRegion | null } = { now: SHARM };
+  const camera: { now: CameraNow } = { now: SHARM };
   const props: Props = { find: jest.fn(async () => FOUND), go: jest.fn(), ...over };
   const hook = await renderHook((given: Props) => useLocate({ ...given, camera: () => camera.now }), { initialProps: props });
   await settle();
@@ -106,6 +107,57 @@ describe('the press', () => {
     expect(hook.result.current).toMatchObject({ granted: true, fix: DAHAB });
   });
 
+  // **A flick still gliding at the press is not a move made after it** (final review): the map reports
+  // where it stands only once it stops, so the end of the diver's own flick read as them moving on, and
+  // the press did nothing. "I wandered off, bring me back" is what the button is for.
+  it('pressed while the map still glides, goes to the diver once it is found', async () => {
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise });
+    hook.camera.now = 'moving';
+    await act(async () => hook.result.current.locate());
+    hook.camera.now = { ...SHARM, latitude: 27.2 };
+    await act(async () => answer.resolve(FOUND));
+    expect(hook.props.go).toHaveBeenCalledWith(DAHAB);
+  });
+
+  it('goes though the same flick still glides when the phone answers', async () => {
+    const hook = await locating();
+    hook.camera.now = 'moving';
+    await press(hook);
+    expect(hook.props.go).toHaveBeenCalledWith(DAHAB);
+  });
+
+  it('is left alone by a map the diver is moving when the phone answers', async () => {
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise });
+    await act(async () => hook.result.current.locate());
+    hook.camera.now = 'moving';
+    await act(async () => answer.resolve(FOUND));
+    expect(hook.props.go).not.toHaveBeenCalled();
+    expect(hook.result.current.fix).toEqual(DAHAB);
+  });
+
+  it('asks the screen what counts as moved, when it says', async () => {
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise, moved: () => false });
+    await act(async () => hook.result.current.locate());
+    hook.camera.now = { ...SHARM, latitude: 27.7 };
+    await act(async () => answer.resolve(FOUND));
+    expect(hook.props.go).toHaveBeenCalledWith(DAHAB);
+  });
+
+  it('something opened or placed on the map after the press keeps the map where it is; before it, not', async () => {
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise });
+    await act(async () => hook.result.current.locate());
+    await act(async () => hook.result.current.touched());
+    await act(async () => answer.resolve(FOUND));
+    expect(hook.props.go).not.toHaveBeenCalled();
+    expect(hook.result.current).toMatchObject({ granted: true, fix: DAHAB, locating: false });
+    await press(hook);
+    expect(hook.props.go).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the altitude a precise fix brings', async () => {
     const hook = await locating({ find: async () => ({ ...FOUND, altitude: 12 }) });
     await press(hook);
@@ -137,6 +189,19 @@ describe('a refusal', () => {
     expect(hook.result.current.refusal).toBe('failed');
     await press(hook);
     expect(hook.result.current.refusal).toBeNull();
+  });
+
+  it.each([
+    ['denied', false],
+    ['servicesOff', false],
+    ['failed', true],
+    ['timedOut', true],
+  ] as const)('%s leaves the dot drawn: %s', async (reason, drawn) => {
+    permission.mockResolvedValue('granted');
+    const hook = await locating({ find: async () => ({ found: false, reason }) });
+    expect(hook.result.current.granted).toBe(true);
+    await press(hook);
+    expect(hook.result.current.granted).toBe(drawn);
   });
 
   it('goes when the screen forgets it', async () => {

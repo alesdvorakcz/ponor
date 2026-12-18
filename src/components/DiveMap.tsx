@@ -180,7 +180,7 @@ async function clearedCamera(view: MapView, point: MapPoint, size: MapSize, cove
 const MARK_ANCHOR = { x: 0.5, y: 0.5 } as const;
 
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
+  { scheme, region, onRegionSettled, onMoveStart, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -276,6 +276,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // Where the camera came to rest, handed back to the screen — `…Complete`, so it is one
       // update at the end of a gesture rather than one per frame of it (see the prop's docblock)
       // — and kept here too, because the names beside the marks are placed against it.
+      onRegionChangeStart={() => onMoveStart?.()}
       onRegionChangeComplete={(reported) => {
         // Android measures the width across 180° the wrong way round (`settledRegion`), so the
         // region is put right once, here, for the names, the marks drawn and the screen alike.

@@ -20,6 +20,7 @@ import { NO_REGION_NAMES, pickerMapPlaces, type PickerPlace, type PlaceKind } fr
 import { formatCoordinates, METADATA_SEPARATOR, NO_FIGURE, unnamedCenter, unnamedSite } from '../format/display';
 import { positionRefusalSentence, roughPositionRefusalSentence } from '../format/positionRefusal';
 import { standingRefusal, useLocate } from '../hooks/useLocate';
+import { useMapCamera } from '../hooks/useMapCamera';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
 import { backToSites } from '../navigation/leaveScreen';
@@ -209,12 +210,14 @@ function PlacingMap({
   });
   // Where the map came to rest: the pin's point. Until it reports, where it opened.
   const [camera, setCamera] = useState<MapRegion | null>(null);
-  /** The camera as last recorded, for a locate's answer that lands renders after its press. */
-  const cameraNow = useRef<MapRegion | null>(null);
-  const toCamera = useCallback((region: MapRegion) => {
-    cameraNow.current = region;
-    setCamera(region);
-  }, []);
+  const stands = useMapCamera();
+  const toCamera = useCallback(
+    (region: MapRegion) => {
+      stands.at(region);
+      setCamera(region);
+    },
+    [stands],
+  );
   const opened = opening.state === 'open' ? opening.region : null;
   const map = useRef<DiveMapHandle | null>(null);
   /**
@@ -223,7 +226,7 @@ function PlacingMap({
    */
   const { granted, fix, refusal, locating, locate } = useLocate({
     find: currentPosition,
-    camera: () => cameraNow.current ?? opened,
+    camera: () => stands.now() ?? opened,
     go: (found) => {
       // The destination is recorded as the map is sent there, as the Map tab records its own moves:
       // the card says where the pin is going at once, and a press of *Use this position* during the
@@ -304,6 +307,7 @@ function PlacingMap({
               scheme={scheme}
               region={opening.region}
               onRegionSettled={toCamera}
+              onMoveStart={stands.moving}
               marks={marks}
               selected={null}
               // Drawn so a duplicate is in sight; nothing to open here.

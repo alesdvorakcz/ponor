@@ -249,18 +249,28 @@ export async function roughPosition(): Promise<PositionOutcome> {
  * same accuracy, the same ten seconds, and no fix refused as `imprecise`.
  */
 export async function freshRoughPosition(): Promise<PositionOutcome> {
-  return roughFix(async () => null);
+  return roughFix(async () => null, Platform.OS === 'web' ? NOTHING_KEPT : {});
 }
 
+/**
+ * **A browser is told that no position it has kept will do**: `expo-location` asks it for one of any age
+ * (`maximumAge: Infinity`, ExpoLocation.web.js), which a tab left open since the harbour answers with the
+ * harbour. The library hands what it is given on to the browser, and types only what a phone reads.
+ */
+const NOTHING_KEPT = { maximumAge: 0 } as Location.LocationOptions;
+
 /** The rough fix itself: a position already at hand when `known` has one, else the receiver's. */
-async function roughFix(known: () => Promise<Location.LocationObject | null>): Promise<PositionOutcome> {
+async function roughFix(
+  known: () => Promise<Location.LocationObject | null>,
+  options: Location.LocationOptions = {},
+): Promise<PositionOutcome> {
   try {
     const refused = await permissionRefusal();
     if (refused) return refused;
     const fix =
       (await known()) ??
       (await withTimeout(
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, ...options }),
         ROUGH_POSITION_TIMEOUT_MS,
       ));
     if (fix === null) return { found: false, reason: 'timedOut' };

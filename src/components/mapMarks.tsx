@@ -125,6 +125,11 @@ export interface DiveMapProps {
    */
   onRegionSettled: (region: MapRegion) => void;
   marks: readonly MapMark[];
+  /**
+   * The map has started to move: a finger's drag and the glide after it, or a flight the app asked for.
+   * `onRegionSettled` follows when it stops. Between the two, where it last settled is not where it is.
+   */
+  onMoveStart?: () => void;
   selected: MapMarkRef | null;
   onSelect: (mark: MapMark) => void;
   /**

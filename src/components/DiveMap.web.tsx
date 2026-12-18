@@ -113,7 +113,7 @@ const PRESS_SLOP = 4;
  *  · **Points of interest are hidden**, as the phone hides Apple's (`showsPointsOfInterests`).
  */
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
+  { scheme, region, onRegionSettled, onMoveStart, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -133,9 +133,9 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * **What the map's own listeners read**, kept current every render. MapLibre's listeners are
    * attached once, when the map is made, and would otherwise read the props of the first render.
    */
-  const latest = useRef({ onRegionSettled, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size });
+  const latest = useRef({ onRegionSettled, onMoveStart, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size });
   useLayoutEffect(() => {
-    latest.current = { onRegionSettled, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size };
+    latest.current = { onRegionSettled, onMoveStart, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size };
   });
 
   /**
@@ -214,6 +214,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       measure();
       settle();
     });
+    made.on('movestart', () => latest.current.onMoveStart?.());
     let aimingAgain = false;
     made.on('resize', () => {
       measure();

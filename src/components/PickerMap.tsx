@@ -119,6 +119,8 @@ export function PickerMap({
   bottomInset,
   showsUserLocation,
   onCamera,
+  onMoveStart,
+  onTouched,
 }: {
   ref?: Ref<PickerMapHandle>;
   kind: PlaceKind;
@@ -139,6 +141,9 @@ export function PickerMap({
   showsUserLocation: boolean;
   /** Where the map stands: as it opens, as it comes to rest, and as it is sent somewhere. */
   onCamera: (region: MapRegion) => void;
+  onMoveStart: () => void;
+  /** A mark or the water pressed: the diver has gone on to something on this map. */
+  onTouched: () => void;
 }) {
   const styles = makeStyles(scheme);
   const map = useRef<DiveMapHandle | null>(null);
@@ -192,12 +197,14 @@ export function PickerMap({
   };
 
   const choose = (mark: MapMark) => {
+    onTouched();
     setChosen(mark.key);
     setPin(null);
     bringClear(mark.point);
   };
 
   const pressWater = (point: MapPoint) => {
+    onTouched();
     if (!preciseEnough(camera)) {
       moveTo(zoomTowards(point));
       return;
@@ -214,6 +221,7 @@ export function PickerMap({
         scheme={scheme}
         region={start.region}
         onRegionSettled={setCamera}
+        onMoveStart={onMoveStart}
         marks={marks}
         selected={chosenPlace === null ? null : { kind: kindOf(kind, chosenPlace), key: chosenPlace.row.id }}
         onSelect={choose}

@@ -28,6 +28,7 @@ import {
 import { type PickerWording } from '../format/display';
 import { roughPositionRefusalSentence } from '../format/positionRefusal';
 import { standingRefusal, useLocate } from '../hooks/useLocate';
+import { useMapCamera } from '../hooks/useMapCamera';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
 import { backToDives } from '../navigation/leaveScreen';
@@ -271,15 +272,19 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
    */
   const pickerMap = useRef<PickerMapHandle | null>(null);
   const [camera, setCamera] = useState<MapRegion | null>(null);
-  /** The camera as last told, for a locate's answer that lands renders after its press. */
-  const cameraNow = useRef<MapRegion | null>(null);
-  const toCamera = useCallback((region: MapRegion) => {
-    cameraNow.current = region;
-    setCamera(region);
-  }, []);
-  const { granted, fix, refusal, locating, locate } = useLocate({
+  const stands = useMapCamera();
+  const toCamera = useCallback(
+    (region: MapRegion) => {
+      stands.at(region);
+      setCamera(region);
+    },
+    [stands],
+  );
+  const { granted, fix, refusal, locating, locate, touched } = useLocate({
     find: freshRoughPosition,
-    camera: () => cameraNow.current,
+    camera: stands.now,
+    // A nudge is not going elsewhere, and neither is a browser's window being resized.
+    moved: (from, to) => !centredOn(to, from),
     go: (found) => pickerMap.current?.goTo(zoomTowards(found)),
     opened: opening.state === 'open' ? opening.around : null,
   });
@@ -307,8 +312,17 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
       if (request === null) backToDives();
       else completePlacePick(token, { id: row.id, name: row.name ?? '' }, depth);
     });
-  const openPage = (row: PickerRow) => once(() => router.push(placePageHref(kind, row.id, token, depth)));
-  const createAt = (point: MapPoint) => once(() => router.push(newPlaceAtHref(kind, token, point, depth)));
+  // Each comes back to this map, with the card it left from still up: not to one a late fix has moved.
+  const openPage = (row: PickerRow) =>
+    once(() => {
+      touched();
+      router.push(placePageHref(kind, row.id, token, depth));
+    });
+  const createAt = (point: MapPoint) =>
+    once(() => {
+      touched();
+      router.push(newPlaceAtHref(kind, token, point, depth));
+    });
 
   // What stands over the map: a catalogue that could not be read leaves it empty, and without the
   // reason a diver would drop a pin for a place that is there; and why the location was refused, the
@@ -360,6 +374,8 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
           bottomInset={insets.bottom}
           showsUserLocation={granted}
           onCamera={toCamera}
+          onMoveStart={stands.moving}
+          onTouched={touched}
         />
       ) : (
         // The map's ground while the reads, a position or the phone's answer are out. **While the rule

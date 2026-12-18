@@ -51,6 +51,8 @@ function picker(
     places = [VIS],
     showsUserLocation = false,
     onCamera = () => {},
+    onMoveStart = () => {},
+    onTouched = () => {},
     ref,
   }: {
     initialChosen?: string | null;
@@ -58,6 +60,8 @@ function picker(
     places?: PickerMapPlace[];
     showsUserLocation?: boolean;
     onCamera?: (region: MapRegion) => void;
+    onMoveStart?: () => void;
+    onTouched?: () => void;
     ref?: Ref<PickerMapHandle>;
   } = {},
 ) {
@@ -76,6 +80,8 @@ function picker(
       bottomInset={34}
       showsUserLocation={showsUserLocation}
       onCamera={onCamera}
+      onMoveStart={onMoveStart}
+      onTouched={onTouched}
     />
   );
 }
@@ -314,6 +320,19 @@ describe('moved by the page', () => {
       (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(BOTH, {});
     });
     expect(onCamera).toHaveBeenLastCalledWith(BOTH);
+  });
+
+  it('says when it starts to move, and when a mark or the water is pressed on it', async () => {
+    const onMoveStart = jest.fn();
+    const onTouched = jest.fn();
+    const t = await render(picker(BOTH, jest.fn(), { onMoveStart, onTouched }));
+    await act(async () => (mapView(t).props.onRegionChangeStart as () => void)());
+    expect(onMoveStart).toHaveBeenCalledTimes(1);
+    expect(onTouched).not.toHaveBeenCalled();
+    await choose(t);
+    expect(onTouched).toHaveBeenCalledTimes(1);
+    await tapWater(t, WATER);
+    expect(onTouched).toHaveBeenCalledTimes(2);
   });
 
   it.each([true, false])('draws the phone’s dot when the page says so: %s', async (showsUserLocation) => {

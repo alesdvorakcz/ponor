@@ -721,4 +721,41 @@ describe('Show where I am', () => {
     await locate(t);
     expect(textIn(t)).not.toContain('Create a site here');
   });
+
+  it('a pin dropped while the phone looks stays, with its card, and so does the map', async () => {
+    const fix = deferred<PositionOutcome>();
+    const t = await show();
+    await pan(t, zoomTowards(WATER));
+    mockFind.mockReturnValue(fix.promise);
+    await locate(t);
+    await tapWater(t, WATER);
+    const there = camera(t);
+    await act(async () => fix.resolve({ found: true, ...RAVNIK }));
+    expect(textIn(t)).toContain('Create a site here');
+    expect(camera(t)).toEqual(there);
+    // The fix is kept all the same: the dot is drawn, and the next press goes there.
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
+  });
+
+  it('a card whose page was opened while the phone looked is there on the way back', async () => {
+    const fix = deferred<PositionOutcome>();
+    const t = await show();
+    await pressMark(t, 'Modrá stěna, 1 dive');
+    mockFind.mockReturnValue(fix.promise);
+    await locate(t);
+    await pressButton(t, 'See its page');
+    await act(async () => fix.resolve({ found: true, ...RAVNIK }));
+    expect(cardName(t)).toBe('Modrá stěna');
+  });
+
+  it('pressed while the map still glides, goes to the diver all the same', async () => {
+    const fix = deferred<PositionOutcome>();
+    mockFind.mockReturnValue(fix.promise);
+    const t = await show();
+    await act(async () => (mapView(t)?.props.onRegionChangeStart as () => void)());
+    await locate(t);
+    await pan(t, zoomTowards(WATER));
+    await act(async () => fix.resolve({ found: true, ...RAVNIK }));
+    expect(camera(t)).toEqual(zoomTowards(RAVNIK));
+  });
 });

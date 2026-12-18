@@ -56,14 +56,20 @@ jest.mock('../cloud/useAuthSession', () => ({
 // `back`/`canGoBack`/`replace` are a focused map's way back (issue #21), which `leaveTo` takes. The tab is
 // in focus from the start; `leaveTab` is the diver going to another one, which keeps this one mounted.
 let mockLeaveTab: void | (() => void);
+let mockEnterTab: () => void | (() => void);
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useFocusEffect: (effect: () => void | (() => void)) =>
     jest.requireActual('react').useEffect(() => {
+      mockEnterTab = effect;
       mockLeaveTab = effect();
     }, [effect]),
 }));
 const leaveTab = () => act(async () => mockLeaveTab?.());
+const returnToTab = () =>
+  act(async () => {
+    mockLeaveTab = mockEnterTab();
+  });
 // **Both halves mocked, and the second one is the point.** `platform/locationPermission.ts`
 // keeps reading the status apart from asking for it precisely because iOS spends its one sheet
 // on whoever asks first (§3, M2m). Mocking only the read would leave "this screen never asks"
@@ -2828,6 +2834,80 @@ describe('Show where I am', () => {
     expect(open()).toBe(true);
     await locate(t);
     expect(open()).toBe(false);
+  });
+
+  // The first places to land are not the nearest ones: ten reefs off Bali would have shown a diver in
+  // Dahab half the world.
+  it('does not measure by the sites landed so far while the catalogue is still coming down', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['community'], resolved: true });
+    mockUseDives.mockReturnValue(divesState([]));
+    mockUseDiveSites.mockReturnValue(
+      catalogueState(Array.from({ length: 12 }, (_, i) => site({ name: `Bali ${String(i)}`, latitude: -8.5 + i / 50, longitude: 115.5 }))),
+    );
+    mockDownload.mockReturnValue('running');
+    const t = await show();
+    await locate(t);
+    expect(cameraOf(t)).toEqual(aroundRegion(DAHAB, []));
+  });
+
+  it('pressed while the map still glides from a flick, goes to the diver all the same', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
+    await act(async () => (map?.props.onRegionChangeStart as () => void)());
+    await locate(t);
+    await pan(t, { latitude: 42, longitude: 15, latitudeDelta: 1, longitudeDelta: 1 });
+    await act(async () => answer(FOUND));
+    expect(cameraOf(t)).toEqual(around());
+  });
+
+  it('a nudge of the map, or its own resizing, is not the diver going elsewhere', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    const before = cameraOf(t);
+    await pan(t, before);
+    await locate(t);
+    await pan(t, { ...before, latitude: before.latitude + before.latitudeDelta / 50 });
+    await act(async () => answer(FOUND));
+    expect(cameraOf(t)).toEqual(around());
+  });
+
+  it('a place opened while the phone looks keeps its sheet, and the map', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    const before = cameraOf(t);
+    await locate(t);
+    await tapMark(t, 'Blue Hole, 1 dive');
+    await act(async () => answer(FOUND));
+    expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole')).toBe(true);
+    expect(cameraOf(t)).toEqual(before);
+    expect(dot(t)).toBe(true);
+  });
+
+  it('a sheet left for its page while the phone looks is there on the way back', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    await tapMark(t, 'Blue Hole, 1 dive');
+    await locate(t);
+    await fireEvent.press(labelled(t, 'Open Blue Hole'));
+    expect(router.push).toHaveBeenCalledWith('/site/s1');
+    await act(async () => answer(FOUND));
+    expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole')).toBe(true);
+  });
+
+  it('a refusal that comes after the diver left the tab is not waiting when they return', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    await locate(t);
+    await leaveTab();
+    await act(async () => answer({ found: false, reason: 'failed' }));
+    await returnToTab();
+    expect(textIn(t)).not.toContain('Couldn’t find where you are. Try again.');
   });
 
   it('with no site on the device yet, goes to the diver all the same', async () => {

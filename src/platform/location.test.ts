@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 
 import {
   COARSEST_USABLE_ALTITUDE_ACCURACY_M,
@@ -367,6 +368,19 @@ describe('a fresh rough position for a map', () => {
     expect(await freshRoughPosition()).toEqual({ found: true, latitude: 43.2, longitude: 16.4 });
     expect(mockLastKnown).not.toHaveBeenCalled();
     expect(mockFix).toHaveBeenCalledWith({ accuracy: Location.Accuracy.Balanced });
+  });
+
+  // expo-location asks a browser for a position of any age (`maximumAge: Infinity`), so a tab left open
+  // since the harbour would answer with the harbour.
+  it('tells a browser that no kept position will do', async () => {
+    mockFix.mockResolvedValue(fixAt(43.2, 16.4));
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    await freshRoughPosition();
+    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: Location.Accuracy.Balanced, maximumAge: 0 });
+    // The list reaches 50 km and takes what the browser has.
+    await roughPosition();
+    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: Location.Accuracy.Balanced });
+    os.restore();
   });
 
   it('accepts a coarse fix', async () => {

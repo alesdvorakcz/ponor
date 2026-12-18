@@ -5,6 +5,9 @@ import { movedFrom } from '../domain/pickerMap';
 import { type PositionOutcome, type PositionRefusal } from '../platform/location';
 import { locationPermission } from '../platform/locationPermission';
 import { useForegroundReturn } from './useForegroundReturn';
+import { type CameraNow } from './useMapCamera';
+
+export { type CameraNow };
 
 /** Where the phone found the diver; the altitude only from a precise fix that vouches for it (#31). */
 export interface LocatedFix {
@@ -34,6 +37,12 @@ const ABOUT_PERMISSION: readonly PositionRefusal[] = ['denied', 'servicesOff'];
  * - **`opened`** is a position the map's own opening found. It stands in for the fix, so a map that
  *   opened on the diver knows it stands on them.
  *
+ * **The answer leaves the map alone when the diver has gone on since the press** (review of PR #203, and
+ * #159's): they moved it, are moving it, or opened or placed something on it (`touched`). A locate takes
+ * seconds, and one who gave up waiting has chosen what they look at. The fix is kept for the dot either
+ * way. What went before the press does not count, a flick still gliding included: *I wandered off, bring
+ * me back* is what the button is for. `moved` is the screen's word on how far counts.
+ *
  * `find`, `camera` and `go` are used as of the latest render, not as of the press: sites may land while
  * the phone looks, and the Map frames the nearest of those there are.
  */
@@ -42,23 +51,29 @@ export function useLocate({
   camera,
   go,
   opened = null,
+  moved = movedFrom,
 }: {
   find: () => Promise<PositionOutcome>;
-  /** Where the map stands now, or null while there is none. */
-  camera: () => MapRegion | null;
+  /** Where the map stands now (`useMapCamera`). */
+  camera: () => CameraNow;
   go: (fix: LocatedFix) => void;
   opened?: MapPoint | null;
+  /** Whether the map counts as moved between two rests; any step by default (`movedFrom`), where the
+   * middle of the map is the point being chosen. */
+  moved?: (from: MapRegion, to: MapRegion) => boolean;
 }): {
   granted: boolean;
   fix: LocatedFix | null;
   refusal: PositionRefusal | null;
   locating: boolean;
   locate: () => void;
+  /** The diver has opened or placed something on the map. */
+  touched: () => void;
   forgetRefusal: () => void;
 } {
-  const latest = useRef({ find, camera, go });
+  const latest = useRef({ find, camera, go, moved });
   useLayoutEffect(() => {
-    latest.current = { find, camera, go };
+    latest.current = { find, camera, go, moved };
   });
   /** Whether the screen is still there for an answer the phone gives late (a locate takes up to 20 s). */
   const alive = useRef(true);
@@ -106,12 +121,18 @@ export function useLocate({
   /** Whether a locate is out, known at once: the capsule keeps its handler until the ring is drawn,
    * so two taps in one frame would otherwise both ask (review of PR #203). */
   const asking = useRef(false);
+  /** How many things the diver has opened or placed on the map. */
+  const touches = useRef(0);
+  const touched = useCallback(() => {
+    touches.current += 1;
+  }, []);
   const locate = () => {
     if (asking.current) return;
     asking.current = true;
     setLocating(true);
-    // Where the map stood at the press, to tell whether the diver moved it while the phone looked.
+    // How things stood at the press, to tell whether the diver went on while the phone looked.
     const atPress = latest.current.camera();
+    const touchesAtPress = touches.current;
     void latest.current.find().then((outcome) => {
       asking.current = false;
       // Left before the phone answered: nothing here is anyone's any more.
@@ -120,24 +141,26 @@ export function useLocate({
       setLocating(false);
       if (!outcome.found) {
         setRefusal(outcome.reason);
+        // The phone has just said so itself, so a dot under *location is off* would contradict it. A
+        // browser can take the permission back with the page still open.
+        if (ABOUT_PERMISSION.includes(outcome.reason)) setGranted(false);
         return;
       }
       const found = { latitude: outcome.latitude, longitude: outcome.longitude, altitude: outcome.altitude };
       setRefusal(null);
       setFix(found);
       setGranted(true);
-      // **Moved meanwhile, the map stays** (review of PR #203): a locate takes up to 20 s, and a
-      // diver who gave up waiting and moved the map has chosen what they look at. The fix is kept, so
-      // the dot shows; a change of zoom alone is no move (`movedFrom`).
+      if (touches.current !== touchesAtPress) return;
       const now = latest.current.camera();
-      if (atPress !== null && now !== null && movedFrom(atPress, now)) return;
+      const stood = atPress !== null && atPress !== 'moving';
+      if (stood && (now === 'moving' || (now !== null && latest.current.moved(atPress, now)))) return;
       latest.current.go(found);
     });
   };
 
   const forgetRefusal = useCallback(() => setRefusal(null), []);
 
-  return { granted, fix: fix ?? opened, refusal, locating, locate, forgetRefusal };
+  return { granted, fix: fix ?? opened, refusal, locating, locate, touched, forgetRefusal };
 }
 
 /**
