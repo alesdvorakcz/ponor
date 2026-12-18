@@ -38,6 +38,13 @@ import type { DateTimeField as NativeDateTimeField, DateTimeFieldProps } from '.
  * put it. `placeholder` is unused for the same reason: browsers ignore it on these inputs
  * and draw their own `dd/mm/yyyy` hint instead.
  *
+ * **Empty, the row reads *Not set*** (#140), as every empty row does (#5) and as the native
+ * field's trigger does. The browser's hint is a placeholder by another name, so while the field
+ * is empty and the diver is not in it the input is unseen and the word stands in its slot, laid
+ * over it and letting a click through: the click lands on the input, which takes the focus (or,
+ * on its icon, opens the picker) and shows the browser's own look again until it is left. A
+ * screen reader hears the word as the field's value, in the native trigger's `label: value`.
+ *
  * **`stated`, a value in words (#144), stands where the input is** while the field holds no date:
  * an `<input type="date">` cannot show *Doesn't expire* either. So the words are a `Text` in the
  * input's slot, in the native field's face, with the ×, and a date is typed after the × has
@@ -50,6 +57,7 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, onCl
   const stored = value ?? '';
   const recorded = stored.trim() !== '';
   const said = !recorded && stated !== undefined;
+  const notSet = !recorded && !said && !focused;
 
   // The row's typography, read off the one place tokens meet style properties rather than
   // written again here — the ink and the face are whatever `styles.ts` says they are, and a
@@ -63,8 +71,8 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, onCl
   // target so the whole value area is tappable — and carries no colour of its own.
   // `colorScheme` is the exception that earns its place: it is what makes the browser render
   // its *own* calendar and clock chrome dark, and without it a dark app opens a white picker.
-  // Empty, the browser still draws its own `dd/mm/yyyy` hint: a date input takes no placeholder, so
-  // drawing *Not set* over it is #140's.
+  // `opacity`, not a colour, is what hides the input under *Not set*: it takes the browser's icon
+  // with the hint, and the input still takes the click.
   const picked: TextStyle =
     StyleSheet.flatten(recorded ? styles.formFieldPickerText : styles.formFieldPickerTextUnset) ?? {};
   const { color, fontFamily, fontSize, fontVariant } = picked;
@@ -82,6 +90,7 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, onCl
     border: 'none',
     outline: 'none',
     colorScheme: scheme,
+    opacity: notSet ? 0 : 1,
   };
 
   return (
@@ -97,7 +106,7 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, onCl
             <input
               type={mode}
               value={stored}
-              aria-label={label}
+              aria-label={recorded ? label : t('field.labelValue', { label, value: t('form.notSet') })}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               onChange={(event) => {
@@ -113,6 +122,11 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, onCl
               }}
               style={inputStyle}
             />
+          )}
+          {notSet && (
+            <View style={styles.formFieldPickerNotSet} aria-hidden>
+              <Text style={styles.formFieldNotSet}>{t('form.notSet')}</Text>
+            </View>
           )}
         </View>
         {onClear !== undefined && (recorded || said) && (

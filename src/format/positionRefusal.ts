@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 import { t } from '../i18n';
 import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/location';
 
@@ -50,11 +48,12 @@ import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/locatio
  * cannot get a pin logs the dive — or makes the site — without one.
  *
  * **A browser has no Settings** (#161): there `denied` names the page's permission in the browser,
- * which is where the switch is, as the maps' sentence below does.
+ * which is where the switch is, as the maps' sentence below does. The browser's sentence is the
+ * same key's, from `i18n/browser.ts` (#140), so nothing here branches on the platform.
  */
 const POSITION_REFUSAL_SENTENCES: Record<PositionRefusal, () => string> = {
   servicesOff: () => t('form.positionServicesOff'),
-  denied: () => (Platform.OS === 'web' ? t('form.positionDeniedWeb') : t('form.positionDenied')),
+  denied: () => t('form.positionDenied'),
   timedOut: () => t('form.positionTimedOut'),
   // The threshold reaches the sentence as a value rather than as a template literal, so
   // `COARSEST_USABLE_FIX_M` is still the one place that owns the figure and the comma a Czech
@@ -76,13 +75,13 @@ export function positionRefusalSentence(reason: PositionRefusal): string {
  * `roughPosition` never answers `imprecise`, and it would mean the same if it did.
  *
  * **A browser has no Settings to send the diver to** (#161): there the switch is the page's own
- * permission in the browser, so `denied` names that instead — as the picker's *Near you* row does
- * with `nearDeniedWeb`.
+ * permission in the browser, so `denied` names that instead — as the picker's *Near you* row does.
+ * Both browser sentences come from `i18n/browser.ts` under the phone's keys (#140).
  */
 export function roughPositionRefusalSentence(reason: PositionRefusal): string {
   switch (reason) {
     case 'denied':
-      return Platform.OS === 'web' ? t('picker.locationDeniedWeb') : t('picker.locationDenied');
+      return t('picker.locationDenied');
     case 'servicesOff':
       return t('picker.locationServicesOff');
     case 'timedOut':

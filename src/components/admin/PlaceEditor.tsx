@@ -131,7 +131,7 @@ export function PlaceEditor({
   busy: boolean;
   /** The save is the act on its way: the ring comes before its word. */
   running?: boolean;
-  /** A quiet line beside the buttons (*Phones take it on their next sync.*). */
+  /** A quiet line beside the buttons (*Everyone gets it on their next sync.*). */
   line?: string;
   /** The place's neighbours, for the map card and the placing pane. */
   nearby?: readonly NearbyPlace[];

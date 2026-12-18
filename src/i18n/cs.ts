@@ -1031,8 +1031,6 @@ export const cs = {
         'Polohové služby jsou pro toto zařízení vypnuté. Zapněte je, abyste mohli místo připnout.',
       positionDenied:
         'Ponor nesmí používat vaši polohu. Povolte ji v Nastavení zařízení a klepněte znovu.',
-      positionDeniedWeb:
-        'Ponor nesmí používat vaši polohu. Povolte ji pro tuto stránku v prohlížeči a klepněte znovu.',
       positionTimedOut: 'Trvalo to příliš dlouho. Zkuste to znovu tam, kde je víc oblohy.',
       positionImprecise:
         'Poloha vyšla přesná jen asi na {{metres, figure}} m — na připnutí lokality je to příliš hrubé. Zkuste to znovu tam, kde je víc oblohy.',
@@ -1330,7 +1328,6 @@ export const cs = {
       nearAskName: 'Místa ve vašem okolí',
       nearAsk: 'zeptá se na polohu · nic se neukládá',
       nearDenied: 'poloha je pro Ponor vypnutá · zapněte ji v Nastavení',
-      nearDeniedWeb: 'poloha je pro tuto stránku zablokovaná · povolte ji v prohlížeči',
       nearServicesOff: 'služby určování polohy jsou v zařízení vypnuté',
       nearFailed: 'polohu se nepodařilo zjistit · zkuste znovu',
       showAll: 'Zobrazit všech {{count, figure}}',
@@ -1379,7 +1376,6 @@ export const cs = {
       promptSite: 'Napište název a najděte lokalitu, nebo vytvořte novou.',
       promptCenter: 'Napište název a najděte centrum, nebo vytvořte nové.',
       locationDenied: 'Poloha je pro Ponor vypnutá. Zapněte ji v Nastavení zařízení.',
-      locationDeniedWeb: 'Poloha je pro tuto stránku zablokovaná. Povolte ji v prohlížeči.',
       locationServicesOff: 'Polohové služby jsou pro toto zařízení vypnuté.',
       locationFailed: 'Nepodařilo se zjistit, kde jste. Zkuste to znovu.',
     },
@@ -1688,7 +1684,7 @@ export const cs = {
         searching: 'Hledám…',
         confirm: 'Sloučit',
         dialogTitle: 'Sloučit {{name}} do {{into}}?',
-        leaves: '{{name}} zmizí z každého telefonu, který ho má.',
+        leaves: '{{name}} zmizí každému, kdo ho má, při jeho příští synchronizaci.',
         noDives: 'Není u něj zapsaný žádný ponor.',
         dives_one: '{{count, figure}} ponor, který je u něj zapsaný, bude odteď ukazovat na {{into}} a ponechá si jméno, se kterým byl zapsán.',
         dives_few: '{{count, figure}} ponory, které jsou u něj zapsané, budou odteď ukazovat na {{into}} a ponechají si jména, se kterými byly zapsány.',
@@ -1728,14 +1724,14 @@ export const cs = {
         none: '—',
         diverNote: 'Poznámka potápěče',
         changeLine: 'Začínáte od hodnot potápěče a použije se to, co tu necháte. Jeho návrh se uzavře jako použitý.',
-        lateLine: 'Autor ho změnil až po schválení. Jeho telefon ukazuje jeho vlastní verzi, dokud nerozhodnete.',
+        lateLine: 'Autor ho změnil až po schválení. Vidí svou vlastní verzi, dokud nerozhodnete.',
         importLine: 'OpenStreetMap tyto údaje od posledního importu změnil, my také, a tak se import ptá, místo aby je přepsal. Nikdo na to nečeká.',
         apply: 'Použít',
         changeApply: 'Upravit a použít',
         applyYours: 'Použít vaše hodnoty',
         reject: 'Zamítnout',
         done: {
-          applied: 'Použito. Každý telefon si to vezme při příští synchronizaci a návrh zmizel ze seznamu.',
+          applied: 'Použito. Všichni to dostanou při příští synchronizaci a návrh zmizel ze seznamu.',
           rejected: 'Zamítnuto. Návrh zmizel ze seznamu.',
         },
         notDone: {
@@ -1765,7 +1761,7 @@ export const cs = {
         dismiss: 'Ponechat beze změny',
         closeDone: 'Uzavřít jako vyřízené',
         saveClose: 'Uložit a uzavřít nahlášení',
-        cleanLine: 'Upravte, co nemá být veřejné, a uložte. Každý telefon si nový text vezme při příští synchronizaci a nahlášení se uzavře jako vyřízené.',
+        cleanLine: 'Upravte, co nemá být veřejné, a uložte. Všichni dostanou nový text při příští synchronizaci a nahlášení se uzavře jako vyřízené.',
         line: {
           hidden: 'Toto místo je skryté. Tady už není co dělat.',
           merged: 'Toto místo bylo sloučeno do jiného. Tady už není co dělat.',
@@ -1773,7 +1769,7 @@ export const cs = {
         },
         hide: {
           title: 'Skrýt {{name}}?',
-          leaves: 'Zmizí z map, seznamů a výběrů na každém telefonu při jeho příští synchronizaci.',
+          leaves: 'Zmizí všem z map, seznamů a výběrů při jejich příští synchronizaci.',
           noDives: 'Není u něj zapsaný žádný ponor.',
           dives_one: '{{count, figure}} ponor, který je u něj zapsaný, si jeho jméno ponechá.',
           dives_few: '{{count, figure}} ponory, které jsou u něj zapsané, si jeho jméno ponechají.',
@@ -1788,8 +1784,8 @@ export const cs = {
           confirm: 'Skrýt',
         },
         done: {
-          cleaned: 'Uloženo. Každý telefon si nový text vezme při příští synchronizaci a nahlášení je uzavřené.',
-          hidden: 'Skryto. Z každého telefonu zmizí při příští synchronizaci a nahlášení je uzavřené.',
+          cleaned: 'Uloženo. Všichni dostanou nový text při příští synchronizaci a nahlášení je uzavřené.',
+          hidden: 'Skryto. Všem zmizí při příští synchronizaci a nahlášení je uzavřené.',
           dismissed: 'Ponecháno beze změny. Nahlášení je uzavřené.',
           closed: 'Uzavřeno. Nahlášení zmizelo ze seznamu.',
         },
@@ -1874,18 +1870,18 @@ export const cs = {
         hideDots: 'Skrýt…',
         unhide: 'Zobrazit znovu',
         save: 'Uložit',
-        saveLine: 'Telefony si to vezmou při příští synchronizaci.',
+        saveLine: 'Všichni to dostanou při příští synchronizaci.',
         hiddenLine:
-          'Skryto. Telefony ho odebraly z mapy, seznamů i výběru; ponory, které jsou u něj zapsané, si jeho jméno ponechají. Zobrazením se vrátí, jak bylo; co skrytí uzavřelo, zůstane uzavřené.',
+          'Skryto. Všem zmizelo z mapy, seznamů i výběru; ponory, které jsou u něj zapsané, si jeho jméno ponechají. Zobrazením se vrátí, jak bylo; co skrytí uzavřelo, zůstane uzavřené.',
         mergedLine:
           'Sloučeno do {{name}}. Jeho ponory teď ukazují tam, pod jmény, se kterými byly zapsány. Vrátit to nejde.',
         mergedLineUnnamed:
           'Sloučeno do jiného místa. Jeho ponory teď ukazují tam, pod jmény, se kterými byly zapsány. Vrátit to nejde.',
         openSurvivor: 'Otevřít {{name}}',
         done: {
-          saved: 'Uloženo. Každý telefon si nový text vezme při příští synchronizaci.',
-          hidden: 'Hotovo. Každý telefon ho odebere při příští synchronizaci.',
-          unhidden: 'Zobrazeno znovu. Každý telefon ho ukáže při příští synchronizaci.',
+          saved: 'Uloženo. Všichni dostanou nový text při příští synchronizaci.',
+          hidden: 'Hotovo. Všem zmizí při příští synchronizaci.',
+          unhidden: 'Zobrazeno znovu. Všichni ho uvidí při příští synchronizaci.',
         },
         notDone: {
           edit: 'Neuloženo: {{why}}',
@@ -1999,8 +1995,8 @@ export const cs = {
         suspendReports: 'Jejich nahlášení se uzavřou.',
         suspendPublic: 'Co je veřejné, zůstává.',
         suspendNote: 'Vaše poznámka · nepovinná · čtete ji jen vy',
-        suspendedOn: 'Pozastaveno {{date}}. Jeho telefon mu to oznámí i s adresou support@ponor.app.',
-        suspendedResult: 'Pozastaveno {{date}}: {{places}}, {{suggestions}}, {{reports}}. Jeho telefon mu to oznámí i s adresou support@ponor.app.',
+        suspendedOn: 'Pozastaveno {{date}}. Ponor mu to oznámí i s adresou support@ponor.app.',
+        suspendedResult: 'Pozastaveno {{date}}: {{places}}, {{suggestions}}, {{reports}}. Ponor mu to oznámí i s adresou support@ponor.app.',
         resultPlaces: 'nepřidaná místa: {{count, figure}}',
         resultSuggestions: 'zamítnuté návrhy: {{count, figure}}',
         resultReports: 'uzavřená nahlášení: {{count, figure}}',
@@ -2088,7 +2084,7 @@ export const cs = {
         },
         hide: {
           title: 'Skrýt {{name}}?',
-          leaves: 'Zmizí z map, seznamů a výběrů na každém telefonu při jeho příští synchronizaci.',
+          leaves: 'Zmizí všem z map, seznamů a výběrů při jejich příští synchronizaci.',
           noDives: 'Není u ní zapsaný žádný ponor.',
           dives_one: '{{count, figure}} ponor, který je u ní zapsaný, si její jméno ponechá.',
           dives_few: '{{count, figure}} ponory, které jsou u ní zapsané, si její jméno ponechají.',
@@ -2100,9 +2096,9 @@ export const cs = {
         done: {
           closed: 'Uzavřeno. Poznámka zmizela ze seznamu.',
           real: 'Uzavřeno. Lokalita zůstává, jak je.',
-          saved: 'Uloženo. Každý telefon si změnu vezme při příští synchronizaci a poznámka je uzavřená.',
-          moved: 'Posunuto. Každý telefon si novou polohu vezme při příští synchronizaci a poznámka je uzavřená.',
-          hidden: 'Skryto. Z každého telefonu zmizí při příští synchronizaci a poznámka je uzavřená.',
+          saved: 'Uloženo. Všichni dostanou změnu při příští synchronizaci a poznámka je uzavřená.',
+          moved: 'Posunuto. Všichni dostanou novou polohu při příští synchronizaci a poznámka je uzavřená.',
+          hidden: 'Skryto. Všem zmizí při příští synchronizaci a poznámka je uzavřená.',
           closedOther: 'Uzavřeno.',
         },
         notDone: {

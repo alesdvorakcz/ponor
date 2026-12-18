@@ -118,7 +118,7 @@ describe('MergeChooser', () => {
     expect(screen.getByText('Merge Rt Example into Public Wall?')).toBeTruthy();
     expect(
       screen.getByText(
-        'Rt Example leaves every phone that holds it. The 14 dives logged there point at Public Wall from now on, and keep the names they were logged with. 2 places merged into it before go with it. A merge cannot be undone.',
+        'Rt Example disappears for everyone who has it, on their next sync. The 14 dives logged there point at Public Wall from now on, and keep the names they were logged with. 2 places merged into it before go with it. A merge cannot be undone.',
       ),
     ).toBeTruthy();
     // the dialog is modal, so the one Cancel reachable is its own: it closes it without a call
@@ -132,7 +132,7 @@ describe('MergeChooser', () => {
     await pickWall();
     expect(
       screen.getByText(
-        'Rt Example leaves every phone that holds it. The 1 dive logged there points at Public Wall from now on, and keeps the name it was logged with. A merge cannot be undone.',
+        'Rt Example disappears for everyone who has it, on their next sync. The 1 dive logged there points at Public Wall from now on, and keeps the name it was logged with. A merge cannot be undone.',
       ),
     ).toBeTruthy();
   });

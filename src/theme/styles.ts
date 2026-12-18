@@ -5257,12 +5257,26 @@ function build(scheme: ColorScheme) {
     // A value, so in ink like a typed name (`rowValueSans`), and words, so Archivo on this row of
     // figures; never the *Not set* face, which is for a row that holds nothing.
     formFieldPickerWords: rowValueSans,
-    // The web build's empty date input: the value's face in muted ink, so it reads as no answer
-    // typed without looking filled in. The empty word itself, *Not set*, is `formFieldNotSet` on
-    // a picker as on every other row (#5).
+    // The web build's empty date input while the diver is in it: the browser's own `dd/mm/yyyy`
+    // mask in the value's face and muted ink, so it reads as no answer typed without looking filled
+    // in. Out of it, the input is unseen and *Not set* stands in its slot (below).
     formFieldPickerTextUnset: {
       ...rowValueMono,
       color: theme.fgMuted,
+    },
+    // **The web build's *Not set* on an empty date or time** (#140): the slot `formFieldPicker` is,
+    // laid over the unseen input, so the word trails and centres as a value does and the row reads
+    // as every other empty row (#5). `pointerEvents: 'none'`: a click lands on the input below and
+    // opens the browser's picker as before.
+    formFieldPickerNotSet: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      justifyContent: 'center',
+      alignItems: 'flex-end',
+      pointerEvents: 'none',
     },
     // **The Site and Centre rows' value slot** (issue #19) — the press behind a place the diver
     // chooses on a page of its own rather than types. `formFieldPicker`'s slot (`flex: 1`, the 48

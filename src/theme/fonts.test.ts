@@ -1,4 +1,4 @@
-import { iosFonts } from './fonts';
+import { iosFonts, webFonts } from './fonts';
 import { WEB_FONT_SOURCES } from './loadFonts.web';
 import { fonts as androidFonts, fontFiles } from './tokens';
 
@@ -28,6 +28,28 @@ describe('fonts', () => {
   it('carries Archivo 400 italic for a field named inside running text (#46)', () => {
     expect(androidFonts['sans-italic']).toBe('Archivo_400Regular_Italic');
     expect(iosFonts['sans-italic']).toBe('Archivo-Italic');
+  });
+});
+
+// #140: a name in Cyrillic or Chinese was drawn in the browser's default serif, since the bundled
+// faces have no such glyphs and nothing followed them in the list.
+describe('the browser’s faces', () => {
+  it('lists every face the app has, bundled face first', () => {
+    expect(Object.keys(webFonts).sort()).toEqual(Object.keys(androidFonts).sort());
+    for (const [key, family] of Object.entries(webFonts)) {
+      expect(family.split(', ')[0]).toBe(androidFonts[key as keyof typeof androidFonts]);
+    }
+  });
+
+  it('ends each with a generic family of its kind', () => {
+    for (const [key, family] of Object.entries(webFonts)) {
+      expect([key, family.split(', ').at(-1)]).toEqual([key, key.startsWith('mono') ? 'monospace' : 'sans-serif']);
+    }
+  });
+
+  // react-native-web swaps a family named `System` for a stack of its own.
+  it('never names the family System, which react-native-web swaps', () => {
+    expect(Object.values(webFonts).filter((family) => family.split(', ').includes('System'))).toEqual([]);
   });
 });
 
