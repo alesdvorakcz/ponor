@@ -235,7 +235,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   // answer about a mark pressed before the last one moves nothing.
   const standing = useRef(false);
   const reveals = useRef(0);
-  /** The app's own flights, whose end iOS does not report (`mapFlights`, #159). */
+  /** The app's own flights, whose end iOS may not report (`mapFlights`, #159). */
   const [flights] = useState(() => mapFlights(region));
   useEffect(() => flights.over, [flights]);
   useImperativeHandle(

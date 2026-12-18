@@ -455,8 +455,8 @@ it('in a browser keeps the same order, with the marks as high over the map as ev
 
 /**
  * **What iOS does not say about a flight** (#159; review of PR #208). While the library flies the map it
- * holds the map's reports back, and on iOS 27 that takes the one from the flight's own end with it: the map
- * says that it set off and never that it arrived. Sent where it already stands, it does not set off at all,
+ * holds the map's reports back, and on iOS 27 that often takes the one from the flight's own end with it: the
+ * map says that it set off and not that it arrived. Sent where it already stands, it does not set off at all,
  * and the report held back is the next one, the diver's own pan. Each was seen on the simulator, and what
  * ends each was measured there: an order with no time to it holds nothing back, and a camera put where it
  * is, a millionth higher, has the map say where it stands without moving its middle.
@@ -490,9 +490,10 @@ describe('a flight on iOS', () => {
     const t = await shown(handle, { onRegionSettled });
     await send(handle, THERE);
     await starts(t);
-    await pass(999);
+    await pass(500);
     expect(given(t)).toEqual([400]);
-    await pass(1);
+    // Read twice, and the same both times.
+    await pass(250);
     expect(given(t)).toEqual([400, 'nudge']);
     // A hair higher and nowhere else: the placing page stores the middle.
     const { nudge } = orders(t)[1] as { nudge: number };
@@ -530,7 +531,8 @@ describe('a flight on iOS', () => {
       });
       await act(async () => handle.current?.reveal({ latitude: 42.9, longitude: 16.4 }, { height: 300, left: 0, right: 393 }));
       await starts(t);
-      await pass(1000);
+      await pass(500);
+      await pass(250);
       expect(given(t)).toEqual(['nudge']);
     } finally {
       mockPixels.map = null;
@@ -609,6 +611,7 @@ describe('a flight on iOS', () => {
     expect(given(t)).toEqual([400]);
     await pass(1);
     expect(orders(t).slice(0, 2)).toEqual([{ region: THERE, duration: 400 }, { region: THERE, duration: 0 }]);
+    await pass(250);
     expect(given(t)).toEqual([400, 0, 'nudge']);
   });
 
