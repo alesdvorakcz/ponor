@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useState } from 'react';
-import { Keyboard, Platform, Pressable, Text, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Keyboard, Platform, Pressable, Text, View, type ViewInstance } from 'react-native';
 
 import {
   calendarDateToLocalDate,
@@ -15,7 +15,10 @@ import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { FieldLabel } from './FieldLabel';
+import { useFocusChainStep } from './FocusChain';
+import { useKeepInView } from './FormReveal';
 import { type FieldInfoKey } from './InfoSheet';
+import { usePagePicker } from './PagePicker';
 // The one control that empties a form row (§4.1). This file used to draw its own chip and its
 // own mono `×`, held to §0.5's floor by a `hitSlop` constant shared with the carried chip —
 // two copies of one control, with the shared half being the only part that had been unified.
@@ -25,6 +28,9 @@ import { type FieldInfoKey } from './InfoSheet';
 import { ClearFieldControl } from './ClearFieldControl';
 
 export interface DateTimeFieldProps {
+  /** Its place in the page's walk (`FocusChain`), and what the page knows its picker by (`PagePicker`):
+   * one of a kind on its page. */
+  name: string;
   /** Wraps rather than truncates, same as `FormField`'s (DESIGN.md §0.5, Czech). */
   label: string;
   /** The field this row explains (#46): an ⓘ after the label. */
@@ -99,20 +105,37 @@ export interface DateTimeFieldProps {
  * itself a small tappable control, and it is 34 pt tall with no way to enlarge its hit
  * area — under §0.5's "tap targets never below 48 dp, wet hands, one thumb" that is not a
  * control this app may ship, and it would also draw the value in the OS's own format rather
- * than through `formatDiveDate`, this codebase's single owner of diver-facing date text. So
+ * than through `formatDiveDate`, this codebase's single owner of diver-facing date text — nor could
+ * it show a field that holds nothing (#155). So
  * the field itself is an ordinary 48 dp row that looks like every other field on the form,
- * and tapping it opens the platform picker: on iOS the `inline` calendar (the same view
- * `compact` expands to, reached in one tap instead of two) and the `spinner` clock, both
- * rendered under the field; on Android the platform's own modal dialogs.
+ * and tapping it, label and value alike, opens the platform picker: on iOS the `inline` calendar (the
+ * same view `compact` expands to, reached in one tap instead of two) and the `spinner` clock; on
+ * Android the platform's own modal dialogs.
+ *
+ * **On iOS the page draws the picker, not this row** (#155, `PagePicker`): in the keyboard's place on a
+ * phone, floating from the row on a tablet, under a bar with *Done* either way. The wheel used to open
+ * under its row, and the only way to close it was the value above it, which nothing said. One picker is
+ * up at a time, and the page puts it away when the diver turns to anything else.
+ *
+ * **Opening a field that holds nothing sets it** to what the picker shows, on iOS. An untouched wheel
+ * sends no value, and neither does a tap on the day a calendar already has picked, so there was no way
+ * to keep the time it opened on. The × gives *Not set* back, and so does the walk when it only passes
+ * through: an arrow in and an arrow on, with nothing turned, says nothing about the dive (the owner,
+ * 2026-12-18), where *Done* and a press elsewhere keep what the row shows. A value in words (`stated`) is an answer
+ * and not an empty field, so opening leaves it, as it leaves a value this app cannot read. Android's
+ * dialog has an *OK* of its own and sets nothing before it.
  *
  * **No `minimumDate` and no `maximumDate`, deliberately.** §2.4 logs are half-written in
  * advance, so a dive's date is routinely in the future, and divers backfill decades of
  * paper logbooks, so it is routinely far in the past. A clamp to "today" would make
  * planning a dive impossible; there is no range to enforce here.
  */
-export function DateTimeField({ label, info, value, onChange, mode, scheme, placeholder, onClear, day, stated }: DateTimeFieldProps) {
+export function DateTimeField({ name, label, info, value, onChange, mode, scheme, placeholder, onClear, day, stated }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
-  const [open, setOpen] = useState(false);
+  const { at, open: raise, close, show } = usePagePicker();
+  const open = at === name;
+  const onPage = Platform.OS === 'ios';
+  const row = useRef<ViewInstance | null>(null);
   // Whether a finger is down on the value — the row's held fill (#5).
   const [held, setHeld] = useState(false);
 
@@ -141,8 +164,7 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
       ? stated
       : (placeholder ?? '');
 
-  // Seeded with the stored value, or with now when there is none to read — never with an
-  // invented value the field would then be showing without having stored it. A time is
+  // Seeded with the stored value, or with now when there is none to read. A time is
   // seeded onto the DIVE's day (`day`), not onto today: see that prop for the hour a
   // spring-forward date used to cost.
   const picked =
@@ -151,7 +173,11 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
       : timeOfDayToLocalDate(stored, calendarDateToLocalDate(day) ?? undefined);
   const seed = picked ?? new Date();
 
+  // What opening put into a field an arrow led to, until the diver does something with it.
+  const onTheWay = useRef<string | null>(null);
+
   const commit = (chosen: Date | undefined) => {
+    onTheWay.current = null;
     const next = mode === 'date' ? localDateToCalendarDate(chosen) : localDateToTimeOfDay(chosen);
     // A picker that hands back nothing (dismissed, or an invalid `Date`) leaves the field
     // exactly as it was. It never writes `''` on the way out: clearing is the `×`, which is
@@ -162,40 +188,113 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
     // platform** (M3m, found by the owner using the form).
     //
     // Android's picker is a modal dialog that has already dismissed itself by the time this
-    // runs, so leaving it mounted would leave a dead dialog in the tree. That half never
-    // changed. What did is the iOS half, which used to be a flat "never close" and is really
-    // two different controls with two different ways of being finished with:
+    // runs, so leaving it mounted would leave a dead dialog in the tree.
     //
     // A **spinner** (`mode="time"`) is finished with by coming to rest, and `onValueChange`
     // fires on every wheel movement — so closing on the first one would pull the control out
-    // from under a thumb still turning it. It stays up, and the row's own trigger closes it.
+    // from under a thumb still turning it. It stays up until the diver says *Done* or moves on.
     //
     // A **calendar** (`mode="date"`) is finished with by one tap on one day: the choice is
     // complete the moment it arrives, so the pick IS the dismissal. Leaving it open cost the
     // owner a silently re-dated dive — he picked the 7th, reached for the field below, and
     // hit the 17th, because the calendar was still standing where that field had been.
-    if (Platform.OS !== 'ios' || mode === 'date') setOpen(false);
+    if (!onPage || mode === 'date') close(name);
   };
+
+  const openPicker = (walked: boolean) => {
+    // **Opening a picker is the diver saying they have finished typing** (M3m), and on a phone the
+    // picker takes the keyboard's place. Only on the way in: the keyboard is already gone by the time
+    // it closes.
+    Keyboard.dismiss();
+    raise(name);
+    onTheWay.current = null;
+    if (!onPage || recorded || said) return;
+    const now = new Date();
+    const shownFirst = mode === 'date' ? localDateToCalendarDate(now) : localDateToTimeOfDay(now);
+    if (shownFirst === null) return;
+    onChange(shownFirst);
+    if (walked) onTheWay.current = shownFirst;
+  };
+  const toggle = () => (open ? close(name) : openPicker(false));
+  const passed = () => {
+    if (onTheWay.current !== null && onTheWay.current === stored) onClear?.('');
+    onTheWay.current = null;
+  };
+  // The walk's arrows open it as they focus a text field, and lead on from it while it is up. Android's
+  // dialog is not a place to stand in.
+  const step = useFocusChainStep(onPage ? name : null, false, () => openPicker(true), passed);
+  useEffect(() => {
+    if (open) step?.onFocus();
+  }, [open, step]);
+
+  const picker = (
+    <DateTimePicker
+      // One native control per field: handed from one date to another it stays on the first one's month.
+      key={name}
+      value={seed}
+      mode={mode}
+      display={onPage ? (mode === 'date' ? 'inline' : 'spinner') : 'default'}
+      // `onValueChange`/`onDismiss`, not the single `onChange` this library deprecated in
+      // v9 — that one warns on every render in dev and folds "chose a value" and
+      // "dismissed without choosing" into one callback that has to re-read `event.type`.
+      onValueChange={(_event, date) => commit(date)}
+      onDismiss={() => close(name)}
+      // The one place OS chrome exposes colour to us. Both come from the tokens, never a
+      // literal — §0.1 spends every hue in this app on depth, and iOS's default blue
+      // accent inside a form would be a second thing colour means.
+      textColor={styles.formFieldPickerInk.color}
+      accentColor={styles.formFieldPickerAccent.color}
+      themeVariant={scheme}
+      // 24-hour, matching the `HH:MM` this app stores and every other time it prints.
+      // Android only; iOS follows the device locale, which is what a diver there expects.
+      is24Hour
+      style={mode === 'date' ? styles.pagePickerCalendar : styles.pagePickerWheel}
+    />
+  );
+  // After every render while it is up, and before the screen is drawn: each turn of the wheel comes
+  // back here as a new value, and the page has to draw that one.
+  useLayoutEffect(() => {
+    if (open && onPage) show({ name, picker, row: row.current });
+  });
+  // The row stays above the picker as a focused field stays above the keys.
+  const keepInView = useKeepInView();
+  useEffect(() => {
+    const node = row.current;
+    if (!open || !onPage || node === null) return undefined;
+    keepInView(node, true);
+    return () => keepInView(node, false);
+  }, [open, onPage, keepInView]);
+  // A field folded away with its group takes its picker with it.
+  useEffect(() => () => close(name), [close, name]);
 
   return (
     // The same row every other field on this form is (§0.6, M1d design pass) — label
-    // leading, value trailing, hairline on the top edge — with the picker itself in the slot
-    // §0.6 gives a field's second line, "directly under the focused row."
+    // leading, value trailing, hairline on the top edge.
     //
     // **`open` is this field's focus.** A picker field has no keyboard focus to read, and
     // being open is exactly the state a text field's focus marks: this is the row the diver is
     // working in. So it draws the same focus, from the same styles — since 2026-11-14 a card
-    // around the row, with the picker below it on the ground the way a text field's
-    // suggestions sit below its card — rather than the form having two ways of saying it.
+    // around the row — rather than the form having two ways of saying it.
     <View style={[styles.formField, open && styles.formFieldFocused]}>
-      {/* Held, the whole card fills (#5) — the value's press reports the hold, and the one owner of
-          the fill draws it: `surface` on the form's ground, `border` on an open row's card. */}
-      <View
-        style={pressedStyle(styles, open ? 'card' : 'row', [
-          styles.formFieldRow,
-          styles.formFieldCard,
-          open && styles.formFieldCardFocused,
-        ])({ pressed: held })}
+      {/* **The whole row is the press** (§0.6), as on the Site and Centre rows: the card takes a press
+          nothing inside it takes, the label's above all, and is no control of its own to a screen
+          reader; the value is the one button. Held, the whole card fills (#5) — the value's press
+          reports the hold, and the one owner of the fill draws it: `surface` on the form's ground,
+          `border` on an open row's card. */}
+      <Pressable
+        ref={row}
+        style={(state) =>
+          pressedStyle(styles, open ? 'card' : 'row', [
+            styles.formFieldRow,
+            styles.formFieldCard,
+            open && styles.formFieldCardFocused,
+          ])({ ...state, pressed: state.pressed || held })
+        }
+        onPress={toggle}
+        accessible={false}
+        // The page puts an open picker away when a finger comes up anywhere but on its own row
+        // (`FormPage`), which answers for itself: a second press closes it, the ⓘ leaves it.
+        onTouchEnd={open ? (event) => event.stopPropagation() : undefined}
       >
         <FieldLabel label={label} scheme={scheme} info={info} />
         <Pressable
@@ -203,23 +302,7 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
           style={styles.formFieldPicker}
           onPressIn={() => setHeld(true)}
           onPressOut={() => setHeld(false)}
-          onPress={() =>
-            setOpen((wasOpen) => {
-              // **Opening a picker is the diver saying they have finished typing** (M3m), and
-              // it became worth saying out loud when the dive form's root gained a
-              // `KeyboardAvoidingView`: an open keyboard used to be drawn OVER this row's
-              // picker, and now compresses the scroll it opens inside, so a calendar reached
-              // from a focused number field was clipped at the third week.
-              //
-              // Dismissed here rather than by the form, because this row is the only thing
-              // that knows a picker is about to be shown — and it holds on any layout, since
-              // no field can see whether the screen above it lifts. Only on the way IN: the
-              // keyboard is already gone by the time it closes, and asking again would be a
-              // second call with nothing to answer.
-              if (!wasOpen) Keyboard.dismiss();
-              return !wasOpen;
-            })
-          }
+          onPress={toggle}
           accessibilityRole="button"
           // Same `label: value` shape `OptionChips` already uses on this form, so a screen
           // reader announces what the field currently holds rather than only what it is for.
@@ -235,7 +318,13 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
           <ClearFieldControl
             // `''`, never a value derived from what this field currently holds — see
             // `FormField.onClear`'s own docblock, and DESIGN.md §10's coercion contract.
-            onPress={() => onClear('')}
+            //
+            // It puts the picker away as well: left up, it would show a time over a row that says
+            // *Not set*.
+            onPress={() => {
+              onClear('');
+              close(name);
+            }}
             // No "carried" here, and the difference is real rather than a wording choice:
             // `timeIn` is fresh every dive (§2.1), so nothing on this row was ever inherited
             // — this control unsets an optional field, where `FormField`'s throws away a
@@ -255,29 +344,8 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
             scheme={scheme}
           />
         )}
-      </View>
-      {open && (
-        <DateTimePicker
-          value={seed}
-          mode={mode}
-          display={Platform.OS === 'ios' ? (mode === 'date' ? 'inline' : 'spinner') : 'default'}
-          // `onValueChange`/`onDismiss`, not the single `onChange` this library deprecated in
-          // v9 — that one warns on every render in dev and folds "chose a value" and
-          // "dismissed without choosing" into one callback that has to re-read `event.type`.
-          onValueChange={(_event, date) => commit(date)}
-          onDismiss={() => setOpen(false)}
-          // The one place OS chrome exposes colour to us. Both come from the tokens, never a
-          // literal — §0.1 spends every hue in this app on depth, and iOS's default blue
-          // accent inside a form would be a second thing colour means.
-          textColor={styles.formFieldPickerInk.color}
-          accentColor={styles.formFieldPickerAccent.color}
-          themeVariant={scheme}
-          // 24-hour, matching the `HH:MM` this app stores and every other time it prints.
-          // Android only; iOS follows the device locale, which is what a diver there expects.
-          is24Hour
-          style={styles.formFieldPickerControl}
-        />
-      )}
+      </Pressable>
+      {open && !onPage && picker}
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { Keyboard, Platform, Pressable, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { t } from '../i18n';
@@ -37,20 +37,17 @@ function Step({ way, onPress, possible, scheme }: { way: 'back' | 'on'; onPress:
 }
 
 /**
- * **The bar over the keys** (#154, §0.6): a step back and a step on through the page's text fields, and
- * *Done*, which puts the keyboard away. Nothing else did: a number pad has no key for it, and in
- * *Notes* the return key starts a new line.
- *
- * The app's own view on top of the keyboard, not iOS's `InputAccessoryView`, which React Native is
- * taking out. `FormPage` stands it there. The iPhone's alone: Android's navigation bar closes the
- * keyboard, and a computer shows none.
+ * **The bar itself**: a step back and a step on through the page's fields, and *Done* at the trailing
+ * edge. It stands over the keys, over the picker that takes their place on a phone, and on the window
+ * a picker floats in on a tablet (#155, `PagePicker`), so there is one way to finish with any of them.
  */
-export function KeyboardBar({ shown, scheme }: { shown: boolean; scheme: ColorScheme }) {
+export function WalkBar({ scheme, onDone, style }: { scheme: ColorScheme; onDone: () => void; style?: StyleProp<ViewStyle> }) {
   const styles = makeStyles(scheme);
   const walk = useWalk();
-  if (!shown || Platform.OS !== 'ios') return null;
   return (
-    <View style={styles.keyboardBar}>
+    // A layer of its own (`collapsable`): without one its controls are laid out against the page, and an
+    // arrow that came alive while the bar was moving with the keyboard went ahead of it.
+    <View style={[styles.keyboardBar, style]} collapsable={false}>
       <View style={styles.keyboardBarSteps}>
         {!walk.alone && (
           <>
@@ -61,7 +58,7 @@ export function KeyboardBar({ shown, scheme }: { shown: boolean; scheme: ColorSc
       </View>
       <Pressable
         style={pressedStyle(styles, 'dim', styles.keyboardBarDone)}
-        onPress={() => Keyboard.dismiss()}
+        onPress={() => onDone()}
         accessibilityRole="button"
         accessibilityLabel={t('keys.done')}
       >
@@ -69,4 +66,18 @@ export function KeyboardBar({ shown, scheme }: { shown: boolean; scheme: ColorSc
       </Pressable>
     </View>
   );
+}
+
+/**
+ * **The bar over the keys** (#154, §0.6): `WalkBar`, whose *Done* puts the keyboard away. Nothing else
+ * did: a number pad has no key for it, and in *Notes* the return key starts a new line.
+ *
+ * The app's own view on top of the keyboard, not iOS's `InputAccessoryView`, which React Native is
+ * taking out. `FormPage` stands it there, and keeps the same one when a picker takes the keys' place
+ * or the keys take the picker's (#155), handing it that picker's `onDone`. The iPhone's alone:
+ * Android's navigation bar closes the keyboard, and a computer shows none.
+ */
+export function KeyboardBar({ shown, scheme, onDone = Keyboard.dismiss }: { shown: boolean; scheme: ColorScheme; onDone?: () => void }) {
+  if (!shown || Platform.OS !== 'ios') return null;
+  return <WalkBar scheme={scheme} onDone={onDone} />;
 }

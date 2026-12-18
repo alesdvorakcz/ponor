@@ -1447,6 +1447,7 @@ function ControlledDateTimeField({ control, name, label, mode, scheme, optional,
       render={({ field, fieldState }) => (
         <>
           <DateTimeField
+            name={name}
             label={label}
             info={info}
             value={toInputString(field.value)}
@@ -1455,12 +1456,12 @@ function ControlledDateTimeField({ control, name, label, mode, scheme, optional,
             scheme={scheme}
             day={day}
             placeholder={notRecorded()}
-            // Same split `FormField` draws between typing and clearing, and the same `''`
-            // — `DateTimeField` passes the literal empty string, never a value derived from
-            // what the field holds, so `optionalText` turns a cleared time into `null`
-            // rather than storing a real time the diver just removed. Left `undefined` for a
+            // Same split `FormField` draws between typing and clearing. `null`, which is what a
+            // time never recorded is (`blankFormValues`) and what `optionalText` would make of `''` — so
+            // an empty time the arrows have only passed through (#155), or one opened by mistake and
+            // emptied, leaves the dive as it was and Cancel asks nothing. Left `undefined` for a
             // required field, which then shows no `×` at all.
-            onClear={optional === true ? field.onChange : undefined}
+            onClear={optional === true ? () => field.onChange(null) : undefined}
           />
           <FieldNote message={fieldState.error?.message} scheme={scheme} />
         </>

@@ -283,6 +283,10 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     'The page under a place\'s card on the picker\'s list (issue #161): laid over the page at all four ' +
     'edges, absolutely, so its height is the page\'s and no number a style could state. The card\'s ' +
     'own *Close*, its two rows to a page and its *Use* button are 48 and are swept like every other control.',
+  pagePickerLayer:
+    'The page under the window a date or a time is picked in on a tablet (issue #155): laid over the page ' +
+    'at all four edges, absolutely, so its height is the page\'s and no number a style could state. The ' +
+    'bar on the window is 48 and is swept like every other control.',
   railScrimPress:
     'The page under the open rail in a window with no room for both (issue #143): `flex: 1` in a ' +
     'layer laid over the whole window, so its height is the window\'s and no number a style could ' +

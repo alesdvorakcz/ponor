@@ -395,6 +395,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
             (`onClear`), because both are genuinely optional, and "not recorded" has to be
             reachable from a field the diver has filled in by mistake. */}
         <DateTimeField
+          name="issuedOn"
           label={t('certification.issuedLabel')}
           value={draft.issuedOn}
           onChange={(value) => edit('issuedOn', value)}
@@ -407,6 +408,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
             of 10 Dec). *Doesn't expire* is a value the diver sets with the pill under it (pick 1 A):
             then it is the row's value, in ink with ×, and a picked date replaces it. */}
         <DateTimeField
+          name="expiresOn"
           label={t('certification.expiresLabel')}
           value={draft.expiresOn}
           onChange={(value) => edit('expiresOn', value)}
