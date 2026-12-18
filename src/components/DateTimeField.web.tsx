@@ -9,8 +9,8 @@ import type { DateTimeField as NativeDateTimeField, DateTimeFieldProps } from '.
 
 /**
  * The browser's `DateTimeField`. Web only; Metro picks this file over `DateTimeField.tsx`
- * for `--platform web`, and Jest's platforms are iOS-only, so nothing here reaches a device
- * build or a test run.
+ * for `--platform web`, so nothing here reaches a device build. Jest's platforms are iOS-only,
+ * so a screen's test renders the native field; `DateTimeField.web.test.tsx` names this file.
  *
  * It exists because `@react-native-community/datetimepicker` ships `.android`, `.ios` and
  * `.windows` implementations and nothing for the web: in a browser the native file renders

@@ -120,6 +120,36 @@ it.each(LANGUAGES)('never says phone or device where it means the browser ($name
   }
 });
 
+/**
+ * **What a browser reads never sends the diver to the system's Settings, or to Location Services**:
+ * a browser has neither, so a sentence that loses its browser's version would name a place that is
+ * not there (*Settings will show it*) without saying *phone* at all. A capital *Settings* is the
+ * system's or Ponor's own page; the browser's are its *settings*, or *Nastavení prohlížeče*.
+ *
+ * Each exception with why, and each checked to still say it in one language at least: Czech opens a
+ * sentence with *Nastavení* where English does not.
+ */
+const NOT_THE_SYSTEM: Record<string, string> = {
+  'tabs.settings': 'Ponor’s own tab',
+  'settings.title': 'Ponor’s own page',
+  'addProfile.severalBody': 'Ponor’s own page',
+  'dives.settingsUnreadable': 'Ponor’s own settings',
+  'account.noBackendRefused': 'the build’s Supabase settings',
+  'settings.locationUnreachable': 'never shown there: a browser’s row has no press (PreferencesScreen)',
+};
+
+const SENDS_TO_SYSTEM = {
+  en: /\bSettings\b|\bLocation Services\b/u,
+  cs: /\bNastavení(?! prohlížeče)|[Pp]olohov\p{L}+ služ/u,
+} as const;
+
+it('never sends the diver to the system’s Settings', () => {
+  const says = LANGUAGES.flatMap((language) =>
+    [...inTheBrowser(language)].filter(([, text]) => SENDS_TO_SYSTEM[language.name].test(text)).map(([key]) => folded(key)),
+  );
+  expect([...new Set(says)].sort()).toEqual(Object.keys(NOT_THE_SYSTEM).sort());
+});
+
 /** The rules `i18n/index.test.ts` holds the phone's sentences to, held here too (#8, §0.5). */
 it('never tells the diver to wait until they are online, or to connect', () => {
   expect([...flatten(enBrowser).values()].filter((text) => /\bonline\b|\b(re)?connect(s|ed|ing)?\b/i.test(text))).toEqual(
