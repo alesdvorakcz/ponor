@@ -138,6 +138,14 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
     latest.current = { onRegionSettled, onSelect, onPressMap, pin, drawn, candidates, sides, camera, size };
   });
 
+  /**
+   * **Where the map is being sent, until it gets there** (#159). MapLibre aims a flight at the middle of
+   * the map as it is when the flight starts. The Map's *Show where I am* takes a refusal's sentence off
+   * the page as it sends the map off, so the map grows under the flight and it landed half that height
+   * off the diver. A resize meanwhile aims again (`resize` below).
+   */
+  const going = useRef<MapRegion | null>(null);
+
   useImperativeHandle(
     handle,
     () => {
@@ -146,6 +154,9 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         // arrives only when the flight ends, as on the phone (issue #84).
         setCamera(to);
         map?.fitBounds(boundsOf(to), { padding: 0, duration: REFIT_MS });
+        // After the call, which ends the flight before it; and not for one that is over already, as
+        // every flight is where the browser is asked for less motion.
+        going.current = map?.isMoving() === true ? to : null;
       };
       return {
         moveTo,
@@ -203,8 +214,21 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       measure();
       settle();
     });
-    made.on('resize', measure);
-    made.on('moveend', settle);
+    let aimingAgain = false;
+    made.on('resize', () => {
+      measure();
+      const to = going.current;
+      if (to === null) return;
+      aimingAgain = true;
+      made.fitBounds(boundsOf(to), { padding: 0, duration: REFIT_MS });
+      aimingAgain = false;
+    });
+    made.on('moveend', () => {
+      // The end of a flight that was only aimed again is nowhere the map stands.
+      if (aimingAgain) return;
+      going.current = null;
+      settle();
+    });
     made.on('style.load', () => hidePointsOfInterest(made));
     const press = (point: MapPoint) => {
       const now = latest.current;
