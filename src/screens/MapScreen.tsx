@@ -1174,7 +1174,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
  * Both halves of that sentence exist, on one page since #162: the map page the create page opens
  * (#30's, *Choose on map* until #162) sets a pin **from** the map, and its *Show where I am* is the
  * *use my location* half (the create page's *Use current position* from issue #19 until #162; M2l's
- * row on the dive form until #39 took the position off the dive).
+ * row on the dive form until #39 took the position off the dive). This map's own *Show where I am*
+ * (#159) only looks: nothing it finds is kept.
  * The shape it wants is a `MapView` `onPress`, whose event carries the tapped `coordinate`, and
  * the honest place for it is the site-creation flow rather than this screen: a tap on THIS map
  * has a meaning already (it picks a mark, or off the marks it closes the sheet, #158), and a map that
