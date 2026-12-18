@@ -16,7 +16,7 @@ On every map in the app the diver sees where they are and gets the map back ther
 
 ## The parts
 
-**`useLocate`** (`src/hooks/useLocate.ts`). The screen gives it how to find (`find`), where the camera is, and where to go with a fix (`go`). It answers `granted` (draw the dot), `fix`, `refusal`, `locating` and `locate`. The rules are #162's, unchanged: reading the permission never asks; a read older than a locate's answer is dropped; a press while one is out does nothing; a fix that answers after the diver moved the map leaves the map alone; a granted permission on return takes away a refusal that was about permission.
+**`useLocate`** (`src/hooks/useLocate.ts`). The screen gives it how to find (`find`), where the camera is, and where to go with a fix (`go`). It answers `granted` (draw the dot), `fix`, `refusal`, `locating` and `locate`. The rules are #162's, unchanged: reading the permission never asks; a read older than a locate's answer is dropped; a press while one is out does nothing; a fix that answers after the diver has gone on (moved the map, or opened or placed something on it since the press) leaves the map alone; a granted permission on return takes away a refusal that was about permission.
 
 **The capsule's action** (the glyph, its label, the ring, standing on) is made in one place too, and `LOCATE_GLYPH` moves there from the placing page.
 
