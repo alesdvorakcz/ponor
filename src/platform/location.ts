@@ -237,11 +237,28 @@ export const ROUGH_POSITION_TIMEOUT_MS = 10_000;
  * permission handling.
  */
 export async function roughPosition(): Promise<PositionOutcome> {
+  return roughFix(() => Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS }));
+}
+
+/**
+ * **As rough, and never old: where the diver is now** (#159), for a map's *Show where I am*.
+ *
+ * `roughPosition` takes a position up to ten minutes old, which is right for a list that reaches 50 km
+ * and wrong for a map that shows two: after ten minutes in a boat the map would open on where the diver
+ * was, with the phone's live dot off its edge. Nothing is stored, so the rest is `roughPosition`'s: the
+ * same accuracy, the same ten seconds, and no fix refused as `imprecise`.
+ */
+export async function freshRoughPosition(): Promise<PositionOutcome> {
+  return roughFix(async () => null);
+}
+
+/** The rough fix itself: a position already at hand when `known` has one, else the receiver's. */
+async function roughFix(known: () => Promise<Location.LocationObject | null>): Promise<PositionOutcome> {
   try {
     const refused = await permissionRefusal();
     if (refused) return refused;
     const fix =
-      (await Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS })) ??
+      (await known()) ??
       (await withTimeout(
         Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
         ROUGH_POSITION_TIMEOUT_MS,

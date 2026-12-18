@@ -4,6 +4,7 @@ import {
   COARSEST_USABLE_ALTITUDE_ACCURACY_M,
   COARSEST_USABLE_FIX_M,
   currentPosition,
+  freshRoughPosition,
   GRANTED_POSITION_TIMEOUT_MS,
   grantedPosition,
   POSITION_ACCURACY,
@@ -352,6 +353,45 @@ describe('a rough position for Near me', () => {
   it('reports coordinates that are not numbers as a failure', async () => {
     mockFix.mockResolvedValue(fixAt(Number.NaN, 16.18));
     expect(await roughPosition()).toEqual({ found: false, reason: 'failed' });
+  });
+});
+
+/**
+ * **The maps' *Show where I am*** (#159): as rough as the list's, and never old. The picker's map shows
+ * about two kilometres, so a position from ten minutes ago, on a boat, opens it without the diver in it.
+ */
+describe('a fresh rough position for a map', () => {
+  it('never takes the last known position', async () => {
+    mockLastKnown.mockResolvedValue(fixAt(43.06, 16.18));
+    mockFix.mockResolvedValue(fixAt(43.2, 16.4));
+    expect(await freshRoughPosition()).toEqual({ found: true, latitude: 43.2, longitude: 16.4 });
+    expect(mockLastKnown).not.toHaveBeenCalled();
+    expect(mockFix).toHaveBeenCalledWith({ accuracy: Location.Accuracy.Balanced });
+  });
+
+  it('accepts a coarse fix', async () => {
+    mockFix.mockResolvedValue(fixAt(43.06, 16.18, 3000));
+    expect(await freshRoughPosition()).toEqual({ found: true, latitude: 43.06, longitude: 16.18 });
+  });
+
+  it('gives up after ten seconds', async () => {
+    jest.useFakeTimers();
+    mockFix.mockReturnValue(new Promise(() => {}));
+    const asked = freshRoughPosition();
+    await jest.advanceTimersByTimeAsync(10_000);
+    await expect(asked).resolves.toEqual({ found: false, reason: 'timedOut' });
+  });
+
+  it.each(['servicesOff', 'denied'] as const)('reports %s without touching the receiver', async (state) => {
+    mockStanding.mockResolvedValue(state);
+    mockRequest.mockResolvedValue(state);
+    expect(await freshRoughPosition()).toEqual({ found: false, reason: state });
+    expect(mockFix).not.toHaveBeenCalled();
+  });
+
+  it('reports a receiver that threw as a failure', async () => {
+    mockFix.mockRejectedValue(new Error('location unavailable'));
+    await expect(freshRoughPosition()).resolves.toEqual({ found: false, reason: 'failed' });
   });
 });
 
