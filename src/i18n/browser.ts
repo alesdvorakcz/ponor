@@ -18,7 +18,9 @@ import type { en } from './en';
  * - **A mail link opens in this browser**, because the session it signs in lands in the
  *   browser that opens it.
  * - **Location belongs to the page.** A browser has no Settings app and no Location Services
- *   switch; it asks for the page, and the answer is changed in the browser's settings for it.
+ *   switch; it asks for the page, and the answer is changed in the browser's settings for it,
+ *   which a page cannot open: Preferences' *Location access* only reports there, so
+ *   `settings.locationUnreachable` needs no browser's version.
  *   A browser with no `navigator.geolocation` at all is the only way to reach the
  *   *services off* sentences, so they say the browser can't tell where you are.
  * - **A page is reloaded**, not closed and reopened, and its data is cleared in the browser, not
@@ -135,7 +137,6 @@ export const enBrowser = {
     locationDeniedNote: 'Ponor may not use your location. Allow it for this page in the browser’s settings.',
     locationUnknownNote:
       'Ponor couldn’t check where this stands. The browser’s settings for this page will show it.',
-    locationUnreachable: 'A page can’t open the browser’s settings — open them yourself and find ponor.app.',
     locationServicesOff: 'Not available',
     locationServicesOffNote: 'This browser can’t tell where you are. That’s the browser’s doing, not Ponor’s.',
     languageDevice: 'Browser',
@@ -258,7 +259,6 @@ export const csBrowser = {
       'Aplikace může připnout nové místo tam, kde jste, a ukázat místa ve vašem okolí. Změníte to v nastavení prohlížeče pro tuto stránku.',
     locationDeniedNote: 'Ponor nesmí používat vaši polohu. Povolte ji pro tuto stránku v nastavení prohlížeče.',
     locationUnknownNote: 'Ponor nedokázal zjistit, jak na tom jste. Nastavení prohlížeče pro tuto stránku to ukáže.',
-    locationUnreachable: 'Stránka nastavení prohlížeče otevřít nemůže — otevřete je sami a najděte ponor.app.',
     locationServicesOff: 'Nedostupná',
     locationServicesOffNote: 'Tento prohlížeč neumí zjistit, kde jste. To je věc prohlížeče, ne Ponoru.',
     languageDevice: 'Prohlížeč',

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View, useColorScheme } from 'react-native';
+import { Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import * as Linking from 'expo-linking';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -61,10 +61,8 @@ function locationUnread(): string {
  *
  * §1: **nothing here may fail silently and leave the diver stuck.** A row that reports a
  * permission and then does nothing when pressed is the dead-control shape §0.6 has already
- * recorded three times over — and there is one platform where this is not hypothetical, since
- * a browser has no per-app settings page for a page to open (`Linking.openSettings()` rejects
- * on web; §9 keeps the browser a testing target, which is a reason for it to say so rather
- * than a reason to crash in it).
+ * recorded three times over. A browser, where `Linking.openSettings()` always rejects, never gets
+ * here: the row is not pressed there at all (#140).
  */
 function settingsUnreachable(): string {
   return t('settings.locationUnreachable');
@@ -363,9 +361,8 @@ export default function PreferencesScreen() {
    *
    * `expo-linking`'s `openSettings` rather than `react-native`'s: on a device it *is* the same
    * call — expo delegates straight to `Linking.openSettings()` — and where the platform has no
-   * such thing it rejects, where react-native-web simply does not define the function and the
-   * press would die as a `TypeError` inside the handler. A promise this screen can answer, in
-   * place of a crash it cannot.
+   * such thing it rejects, where react-native-web simply does not define the function. A promise
+   * this screen can answer, in place of a crash it cannot.
    */
   const openDeviceSettings = () => {
     // Cleared at the start of the attempt, exactly as the form's own refusal note is, so the
@@ -376,6 +373,27 @@ export default function PreferencesScreen() {
   // `null` until the read answers, which is what keeps the row from stating an answer it does
   // not have.
   const locationText = permission === null ? null : locationRowText(permission);
+  // **A browser has nothing to press here** (#140): a page cannot open the browser's settings, and
+  // ↗ would promise that it leaves Ponor (§0.6). The note under the row says where to change it.
+  const opensSettings = Platform.OS !== 'web';
+  const locationRow = (
+    <View style={[styles.formFieldRow, styles.settingsValueRow]}>
+      <Text style={styles.formFieldLabel}>{locationLabel()}</Text>
+      {/* Value and ↗ travel together, so the mark stands 10 pt after the value (#5), and
+          together they move under the label when they do not fit beside it (`settingsValueRow`). */}
+      <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
+        <Text
+          style={[
+            locationText === null ? styles.settingsLocationStatusUnread : styles.settingsLocationStatus,
+            styles.settingsValueText,
+          ]}
+        >
+          {locationText?.status ?? locationUnread()}
+        </Text>
+        {opensSettings && <RowMark kind="out" scheme={scheme} />}
+      </View>
+    </View>
+  );
 
   return (
     <FormPage
@@ -473,7 +491,8 @@ export default function PreferencesScreen() {
           the full ink a destination's name wears (the hub's rows, `settingsAccountLabel`): that
           row has no value of its own to say, and this one holds one. **It ends in ↗, not ›**
           — §0.6's mark table: › says a press opens a page of the app, and this one leaves it
-          for the device's Settings; the chevron is spent on in-place disclosure alone.
+          for the device's Settings; the chevron is spent on in-place disclosure alone. **In a
+          browser it wears no mark and takes no press** (#140): the same row, a fact to read.
 
           It announces `label: value` rather than "Open Settings", which is the other shape
           the hub's pressable rows use. The difference is what a diver needs from it:
@@ -485,32 +504,21 @@ export default function PreferencesScreen() {
           from reading as part of whatever sat above it; here the row says what it is, and a heading
           over a single row would be the label written twice. */}
       <View>
-        <Pressable
-          style={pressedStyle(styles, 'row', styles.formField)}
-          onPress={openDeviceSettings}
-          accessibilityRole="button"
-          accessibilityLabel={t('settings.locationRow', {
-            label: locationLabel(),
-            status: locationText?.status ?? locationUnread(),
-          })}
-        >
-          <View style={[styles.formFieldRow, styles.settingsValueRow]}>
-            <Text style={styles.formFieldLabel}>{locationLabel()}</Text>
-            {/* Value and ↗ travel together, so the mark stands 10 pt after the value (#5), and
-                together they move under the label when they do not fit beside it (`settingsValueRow`). */}
-            <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
-              <Text
-                style={[
-                  locationText === null ? styles.settingsLocationStatusUnread : styles.settingsLocationStatus,
-                  styles.settingsValueText,
-                ]}
-              >
-                {locationText?.status ?? locationUnread()}
-              </Text>
-              <RowMark kind="out" scheme={scheme} />
-            </View>
-          </View>
-        </Pressable>
+        {opensSettings ? (
+          <Pressable
+            style={pressedStyle(styles, 'row', styles.formField)}
+            onPress={openDeviceSettings}
+            accessibilityRole="button"
+            accessibilityLabel={t('settings.locationRow', {
+              label: locationLabel(),
+              status: locationText?.status ?? locationUnread(),
+            })}
+          >
+            {locationRow}
+          </Pressable>
+        ) : (
+          <View style={styles.formField}>{locationRow}</View>
+        )}
         {(locationText !== null || locationError !== null) && (
           <View style={styles.settingsCaption}>
             {locationText !== null && <Text style={styles.settingsCaptionText}>{locationText.note}</Text>}
