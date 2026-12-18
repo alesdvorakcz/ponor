@@ -154,18 +154,13 @@ export const COARSEST_USABLE_ALTITUDE_ACCURACY_M = 50;
  * the phone was, which on a dive boat is the harbour it left an hour ago — the stale claim §2.1
  * keeps out of a dive's fresh fields ("a carried-over pressure … looks like data and is not"),
  * arriving from the device instead, and stored for everyone. A browser keeps positions of its own and is
- * told the same (`keptFor`).
+ * told the same (`forBrowser`).
  */
 export async function currentPosition(os: typeof Platform.OS = Platform.OS): Promise<PositionOutcome> {
   try {
-    const refused = await permissionRefusal();
-    if (refused) return refused;
-    const fix = await withTimeout(
-      Location.getCurrentPositionAsync({ accuracy: POSITION_ACCURACY, ...keptFor(0, os) }),
-      POSITION_TIMEOUT_MS,
-    );
-    if (fix === null) return { found: false, reason: 'timedOut' };
-    const { latitude, longitude, accuracy, altitude, altitudeAccuracy } = fix.coords;
+    const asked = await askPhone({ accuracy: POSITION_ACCURACY, limit: POSITION_TIMEOUT_MS, maximumAge: 0, os });
+    if ('found' in asked) return asked;
+    const { latitude, longitude, accuracy, altitude, altitudeAccuracy } = asked.coords;
     // A pair that is not two numbers is not a point. It should be unreachable — the native
     // side types both as `number` — but this value is about to be written to a place and read
     // back as a place, and catching it in `formatCoordinates` at the far end would leave a
@@ -191,23 +186,67 @@ export async function currentPosition(os: typeof Platform.OS = Platform.OS): Pro
       altitudeAccuracy <= COARSEST_USABLE_ALTITUDE_ACCURACY_M
       ? { found: true, latitude, longitude, altitude }
       : { found: true, latitude, longitude };
-  } catch {
+  } catch (error) {
     // `getCurrentPositionAsync` is the one call left that can reject here — the permission
     // module answers `unknown` rather than throwing — and a receiver that gives up means the
     // same thing to the diver as one that never answers with a usable number.
-    return { found: false, reason: 'failed' };
+    return { found: false, reason: whyRejected(error) };
   }
 }
 
 /**
- * **Read the permission, and ask for it only when it is not already held** — the one check
- * `currentPosition` and `roughPosition` share, so the two cannot drift on what a refusal is.
- * `null` means granted; anything else is the outcome to hand straight back.
+ * How much longer than its own limit a browser is waited for while its question may be standing open. The
+ * limit it is given does not run meanwhile (W3C Geolocation: the position is acquired once the permission
+ * is), so a diver reading the question is not cut short. One who leaves it unanswered, which some browsers
+ * never report, gets the button back and a sentence, not a ring that turns until the page is loaded again.
  */
-async function permissionRefusal(): Promise<PositionOutcome | null> {
+const QUESTION_MS = 60_000;
+
+/**
+ * **The one way the phone is asked where it is**, for `currentPosition` and the two rough fixes, so they
+ * cannot drift on what a refusal is: the permission read, asked for only when it is not already held, then
+ * a position, `known` first when the question may take one at hand. Answers the fix, or the refusal to
+ * hand straight back; throws what the phone throws (`whyRejected`).
+ *
+ * **In a browser asking and finding are one question** (review of PR #208). `expo-location` asks for the
+ * permission there by asking for a position and throwing it away, with no limit to the wait: a browser that
+ * was allowed and could not find the phone never answered, and nothing after it ran. So a browser that has
+ * not been asked yet, or cannot say, is asked once, for the position itself, with a limit of its own.
+ */
+async function askPhone({
+  accuracy,
+  limit,
+  maximumAge,
+  known,
+  os = Platform.OS,
+}: {
+  accuracy: Location.Accuracy;
+  limit: number;
+  maximumAge: number;
+  known?: () => Promise<Location.LocationObject | null>;
+  os?: typeof Platform.OS;
+}): Promise<Location.LocationObject | { found: false; reason: PositionRefusal }> {
   const standing = await locationPermission();
-  const permission = standing === 'granted' ? standing : await requestLocationPermission();
-  return permission === 'granted' ? null : { found: false, reason: refusalFor(permission) };
+  const asksAsItFinds = os === 'web' && (standing === 'undetermined' || standing === 'unknown');
+  if (standing !== 'granted' && !asksAsItFinds) {
+    const permission = await requestLocationPermission();
+    if (permission !== 'granted') return { found: false, reason: refusalFor(permission) };
+  }
+  const fix =
+    (await known?.()) ??
+    (await withTimeout(
+      Location.getCurrentPositionAsync({ accuracy, ...forBrowser({ maximumAge, timeout: limit }, os) }),
+      asksAsItFinds ? limit + QUESTION_MS : limit,
+    ));
+  return fix ?? { found: false, reason: 'timedOut' };
+}
+
+/** A browser says why in a number (`GeolocationPositionError`: 1 refused, 3 out of time); a phone's errors
+ * carry no reason the diver could act on. */
+function whyRejected(error: unknown): PositionRefusal {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+  if (code === 1) return 'denied';
+  return code === 3 ? 'timedOut' : 'failed';
 }
 
 /**
@@ -241,10 +280,7 @@ export const ROUGH_POSITION_TIMEOUT_MS = 10_000;
  * permission handling.
  */
 export async function roughPosition(): Promise<PositionOutcome> {
-  return roughFix(
-    () => Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS }),
-    keptFor(ROUGH_POSITION_MAX_AGE_MS),
-  );
+  return roughFix(ROUGH_POSITION_MAX_AGE_MS, () => Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS }));
 }
 
 /**
@@ -256,39 +292,32 @@ export async function roughPosition(): Promise<PositionOutcome> {
  * same accuracy, the same ten seconds, and no fix refused as `imprecise`.
  */
 export async function freshRoughPosition(): Promise<PositionOutcome> {
-  return roughFix(async () => null, keptFor(0));
+  return roughFix(0);
 }
 
 /**
- * **How old a position a browser may answer with** — the age the question allows, since nobody else tells
- * it: `expo-location` asks for one of any age (`maximumAge: Infinity`, ExpoLocation.web.js), which a tab
- * left open since the harbour answers with the harbour. On a phone `getLastKnownPositionAsync` holds the
- * same age. The library hands what it is given on to the browser, and types only what a phone reads.
+ * **What only a browser has to be told**: how old a position may be, and when to give up. `expo-location`
+ * asks one for a position of any age and waits for ever (`maximumAge: Infinity`, ExpoLocation.web.js), and
+ * a tab left open since the harbour answers with the harbour. On a phone `getLastKnownPositionAsync` holds
+ * the same age. The library hands what it is given on to the browser, and types only what a phone reads.
  */
-function keptFor(maximumAge: number, os: typeof Platform.OS = Platform.OS): Location.LocationOptions {
-  return os === 'web' ? ({ maximumAge } as Location.LocationOptions) : {};
+function forBrowser(
+  options: { maximumAge: number; timeout?: number },
+  os: typeof Platform.OS = Platform.OS,
+): Location.LocationOptions {
+  return os === 'web' ? (options as Location.LocationOptions) : {};
 }
 
 /** The rough fix itself: a position already at hand when `known` has one, else the receiver's. */
-async function roughFix(
-  known: () => Promise<Location.LocationObject | null>,
-  options: Location.LocationOptions,
-): Promise<PositionOutcome> {
+async function roughFix(maximumAge: number, known?: () => Promise<Location.LocationObject | null>): Promise<PositionOutcome> {
   try {
-    const refused = await permissionRefusal();
-    if (refused) return refused;
-    const fix =
-      (await known()) ??
-      (await withTimeout(
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, ...options }),
-        ROUGH_POSITION_TIMEOUT_MS,
-      ));
-    if (fix === null) return { found: false, reason: 'timedOut' };
-    const { latitude, longitude } = fix.coords;
+    const asked = await askPhone({ accuracy: Location.Accuracy.Balanced, limit: ROUGH_POSITION_TIMEOUT_MS, maximumAge, known });
+    if ('found' in asked) return asked;
+    const { latitude, longitude } = asked.coords;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return { found: false, reason: 'failed' };
     return { found: true, latitude, longitude };
-  } catch {
-    return { found: false, reason: 'failed' };
+  } catch (error) {
+    return { found: false, reason: whyRejected(error) };
   }
 }
 
@@ -315,7 +344,7 @@ export async function grantedPosition(): Promise<{ latitude: number; longitude: 
       (await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
         mayShowUserSettingsDialog: false,
-        ...keptFor(ROUGH_POSITION_MAX_AGE_MS),
+        ...forBrowser({ maximumAge: ROUGH_POSITION_MAX_AGE_MS }),
       }));
     const { latitude, longitude } = fix.coords;
     return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;

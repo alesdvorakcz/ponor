@@ -141,7 +141,7 @@ describe('a fix a diver can pin a new place with', () => {
   it('tells a browser that no kept position will do, and a phone nothing it does not read', async () => {
     mockFix.mockResolvedValue(fixAt(28.5, 34.5));
     await currentPosition('web');
-    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: POSITION_ACCURACY, maximumAge: 0 });
+    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: POSITION_ACCURACY, maximumAge: 0, timeout: POSITION_TIMEOUT_MS });
     await currentPosition('ios');
     expect(mockFix).toHaveBeenLastCalledWith({ accuracy: POSITION_ACCURACY });
   });
@@ -327,7 +327,11 @@ describe('a rough position for Near me', () => {
   it('tells a browser the same ten minutes', async () => {
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     await roughPosition();
-    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: Location.Accuracy.Balanced, maximumAge: ROUGH_POSITION_MAX_AGE_MS });
+    expect(mockFix).toHaveBeenLastCalledWith({
+      accuracy: Location.Accuracy.Balanced,
+      maximumAge: ROUGH_POSITION_MAX_AGE_MS,
+      timeout: ROUGH_POSITION_TIMEOUT_MS,
+    });
     os.restore();
   });
 
@@ -394,7 +398,7 @@ describe('a fresh rough position for a map', () => {
     mockFix.mockResolvedValue(fixAt(43.2, 16.4));
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     await freshRoughPosition();
-    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: Location.Accuracy.Balanced, maximumAge: 0 });
+    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: Location.Accuracy.Balanced, maximumAge: 0, timeout: ROUGH_POSITION_TIMEOUT_MS });
     os.restore();
   });
 
@@ -421,6 +425,81 @@ describe('a fresh rough position for a map', () => {
   it('reports a receiver that threw as a failure', async () => {
     mockFix.mockRejectedValue(new Error('location unavailable'));
     await expect(freshRoughPosition()).resolves.toEqual({ found: false, reason: 'failed' });
+  });
+});
+
+/**
+ * **In a browser, asking and finding are one question** (review of PR #208). `expo-location` asks a browser
+ * for the permission by asking it for a position, with no limit to the wait: one that was allowed and then
+ * could not find the phone never answered, the ten seconds never began, and *Show where I am* turned its
+ * ring until the page was loaded again.
+ */
+describe('a browser that has not been asked yet', () => {
+  const ASKS = [
+    ['a pin', () => currentPosition('web'), POSITION_TIMEOUT_MS],
+    ['a map', () => freshRoughPosition(), ROUGH_POSITION_TIMEOUT_MS],
+    ['the list', () => roughPosition(), ROUGH_POSITION_TIMEOUT_MS],
+  ] as const;
+  let os: ReturnType<typeof jest.replaceProperty>;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    os = jest.replaceProperty(Platform, 'OS', 'web');
+    mockStanding.mockResolvedValue('undetermined');
+    mockRequest.mockReturnValue(new Promise(() => {}));
+    mockLastKnown.mockResolvedValue(null);
+    mockFix.mockResolvedValue(fixAt(28.5, 34.5));
+  });
+  afterEach(() => {
+    os.restore();
+    jest.useRealTimers();
+  });
+
+  it.each(ASKS)('is asked for %s once, with a limit of its own', async (_what, ask, limit) => {
+    expect(await ask()).toEqual({ found: true, latitude: 28.5, longitude: 34.5 });
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockFix).toHaveBeenCalledTimes(1);
+    expect(mockFix).toHaveBeenCalledWith(expect.objectContaining({ timeout: limit }));
+  });
+
+  it.each(ASKS)('is believed about why it has nothing for %s', async (_what, ask) => {
+    for (const [code, reason] of [[1, 'denied'], [2, 'failed'], [3, 'timedOut']] as const) {
+      mockFix.mockRejectedValue({ code, message: 'no' });
+      expect(await ask()).toEqual({ found: false, reason });
+    }
+  });
+
+  // The browser's limit does not run while its question stands open, so a diver may take their time over
+  // it. One who leaves it unanswered gets the button back, and a sentence, after a minute on top.
+  it.each(ASKS)('is waited for a minute longer than its limit for %s, and no more', async (_what, ask, limit) => {
+    jest.useFakeTimers();
+    mockFix.mockReturnValue(new Promise(() => {}));
+    let answer: unknown = 'waiting';
+    void ask().then((said) => (answer = said));
+    await jest.advanceTimersByTimeAsync(limit + 59_999);
+    expect(answer).toBe('waiting');
+    await jest.advanceTimersByTimeAsync(1);
+    expect(answer).toEqual({ found: false, reason: 'timedOut' });
+  });
+
+  it('is waited for its limit alone once it has been allowed', async () => {
+    jest.useFakeTimers();
+    mockStanding.mockResolvedValue('granted');
+    mockFix.mockReturnValue(new Promise(() => {}));
+    const asked = freshRoughPosition();
+    await jest.advanceTimersByTimeAsync(ROUGH_POSITION_TIMEOUT_MS);
+    await expect(asked).resolves.toEqual({ found: false, reason: 'timedOut' });
+  });
+
+  it('is asked all the same when it cannot say whether it may', async () => {
+    mockStanding.mockResolvedValue('unknown');
+    expect(await freshRoughPosition()).toEqual({ found: true, latitude: 28.5, longitude: 34.5 });
+  });
+
+  it.each(['denied', 'servicesOff'] as const)('is not asked where it is when it has said %s', async (state) => {
+    mockStanding.mockResolvedValue(state);
+    mockRequest.mockResolvedValue(state);
+    expect(await freshRoughPosition()).toEqual({ found: false, reason: state });
+    expect(mockFix).not.toHaveBeenCalled();
   });
 });
 
