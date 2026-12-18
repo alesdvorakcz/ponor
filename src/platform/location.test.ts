@@ -323,6 +323,14 @@ describe('a rough position for Near me', () => {
     expect(mockFix).not.toHaveBeenCalled();
   });
 
+  // The ten minutes hold in a browser too: left to itself, `expo-location` takes a position of any age there.
+  it('tells a browser the same ten minutes', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    await roughPosition();
+    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: Location.Accuracy.Balanced, maximumAge: ROUGH_POSITION_MAX_AGE_MS });
+    os.restore();
+  });
+
   it('asks for a balanced fix when there is no recent one', async () => {
     await roughPosition();
     expect(mockFix).toHaveBeenCalledWith({ accuracy: Location.Accuracy.Balanced });
@@ -387,9 +395,6 @@ describe('a fresh rough position for a map', () => {
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     await freshRoughPosition();
     expect(mockFix).toHaveBeenLastCalledWith({ accuracy: Location.Accuracy.Balanced, maximumAge: 0 });
-    // The list reaches 50 km and takes what the browser has.
-    await roughPosition();
-    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: Location.Accuracy.Balanced });
     os.restore();
   });
 
@@ -453,6 +458,19 @@ describe('a position nobody asked for', () => {
     expect(await grantedPosition()).toEqual({ latitude: 50.087, longitude: 14.42 });
     // Android would otherwise raise a dialog of its own about location accuracy.
     expect(mockFix).toHaveBeenCalledWith({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false });
+  });
+
+  // A map that opens on the diver says it stands on them (#159), so it must not open on where a browser
+  // saw them two hours ago.
+  it('tells a browser the same ten minutes', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    await grantedPosition();
+    expect(mockFix).toHaveBeenLastCalledWith({
+      accuracy: Location.Accuracy.Balanced,
+      mayShowUserSettingsDialog: false,
+      maximumAge: ROUGH_POSITION_MAX_AGE_MS,
+    });
+    os.restore();
   });
 
   it.each([

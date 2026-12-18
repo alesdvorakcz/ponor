@@ -154,14 +154,14 @@ export const COARSEST_USABLE_ALTITUDE_ACCURACY_M = 50;
  * the phone was, which on a dive boat is the harbour it left an hour ago — the stale claim §2.1
  * keeps out of a dive's fresh fields ("a carried-over pressure … looks like data and is not"),
  * arriving from the device instead, and stored for everyone. A browser keeps positions of its own and is
- * told the same (`nothingKept`).
+ * told the same (`keptFor`).
  */
 export async function currentPosition(os: typeof Platform.OS = Platform.OS): Promise<PositionOutcome> {
   try {
     const refused = await permissionRefusal();
     if (refused) return refused;
     const fix = await withTimeout(
-      Location.getCurrentPositionAsync({ accuracy: POSITION_ACCURACY, ...nothingKept(os) }),
+      Location.getCurrentPositionAsync({ accuracy: POSITION_ACCURACY, ...keptFor(0, os) }),
       POSITION_TIMEOUT_MS,
     );
     if (fix === null) return { found: false, reason: 'timedOut' };
@@ -241,7 +241,10 @@ export const ROUGH_POSITION_TIMEOUT_MS = 10_000;
  * permission handling.
  */
 export async function roughPosition(): Promise<PositionOutcome> {
-  return roughFix(() => Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS }));
+  return roughFix(
+    () => Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS }),
+    keptFor(ROUGH_POSITION_MAX_AGE_MS),
+  );
 }
 
 /**
@@ -253,22 +256,23 @@ export async function roughPosition(): Promise<PositionOutcome> {
  * same accuracy, the same ten seconds, and no fix refused as `imprecise`.
  */
 export async function freshRoughPosition(): Promise<PositionOutcome> {
-  return roughFix(async () => null, nothingKept(Platform.OS));
+  return roughFix(async () => null, keptFor(0));
 }
 
 /**
- * **A browser is told that no position it has kept will do**: `expo-location` asks it for one of any age
- * (`maximumAge: Infinity`, ExpoLocation.web.js), which a tab left open since the harbour answers with the
- * harbour. The library hands what it is given on to the browser, and types only what a phone reads.
+ * **How old a position a browser may answer with** — the age the question allows, since nobody else tells
+ * it: `expo-location` asks for one of any age (`maximumAge: Infinity`, ExpoLocation.web.js), which a tab
+ * left open since the harbour answers with the harbour. On a phone `getLastKnownPositionAsync` holds the
+ * same age. The library hands what it is given on to the browser, and types only what a phone reads.
  */
-function nothingKept(os: typeof Platform.OS): Location.LocationOptions {
-  return os === 'web' ? ({ maximumAge: 0 } as Location.LocationOptions) : {};
+function keptFor(maximumAge: number, os: typeof Platform.OS = Platform.OS): Location.LocationOptions {
+  return os === 'web' ? ({ maximumAge } as Location.LocationOptions) : {};
 }
 
 /** The rough fix itself: a position already at hand when `known` has one, else the receiver's. */
 async function roughFix(
   known: () => Promise<Location.LocationObject | null>,
-  options: Location.LocationOptions = {},
+  options: Location.LocationOptions,
 ): Promise<PositionOutcome> {
   try {
     const refused = await permissionRefusal();
@@ -308,7 +312,11 @@ export async function grantedPosition(): Promise<{ latitude: number; longitude: 
     const fix =
       (await Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS })) ??
       // Android would otherwise raise a dialog of its own, to turn on a better location.
-      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false }));
+      (await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+        mayShowUserSettingsDialog: false,
+        ...keptFor(ROUGH_POSITION_MAX_AGE_MS),
+      }));
     const { latitude, longitude } = fix.coords;
     return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
   };
