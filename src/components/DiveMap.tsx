@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import MapView, { Marker } from 'react-native-maps';
-import { Platform, View } from 'react-native';
+import { Platform, PlatformColor, View } from 'react-native';
 
 import { riseFor, type Covered } from '../domain/mapFocus';
 import { markAtPress, type LabelSide, type MapSize } from '../domain/mapLabels';
@@ -312,6 +312,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // the caller only ever passes `true` when the standing permission has already been READ
       // as granted. There is no state in which this prop is set and a sheet could still appear.
       showsUserLocation={showsUserLocation}
+      tintColor={locationDotTint()}
       // The compass appears while the map is rotated and is the platform's own control, in the
       // platform's own material — the same category as the pull-to-refresh spinner §0.6 allows
       // and the destructive dialog §10 keeps: chrome the app does not draw.
@@ -375,6 +376,20 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
     </MapView>
   );
 });
+
+/**
+ * **The phone's dot is the system's blue on every map** (#159). iOS tints it with what the map inherits,
+ * and on the Map tab that is the native tab bar's ink (navigation/tabs.ts): the dot came out as one more
+ * monochrome mark among the marks, while the placing page, outside the tabs, had it blue. Named as the
+ * system's colour rather than written as one: the dot is the platform's drawing, as the compass is, and
+ * §0.1's rule is about the app's.
+ *
+ * The library types the prop `string` and hands it to the native side as a colour, which takes the
+ * system's by name; hence the cast. Android's dot takes no tint.
+ */
+function locationDotTint(): string | undefined {
+  return Platform.OS === 'ios' ? (PlatformColor('systemBlue') as unknown as string) : undefined;
+}
 
 /**
  * **One mark on Apple's or Google's map** (issue #84): `MarkDrawing` (mapMarks.tsx) drawn in a

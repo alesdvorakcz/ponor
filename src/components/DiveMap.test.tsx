@@ -1,10 +1,12 @@
 import { createRef } from 'react';
 
 import { act, render, type RenderResult } from '@testing-library/react-native';
+import { Platform, PlatformColor } from 'react-native';
 
 import { type MapRegion } from '../domain/mapSites';
 import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
 import { CENTERS_GLYPH, DiveMap, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
+import { DOT_Z, MARK_Z, PIN_Z, webZ } from './mapMarks';
 import { mockPixels } from '../testing/mapPixels';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
@@ -424,6 +426,42 @@ it('leaves the order alone when a mark is selected', async () => {
   const at = async (selected: MapMarkRef | null) =>
     markers(await draw({ marks, selected })).map((m) => Number(m.props.zIndex));
   expect(await at({ kind: 'community', key: SITE.key })).toEqual(await at(null));
+});
+
+/**
+ * **The phone's dot lies over every mark** (#159; #158 found it under them, lost in a town full of
+ * centres). Apple draws it itself, at a layer height of 0, so what the app can do is keep its own marks
+ * below that. The simulator settled that iOS then draws it on top, and that a press on it still opens
+ * the mark beneath.
+ */
+it('keeps every mark under the phone’s dot, and the dropped pin over it', async () => {
+  const marks = [MARKS[0]!, SITE, CENTRE];
+  const t = await draw({ marks, pin: { latitude: 43.2, longitude: 16.2 }, showsUserLocation: true });
+  const heights = markers(t).map((m) => Number(m.props.zIndex));
+  expect(heights).toHaveLength(4);
+  expect(heights.slice(0, 3).every((z) => z < DOT_Z)).toBe(true);
+  expect(heights[3]).toBeGreaterThan(DOT_Z);
+});
+
+// The browser lays its marks beside MapLibre's own canvas, where a height below 0 is behind the map.
+it('in a browser keeps the same order, with the marks as high over the map as ever', () => {
+  const marks = [MARK_Z.community, MARK_Z.centers, MARK_Z.mine].map(webZ);
+  const order = [...marks, webZ(DOT_Z), webZ(PIN_Z)];
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(new Set(order).size).toBe(5);
+  // Exactly as high as ever beside MapLibre's own controls, whose credit line lies at 2.
+  expect(marks).toEqual([1, 2, 3]);
+});
+
+/**
+ * **The dot is the system's blue on every map** (#159). iOS tints it with whatever the map inherits, and
+ * on the Map tab that was the native tab bar's ink: one more monochrome mark among the marks.
+ */
+it('names the system’s blue for the dot, on iOS alone', async () => {
+  expect(mapView(await draw({ showsUserLocation: true })).props.tintColor).toEqual(PlatformColor('systemBlue'));
+  const os = jest.replaceProperty(Platform, 'OS', 'android');
+  expect(mapView(await draw({ showsUserLocation: true })).props.tintColor).toBeUndefined();
+  os.restore();
 });
 
 /**

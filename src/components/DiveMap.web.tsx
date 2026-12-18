@@ -12,6 +12,7 @@ import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DroppedPinDrawing } from './DroppedPin';
 import {
+  DOT_Z,
   isChosen,
   MARK_Z,
   MarkDrawing,
@@ -19,6 +20,7 @@ import {
   pressOnPin,
   REFIT_MS,
   useMarkLayout,
+  webZ,
   type DiveMapHandle,
   type DiveMapProps,
   type MapMark,
@@ -98,7 +100,7 @@ const PRESS_SLOP = 4;
  *    that rectangle lands where MapLibre draws its mark.
  *  · **A mark is a MapLibre marker**: an element MapLibre moves with the map, centred on the
  *    point, with `MarkDrawing` rendered into it through a portal — the 22 pt box the phone's iOS
- *    marks use, the name in its lane beside it. `MARK_Z` is its `z-index`.
+ *    marks use, the name in its lane beside it. `MARK_Z`, lifted by `webZ`, is its `z-index`.
  *  · **The north stays up.** Rotation and pitch are off: a region assumes a north-up map, and the
  *    phone's compass is the platform's own chrome, which a browser has no twin of.
  *  · **A press on the map, on a mark's name or on the pin** is decided as on the phone: a press
@@ -284,7 +286,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
             key={`${mark.kind}:${mark.key}`}
             map={map}
             point={mark.point}
-            z={MARK_Z[mark.kind]}
+            z={webZ(MARK_Z[mark.kind])}
             label={mark.label}
             onPress={(at) => pressMark(mark, at)}
           >
@@ -299,7 +301,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         ))}
       {map !== null && pin != null && (
         // Above every mark, and neither pressed nor read out: the card says what the pin is.
-        <WebMarker map={map} point={pin} z={PIN_Z} label={null}>
+        <WebMarker map={map} point={pin} z={webZ(PIN_Z)} label={null}>
           <View style={styles.mapPin}>
             <View style={styles.mapDroppedPinFrame}>
               <DroppedPinDrawing scheme={scheme} />
@@ -377,13 +379,16 @@ function hidePointsOfInterest(map: MapLibreMap): void {
  * click or by Enter or Space. A press is the mark's, never the map's, so it goes no further; a
  * press that dragged the map is not a press. `onPress` is told where a pointer pressed, and null for a
  * press made without one. Without a label it is the pin or the diver's dot:
- * hidden from assistive technology, and a press on it does nothing, as on the phone.
+ * hidden from assistive technology, and a press on the pin does nothing, as on the phone. The dot lies
+ * over the marks (#159), so a press on it goes through to what is under it (`pressThrough`), as it does
+ * on the phone too.
  */
 function WebMarker({
   map,
   point,
   z,
   label,
+  pressThrough = false,
   onPress,
   children,
 }: {
@@ -391,6 +396,7 @@ function WebMarker({
   point: MapPoint;
   z: number;
   label: string | null;
+  pressThrough?: boolean;
   onPress?: (at: MapPoint | null) => void;
   children: ReactNode;
 }) {
@@ -419,6 +425,11 @@ function WebMarker({
   useLayoutEffect(() => {
     element.style.setProperty('z-index', String(z));
   }, [element, z]);
+
+  useLayoutEffect(() => {
+    if (pressThrough) element.style.setProperty('pointer-events', 'none');
+    else element.style.removeProperty('pointer-events');
+  }, [element, pressThrough]);
 
   useLayoutEffect(() => {
     if (label === null) {
@@ -488,7 +499,7 @@ function UserPosition({ map }: { map: MapLibreMap }) {
   }, []);
   if (at === null) return null;
   return (
-    <WebMarker map={map} point={at} z={0} label={null}>
+    <WebMarker map={map} point={at} z={webZ(DOT_Z)} label={null} pressThrough>
       <div className="maplibregl-user-location-dot" />
     </WebMarker>
   );

@@ -233,8 +233,8 @@ function labelPriority(mark: MapMark): number {
  *
  * **`zIndex` rather than the order of the children**, because `MKMapView` reorders annotations as
  * it pleases — the library maps this onto `zPriority` and `layer.zPosition` (AIRMapMarker.m), and
- * that is the only thing on iOS that holds. The browser's marks take the same number as a CSS
- * `z-index` (`DiveMap.web.tsx`).
+ * that is the only thing on iOS that holds. The browser's marks take the same order as a CSS
+ * `z-index` (`webZ`). **All below 0, where Apple draws the phone's dot** (`DOT_Z`).
  *
  * **A selected mark is deliberately NOT lifted, and that was measured rather than decided.** The
  * obvious extra — add a constant to the chosen mark's `zIndex`, so the mark a diver has just
@@ -246,7 +246,16 @@ function labelPriority(mark: MapMark): number {
  * and the cost is small, because a mark that is *fully* covered cannot be pressed in the first
  * place, so the case only ever arises for a mark whose visible edge shows its halo anyway.
  */
-export const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 };
+export const MARK_Z: Record<MapMarkKind, number> = { community: -3, centers: -2, mine: -1 };
+
+/**
+ * **Where the phone's own dot lies: over every mark, under the dropped pin** (#159). On iOS the number is
+ * Apple's, not ours: it draws the dot at a layer height of 0 and the app has no say in it, so every mark
+ * is below 0 instead. Until #159 the marks were 1 to 3 and covered it, which lost the diver in a town
+ * full of centres (#158). Measured on the iOS 27 simulator both ways round, each from a cold start: 1 to
+ * 3 hides the dot, −3 to −1 leaves it on top, and a press on the dot still opens the mark beneath it.
+ */
+export const DOT_Z = 0;
 
 /**
  * **Who gets the room first when the map is zoomed out** (#113, the owner's call): the diver's own
@@ -257,8 +266,18 @@ export const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, m
  */
 const THINNING_ORDER: Record<MapMarkKind, number> = { mine: 0, community: 1, centers: 2 };
 
-/** The dropped pin is above every mark (#30). */
+/** The dropped pin is above every mark (#30), and above the phone's dot: the diver put it there. */
 export const PIN_Z = 4;
+
+/**
+ * **The same order in a browser**, where a mark's height is a CSS `z-index` beside MapLibre's canvas, and
+ * one below 0 would put it behind the map. Lifted together, so nothing about the order changes, and by
+ * no more than it takes: the marks stay at 1 to 3, where they have always been beside MapLibre's own
+ * controls (its credit line is at 2).
+ */
+export function webZ(z: number): number {
+  return z + 4;
+}
 
 /**
  * How long a refit takes, in milliseconds.
