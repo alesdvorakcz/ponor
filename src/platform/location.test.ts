@@ -136,6 +136,16 @@ describe('a fix a diver can pin a new place with', () => {
     expect(POSITION_ACCURACY).toBe(Location.Accuracy.High);
   });
 
+  // What this finds is stored, for everyone. `expo-location` asks a browser for a position of any age, so
+  // a tab left open since the harbour would pin the site in the harbour.
+  it('tells a browser that no kept position will do, and a phone nothing it does not read', async () => {
+    mockFix.mockResolvedValue(fixAt(28.5, 34.5));
+    await currentPosition('web');
+    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: POSITION_ACCURACY, maximumAge: 0 });
+    await currentPosition('ios');
+    expect(mockFix).toHaveBeenLastCalledWith({ accuracy: POSITION_ACCURACY });
+  });
+
   it('never asks for the permission it already has', async () => {
     // The read/request split, from the fix's side: a granted device is not sent through the
     // asking path at all, which is what keeps a routine tap from touching the one API that can

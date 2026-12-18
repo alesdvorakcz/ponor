@@ -153,13 +153,17 @@ export const COARSEST_USABLE_ALTITUDE_ACCURACY_M = 50;
  * **`getLastKnownPositionAsync` is deliberately not a fallback.** A cached position is where
  * the phone was, which on a dive boat is the harbour it left an hour ago — the stale claim §2.1
  * keeps out of a dive's fresh fields ("a carried-over pressure … looks like data and is not"),
- * arriving from the device instead, and stored for everyone.
+ * arriving from the device instead, and stored for everyone. A browser keeps positions of its own and is
+ * told the same (`nothingKept`).
  */
 export async function currentPosition(os: typeof Platform.OS = Platform.OS): Promise<PositionOutcome> {
   try {
     const refused = await permissionRefusal();
     if (refused) return refused;
-    const fix = await withTimeout(Location.getCurrentPositionAsync({ accuracy: POSITION_ACCURACY }), POSITION_TIMEOUT_MS);
+    const fix = await withTimeout(
+      Location.getCurrentPositionAsync({ accuracy: POSITION_ACCURACY, ...nothingKept(os) }),
+      POSITION_TIMEOUT_MS,
+    );
     if (fix === null) return { found: false, reason: 'timedOut' };
     const { latitude, longitude, accuracy, altitude, altitudeAccuracy } = fix.coords;
     // A pair that is not two numbers is not a point. It should be unreachable — the native
@@ -249,7 +253,7 @@ export async function roughPosition(): Promise<PositionOutcome> {
  * same accuracy, the same ten seconds, and no fix refused as `imprecise`.
  */
 export async function freshRoughPosition(): Promise<PositionOutcome> {
-  return roughFix(async () => null, Platform.OS === 'web' ? NOTHING_KEPT : {});
+  return roughFix(async () => null, nothingKept(Platform.OS));
 }
 
 /**
@@ -257,7 +261,9 @@ export async function freshRoughPosition(): Promise<PositionOutcome> {
  * (`maximumAge: Infinity`, ExpoLocation.web.js), which a tab left open since the harbour answers with the
  * harbour. The library hands what it is given on to the browser, and types only what a phone reads.
  */
-const NOTHING_KEPT = { maximumAge: 0 } as Location.LocationOptions;
+function nothingKept(os: typeof Platform.OS): Location.LocationOptions {
+  return os === 'web' ? ({ maximumAge: 0 } as Location.LocationOptions) : {};
+}
 
 /** The rough fix itself: a position already at hand when `known` has one, else the receiver's. */
 async function roughFix(
