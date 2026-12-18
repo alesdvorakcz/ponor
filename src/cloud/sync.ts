@@ -73,6 +73,9 @@ import {
   recordGuestCataloguePull,
   recordPull,
   recordPullPosition,
+  forgetStartOverOwed,
+  getLogbookOwner,
+  getStartOverOwed,
 } from '../db/syncState';
 import type { Db } from '../db/types';
 import type { AccountClient } from './accountClient';
@@ -141,6 +144,8 @@ export const PULL_RPC = 'pull_changes';
 export const STANDING_RPC = 'my_standing';
 /** A guest's catalogue download (#28) — `pullCatalogue` below. */
 export const PULL_CATALOGUE_RPC = 'pull_catalogue';
+/** The server's half of a start over (#194) — `sendOwedStartOver` below. */
+export const START_OVER_RPC = 'start_over';
 
 /**
  * How many rows a pull asks for at a time, counted across all tables (#76).
@@ -1052,6 +1057,30 @@ function catalogueOnly(payload: unknown): unknown {
 }
 
 /**
+ * **The server's half of a start over (#194)**, when this device owes it: `start_over`, which
+ * tombstones every personal row the account holds — the ones this device has, and the ones it never
+ * had (a first download not finished, a dive another device sent since this one last synced). The
+ * device's own sweep (`tombstonePersonalRows`) can only reach what is here. Returns whether it ran.
+ *
+ * **Before the push, always.** A start over made with no signal waits here, and the diver may log a
+ * dive on this phone before a sync gets through. Pushed first, that dive would be in the account when
+ * `start_over` ran, and deleted with the rest. So nothing goes up before the deletion has: a failure
+ * throws, and the cycle ends with it, as a failed push ends it.
+ *
+ * Sent for the logbook's owner and no one else: the row names the account that started over, and the
+ * client carries the cycle's account. The erase takes the row with everything else, so another
+ * account's sign-in never finds one; this is the second lock on the same door.
+ */
+export async function sendOwedStartOver(db: Db, client: AccountClient): Promise<boolean> {
+  const owed = await getStartOverOwed(db);
+  if (owed === null) return false;
+  if ((await getLogbookOwner(db))?.id !== owed) return false;
+  await call(client, START_OVER_RPC, {});
+  await forgetStartOverOwed(db);
+  return true;
+}
+
+/**
  * One cycle: push, then pull (§7.1 before §7.2, and §4.1 makes this the one place that order
  * is decided).
  *
@@ -1081,6 +1110,8 @@ export async function syncNow(
   stop: StopDownload = NEVER_STOP,
   landed: PageLanded = TELL_NOBODY,
 ): Promise<SyncReport> {
+  // Before the push, and a failure ends the cycle there (#194): see `sendOwedStartOver`.
+  await sendOwedStartOver(db, client);
   const pushed = await pushPendingRows(db, client, stop);
   if (stop()) return { pushed, pulled: 0 };
   // After the push, so a place it just made public takes a suggestion at once, and before the pull. A
@@ -1118,7 +1149,9 @@ export async function countUnsyncedRows(db: Db): Promise<number> {
   let pending = 0;
   for (const synced of SYNCED_TABLES) pending += await synced.countPending(db);
   // A suggestion waiting to be sent is owed too (#54); it is not a synced table, so the list misses it.
-  return pending + (await countQueuedSuggestions(db));
+  pending += await countQueuedSuggestions(db);
+  // So is a start over the server has not run (#194): one change, whatever it will delete there.
+  return pending + ((await getStartOverOwed(db)) === null ? 0 : 1);
 }
 
 /**

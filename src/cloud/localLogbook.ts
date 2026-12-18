@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from '../db/client';
-import { getLogbookOwner } from '../db/syncState';
+import { getLogbookOwner, recordStartOverOwed } from '../db/syncState';
 import type { Db } from '../db/types';
 import { accountClient } from './accountClient';
 import { claimLogbook, claimToStartOver, eraseLocalLogbook, type ClaimOutcome, type SessionAccount } from './claim';
 import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
-import { countUnsyncedRows, pushPendingRows, tombstonePersonalRows } from './sync';
+import { countUnsyncedRows, pushPendingRows, sendOwedStartOver, tombstonePersonalRows } from './sync';
 import { cloud } from './supabase';
 import { syncEngine } from './syncEngine';
 
@@ -149,8 +149,9 @@ export type LocalLogbook =
        */
       readonly wipe: () => Promise<WipeOutcome>;
       /**
-       * §7.4's **start over**: tombstones this diver's own rows, sends the tombstones, checks
-       * that they arrived, and only then erases the device. Refuses in exactly the same shape
+       * §7.4's **start over**: tombstones this diver's own rows, asks the server to tombstone the ones
+       * this device does not hold (#194), sends the tombstones, checks that both arrived, and only then
+       * erases the device. Refuses in exactly the same shape
        * the wipe does, and for a reason of its own — see the implementation. **`account` is the one
        * the diver was asked about**: a logbook that is another's by now is not touched, and the answer
        * is `'anotherAccount'`.
@@ -248,6 +249,9 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
         const accountId = await pushesFor(client);
         if (accountId !== null) {
           const own = accountClient(client, accountId);
+          // A start over waiting for signal goes before anything else (#194, `sendOwedStartOver`);
+          // if it fails, nothing is pushed and the count below refuses.
+          await sendOwedStartOver(deps.db, own);
           await pushPendingRows(deps.db, own);
           await sendQueuedSuggestions(deps.db, own);
           // Its outcome is not counted: a report waiting never holds a sign-out (#57), and it never throws.
@@ -297,6 +301,15 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * > carry to a device that was not there when it happened."
      *
      * So: **tombstone, push, confirm nothing is still owed, erase.**
+     *
+     * **And the account's rows the device does not hold, since #194.** The sweep reaches only what is
+     * here: a first download that has not finished, or a dive another device sent since this one last
+     * synced, stayed live in the account and came back with the next pull. So before its own sweep the
+     * device writes down that the account owes `start_over` (`recordStartOverOwed`), the server's sweep
+     * of the same tables, and the push step sends that call before anything else (`sendOwedStartOver`).
+     * The gate counts it as one change, so the erase waits for it as it waits for a tombstone, and with
+     * no signal the first sync that gets through sends it. Written before the sweep, so a sweep that
+     * landed is never without it.
      *
      * **The erase cannot come first, and that is not a preference.** It is a hard delete
      * (`db/wipe.ts`), so running it before the tombstones have gone up destroys the very rows
@@ -357,6 +370,9 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
         // stop the app on a phone, so a mail's link can have signed somebody else in below it, and the
         // sweep would mark their whole logbook and send the deletions up.
         if (!(await claimToStartOver(deps.db, account))) return 'anotherAccount';
+        // The server's half first (#194): owed before the device's own sweep is written, so a sweep that
+        // landed is never without it. The push step sends it, or a later cycle does.
+        await recordStartOverOwed(deps.db, account.id);
         await tombstonePersonalRows(deps.db);
         return pushAndEraseIfNothingIsOwed();
       }),

@@ -26,6 +26,7 @@ import {
   type ParsedRead,
   type ParsedUpsert,
 } from '../testing/migrationSql';
+import { SYNCED_TABLES, wireTableName } from '../cloud/sync';
 import { SERVER_TABLES } from '../testing/fakeSyncServer';
 
 /**
@@ -1719,5 +1720,42 @@ describe('a signed-in diver writes only the columns the push writes (#93)', () =
     // A positive control: the README was read, and its grants were found.
     expect(readme.length).toBeGreaterThan(50);
     expect(granted.insert.size).toBeGreaterThan(10);
+  });
+});
+
+/**
+ * **`start_over` — the server's half of §7.4's start over (#194).** The device tombstones what it holds
+ * (`tombstonePersonalRows`); this tombstones what the account holds, which includes what the device
+ * never downloaded. The two must be the same tables, or a start over leaves a kind of row standing on
+ * one side of it.
+ */
+describe('start_over — the server tombstones what the device never had (#194)', () => {
+  const startOver = fn('public.start_over');
+  const body = startOver.body.toLowerCase();
+  const updates = [...body.matchAll(/update public\.([a-z_]+) set ([^;]*?) where ([^;]*?);/g)];
+
+  it('takes no argument, so no other account can be named in one', () => {
+    expect(startOver.args).toBe('');
+  });
+
+  it('tombstones exactly the tables the device sweeps, and no community table', () => {
+    const swept = SYNCED_TABLES.filter((synced) => synced.tombstoneAll !== null).map((synced) =>
+      wireTableName(synced.table),
+    );
+    expect(updates.map((update) => update[1]).sort()).toEqual([...swept].sort());
+    expect(swept.length).toBe(5);
+  });
+
+  it('stamps a tombstone with the server clock, on the caller’s live rows only', () => {
+    expect(body).toContain('v_now timestamptz := now()');
+    expect(body).toContain('v_uid uuid := (select auth.uid())');
+    for (const [, table, set, where] of updates) {
+      expect(`${String(table)}: ${String(set).trim()}`).toBe(`${String(table)}: deleted_at = v_now, updated_at = v_now`);
+      expect(`${String(table)}: ${String(where).trim()}`).toBe(`${String(table)}: user_id = v_uid and deleted_at is null`);
+    }
+  });
+
+  it('refuses a call with no account behind it', () => {
+    expect(body).toMatch(/if v_uid is null then raise exception '[^']*' using errcode = '28000'/);
   });
 });

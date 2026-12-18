@@ -73,7 +73,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 1 | `migrations/20260902090000_extensions.sql` | `postgis`, `pg_trgm` and `unaccent`, all into the `extensions` schema (§5) |
 | 2 | `migrations/20260902090100_schema.sql` | The eight tables of §6 (#91's `dive_regions` among them), plus the `updated_at` and GiST indexes §5 and §7 need |
 | 3 | `migrations/20260902090200_rls.sql` | Row-Level Security on every table, and every policy |
-| 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol — and `pull_catalogue`, a guest's catalogue download (#28); both pulls answer in pages when asked (#76) |
+| 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol — and `pull_catalogue`, a guest's catalogue download (#28); both pulls answer in pages when asked (#76); `start_over`, the server's half of a start over (#194) |
 | 5 | `migrations/20260902090400_site_edits.sql` | The suggestions §5 requires and §6 never listed — `site_edits`, and `center_edits` for a centre (#54) — and their policies |
 | 6 | `migrations/20260902090500_catalogue_rpcs.sql` | `name_fold`, the four helpers that fold a site's other names (#31), `search_sites`, `search_centers`, `similar_sites`, `suggestible_fields`, `suggest_site_edit`, `suggest_center_edit`, `delete_account`, and the three trigram indexes |
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
@@ -116,8 +116,8 @@ so file 11 is pasted first. Since #57 files 6 and 10 call file 12's `moderation`
 `reports`, so file 10 without file 12 fails every push, at the trigger. On a fresh project the numbered
 order handles it; on the owner's, see below.
 
-**File 4 in this repository is always the newest one**, today #55's, which pushes and pulls a diver's
-`place_versions` (it still pushes `status` as the creator's wish and turns an edit of a public place
+**File 4 in this repository is always the newest one**, today #194's, which adds `start_over`; #55's
+pushes and pulls a diver's `place_versions` (it still pushes `status` as the creator's wish and turns an edit of a public place
 into a suggestion, #54's; its two pulls still answer in pages, #76's; it still reads #91's
 `dive_regions`, writes `dive_sites.min_depth_m`, lays each pushed row over the held one, and reads and
 writes #58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4"
@@ -1965,6 +1965,39 @@ select data_type, is_nullable, column_default,
 ```
 
 No row means the `alter` did not run: paste the block again, whole.
+
+### Applying #194 to a project that already has files 1–14
+
+\#194 gives *Start over* a half on the server. The phone tombstones the rows it holds and pushes them, so
+a dive the account held and the phone had not downloaded stayed live, and the next sync brought it back
+to a phone that had just said the account was empty. File 4's `start_over()` tombstones every personal
+row of the caller's — dives, profiles, cards, gear and their own versions of places — stamped with the
+server's clock, and leaves the places they added standing. It adds a function and changes no table, so
+the paste is file 4 alone:
+
+```sql
+begin;
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4), pasted here
+commit;
+```
+
+**Paste it before the merge.** ponor.app goes out from `main` at the merge, and a build with #194 calls
+`start_over` before anything else a sync sends while a start over is waiting. Until the paste that call
+fails, so the start over never finishes and that phone's syncs stop there. A build from before #194 never
+calls it and keeps syncing after the paste.
+
+`create or replace`, `revoke` and `grant` can all be pasted again: a second paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select to_regprocedure('public.start_over()') is not null as created,
+       has_function_privilege('authenticated', to_regprocedure('public.start_over()'), 'execute') as diver,
+       has_function_privilege('anon', to_regprocedure('public.start_over()'), 'execute') as guest;
+-- expected: true, true, false
+```
+
+**false**, with nothing in the other two, means file 4 did not go up: paste the block again, whole.
 
 ### Marking a project as a test project
 

@@ -27,7 +27,14 @@ import {
   placeVersions,
   settings,
 } from '../db/schema';
-import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
+import {
+  forgetPull,
+  getLastPulledAt,
+  getLogbookOwner,
+  recordLogbookOwner,
+  recordPull,
+  recordStartOverOwed,
+} from '../db/syncState';
 import { queuedReports, queueReport } from '../db/reportQueue';
 import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
@@ -48,7 +55,7 @@ import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeRequest, fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
 import { accountChanged, deleteAccount, deleteAccountFailed, startOver, startOverUnpushed } from './auth';
 import { createLocalLogbook, localLogbook, type LocalLogbook } from './localLogbook';
-import { countUnsyncedRows, fromWireRow, pullChanges, pushPendingRows } from './sync';
+import { countUnsyncedRows, fromWireRow, pullChanges, pushPendingRows, syncNow } from './sync';
 
 /** The first page of a push set, big enough for any test here that reads one directly. */
 const FIRST_PAGE: PushPage = { after: null, size: 100 };
@@ -774,7 +781,8 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     const { dive } = await aSyncedLogbook();
     server.refusal = { message: 'fetch failed' };
 
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 4 });
+    // Four tombstones, and the server's half of the act (#194), which was the call refused.
+    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 5 });
 
     // The rows are still here — so the deletion can still be delivered.
     expect((await db.select().from(dives)).length).toBe(1);
@@ -786,7 +794,7 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     expect(await flags(dives)).toEqual([true]);
     expect(await flags(gearItems)).toEqual([true]);
     expect(await flags(placeVersions)).toEqual([true]);
-    expect(await countUnsyncedRows(db)).toBe(4);
+    expect(await countUnsyncedRows(db)).toBe(5);
     // The account still holds the dive, live: nothing was delivered.
     expect(server.row('dives', dive.id)?.deleted_at).toBeNull();
     // And the community rows were never tombstoned in the first place.
@@ -814,7 +822,8 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     } as unknown as ProtocolClient;
 
     expect(await wired(seam({ client: forgetful })).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 1 });
-    expect(asked).toBe(1);
+    // `start_over` (#194), then the push that stored nothing.
+    expect(asked).toBe(2);
     expect((await db.select().from(dives)).length).toBe(1);
   });
 
@@ -823,7 +832,8 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
   it('refuses on a build with no backend at all', async () => {
     await createDive(db, { date: '2026-08-16' });
 
-    expect(await wired(seam({ client: null })).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 1 });
+    // The dive, and the server's half of the act (#194).
+    expect(await wired(seam({ client: null })).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 2 });
     expect((await db.select().from(dives)).length).toBe(1);
   });
 
@@ -837,7 +847,8 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     server.refusal = { message: 'fetch failed' };
 
-    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 1 });
+    // The site, and the server's half of the act (#194), which was the call refused.
+    expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: false, pending: 2 });
 
     // Still there, and still LIVE: the refusal is about sending it, not about deleting it.
     expect((await listDiveSites(db)).length).toBe(1);
@@ -883,6 +894,137 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
   it('is happy to start over on a device with nothing on it, which proves nothing else', async () => {
     expect(await wired(seam()).startOver({ id: server.uid, email: server.email })).toEqual({ done: true });
     expect(server.rows('dives')).toEqual([]);
+  });
+});
+
+/**
+ * **#194: what the account holds and this device does not.** A first download that has not finished,
+ * or a dive another device sent since this one last synced. The device can tombstone only the rows it
+ * has, so the server's `start_over` tombstones the rest — every personal row of the account, there.
+ */
+describe('start over and the dives this device has not downloaded (#194)', () => {
+  const diver = () => ({ id: server.uid, email: server.email });
+
+  /** No signal: every call fails the way a fetch with no network does. */
+  const offline = () =>
+    ({
+      ...client,
+      rpc: () => fakeRequest(async () => ({ data: null, error: { message: 'fetch failed' } })),
+    }) as unknown as ProtocolClient;
+
+  const live = (table: 'dives' | 'certifications' | 'gear_items' | 'place_versions' | 'dive_samples') =>
+    server.rows(table).filter((row) => row.deleted_at === null);
+
+  it('deletes the dives in the account that the first download has not brought yet', async () => {
+    server.seed('dives', { id: 'not-down-yet-1', date: '2026-08-01' });
+    server.seed('dives', { id: 'not-down-yet-2', date: '2026-08-02' });
+
+    expect(await wired(seam()).startOver(diver())).toEqual({ done: true });
+
+    expect(live('dives')).toEqual([]);
+    // The next sync starts from nothing, and brings nothing live back.
+    await syncNow(db, client);
+    expect(await listDives(db)).toEqual([]);
+  });
+
+  it('deletes a dive another device sent after this one last synced', async () => {
+    await aSyncedLogbook();
+    server.seed('dives', { id: 'from-the-other-phone', date: '2026-08-20' });
+
+    expect(await wired(seam()).startOver(diver())).toEqual({ done: true });
+
+    expect(live('dives')).toEqual([]);
+    expect(live('certifications')).toEqual([]);
+    expect(live('gear_items')).toEqual([]);
+    expect(live('place_versions')).toEqual([]);
+  });
+
+  it('with no signal, empties the device and does not say the account is empty', async () => {
+    server.seed('dives', { id: 'not-down-yet', date: '2026-08-01' });
+
+    // Nothing is on the device, so nothing but the deletion itself is owed.
+    expect(await wired(seam({ client: offline() })).startOver(diver())).toEqual({ done: false, pending: 1 });
+    expect(await countUnsyncedRows(db)).toBe(1);
+    expect(live('dives')).toHaveLength(1);
+  });
+
+  it('owes the deletion to the next sync, which deletes what the device never had', async () => {
+    await aSyncedLogbook();
+    server.seed('dives', { id: 'from-the-other-phone', date: '2026-08-20' });
+    await wired(seam({ client: offline() })).startOver(diver());
+    expect(await listDives(db)).toEqual([]);
+
+    await syncNow(db, client);
+
+    expect(live('dives')).toEqual([]);
+    expect(await countUnsyncedRows(db)).toBe(0);
+    expect(await listDives(db)).toEqual([]);
+  });
+
+  // The deletion goes up before the push, so a dive logged after the press is not in what it deletes.
+  it('keeps a dive logged on this device after a start over that waited for signal', async () => {
+    await aSyncedLogbook();
+    await wired(seam({ client: offline() })).startOver(diver());
+    const after = await createDive(db, { date: '2026-08-21', notes: 'logged after starting over' });
+    const before = server.calls.length;
+
+    await syncNow(db, client);
+
+    expect(server.calls.slice(before, before + 2).map((call) => call.rpc)).toEqual(['start_over', 'push_changes']);
+    expect(live('dives').map((row) => row.id)).toEqual([after.id]);
+    expect((await listDives(db)).map((dive) => dive.id)).toEqual([after.id]);
+  });
+
+  it('sends nothing else while the deletion it owes is refused', async () => {
+    await wired(seam({ client: offline() })).startOver(diver());
+    await createDive(db, { date: '2026-08-21' });
+    const before = server.calls.length;
+    server.refusal = { message: 'fetch failed' };
+
+    await expect(syncNow(db, client)).rejects.toThrow('start_over');
+
+    expect(server.calls.slice(before).map((call) => call.rpc)).toEqual(['start_over']);
+    expect(server.rows('dives')).toEqual([]);
+    expect(await countUnsyncedRows(db)).toBe(2);
+  });
+
+  it('is sent once: a second cycle does not delete again', async () => {
+    await wired(seam({ client: offline() })).startOver(diver());
+    await syncNow(db, client);
+    const later = await createDive(db, { date: '2026-08-22' });
+
+    await syncNow(db, client);
+
+    expect(server.calls.filter((call) => call.rpc === 'start_over')).toHaveLength(1);
+    expect(live('dives').map((row) => row.id)).toEqual([later.id]);
+  });
+
+  it('is sent before a sign-out erases the device', async () => {
+    server.seed('dives', { id: 'not-down-yet', date: '2026-08-01' });
+    await wired(seam({ client: offline() })).startOver(diver());
+
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+
+    expect(live('dives')).toEqual([]);
+  });
+
+  it('is sent only while the logbook is still the account’s that started over', async () => {
+    await recordStartOverOwed(db, '33333333-3333-7333-8333-333333333333');
+    await recordLogbookOwner(db, diver());
+
+    await syncNow(db, client);
+
+    expect(server.calls.map((call) => call.rpc)).not.toContain('start_over');
+  });
+
+  it('goes with an erase, so the next account is never sent it', async () => {
+    await wired(seam({ client: offline() })).startOver(diver());
+
+    await wired(seam()).erase();
+
+    expect(await countUnsyncedRows(db)).toBe(0);
+    await syncNow(db, client);
+    expect(server.calls.map((call) => call.rpc)).not.toContain('start_over');
   });
 });
 
@@ -1130,7 +1272,8 @@ describe('an answer that comes after somebody else has signed in (#189)', () => 
     expect(await listDives(db)).toEqual([]);
     expect(server.calls).toEqual([]);
     // And they stay hers when his sign-in, or a cycle, compares him with the phone (#115).
-    expect(await wired(seam()).claim(PETR)).toEqual({ kind: 'refused', previous: JANA, pending: 2 });
+    // The dive, the site, and the deletion her account still owes (#194).
+    expect(await wired(seam()).claim(PETR)).toEqual({ kind: 'refused', previous: JANA, pending: 3 });
   });
 });
 

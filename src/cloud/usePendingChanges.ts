@@ -2,6 +2,7 @@ import { db } from '../db/client';
 import { pendingRowsQuery, type PushableTable } from '../db/dirty';
 import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems, placeVersions } from '../db/schema';
 import { queuedSuggestionsCountQuery } from '../db/suggestionQueue';
+import { readStartOverOwed, startOverOwedQuery } from '../db/syncState';
 import { useLiveQuery } from '../db/useLiveQuery';
 
 /**
@@ -74,6 +75,8 @@ export function usePendingChanges(): number {
   const pendingCenters = useLiveQuery(pendingRowsQuery(db, diveCenters));
   // Not a synced table, so not in `PENDING_TABLES`: a suggestion still to be sent is owed all the same (#54).
   const pendingSuggestions = useLiveQuery(queuedSuggestionsCountQuery(db));
+  // Nor is a start over the server has not run (#194), `countUnsyncedRows`' one change for it.
+  const startOverOwed = useLiveQuery(startOverOwedQuery(db));
 
   return (
     pendingDives.data.length +
@@ -83,6 +86,7 @@ export function usePendingChanges(): number {
     pendingSamples.data.length +
     pendingSites.data.length +
     pendingCenters.data.length +
-    pendingSuggestions.data.length
+    pendingSuggestions.data.length +
+    (readStartOverOwed(startOverOwed.data) === null ? 0 : 1)
   );
 }

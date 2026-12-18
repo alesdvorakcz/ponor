@@ -174,6 +174,19 @@ function keptOnServer(): readonly string[] {
 
 const KEPT_ON_SERVER = keptOnServer();
 
+/** The tables `public.start_over` tombstones (#194), read out of file 4 as `keptOnServer` reads its list,
+ * so the fake holds no copy of it. */
+function sweptByStartOver(): readonly ServerTable[] {
+  const body = readMigrationFile('20260902090300_sync_rpcs.sql');
+  const from = body.indexOf('create or replace function public.start_over(');
+  const fn = body.slice(from, body.indexOf('return jsonb_build_object(', from));
+  const tables = [...fn.matchAll(/update public\.([a-z_]+) set/g)].map((match) => match[1] as ServerTable);
+  if (from < 0 || tables.length === 0) throw new Error('fakeSyncServer: no tables start_over tombstones');
+  return tables;
+}
+
+const SWEPT_BY_START_OVER = sweptByStartOver();
+
 /**
  * The columns the fake **stores** for a row of this table: the Postgres migrations' list, with a
  * place's point as the pair (the one documented substitution above).
@@ -407,6 +420,7 @@ export class FakeSyncServer {
     // runs as its caller, though, so somebody signed in gets the places only they may see too (#186).
     if (rpc === 'pull_catalogue') return this.pull(args, CATALOGUE_TABLES, null, reader);
     if (rpc === 'delete_account') return this.deleteAccount(args);
+    if (rpc === 'start_over') return this.startOver(args);
     // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
     if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
     // #54: the caller's standing, and nothing else.
@@ -782,6 +796,28 @@ export class FakeSyncServer {
       data: { deleted: true, dive_sites_kept: sitesKept, dive_centers_kept: centersKept },
       error: null,
     };
+  }
+
+  /**
+   * File 4's `start_over` (#194): every live row of the caller's own in the tables it names
+   * (`SWEPT_BY_START_OVER`) becomes a tombstone stamped now, its content kept, as the device's own sweep
+   * leaves it. Takes no arguments, as the real function takes none.
+   */
+  private startOver(args: Record<string, unknown>): RpcResult {
+    if (Object.keys(args).length > 0) {
+      throw new Error(`fakeSyncServer: start_over takes no arguments, got ${Object.keys(args).join(', ')}`);
+    }
+    const now = this.now();
+    let tombstoned = 0;
+    for (const table of SWEPT_BY_START_OVER) {
+      for (const row of this.rows(table)) {
+        if (row.user_id !== this.uid || row.deleted_at != null) continue;
+        row.deleted_at = now;
+        row.updated_at = now;
+        tombstoned += 1;
+      }
+    }
+    return { data: { tombstoned }, error: null };
   }
 
   /** File 10's `erase_place`: a place's researched detail and its suggestions go, and the row becomes
