@@ -80,6 +80,8 @@ const MapView = React.forwardRef(function MapView(props, ref) {
         if (flights.landAtOnce) landedRef.current?.(region, {});
       },
       animateCamera: ({ center, altitude }) => setCamera({ ...now, ...center, altitude }),
+      // Put somewhere with no flight. `nudge` is how far it changed the height it was at, nothing else.
+      setCamera: ({ center, altitude }) => orders.current.push({ center, nudge: altitude / 1000 - 1 }),
       getCamera: () => Promise.resolve({ center: { latitude: now.latitude, longitude: now.longitude }, altitude: 1000, heading: 0, pitch: 0 }),
       pointForCoordinate: (coordinate) => ask((map) => map.point(coordinate, now)),
       coordinateForPoint: (point) => ask((map) => map.coordinate(point, now)),

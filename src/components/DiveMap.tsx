@@ -8,6 +8,7 @@ import { settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites
 import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DroppedPinDrawing } from './DroppedPin';
+import { mapFlights } from './mapFlights';
 import {
   isChosen,
   MARK_Z,
@@ -175,13 +176,6 @@ async function clearedCamera(view: MapView, point: MapPoint, size: MapSize, cove
   return { center: to, ...(altitude !== undefined && { altitude: (altitude * cosine(to.latitude)) / cosine(center.latitude) }) };
 }
 
-/**
- * How long a flight on iOS is given to say it has set off, in milliseconds (`unmoved` below). Long enough
- * for the map's word to reach the app, short of any drag begun after the press. A word that came later
- * still would cost the flight its motion and nothing else: the map would be put where it was going.
- */
-const SET_OFF_MS = 100;
-
 /** A mark sits on its coordinate by its middle — see the `anchor` prop below. Hoisted out of
  * the render so the object identity is stable across renders rather than a new one per mark. */
 const MARK_ANCHOR = { x: 0.5, y: 0.5 } as const;
@@ -241,38 +235,23 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   // answer about a mark pressed before the last one moves nothing.
   const standing = useRef(false);
   const reveals = useRef(0);
-  /**
-   * **A flight to where the map already stands is followed by an order with no time to it** (#159, found
-   * on the simulator). On iOS the library holds back the map's reports while it animates
-   * (`ignoreRegionChanges`, RNMapsMapView.mm) and lets them through again when the map says it has moved.
-   * Pressed twice, *Show where I am* sends the map where it is: it never moves, never says so, and the
-   * report held back is the diver's own next pan, after which the screen still has the map standing on
-   * them and the names placed for it. The order with no time is the library's one way to lift that, and it
-   * moves nothing. Whether the map set off is what it says itself (`onRegionChangeStart`), not a comparison
-   * of two regions, since it fits a region to its own shape. **It says so as it sets off, so the wait is
-   * for that and not for the flight** (`SET_OFF_MS`; review of PR #208): waiting the flight out, the start
-   * of the diver's own drag passed for the flight's, and their pan was the one that went unreported.
-   */
-  const unmoved = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const setOff = () => {
-    if (unmoved.current !== null) clearTimeout(unmoved.current);
-    unmoved.current = null;
-  };
-  useEffect(() => setOff, []);
+  /** The app's own flights, whose end iOS does not report (`mapFlights`, #159). */
+  const [flights] = useState(() => mapFlights(region));
+  useEffect(() => flights.over, [flights]);
   useImperativeHandle(
     handle,
     () => {
       const moveTo = (to: MapRegion) => {
+        if (flights.standsAt(to)) {
+          map.current?.animateToRegion(to, 0);
+          return;
+        }
         // The names are placed against where the camera is going, at once — the map's own report
         // arrives only when the flight ends (issue #84).
         setCamera(to);
-        setOff();
-        map.current?.animateToRegion(to, REFIT_MS);
-        if (Platform.OS !== 'ios') return;
-        unmoved.current = setTimeout(() => {
-          unmoved.current = null;
-          map.current?.animateToRegion(to, 0);
-        }, SET_OFF_MS);
+        if (map.current === null) return;
+        map.current.animateToRegion(to, REFIT_MS);
+        flights.flown(map.current, to);
       };
       return {
         moveTo,
@@ -286,6 +265,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
               if (to === null || asked !== reveals.current) return;
               setCamera((now) => ({ ...now, ...to.center }));
               view.animateCamera(to, { duration: REFIT_MS });
+              flights.flown(view, null);
             },
             // A map that cannot say where the mark is leaves it where it is.
             () => {},
@@ -293,7 +273,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         },
       };
     },
-    [size],
+    [size, flights],
   );
   // Which marks are drawn, and which side each name goes (`useMarkLayout`, mapMarks.tsx: #113's
   // thinning and #84's names, the same on the browser's map).
@@ -308,7 +288,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // update at the end of a gesture rather than one per frame of it (see the prop's docblock)
       // — and kept here too, because the names beside the marks are placed against it.
       onRegionChangeStart={() => {
-        setOff();
+        flights.setOff();
         onMoveStart?.();
       }}
       onRegionChangeComplete={(reported) => {
@@ -316,6 +296,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         // region is put right once, here, for the names, the marks drawn and the screen alike.
         const settled = settledRegion(reported);
         standing.current = true;
+        flights.rested(settled);
         setCamera(settled);
         onRegionSettled(settled);
       }}
