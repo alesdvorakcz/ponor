@@ -2660,3 +2660,7 @@ owner after its PR merged, with the switch for the current password off. A reset
 **The twenty-first run, 2026-12-15 (#144).** [Applying #144](#applying-144-to-a-project-that-already-has-files-114),
 pasted by the owner before its PR merged: the `alter` and file 4 in one transaction, built from the PR's
 branch. The check answered as the section says: **boolean, NO, false, 0**.
+
+**The twenty-second run, 2026-12-18 (#194).** [Applying #194](#applying-194-to-a-project-that-already-has-files-114),
+pasted by the owner before its PR merged: file 4 in one transaction, built from the PR's branch. The check
+answered as the section says: **true, true, false**.
