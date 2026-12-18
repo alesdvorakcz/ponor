@@ -57,6 +57,7 @@ const MapView = React.forwardRef(function MapView(props, ref) {
   // render would quietly make a broken screen look fixed.
   const opened = React.useRef(props.initialRegion);
   const [camera, setCamera] = React.useState(null);
+  const orders = React.useRef([]);
   // The duration is dropped rather than forwarded to `setCamera`: nothing here animates, and a
   // React setter reads a second argument as nothing at all — so passing it on would be a line
   // that looks like it does something.
@@ -64,7 +65,11 @@ const MapView = React.forwardRef(function MapView(props, ref) {
   React.useImperativeHandle(
     ref,
     () => ({
-      animateToRegion: (region) => setCamera(region),
+      animateToRegion: (region, duration) => {
+        // Every order the app gave, with its time, for a test about what is asked of the map (`__orders`).
+        orders.current.push({ region, duration });
+        setCamera(region);
+      },
       animateCamera: ({ center, altitude }) => setCamera({ ...now, ...center, altitude }),
       getCamera: () => Promise.resolve({ center: { latitude: now.latitude, longitude: now.longitude }, altitude: 1000, heading: 0, pitch: 0 }),
       pointForCoordinate: (coordinate) => ask((map) => map.point(coordinate, now)),
@@ -80,6 +85,7 @@ const MapView = React.forwardRef(function MapView(props, ref) {
     ...props,
     onRegionChangeComplete: settled,
     __camera: now,
+    __orders: orders.current,
   });
 });
 

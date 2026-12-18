@@ -234,6 +234,22 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   // answer about a mark pressed before the last one moves nothing.
   const standing = useRef(false);
   const reveals = useRef(0);
+  /**
+   * **A flight to where the map already stands is followed by an order with no time to it** (#159, found
+   * on the simulator). On iOS the library holds back the map's reports while it animates
+   * (`ignoreRegionChanges`, RNMapsMapView.mm) and lets them through again when the map says it has moved.
+   * Pressed twice, *Show where I am* sends the map where it is: it never moves, never says so, and the
+   * report held back is the diver's own next pan, after which the screen still has the map standing on
+   * them and the names placed for it. The order with no time is the library's one way to lift that, and it moves
+   * nothing. Whether the map set off is what it says itself (`onRegionChangeStart`), not a comparison of
+   * two regions, since it fits a region to its own shape.
+   */
+  const unmoved = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setOff = () => {
+    if (unmoved.current !== null) clearTimeout(unmoved.current);
+    unmoved.current = null;
+  };
+  useEffect(() => setOff, []);
   useImperativeHandle(
     handle,
     () => {
@@ -241,7 +257,13 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         // The names are placed against where the camera is going, at once — the map's own report
         // arrives only when the flight ends (issue #84).
         setCamera(to);
+        setOff();
         map.current?.animateToRegion(to, REFIT_MS);
+        if (Platform.OS !== 'ios') return;
+        unmoved.current = setTimeout(() => {
+          unmoved.current = null;
+          map.current?.animateToRegion(to, 0);
+        }, REFIT_MS);
       };
       return {
         moveTo,
@@ -276,7 +298,10 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // Where the camera came to rest, handed back to the screen — `…Complete`, so it is one
       // update at the end of a gesture rather than one per frame of it (see the prop's docblock)
       // — and kept here too, because the names beside the marks are placed against it.
-      onRegionChangeStart={() => onMoveStart?.()}
+      onRegionChangeStart={() => {
+        setOff();
+        onMoveStart?.();
+      }}
       onRegionChangeComplete={(reported) => {
         // Android measures the width across 180° the wrong way round (`settledRegion`), so the
         // region is put right once, here, for the names, the marks drawn and the screen alike.

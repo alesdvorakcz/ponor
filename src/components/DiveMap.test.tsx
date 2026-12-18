@@ -454,6 +454,63 @@ it('in a browser keeps the same order, with the marks as high over the map as ev
 });
 
 /**
+ * **A flight to where the map already stands must not cost the next pan** (#159, found on the simulator).
+ * The iOS library stops reporting the map while it animates and starts again when the map says it has
+ * moved. Sent where it already is, the map never moves and never says so, and the report that went
+ * missing was the diver's own next pan: they dragged the map away and it still counted as standing there.
+ * An order with no time to it starts the reports again.
+ */
+describe('a flight that goes nowhere', () => {
+  const THERE: MapRegion = { latitude: 28.5, longitude: 34.5, latitudeDelta: 0.5, longitudeDelta: 0.5 };
+  const orders = (t: RenderResult) => mapView(t).props.__orders as { region: MapRegion; duration: number }[];
+  const send = async (t: RenderResult, handle: { current: DiveMapHandle | null }) => {
+    await act(async () => handle.current?.moveTo(THERE));
+    return orders(t);
+  };
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('is ordered again without the time, once it is plain that nothing moved', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await draw({ ref: handle });
+    expect(await send(t, handle)).toEqual([{ region: THERE, duration: 400 }]);
+    await act(async () => jest.advanceTimersByTime(400));
+    expect(orders(t)).toEqual([{ region: THERE, duration: 400 }, { region: THERE, duration: 0 }]);
+  });
+
+  it('is left alone when the map did set off', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await draw({ ref: handle });
+    await send(t, handle);
+    await act(async () => (mapView(t).props.onRegionChangeStart as () => void)());
+    await act(async () => jest.advanceTimersByTime(2000));
+    expect(orders(t)).toHaveLength(1);
+  });
+
+  it('is forgotten when the map is sent elsewhere first, or goes', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await draw({ ref: handle });
+    await send(t, handle);
+    await act(async () => handle.current?.moveTo(REGION));
+    await act(async () => jest.advanceTimersByTime(2000));
+    expect(orders(t).filter((order) => order.duration === 0)).toEqual([{ region: REGION, duration: 0 }]);
+    await send(t, handle);
+    await t.unmount();
+    expect(() => jest.advanceTimersByTime(2000)).not.toThrow();
+  });
+
+  it('is iOS’s trouble alone', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    const handle = createRef<DiveMapHandle>();
+    const t = await draw({ ref: handle });
+    await send(t, handle);
+    await act(async () => jest.advanceTimersByTime(2000));
+    expect(orders(t)).toHaveLength(1);
+    os.restore();
+  });
+});
+
+/**
  * **The dot is the system's blue on every map** (#159). iOS tints it with whatever the map inherits, and
  * on the Map tab that was the native tab bar's ink: one more monochrome mark among the marks.
  */
