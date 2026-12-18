@@ -1,7 +1,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -13,13 +13,13 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { assignDiveNumbers } from '../domain/diveNumber';
 import { dive } from '../domain/diveFixture';
 import { catalogueUnreadable } from '../domain/logbook';
-import { regionFor } from '../domain/mapSites';
+import { regionFor, type MapRegion } from '../domain/mapSites';
 import { zoomTowards } from '../domain/pickerMap';
 import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
 import { completePlacePick, forgetPlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
-import { grantedPosition, roughPosition, type PositionOutcome } from '../platform/location';
+import { freshRoughPosition, grantedPosition, roughPosition, type PositionOutcome } from '../platform/location';
 import { locationPermission, type LocationPermissionState } from '../platform/locationPermission';
-import { makeStyles } from '../theme/styles';
+import { makeStyles, screenTopInset } from '../theme/styles';
 import PlacePickerMapScreen from './PlacePickerMapScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -51,7 +51,13 @@ jest.mock('../navigation/placePick', () => ({
 // Where the diver is, at the device's seam: the standing answer (never a sheet), the quiet fix, and
 // the ask that may raise the sheet. Each test says its answers.
 jest.mock('../platform/locationPermission', () => ({ locationPermission: jest.fn() }));
-jest.mock('../platform/location', () => ({ grantedPosition: jest.fn(), roughPosition: jest.fn() }));
+jest.mock('../platform/location', () => ({ grantedPosition: jest.fn(), roughPosition: jest.fn(), freshRoughPosition: jest.fn() }));
+let mockReturnToApp: () => void;
+jest.mock('../hooks/useForegroundReturn', () => ({
+  useForegroundReturn: (back: () => void) => {
+    mockReturnToApp = back;
+  },
+}));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
 const mockUseDiveSiteRead = useDiveSiteRead as jest.MockedFunction<typeof useDiveSiteRead>;
@@ -65,6 +71,7 @@ const mockForget = forgetPlacePick as jest.MockedFunction<typeof forgetPlacePick
 const mockPermission = locationPermission as jest.MockedFunction<typeof locationPermission>;
 const mockGranted = grantedPosition as jest.MockedFunction<typeof grantedPosition>;
 const mockRough = roughPosition as jest.MockedFunction<typeof roughPosition>;
+const mockFind = freshRoughPosition as jest.MockedFunction<typeof freshRoughPosition>;
 const mockFocusEffect = useFocusEffect as jest.MockedFunction<typeof useFocusEffect>;
 const mockParams = useLocalSearchParams as jest.Mock;
 
@@ -183,6 +190,7 @@ beforeEach(() => {
   mockPermission.mockResolvedValue('undetermined');
   mockGranted.mockResolvedValue(null);
   mockRough.mockResolvedValue({ found: true, ...VIS });
+  mockFind.mockResolvedValue({ found: true, ...RAVNIK });
 });
 
 // --- Reading what was drawn ---------------------------------------------------------------------
@@ -283,8 +291,8 @@ it('opens on the chosen place with its card open', async () => {
   expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(VIS));
   expect(cardName(t)).toBe('Vis');
   expect(textIn(t)).toContain('Use this site');
-  // What the diver asked to see beats where they are, so where they are is never read.
-  expect(mockPermission).not.toHaveBeenCalled();
+  // What the diver asked to see beats where they are, so where they are is never read. (Whether the
+  // page may draw the phone's dot is, since #159: a read that asks nothing.)
   expect(mockGranted).not.toHaveBeenCalled();
   expect(mockRough).not.toHaveBeenCalled();
 });
@@ -299,7 +307,6 @@ it('opens on the held place without reading the position', async () => {
   expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(VIS));
   // Held, not chosen: no card until a mark is pressed.
   expect(cardName(t)).toBeUndefined();
-  expect(mockPermission).not.toHaveBeenCalled();
   expect(mockGranted).not.toHaveBeenCalled();
   expect(mockRough).not.toHaveBeenCalled();
 });
@@ -313,7 +320,7 @@ it('opens on a held place that has only a name, as the list marks it', async () 
   mockPermission.mockResolvedValue('granted');
   const t = await show();
   expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(VIS));
-  expect(mockPermission).not.toHaveBeenCalled();
+  expect(mockGranted).not.toHaveBeenCalled();
   expect(mockRough).not.toHaveBeenCalled();
 });
 
@@ -325,7 +332,7 @@ it('the centre map opens on the dive’s site, without reading the position', as
   mockPermission.mockResolvedValue('granted');
   const t = await show('center');
   expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(VIS));
-  expect(mockPermission).not.toHaveBeenCalled();
+  expect(mockGranted).not.toHaveBeenCalled();
   expect(mockUseDiveSites).not.toHaveBeenCalled();
 });
 
@@ -342,7 +349,6 @@ it('the centre map waits for the dive’s site before it opens or asks anything'
   const t = await show('center');
   expect(mapView(t)).toBeUndefined();
   expect(hosts(t, styles.pickerMap)).toHaveLength(1);
-  expect(mockPermission).not.toHaveBeenCalled();
   expect(mockGranted).not.toHaveBeenCalled();
   expect(mockRough).not.toHaveBeenCalled();
 
@@ -350,7 +356,7 @@ it('the centre map waits for the dive’s site before it opens or asks anything'
   await t.rerender(<PlacePickerMapScreen kind="center" />);
   await act(async () => {});
   expect(mapView(t)?.props.initialRegion).toEqual(zoomTowards(VIS));
-  expect(mockPermission).not.toHaveBeenCalled();
+  expect(mockGranted).not.toHaveBeenCalled();
 });
 
 // A site that is gone, or has no position, answers no site once read: the rule moves on to the diver.
@@ -460,7 +466,6 @@ it('waits for the logbook before it opens or asks anything', async () => {
   expect(hosts(t, styles.pickerMap)).toHaveLength(1);
   // Nothing is being located yet: the ground says nothing.
   expect(textIn(t)).not.toContain('Locating…');
-  expect(mockPermission).not.toHaveBeenCalled();
   expect(mockGranted).not.toHaveBeenCalled();
   expect(mockRough).not.toHaveBeenCalled();
 
@@ -598,4 +603,122 @@ it('a map page pushed from a page two deep closes three', async () => {
   await refocus();
   await pressButton(t, 'Use this site');
   expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's-vis', name: 'Vis' }, 3);
+});
+
+/**
+ * ***Show where I am*** (#159): the placing page's control, on the map a place is picked from. When the
+ * phone is asked, and what a late answer does, is `useLocate.test.tsx`'s; this is what the page makes
+ * of it.
+ */
+describe('Show where I am', () => {
+  const LABEL = 'Show where I am';
+  const DENIED = 'Location is off for Ponor. Turn it on in the device’s Settings.';
+  const FAILED = 'Couldn’t find where you are. Try again.';
+  const button = (t: RenderResult) => t.getByRole('button', { name: LABEL });
+  const on = (t: RenderResult) => (button(t).props.accessibilityState as { selected?: boolean }).selected === true;
+  const camera = (t: RenderResult) => mapView(t)?.props.__camera as MapRegion;
+  const pan = (t: RenderResult, region: MapRegion) =>
+    act(async () => {
+      (mapView(t)?.props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(region, {});
+    });
+  const locate = async (t: RenderResult) => {
+    await pressButton(t, LABEL);
+    await act(async () => {});
+  };
+
+  /** A map that opens on a dived place, so nothing is asked and nobody's position is known. */
+  const DIVED = at(43.1, 16.3);
+  beforeEach(() => {
+    const dived = site({ name: 'Modrá stěna', ...DIVED });
+    mockUseDiveSites.mockReturnValue(sitesState([dived]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id })]));
+  });
+
+  it('is one glyph at Back’s level once the map is open, and not before', async () => {
+    const t = await show();
+    const [layer] = hosts(t, styles.capsuleLayer);
+    if (layer === undefined) throw new Error('no capsule layer');
+    expect(StyleSheet.flatten(layer.props.style as object)).toMatchObject({ position: 'absolute', top: screenTopInset(0) });
+    // The layer runs over Back's whole row, so neither it nor its column may take the touch.
+    expect(layer.props.pointerEvents).toBe('box-none');
+    expect(hosts(t, styles.capsuleColumn)[0]?.props.pointerEvents).toBe('box-none');
+    expect(button(t)).toBeTruthy();
+    await t.unmount();
+
+    mockUseDives.mockReturnValue(divesState([]));
+    mockRough.mockReturnValue(new Promise(() => {}));
+    const opening = await show();
+    expect(textIn(opening)).toContain('Locating…');
+    expect(opening.queryByRole('button', { name: LABEL })).toBeNull();
+  });
+
+  it('draws the dot only while access is granted, and opening asks nothing', async () => {
+    const t = await show();
+    expect(mapView(t)?.props.showsUserLocation).toBe(false);
+    mockPermission.mockResolvedValue('granted');
+    await act(async () => mockReturnToApp());
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
+    expect(mockFind).not.toHaveBeenCalled();
+  });
+
+  it('a press goes to one place’s view of the diver, and the glyph stands on until the map is moved', async () => {
+    const t = await show();
+    expect(on(t)).toBe(false);
+    await locate(t);
+    expect(camera(t)).toEqual(zoomTowards(RAVNIK));
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
+    expect(on(t)).toBe(true);
+    await pan(t, zoomTowards(WATER));
+    expect(on(t)).toBe(false);
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
+  });
+
+  it('goes off with the dot when access is turned off', async () => {
+    const t = await show();
+    await locate(t);
+    mockPermission.mockResolvedValue('denied');
+    await act(async () => mockReturnToApp());
+    expect(on(t)).toBe(false);
+    expect(mapView(t)?.props.showsUserLocation).toBe(false);
+  });
+
+  it('stands on when the page opened on a position it may already read', async () => {
+    mockPermission.mockResolvedValue('granted');
+    mockGranted.mockResolvedValue(RAVNIK);
+    expect(on(await show())).toBe(true);
+  });
+
+  it('stands on, with the dot, when the page asked as it opened and was allowed', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    mockRough.mockImplementation(async () => {
+      mockPermission.mockResolvedValue('granted');
+      return { found: true, ...RAVNIK };
+    });
+    const t = await show();
+    expect(mapView(t)?.props.showsUserLocation).toBe(true);
+    expect(on(t)).toBe(true);
+  });
+
+  it('says the newest refusal only, over the opening’s, and none after a fix', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    mockRough.mockResolvedValue({ found: false, reason: 'denied' });
+    mockFind.mockResolvedValueOnce({ found: false, reason: 'failed' });
+    const t = await show();
+    expect(textIn(t)).toContain(DENIED);
+    await locate(t);
+    expect(textIn(t)).toContain(FAILED);
+    expect(textIn(t)).not.toContain(DENIED);
+    await locate(t);
+    expect(textIn(t)).not.toContain(FAILED);
+    expect(textIn(t)).not.toContain(DENIED);
+  });
+
+  it('a dropped pin goes when the map goes to the diver', async () => {
+    const t = await show();
+    await pan(t, zoomTowards(WATER));
+    await tapWater(t, WATER);
+    expect(textIn(t)).toContain('Create a site here');
+    await locate(t);
+    expect(textIn(t)).not.toContain('Create a site here');
+  });
 });
