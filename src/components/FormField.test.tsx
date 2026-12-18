@@ -1449,6 +1449,58 @@ it('asks for no Next on a number pad on the iPhone', async () => {
   Platform.OS = os;
 });
 
+/**
+ * #155, found on the simulator: iPadOS 27 draws a number pad as a card by the field and says nothing of
+ * it, so no bar stood over it and it covered the field the form had scrolled to.
+ */
+describe('a figure on an iPad', () => {
+  // React Native's types know `isPad` on the iPhone's `Platform` alone.
+  const ios = Platform as unknown as { isPad: boolean };
+  const onPad = (isPad: boolean) => jest.spyOn(ios, 'isPad', 'get').mockReturnValue(isPad);
+  beforeEach(() => onPad(true));
+  afterEach(() => jest.restoreAllMocks());
+  const figure = async (props: Partial<FormFieldProps>) => {
+    const onChange = jest.fn();
+    const t = await render(<FormField label="Max depth" value="" onChange={onChange} scheme="light" returnKeyType="next" {...props} />);
+    const input = inputsOf(t)[0];
+    if (!input) throw new Error('no field');
+    const typed = async (text: string) => {
+      await fireEvent.changeText(input, text);
+      return onChange.mock.lastCall?.[0] as string;
+    };
+    return { input, typed };
+  };
+
+  it('is typed on its keyboard’s digits, whose return key steps on', async () => {
+    for (const keyboardType of ['decimal-pad', 'number-pad', 'phone-pad'] as const) {
+      const { input } = await figure({ keyboardType });
+      expect(input.props).toMatchObject({ keyboardType: 'numbers-and-punctuation', returnKeyType: 'next', autoCorrect: false });
+      await cleanup();
+    }
+    expect((await figure({})).input.props.keyboardType).toBe('default');
+    await cleanup();
+    expect((await figure({ keyboardType: 'email-address' })).input.props.keyboardType).toBe('email-address');
+  });
+
+  // A letter in a figure makes it no figure at all when the dive is saved, and the field came back empty.
+  it('keeps to what the pad would have typed', async () => {
+    expect(await (await figure({ keyboardType: 'decimal-pad' })).typed('18,4m')).toBe('18,4');
+    await cleanup();
+    expect(await (await figure({ keyboardType: 'number-pad' })).typed('1.9 6x')).toBe('196');
+    await cleanup();
+    expect(await (await figure({ keyboardType: 'phone-pad' })).typed('+385 21 1')).toBe('+385 21 1');
+    await cleanup();
+    expect(await (await figure({})).typed('Petr K.')).toBe('Petr K.');
+  });
+
+  it('keeps its pad on an iPhone', async () => {
+    onPad(false);
+    const { input, typed } = await figure({ keyboardType: 'decimal-pad' });
+    expect(input.props.keyboardType).toBe('decimal-pad');
+    expect(await typed('18,4')).toBe('18,4');
+  });
+});
+
 // #154, found on the simulator: a drag that begins and ends inside a note closed the keyboard, and React
 // Native then read it as a press on the note and opened it again. The note may hand its touch over.
 it.each([false, true])('lets the page take over a drag that begins in the field (multiline %p)', async (multiline) => {
