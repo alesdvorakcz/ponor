@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { router, type Href } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import {
   FlatList,
   Pressable,
@@ -24,6 +24,7 @@ import {
   type MapMarkRef,
 } from '../components/DiveMap';
 import { DiveRow } from '../components/DiveRow';
+import { locateAction } from '../components/locateAction';
 import { PlaceSheet } from '../components/PlaceSheet';
 import { RowMark } from '../components/RowMark';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
@@ -36,6 +37,7 @@ import { useDiveSites } from '../db/useDiveSites';
 import { saveMapLayers, useMapLayers } from '../db/useMapLayers';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { logbookStats } from '../domain/logbookStats';
+import { aroundRegion, centredOn } from '../domain/mapOpening';
 import {
   groupDivesByPlace,
   refitRegion,
@@ -73,11 +75,12 @@ import {
   unnamedCenter,
   unnamedSite,
 } from '../format/display';
-import { useForegroundReturn } from '../hooks/useForegroundReturn';
+import { roughPositionRefusalSentence } from '../format/positionRefusal';
+import { useLocate } from '../hooks/useLocate';
 import { useOpeningView, useReachingView } from '../hooks/useOpeningView';
 import { leaveTo } from '../navigation/leaveScreen';
 import { mapFocusOrigin } from '../navigation/mapFocusLink';
-import { locationPermission } from '../platform/locationPermission';
+import { freshRoughPosition } from '../platform/location';
 import { openInMaps } from '../platform/mapsLink';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -463,7 +466,6 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   /** A map waiting for its marks: the catalogue is on its way, and the diver has a kind of it on. */
   const filling = (download === 'running' || download === 'failed') && (shown.has('community') || shown.has('centers'));
   const [chosen, setChosen] = useState<MapMarkRef | null | typeof FOCUSED>(focus === undefined ? null : FOCUSED);
-  const [locatable, setLocatable] = useState(false);
 
   /**
    * **The place this map is pointed at, once the reads have found it** (issue #21) — or `'pending'`
@@ -509,35 +511,6 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     if (focus?.overItsPage === true && focus.kind === kind && focus.id === id) leaveTo(mapFocusOrigin(focus));
     else router.push(href);
   };
-
-  /**
-   * **Whether the diver's own position may be drawn — READ, never asked.**
-   *
-   * §3's Settings row exists because iOS spends its permission sheet once ever, and this screen
-   * must not be what spends it: a map is worth opening with no permission at all, and the blue
-   * dot is a nicety. `locationPermission()` (platform/locationPermission.ts, §4.1's owner) is
-   * the half that never raises a sheet; `requestLocationPermission()` is the half this file must
-   * not touch, and does not.
-   *
-   * `granted` specifically, rather than "not denied": `servicesOff` outranks even a granted
-   * permission (that module's own ordering rule) and `unknown` is a failed query rather than a
-   * yes, so both of those draw no dot — which is the same outcome the platform would produce
-   * anyway, decided here rather than left to it.
-   *
-   * No `catch`, for the reason PreferencesScreen's own read gives: that module answers `unknown` on
-   * every failure of its own, so a rejection here is not a state this screen can be in, and §10
-   * declines a guard nothing could catch failing.
-   */
-  const readPermission = useCallback(() => {
-    void locationPermission().then((state) => setLocatable(state === 'granted'));
-  }, []);
-  useEffect(() => {
-    readPermission();
-  }, [readPermission]);
-  // ...and again when the diver comes back, because the switch is in another app and there is
-  // no event in this one. `hooks/useForegroundReturn.ts` is §7.5's own foreground trigger and
-  // §4.1's owner of "coming back to the app" (M2m); this is its third caller.
-  useForegroundReturn(readPermission);
 
   /**
    * **Switching anything clears the selection, including the two kinds the open sheet is not
@@ -613,7 +586,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     own: held.own,
     sites: held.sites,
   });
-  const opensOn = found !== null ? focusRegion(found.point) : target === 'pending' ? null : opening;
+  const opensOn = found !== null ? focusRegion(found.point) : target === 'pending' ? null : opening.region;
   // A map that has been drawn keeps its place when what it was pointed at goes, merged away by a sync:
   // deciding again would take the map off the screen and put it back somewhere else.
   const [drawnOn, setDrawnOn] = useState<MapRegion | null>(null);
@@ -650,14 +623,51 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * **A ref rather than state, for both of these.** `map` is a command channel, not a value to
    * render; `camera` changes at the end of every pan the diver makes and nothing on this screen
    * draws it, so as state it would repaint the whole tab for a fact nobody can see. `camera` has
-   * exactly one writer — `onRegionSettled`, which `DiveMap` calls when it opens and whenever the
-   * camera comes to rest — so it is never about a map other than the one on screen.
+   * two writers — `onRegionSettled`, which `DiveMap` calls when it opens and whenever the
+   * camera comes to rest, and *Show where I am* as it sends the map off — so it is never about a map
+   * other than the one on screen.
    */
   const map = useRef<DiveMapHandle | null>(null);
   const camera = useRef<MapRegion | null>(null);
-  const rememberCamera = useCallback((settled: MapRegion) => {
-    camera.current = settled;
-  }, []);
+  /** Whether the map stands on the diver. State, unlike `camera`, because the glyph draws it — and a
+   * boolean, so the tab repaints when a pan leaves them or comes back, not at the end of every pan. */
+  const [onDiver, setOnDiver] = useState(false);
+  /**
+   * ***Show where I am*** (#159; `useLocate` owns when the phone is asked, the dot and a late answer).
+   *
+   * **Around the diver, as the Map opens on them** (the owner's pick A): `aroundRegion`, over every site
+   * on the device whatever is switched on, so the press leads back to the one view this screen calls the
+   * start. The zoom the map had was not kept, because a diver with no dives starts on a continent, and
+   * centring a continent on them shows them nothing.
+   *
+   * The open sheet goes, since its place is no longer what the map shows. With no map on the screen by
+   * the time the phone answers (the last kind switched off meanwhile) there is nothing to move, and the
+   * next map opens where it opens.
+   */
+  const { granted, fix, refusal, locating, locate, forgetRefusal } = useLocate({
+    find: freshRoughPosition,
+    camera: () => camera.current,
+    go: (at) => {
+      if (map.current === null) return;
+      const around = aroundRegion(at, held.sites);
+      // Recorded as it is sent, as `refit`'s own moves are: the map reports only where the flight ends.
+      camera.current = around;
+      setOnDiver(true);
+      setChosen(null);
+      map.current.moveTo(around);
+    },
+    opened: found === null ? opening.around : null,
+  });
+  // **A refusal goes when the diver leaves the tab.** A tab is never closed, so *Try again* would
+  // otherwise stand over the map for good.
+  useFocusEffect(useCallback(() => forgetRefusal, [forgetRefusal]));
+  const rememberCamera = useCallback(
+    (settled: MapRegion) => {
+      camera.current = settled;
+      setOnDiver(fix !== null && centredOn(settled, fix));
+    },
+    [fix],
+  );
   const refit = (kind: MapMarkKind, next: ReadonlySet<MapMarkKind>) => {
     // **Not for the centres while they wait** (#158): the nearest may be too far out for a centre to be
     // drawn at all. The sheet's row says *when you zoom in*, and the map stays.
@@ -738,8 +748,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   });
 
   /**
-   * **One button, the filter, and it is drawn on every branch — including the failing ones**
-   * (issue #113: the owner's call, in place of M3e's three switches in this capsule).
+   * **The filter is drawn on every branch — including the failing ones** (issue #113: the owner's call,
+   * in place of M3e's three switches in this capsule), and *Show where I am* before it while there is a
+   * map (#159).
    *
    * That is a deliberate difference from the Dives screen, which drops its capsule when the
    * logbook has not been read: there the glyphs act on the data (search it, add to it), so a
@@ -749,6 +760,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    */
   const [layersOpen, setLayersOpen] = useState(false);
   const capsuleActions: readonly CapsuleAction[] = [
+    // Only over a map (#159): without one a press has nothing to bring anywhere. The filter stands after
+    // it, so it keeps its place at the edge either way.
+    ...(region === null ? [] : [locateAction({ on: granted && onDiver, locating, onPress: locate })]),
     { key: 'layers', symbol: MAP_FILTER_GLYPH, label: t('map.layersOpen'), onPress: () => setLayersOpen(true) },
   ];
 
@@ -1090,6 +1104,12 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             <Text style={styles.mapNoticeText}>{t('map.downloadFailed')}</Text>
           </View>
         )}
+        {/* Why *Show where I am* did not (#159), in the words the maps and the picker share. */}
+        {refusal !== null && (
+          <View style={styles.mapNotice}>
+            <Text style={styles.mapNoticeText}>{roughPositionRefusalSentence(refusal)}</Text>
+          </View>
+        )}
         {failures.map((sentence) => (
           <View key={sentence} style={styles.mapNotice}>
             <Text style={styles.mapNoticeText}>{sentence}</Text>
@@ -1125,7 +1145,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             onSelect={pressMark}
             // A press beside the marks is for the map, so the sheet gives it back.
             onPressMap={() => setChosen(null)}
-            showsUserLocation={locatable}
+            showsUserLocation={granted}
             // Zoomed out, the map says where to dive (#158); a diver who wants only centres gets them.
             centresWait={shown.has('community')}
           />
