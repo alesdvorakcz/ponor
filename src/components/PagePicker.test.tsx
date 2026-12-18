@@ -56,6 +56,22 @@ it('looks for its row again when the page takes another size, its width alone in
   expect(measureInWindow.mock.calls.length).toBe(before + 1);
 });
 
+// Found in the second round: the page's scrolling is not followed while the window is out of sight, so a
+// time opened again a moment later stood by the place its row had been.
+it('looks for its row again when it comes back into sight', async () => {
+  const measureInWindow = jest.fn();
+  const shown = { name: 'timeIn', picker: <Text>wheel</Text>, spins: true, row: { measureInWindow } as unknown as ViewInstance };
+  const window = (resting: boolean) => (
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 820, height: 1180 }, insets: { top: 24, left: 0, right: 0, bottom: 20 } }}>
+      <PickerWindow shown={shown} resting={resting} scheme="light" onClose={() => {}} moved={0} />
+    </SafeAreaProvider>
+  );
+  const t = await render(window(true));
+  const before = measureInWindow.mock.calls.length;
+  await t.rerender(window(false));
+  expect(measureInWindow.mock.calls.length).toBe(before + 1);
+});
+
 describe('the one picker a page has up', () => {
   let host: PagePickerHost;
   function Page() {

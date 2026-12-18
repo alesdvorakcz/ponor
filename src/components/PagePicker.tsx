@@ -77,6 +77,9 @@ const CLOSED: State = { at: null, shown: null, resting: null };
  */
 export const WHEEL_RESTS_MS = 5000;
 
+/** A wheel may still be turning as it is left, for another picker or for none. A calendar never is. */
+const toRest = (left: ShownPicker | null) => (left?.spins === true ? left : null);
+
 /**
  * How long a picker that has been left waits for the keyboard. iOS says the keys are coming a frame or
  * two after the press on a text field; closed at once, the page fell back to its foot for those frames
@@ -99,14 +102,16 @@ export function usePagePickerHost(): PagePickerHost {
     // The last picker stays drawn until this field has handed its own up, before the screen is drawn.
     setState((was) => {
       if (was.at === name) return was;
-      return { at: name, shown: was.shown ?? (was.resting?.name === name ? was.resting : null), resting: null };
+      // Pressed for again while it rests, a wheel comes back as it is.
+      if (was.resting?.name === name) return { at: name, shown: was.resting, resting: toRest(was.shown) };
+      return { ...was, at: name };
     });
   }, [stay]);
   const close = useCallback(
     (name?: string) =>
       setState((was) => {
         if (was.at === null || (name !== undefined && was.at !== name)) return was;
-        return was.shown?.spins === true ? { ...CLOSED, resting: was.shown } : CLOSED;
+        return { ...CLOSED, resting: toRest(was.shown) ?? was.resting };
       }),
     [],
   );
@@ -116,7 +121,15 @@ export function usePagePickerHost(): PagePickerHost {
     const timer = setTimeout(() => forget(resting.name), WHEEL_RESTS_MS);
     return () => clearTimeout(timer);
   }, [resting, forget]);
-  const show = useCallback((next: ShownPicker) => setState((was) => (was.at === next.name ? { ...was, shown: next } : was)), []);
+  const show = useCallback(
+    (next: ShownPicker) =>
+      setState((was) => {
+        if (was.at !== next.name) return was;
+        const left = was.shown?.name === next.name ? null : toRest(was.shown);
+        return { ...was, shown: next, resting: left ?? was.resting };
+      }),
+    [],
+  );
   const leave = useCallback(
     (name: string) => {
       // Already on its way: the next field entered does not put it off.
@@ -170,7 +183,7 @@ export function windowLeft(row: { x: number; width: number }, width: number): nu
  * The form scrolls the row into view as the window opens, so the window is placed again whenever
  * `moved` says the page has, and when the page itself takes another size, its width alone included (a
  * window dragged wider on the iPad, the rail folded). It is not seen before it has a place, nor once it
- * has been put away (`resting`).
+ * has been put away (`resting`): the page may scroll without it then, so it looks again as it comes back.
  */
 export function PickerWindow({
   shown,
@@ -196,7 +209,7 @@ export function PickerWindow({
     node?.measureInWindow((x, y, width, height) => {
       layer.current?.measureInWindow((left, top) => setRow({ x: x - left, y: y - top, width, height }));
     });
-  }, [node, moved, room]);
+  }, [node, moved, room, resting]);
   const place =
     room === null || size === null || row === null
       ? styles.pagePickerUnseen

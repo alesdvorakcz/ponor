@@ -64,9 +64,10 @@ export function FormPage({ scheme, top, children, notice, footer, footerStyle, s
   const picker = keyboardShown ? null : shown;
   const docked = phone && picker !== null;
   const atFoot = keyboardShown || docked;
-  // Drawn unseen while the keyboard is in its place, and for a moment after it has been put away, so that
-  // a wheel still turning is never taken off before it has said where it stopped.
-  const drawn = shown ?? resting;
+  // Drawn unseen while the keyboard is in its place, and for a moment after it has been left, so that a
+  // wheel still turning is never taken off before it has said where it stopped. The one left comes first,
+  // and each has its key, so another picker opened meanwhile moves neither (`WHEEL_RESTS_MS`).
+  const drawn = [resting, shown].filter((one) => one !== null);
   useEffect(() => {
     if (keyboardShown) close();
   }, [keyboardShown, close]);
@@ -127,19 +128,22 @@ export function FormPage({ scheme, top, children, notice, footer, footerStyle, s
         {!atFoot && end}
       </View>
       <KeyboardBar shown={atFoot} scheme={scheme} onDone={docked ? done : undefined} />
-      {phone && drawn !== null && (
-        <View
-          collapsable={false}
-          style={[styles.pagePickerPanel, { paddingBottom: insets.bottom }, !docked && styles.pagePickerResting]}
-          pointerEvents={docked ? 'auto' : 'none'}
-          accessibilityElementsHidden={!docked}
-        >
-          {drawn.picker}
-        </View>
-      )}
-      {!phone && drawn !== null && (
-        <PickerWindow key={drawn.name} shown={drawn} resting={picker === null} scheme={scheme} onClose={done} moved={moved} />
-      )}
+      {drawn.map((one) => {
+        const seen = one === picker;
+        return phone ? (
+          <View
+            key={one.name}
+            collapsable={false}
+            style={[styles.pagePickerPanel, { paddingBottom: insets.bottom }, !seen && styles.pagePickerResting]}
+            pointerEvents={seen ? 'auto' : 'none'}
+            accessibilityElementsHidden={!seen}
+          >
+            {one.picker}
+          </View>
+        ) : (
+          <PickerWindow key={one.name} shown={one} resting={!seen} scheme={scheme} onClose={done} moved={moved} />
+        );
+      })}
     </KeyboardAvoidingView>
   );
   return (

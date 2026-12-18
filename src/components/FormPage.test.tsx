@@ -189,7 +189,9 @@ describe('with a date and a time on the page', () => {
   /** The pickers the diver can see. One put away may still be drawn (below). */
   const pickers = (t: RenderResult) => wheels(t).filter((n) => !unseen(n));
   const button = (t: RenderResult, label: string) => {
-    const [found] = t.container.queryAll((n) => n.props.accessibilityRole === 'button' && String(n.props.accessibilityLabel).startsWith(label));
+    const all = t.container.queryAll((n) => n.props.accessibilityRole === 'button' && String(n.props.accessibilityLabel).startsWith(label));
+    // A window put away has its bar yet; the one the diver can press comes first.
+    const found = all.find((n) => !unseen(n)) ?? all[0];
     if (!found) throw new Error(`no ${label}`);
     return found;
   };
@@ -324,6 +326,32 @@ describe('with a date and a time on the page', () => {
       if (size === PHONE) expect([n?.props.style].flat(5)).toContain(styles.pagePickerPanel);
       await turnTo(wheel, 9);
       expect(time(t)).toBe('Time in: 09:05');
+    });
+
+    // Found in the second round: another date opened meanwhile took the wheel off.
+    it.each([
+      ['phone, after Done', PHONE, true],
+      ['phone, straight from the wheel', PHONE, false],
+      ['tablet, after Done', TABLET, true],
+      ['tablet, straight from the wheel', TABLET, false],
+    ])('still sets its time with another picker up (%s)', async (_name, size, done) => {
+      onWindow(size);
+      const t = await form();
+      await fireEvent.press(button(t, 'Time in:'));
+      const [wheel] = wheels(t);
+      if (done) await fireEvent.press(button(t, 'Done'));
+      await fireEvent.press(button(t, 'Date:'));
+      expect(pickers(t).map((n) => n.props.mode)).toEqual(['date']);
+      expect(wheels(t).some((n) => n === wheel)).toBe(true);
+      await turnTo(wheel, 9);
+      expect(time(t)).toBe('Time in: 09:05');
+      // Nor does the calendar's going take it off, and pressed for again it is the same wheel.
+      await fireEvent.press(button(t, 'Done'));
+      expect(wheels(t)).toHaveLength(1);
+      expect(wheels(t)[0]).toBe(wheel);
+      await fireEvent.press(button(t, 'Time in:'));
+      expect(pickers(t)).toHaveLength(1);
+      expect(pickers(t)[0]).toBe(wheel);
     });
 
     it('is the same control when the keyboard takes its place', async () => {
