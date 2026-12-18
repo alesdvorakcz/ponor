@@ -21,6 +21,8 @@ import { WalkBar } from './KeyboardBar';
 export interface ShownPicker {
   name: string;
   picker: ReactElement;
+  /** It is a wheel, which turns on after the finger has left it. */
+  spins: boolean;
   /** The field's row, which the window floats from. */
   row: ViewInstance | null;
 }
@@ -31,6 +33,8 @@ export interface PagePicker {
   open(name: string): void;
   /** Puts it away; given a name, only while it is still that field's. */
   close(name?: string): void;
+  /** Takes nothing more from a wheel that has been put away. */
+  forget(name: string): void;
   show(shown: ShownPicker): void;
 }
 
@@ -38,6 +42,8 @@ export interface PagePickerHost {
   api: PagePicker;
   /** What to draw; a picker just opened has nothing to draw until its field has handed it up. */
   shown: ShownPicker | null;
+  /** A wheel just put away, which the page keeps out of sight until it has come to rest. */
+  resting: ShownPicker | null;
   /** The diver has turned from this field to something else: its picker goes, once the keyboard has had
    * the time to come and take its place. */
   leave(name: string): void;
@@ -55,8 +61,21 @@ export function usePagePicker(): PagePicker {
 interface State {
   at: string | null;
   shown: ShownPicker | null;
+  resting: ShownPicker | null;
 }
-const CLOSED: State = { at: null, shown: null };
+const CLOSED: State = { at: null, shown: null, resting: null };
+
+/**
+ * How long a wheel that has been put away stays, unseen. iOS says where a wheel stands only once it has
+ * stopped, so *Done* right after a flick left the row on the old time, though the wheel showed the new
+ * one. A hard flick turned on for three seconds after it (measured on the simulator).
+ *
+ * **The native control must not notice**, or it stops without a word (both seen on the simulator). It
+ * keeps its parent: React Native hangs a view's children on one further up until its style asks for a
+ * layer, so the views round it have theirs from the start (`collapsable={false}`). And it keeps its
+ * place and its width: it is only made transparent (`pagePickerUnseen`, `pagePickerResting`).
+ */
+export const WHEEL_RESTS_MS = 5000;
 
 /**
  * How long a picker that has been left waits for the keyboard. iOS says the keys are coming a frame or
@@ -68,7 +87,7 @@ export const KEYS_COMING_MS = 100;
 
 /** The page's side of it: which field's picker is up, and that picker. */
 export function usePagePickerHost(): PagePickerHost {
-  const [{ at, shown }, setState] = useState<State>(CLOSED);
+  const [{ at, shown, resting }, setState] = useState<State>(CLOSED);
   // The field left last, while its picker waits for the keyboard.
   const leaving = useRef<{ name: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const stay = useCallback(() => {
@@ -78,10 +97,26 @@ export function usePagePickerHost(): PagePickerHost {
   const open = useCallback((name: string) => {
     stay();
     // The last picker stays drawn until this field has handed its own up, before the screen is drawn.
-    setState((was) => (was.at === name ? was : { at: name, shown: was.shown }));
+    setState((was) => {
+      if (was.at === name) return was;
+      return { at: name, shown: was.shown ?? (was.resting?.name === name ? was.resting : null), resting: null };
+    });
   }, [stay]);
-  const close = useCallback((name?: string) => setState((was) => (name === undefined || was.at === name ? CLOSED : was)), []);
-  const show = useCallback((next: ShownPicker) => setState((was) => (was.at === next.name ? { at: was.at, shown: next } : was)), []);
+  const close = useCallback(
+    (name?: string) =>
+      setState((was) => {
+        if (was.at === null || (name !== undefined && was.at !== name)) return was;
+        return was.shown?.spins === true ? { ...CLOSED, resting: was.shown } : CLOSED;
+      }),
+    [],
+  );
+  const forget = useCallback((name: string) => setState((was) => (was.resting?.name === name ? { ...was, resting: null } : was)), []);
+  useEffect(() => {
+    if (resting === null) return undefined;
+    const timer = setTimeout(() => forget(resting.name), WHEEL_RESTS_MS);
+    return () => clearTimeout(timer);
+  }, [resting, forget]);
+  const show = useCallback((next: ShownPicker) => setState((was) => (was.at === next.name ? { ...was, shown: next } : was)), []);
   const leave = useCallback(
     (name: string) => {
       // Already on its way: the next field entered does not put it off.
@@ -96,8 +131,8 @@ export function usePagePickerHost(): PagePickerHost {
     [close, stay],
   );
   useEffect(() => stay, [stay]);
-  const api = useMemo(() => ({ at, open, close, show }), [at, open, close, show]);
-  return { api, shown, leave };
+  const api = useMemo(() => ({ at, open, close, forget, show }), [at, open, close, forget, show]);
+  return { api, shown, resting, leave };
 }
 
 /** Between the row and the window. */
@@ -133,30 +168,52 @@ export function windowLeft(row: { x: number; width: number }, width: number): nu
  * layer takes every touch beside the window, a drag included, and the touch closes it.
  *
  * The form scrolls the row into view as the window opens, so the window is placed again whenever
- * `moved` says the page has. It is not seen before it has a place.
+ * `moved` says the page has, and when the page itself takes another size, its width alone included (a
+ * window dragged wider on the iPad, the rail folded). It is not seen before it has a place, nor once it
+ * has been put away (`resting`).
  */
-export function PickerWindow({ shown, scheme, onClose, moved }: { shown: ShownPicker; scheme: ColorScheme; onClose: () => void; moved: number }) {
+export function PickerWindow({
+  shown,
+  resting = false,
+  scheme,
+  onClose,
+  moved,
+}: {
+  shown: ShownPicker;
+  resting?: boolean;
+  scheme: ColorScheme;
+  onClose: () => void;
+  moved: number;
+}) {
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
   const layer = useRef<ViewInstance | null>(null);
-  const [room, setRoom] = useState<number | null>(null);
+  const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [row, setRow] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const { row: node } = shown;
   useLayoutEffect(() => {
-    layer.current?.measureInWindow((left, top) => {
-      node?.measureInWindow((x, y, width, height) => setRow({ x: x - left, y: y - top, width, height }));
+    node?.measureInWindow((x, y, width, height) => {
+      layer.current?.measureInWindow((left, top) => setRow({ x: x - left, y: y - top, width, height }));
     });
   }, [node, moved, room]);
   const place =
     room === null || size === null || row === null
-      ? styles.pagePickerUnplaced
+      ? styles.pagePickerUnseen
       : {
-          top: windowTop({ top: row.y, bottom: row.y + row.height }, size.height, { top: insets.top, bottom: room - insets.bottom }),
+          top: windowTop({ top: row.y, bottom: row.y + row.height }, size.height, { top: insets.top, bottom: room.height - insets.bottom }),
           left: windowLeft(row, size.width),
         };
   return (
-    <View ref={layer} style={styles.pagePickerLayer} onLayout={(event) => setRoom(event.nativeEvent.layout.height)}>
+    <View
+      ref={layer}
+      collapsable={false}
+      style={[styles.pagePickerLayer, resting && styles.pagePickerUnseen]}
+      pointerEvents={resting ? 'none' : 'auto'}
+      accessibilityElementsHidden={resting}
+      accessibilityViewIsModal={!resting}
+      onLayout={({ nativeEvent: { layout } }) => setRoom({ width: layout.width, height: layout.height })}
+    >
       <Pressable
         // pressable-parity: scrim
         style={styles.pagePickerLayer}
@@ -165,9 +222,9 @@ export function PickerWindow({ shown, scheme, onClose, moved }: { shown: ShownPi
         accessibilityLabel={t('common.close')}
       />
       <View
+        collapsable={false}
         style={[styles.pagePickerWindow, place]}
         onLayout={(event) => setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
-        accessibilityViewIsModal
         onAccessibilityEscape={onClose}
       >
         <WalkBar scheme={scheme} onDone={onClose} style={styles.pagePickerWindowBar} />

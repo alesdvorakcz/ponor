@@ -58,12 +58,15 @@ export function FormPage({ scheme, top, children, notice, footer, footerStyle, s
   const insets = useSafeAreaInsets();
   const keyboardShown = useKeyboardShown();
   const phone = useWindowLayout().rail === 'none';
-  const { api, shown, leave } = usePagePickerHost();
+  const { api, shown, resting, leave } = usePagePickerHost();
   const { at, close } = api;
   // Opened from a text field, the picker waits for the keyboard to leave and takes its place in one move.
   const picker = keyboardShown ? null : shown;
   const docked = phone && picker !== null;
   const atFoot = keyboardShown || docked;
+  // Drawn unseen while the keyboard is in its place, and for a moment after it has been put away, so that
+  // a wheel still turning is never taken off before it has said where it stopped.
+  const drawn = shown ?? resting;
   useEffect(() => {
     if (keyboardShown) close();
   }, [keyboardShown, close]);
@@ -116,7 +119,7 @@ export function FormPage({ scheme, top, children, notice, footer, footerStyle, s
           contentContainerStyle={contentStyle}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-          onScroll={picker !== null && !phone ? () => setMoved((was) => was + 1) : undefined}
+          onScroll={shown !== null && !phone ? () => setMoved((was) => was + 1) : undefined}
         >
           {children}
           {atFoot && end}
@@ -124,8 +127,19 @@ export function FormPage({ scheme, top, children, notice, footer, footerStyle, s
         {!atFoot && end}
       </View>
       <KeyboardBar shown={atFoot} scheme={scheme} onDone={docked ? done : undefined} />
-      {docked && <View style={[styles.pagePickerPanel, { paddingBottom: insets.bottom }]}>{picker.picker}</View>}
-      {picker !== null && !phone && <PickerWindow key={picker.name} shown={picker} scheme={scheme} onClose={done} moved={moved} />}
+      {phone && drawn !== null && (
+        <View
+          collapsable={false}
+          style={[styles.pagePickerPanel, { paddingBottom: insets.bottom }, !docked && styles.pagePickerResting]}
+          pointerEvents={docked ? 'auto' : 'none'}
+          accessibilityElementsHidden={!docked}
+        >
+          {drawn.picker}
+        </View>
+      )}
+      {!phone && drawn !== null && (
+        <PickerWindow key={drawn.name} shown={drawn} resting={picker === null} scheme={scheme} onClose={done} moved={moved} />
+      )}
     </KeyboardAvoidingView>
   );
   return (

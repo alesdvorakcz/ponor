@@ -26,6 +26,8 @@ export interface ControlledTextFieldProps {
   label: string;
   scheme: ColorScheme;
   keyboardType?: 'default' | 'decimal-pad' | 'number-pad';
+  /** See `FormFieldProps.signed`. */
+  signed?: boolean;
   multiline?: boolean;
   placeholder?: string;
   /**
@@ -89,6 +91,7 @@ export function ControlledTextField({
   label,
   scheme,
   keyboardType,
+  signed,
   multiline,
   placeholder,
   autoCapitalize,
@@ -158,6 +161,7 @@ export function ControlledTextField({
               onBlur={field.onBlur}
               scheme={scheme}
               keyboardType={keyboardType}
+              signed={signed}
               multiline={multiline}
               placeholder={placeholder}
               autoCapitalize={autoCapitalize}

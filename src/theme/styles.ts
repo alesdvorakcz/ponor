@@ -5908,7 +5908,11 @@ function build(scheme: ColorScheme) {
       paddingBottom: 8,
       backgroundColor: theme.sheet,
     },
-    pagePickerUnplaced: { opacity: 0 },
+    // Before the window has a place, and a wheel put away that has not come to rest (`WHEEL_RESTS_MS`).
+    pagePickerUnseen: { opacity: 0 },
+    // The same on a phone: the panel just where it stood, only out of the page's flow, since a wheel that
+    // is laid out again stops.
+    pagePickerResting: { position: 'absolute', right: 0, bottom: 0, left: 0, opacity: 0 },
     // The bar on the window: its hairline is under it, between it and the picker, and the window's own
     // ground shows through.
     pagePickerWindowBar: {

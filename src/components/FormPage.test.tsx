@@ -12,7 +12,7 @@ import { DateTimeField } from './DateTimeField';
 import { FormField } from './FormField';
 import { FormPage } from './FormPage';
 import { InfoSheetProvider } from './InfoSheet';
-import { KEYS_COMING_MS } from './PagePicker';
+import { KEYS_COMING_MS, WHEEL_RESTS_MS } from './PagePicker';
 import { WalkField } from './WalkField';
 
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
@@ -183,7 +183,11 @@ describe('with a date and a time on the page', () => {
     );
   }
   const form = () => render(<Form />, { wrapper: ({ children }) => <InfoSheetProvider scheme="light">{children}</InfoSheetProvider> });
-  const pickers = (t: RenderResult) => t.container.queryAll((n) => n.type === 'RNDateTimePicker');
+  type Drawn = RenderResult['container'];
+  const unseen = (n: Drawn | null): boolean => n !== null && (n.props.pointerEvents === 'none' || unseen(n.parent));
+  const wheels = (t: RenderResult) => t.container.queryAll((n) => n.type === 'RNDateTimePicker');
+  /** The pickers the diver can see. One put away may still be drawn (below). */
+  const pickers = (t: RenderResult) => wheels(t).filter((n) => !unseen(n));
   const button = (t: RenderResult, label: string) => {
     const [found] = t.container.queryAll((n) => n.props.accessibilityRole === 'button' && String(n.props.accessibilityLabel).startsWith(label));
     if (!found) throw new Error(`no ${label}`);
@@ -227,6 +231,7 @@ describe('with a date and a time on the page', () => {
 
     await fireEvent.press(button(t, 'Done'));
     expect(pickers(t)).toHaveLength(0);
+    expect(unseen(button(t, 'Close'))).toBe(true);
     // A touch beside the window, whatever is under it.
     await fireEvent.press(button(t, 'Time in:'));
     await fireEvent.press(button(t, 'Close'));
@@ -292,6 +297,71 @@ describe('with a date and a time on the page', () => {
     expect(pickers(t).map((n) => n.props.mode)).toEqual(['time']);
   });
 
+  // Found in review (PR #207) and seen on the simulator: iOS says where a wheel stands only once it has
+  // stopped, so Done right after a flick left the row on the old time.
+  describe('a wheel put away while it still turns', () => {
+    const turnTo = (wheel: Drawn | undefined, hour: number) =>
+      fireEvent(wheel!, 'change', { nativeEvent: { timestamp: new Date(2026, 10, 30, hour, 5).getTime(), utcOffset: 0 } });
+    const time = (t: RenderResult) => String(button(t, 'Time in:').props.accessibilityLabel);
+
+    it.each([
+      ['phone', PHONE],
+      ['tablet', TABLET],
+    ])('still sets the time it stops on, the same control all the way (%s)', async (_name, size) => {
+      onWindow(size);
+      const t = await form();
+      await fireEvent.press(button(t, 'Time in:'));
+      const [wheel] = wheels(t);
+      await fireEvent.press(button(t, 'Done'));
+      expect(pickers(t)).toHaveLength(0);
+      expect(wheels(t)[0]).toBe(wheel);
+      // Every view of ours round it has a native one of its own, or the wheel changes parents as it is put
+      // away and iOS stops it without saying where (`WHEEL_RESTS_MS`).
+      let n = wheel!.parent;
+      for (; n !== null && n.props.pointerEvents !== 'none'; n = n.parent) expect(n.props.collapsable).toBe(false);
+      expect(n?.props.collapsable).toBe(false);
+      // Nor is it laid out again: on a phone it stays the whole panel.
+      if (size === PHONE) expect([n?.props.style].flat(5)).toContain(styles.pagePickerPanel);
+      await turnTo(wheel, 9);
+      expect(time(t)).toBe('Time in: 09:05');
+    });
+
+    it('is the same control when the keyboard takes its place', async () => {
+      const t = await form();
+      await fireEvent.press(button(t, 'Time in:'));
+      const [wheel] = wheels(t);
+      keyboard.mockReturnValue(true);
+      await t.rerender(<Form />);
+      expect(pickers(t)).toHaveLength(0);
+      expect(wheels(t)[0]).toBe(wheel);
+    });
+
+    it('does not fill a time the × has emptied', async () => {
+      const t = await form();
+      await fireEvent.press(button(t, 'Time in:'));
+      await fireEvent.press(button(t, 'Clear Time in'));
+      expect(wheels(t)).toHaveLength(0);
+    });
+
+    it('goes once it has had the time to stop, and a calendar goes at once', async () => {
+      jest.useFakeTimers();
+      try {
+        const t = await form();
+        await fireEvent.press(button(t, 'Time in:'));
+        await fireEvent.press(button(t, 'Done'));
+        await act(() => jest.advanceTimersByTime(WHEEL_RESTS_MS - 1));
+        expect(wheels(t)).toHaveLength(1);
+        await act(() => jest.advanceTimersByTime(1));
+        expect(wheels(t)).toHaveLength(0);
+        await fireEvent.press(button(t, 'Date:'));
+        await fireEvent.press(button(t, 'Done'));
+        expect(wheels(t)).toHaveLength(0);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
   // The owner, 2026-12-18: an arrow through an empty time must not log the hour the dive was written up.
   describe('an empty time the arrows lead to', () => {
     const emptyTime = async () => {
@@ -330,6 +400,15 @@ describe('with a date and a time on the page', () => {
       await fireEvent(pickers(turned)[0]!, 'change', { nativeEvent: { timestamp: moment, utcOffset: 0 } });
       await fireEvent.press(button(turned, 'Next field'));
       expect(time(turned)).toBe('Time in: 09:05');
+    });
+
+    // A tap on the day already picked sends no value, and a wheel sends its own only once it has stopped
+    // (found in review, PR #207).
+    it('keeps it once the picker has been touched, whether or not it sent a value', async () => {
+      const t = await emptyTime();
+      await fireEvent(pickers(t)[0]!, 'touchStart', { nativeEvent: {} });
+      await fireEvent.press(button(t, 'Next field'));
+      expect(time(t)).toMatch(/\d\d:\d\d$/);
     });
 
     it('keeps a time the diver pressed for, and one the dive had', async () => {

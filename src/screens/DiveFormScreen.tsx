@@ -3290,12 +3290,13 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
         label={t('field.waterTemp')}
         scheme={scheme}
         keyboardType="decimal-pad"
+        signed
         mono
         unit={unitLabel('temperature', units)}
       />
     ),
     airTempC: (
-      <ControlledTextField control={control} carryOver={carryOver} name="airTempC" label={t('field.airTemp')} scheme={scheme} keyboardType="decimal-pad" mono unit={unitLabel('temperature', units)} />
+      <ControlledTextField control={control} carryOver={carryOver} name="airTempC" label={t('field.airTemp')} scheme={scheme} keyboardType="decimal-pad" signed mono unit={unitLabel('temperature', units)} />
     ),
     // Two visibility fields, deliberately (§10): nobody measures visibility, so the scale is the
     // primary and the distance is an optional refinement for divers who estimate one. They carry

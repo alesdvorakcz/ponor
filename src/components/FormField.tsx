@@ -88,6 +88,8 @@ export interface FormFieldProps {
     | 'email-address'
     | 'url'
     | 'numbers-and-punctuation';
+  /** The figure can be below zero, so an iPad's keyboard may type the minus (`typedOn`): a temperature. */
+  signed?: boolean;
   multiline?: boolean;
   /**
    * Masks what is typed — the account screen's password rows (signing in or up, and the new
@@ -354,7 +356,7 @@ export interface FormFieldProps {
  * and typecheck gates.
  */
 export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function FormField(
-  { label, leading, info, value, onChange, onBlur, onFocus, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
+  { label, leading, info, value, onChange, onBlur, onFocus, scheme, keyboardType, signed, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
   ref,
 ) {
   const styles = makeStyles(scheme);
@@ -446,7 +448,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       ref={attachInput}
       style={[styles.formFieldInput, mono === true && styles.formFieldInputMono, stacked && styles.formFieldInputMultiline]}
       value={value}
-      onChangeText={(text) => onChange(typedOn(keyboardType, text))}
+      onChangeText={(text) => onChange(typedOn(keyboardType, text, signed))}
       onFocus={() => {
         setFocused(true);
         if (!stacked) atEnd.onFocus();

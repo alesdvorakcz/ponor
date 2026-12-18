@@ -1,7 +1,10 @@
-import { act, render } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { Text, type ViewInstance } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { KEYS_COMING_MS, PICKER_WINDOW_EDGE, PICKER_WINDOW_GAP, usePagePicker, usePagePickerHost, windowLeft, windowTop, type PagePickerHost } from './PagePicker';
+import { KEYS_COMING_MS, PICKER_WINDOW_EDGE, PICKER_WINDOW_GAP, PickerWindow, usePagePicker, usePagePickerHost, windowLeft, windowTop, type PagePickerHost } from './PagePicker';
+
+import { makeStyles } from '../theme/styles';
 
 // #155: where the floating window stands by its row, on a page whose room runs from 24 to 1,160.
 describe('where a tablet’s window stands', () => {
@@ -34,13 +37,32 @@ describe('where a tablet’s window stands', () => {
   });
 });
 
+// Found in review (PR #207): the height alone was watched, and a window dragged wider on the iPad left the
+// picker by the place its row had been.
+it('looks for its row again when the page takes another size, its width alone included', async () => {
+  const measureInWindow = jest.fn();
+  const row = { measureInWindow } as unknown as ViewInstance;
+  const styles = makeStyles('light');
+  const t = await render(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 820, height: 1180 }, insets: { top: 24, left: 0, right: 0, bottom: 20 } }}>
+      <PickerWindow shown={{ name: 'date', picker: <Text>calendar</Text>, spins: false, row }} scheme="light" onClose={() => {}} moved={0} />
+    </SafeAreaProvider>,
+  );
+  const [layer] = t.container.queryAll((n) => n.props.onLayout !== undefined && [n.props.style].flat(5).includes(styles.pagePickerLayer));
+  const sized = (width: number, height: number) => fireEvent(layer!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height } } });
+  await sized(820, 1180);
+  const before = measureInWindow.mock.calls.length;
+  await sized(640, 1180);
+  expect(measureInWindow.mock.calls.length).toBe(before + 1);
+});
+
 describe('the one picker a page has up', () => {
   let host: PagePickerHost;
   function Page() {
     host = usePagePickerHost();
     return null;
   }
-  const shown = (name: string) => ({ name, picker: <Text>{name}</Text>, row: null });
+  const shown = (name: string) => ({ name, picker: <Text>{name}</Text>, spins: false, row: null });
 
   it('is the last one opened, and what its field shows', async () => {
     await render(<Page />);

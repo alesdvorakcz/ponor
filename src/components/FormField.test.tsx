@@ -1493,6 +1493,16 @@ describe('a figure on an iPad', () => {
     expect(await (await figure({})).typed('Petr K.')).toBe('Petr K.');
   });
 
+  // Found in review (PR #207): a temperature can be below zero, and correcting -3 to -3,5 left +3,5.
+  it('keeps the minus of a figure that can be below zero, and only there', async () => {
+    const { typed } = await figure({ keyboardType: 'decimal-pad', signed: true });
+    expect(await typed('-3,5')).toBe('-3,5');
+    expect(await typed('-')).toBe('-');
+    expect(await typed('3-5')).toBe('35');
+    await cleanup();
+    expect(await (await figure({ keyboardType: 'decimal-pad' })).typed('-18')).toBe('18');
+  });
+
   it('keeps its pad on an iPhone', async () => {
     onPad(false);
     const { input, typed } = await figure({ keyboardType: 'decimal-pad' });

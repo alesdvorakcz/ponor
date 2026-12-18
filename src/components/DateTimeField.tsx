@@ -120,8 +120,8 @@ export interface DateTimeFieldProps {
  * **Opening a field that holds nothing sets it** to what the picker shows, on iOS. An untouched wheel
  * sends no value, and neither does a tap on the day a calendar already has picked, so there was no way
  * to keep the time it opened on. The × gives *Not set* back, and so does the walk when it only passes
- * through: an arrow in and an arrow on, with nothing turned, says nothing about the dive (the owner,
- * 2026-12-18), where *Done* and a press elsewhere keep what the row shows. A value in words (`stated`) is an answer
+ * through: an arrow in and an arrow on, with the picker not touched, says nothing about the dive (the
+ * owner, 2026-12-18), where *Done* and a press elsewhere keep what the row shows. A value in words (`stated`) is an answer
  * and not an empty field, so opening leaves it, as it leaves a value this app cannot read. Android's
  * dialog has an *OK* of its own and sets nothing before it.
  *
@@ -132,7 +132,7 @@ export interface DateTimeFieldProps {
  */
 export function DateTimeField({ name, label, info, value, onChange, mode, scheme, placeholder, onClear, day, stated }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
-  const { at, open: raise, close, show } = usePagePicker();
+  const { at, open: raise, close, forget, show } = usePagePicker();
   const open = at === name;
   const onPage = Platform.OS === 'ios';
   const row = useRef<ViewInstance | null>(null);
@@ -229,8 +229,6 @@ export function DateTimeField({ name, label, info, value, onChange, mode, scheme
 
   const picker = (
     <DateTimePicker
-      // One native control per field: handed from one date to another it stays on the first one's month.
-      key={name}
       value={seed}
       mode={mode}
       display={onPage ? (mode === 'date' ? 'inline' : 'spinner') : 'default'}
@@ -252,9 +250,22 @@ export function DateTimeField({ name, label, info, value, onChange, mode, scheme
     />
   );
   // After every render while it is up, and before the screen is drawn: each turn of the wheel comes
-  // back here as a new value, and the page has to draw that one.
+  // back here as a new value, and the page has to draw that one. Keyed, so there is one native control
+  // per field: handed from one date to another it stays on the first one's month.
   useLayoutEffect(() => {
-    if (open && onPage) show({ name, picker, row: row.current });
+    if (!open || !onPage) return;
+    show({
+      name,
+      // A touch on the picker is an answer, whether or not it sends a value: a tap on the day already
+      // picked sends none, and a wheel sends its own only once it has come to rest.
+      picker: (
+        <View key={name} collapsable={false} onTouchStart={() => (onTheWay.current = null)}>
+          {picker}
+        </View>
+      ),
+      spins: mode === 'time',
+      row: row.current,
+    });
   });
   // The row stays above the picker as a focused field stays above the keys.
   const keepInView = useKeepInView();
@@ -320,10 +331,11 @@ export function DateTimeField({ name, label, info, value, onChange, mode, scheme
             // `FormField.onClear`'s own docblock, and DESIGN.md §10's coercion contract.
             //
             // It puts the picker away as well: left up, it would show a time over a row that says
-            // *Not set*.
+            // *Not set*. And for good: a wheel still turning must not fill the row again.
             onPress={() => {
               onClear('');
               close(name);
+              forget(name);
             }}
             // No "carried" here, and the difference is real rather than a wording choice:
             // `timeIn` is fresh every dive (§2.1), so nothing on this row was ever inherited

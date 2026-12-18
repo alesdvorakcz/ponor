@@ -59,7 +59,10 @@ function clearOf(t: RenderResult, label: string) {
  * renders under (`RNDateTimePicker`) rather than a testID, so this can only pass while a
  * REAL picker is in the tree — a hand-rolled replacement would not answer to it. */
 function pickerOf(t: RenderResult) {
-  return t.root ? t.root.queryAll((n) => n.type === 'RNDateTimePicker')[0] : undefined;
+  // One that has been put away may still be drawn, unseen, until its wheel has stopped (`FormPage.test.tsx`).
+  type Drawn = RenderResult['container'];
+  const unseen = (n: Drawn | null): boolean => n !== null && (n.props.pointerEvents === 'none' || unseen(n.parent));
+  return t.root ? t.root.queryAll((n) => n.type === 'RNDateTimePicker').find((n) => !unseen(n)) : undefined;
 }
 
 async function openPicker(t: RenderResult, label: string) {
@@ -420,9 +423,10 @@ describe('opening a field that holds nothing (#155)', () => {
 // §0.6: the whole row is the field, and the label is a third of it.
 it('opens from its label, and closes from it again', async () => {
   const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
-  await fireEvent.press(t.getByText('Date'));
+  const label = t.getByText('Date');
+  await fireEvent.press(label);
   expect(pickerOf(t)).toBeDefined();
-  await fireEvent.press(t.getByText('Date'));
+  await fireEvent.press(label);
   expect(pickerOf(t)).toBeUndefined();
 });
 

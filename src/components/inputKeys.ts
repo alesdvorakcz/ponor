@@ -22,10 +22,13 @@ export function keysOn(keys: KeyboardTypeOptions | undefined): KeyboardTypeOptio
  * **Only what the pad would have typed.** The iPad's keyboard has letters a press away, and a figure
  * with one in it reads as no figure at all when the dive is saved (`diveFormSchema.ts`), so a slip
  * would quietly empty the field. A phone number keeps everything, as it does in a paste.
+ *
+ * **A figure that can be below zero keeps its minus** (`signed`: the two temperatures). The pad has no
+ * such key, but a dive can come with one, and taking it off turned a corrected -3 into +3.5.
  */
-export function typedOn(keys: KeyboardTypeOptions | undefined, text: string): string {
+export function typedOn(keys: KeyboardTypeOptions | undefined, text: string, signed = false): string {
   if (!onIPad()) return text;
-  if (keys === 'decimal-pad') return text.replace(/[^\d.,]/g, '');
+  if (keys === 'decimal-pad') return (signed && text.trimStart().startsWith('-') ? '-' : '') + text.replace(/[^\d.,]/g, '');
   if (keys === 'number-pad') return text.replace(/\D/g, '');
   return text;
 }
