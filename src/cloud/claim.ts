@@ -206,9 +206,9 @@ export async function claimLogbook(db: Db, account: SessionAccount, mode: ClaimM
 
 /**
  * Whether the phone's logbook is `account`'s to start over (#189), and from here on it is: **one nobody
- * has claimed is put down to the account the diver was asked about**. Without that the deletions would
- * be nobody's, and whoever is signed in by the answer would be sent them, or adopt them at their claim.
- * Another account's is left as it is, and no row is touched either way. Under the engine's lock, as
+ * has claimed is put down to the account the diver was asked about**. What it still owes is sent before
+ * anything is deleted, and if that stops half way, the rest would otherwise be nobody's, and the next
+ * account to sign in would adopt it at its claim. Another account's is left as it is, and no row is touched either way. Under the engine's lock, as
  * `claimLogbook`.
  */
 export async function claimToStartOver(db: Db, account: SessionAccount): Promise<boolean> {

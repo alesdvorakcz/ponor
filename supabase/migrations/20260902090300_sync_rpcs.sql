@@ -10,6 +10,8 @@
 --                                  catalogue, with the next watermark from the SERVER clock.
 --   pull_catalogue(last_pulled_at) the compact community catalogue alone, for a GUEST — a
 --                                  phone with no account (#28) — under the same rules.
+--   start_over()                   §7.4's start over on the server: every personal row of the
+--                                  caller's becomes a tombstone (#194).
 --
 -- Both pulls answer in pages when asked for one (`page_size`, `page_after`, #76).
 --
@@ -1378,6 +1380,79 @@ end;
 $$;
 
 
+-- ─── start_over — §7.4's start over, in the account (#194) ────────────────────────────────
+--
+-- *Start over* deletes a diver's logbook, here and in the account, and the account survives. This is
+-- the account's part: every live personal row of the caller's becomes a tombstone, in one statement per
+-- table. Tombstones and never a purge (§7.4), because a tombstone is the only deletion §7 can carry to
+-- a device that was not there; every other device hears of it on its next pull.
+--
+-- Until #194 the device wrote the tombstones and pushed them, so a dive it had not downloaded, or that
+-- another device had sent since, stayed live and came back with the next sync.
+--
+-- The tables are the ones with a `user_id` that push_changes takes; syncRpcParity.test.ts holds the
+-- list to file 2's, so a personal table added later cannot be left out. Not the community's places,
+-- which belong to everyone who has dived them, and not `profiles`, which a device does not push.
+--
+-- `deleted_at` and `updated_at` are both the transaction clock, as push_changes stamps them (rule 3),
+-- and the content is kept. `deleted_at is null` leaves a row deleted before as it is: restamping it
+-- would send every old tombstone to every device again, and move the moment it was deleted. That is not
+-- rule 4's filter: nothing here is read to be sent.
+--
+-- The device calls it with the diver waiting, after its own push, and erases itself only once this has
+-- answered (src/cloud/localLogbook.ts). It is never kept for a later sync: it deletes whatever the
+-- account holds when it runs, and by then that could be months of another device's dives.
+--
+-- No argument, like `delete_account`: there is nothing through which another account could be named.
+-- SECURITY INVOKER like the rest of this file, so file 3's UPDATE policies apply on top of the `where`.
+-- Answers with how many rows it tombstoned, which the app does not show.
+create or replace function public.start_over()
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_now timestamptz := now();
+  v_rows bigint;
+  v_tombstoned bigint := 0;
+begin
+  if v_uid is null then
+    raise exception 'start_over: no authenticated user' using errcode = '28000';
+  end if;
+
+  update public.dives set deleted_at = v_now, updated_at = v_now
+   where user_id = v_uid and deleted_at is null;
+  get diagnostics v_rows = row_count;
+  v_tombstoned := v_tombstoned + v_rows;
+
+  update public.certifications set deleted_at = v_now, updated_at = v_now
+   where user_id = v_uid and deleted_at is null;
+  get diagnostics v_rows = row_count;
+  v_tombstoned := v_tombstoned + v_rows;
+
+  update public.gear_items set deleted_at = v_now, updated_at = v_now
+   where user_id = v_uid and deleted_at is null;
+  get diagnostics v_rows = row_count;
+  v_tombstoned := v_tombstoned + v_rows;
+
+  update public.place_versions set deleted_at = v_now, updated_at = v_now
+   where user_id = v_uid and deleted_at is null;
+  get diagnostics v_rows = row_count;
+  v_tombstoned := v_tombstoned + v_rows;
+
+  update public.dive_samples set deleted_at = v_now, updated_at = v_now
+   where user_id = v_uid and deleted_at is null;
+  get diagnostics v_rows = row_count;
+  v_tombstoned := v_tombstoned + v_rows;
+
+  return jsonb_build_object('tombstoned', v_tombstoned);
+end;
+$$;
+
+
 -- ─── privileges ──────────────────────────────────────────────────────────────────────────
 --
 -- A new function is executable by PUBLIC in Postgres, and on Supabase also by `anon` and
@@ -1397,6 +1472,7 @@ revoke all on function public.sync_reject_unknown_keys(text, jsonb, text[]) from
 revoke all on function public.push_changes(jsonb) from public, anon, authenticated;
 revoke all on function public.pull_changes(timestamptz, integer, text) from public, anon, authenticated;
 revoke all on function public.pull_catalogue(timestamptz, integer, text) from public, anon, authenticated;
+revoke all on function public.start_over() from public, anon, authenticated;
 
 grant execute on function public.iso_z(timestamptz) to anon, authenticated;
 grant execute on function public.sync_row(jsonb) to anon, authenticated;
@@ -1406,3 +1482,4 @@ grant execute on function public.sync_reject_unknown_keys(text, jsonb, text[]) t
 grant execute on function public.push_changes(jsonb) to authenticated;
 grant execute on function public.pull_changes(timestamptz, integer, text) to authenticated;
 grant execute on function public.pull_catalogue(timestamptz, integer, text) to anon, authenticated;
+grant execute on function public.start_over() to authenticated;

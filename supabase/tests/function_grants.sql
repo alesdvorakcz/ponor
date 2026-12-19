@@ -35,7 +35,7 @@ $$;
 create function test.diver_calls() returns text[] language sql as $$
   select array['cap_text_set', 'caller_is_admin', 'caller_is_trusted', 'delete_account', 'file_late_edit',
                'move_late_versions', 'my_standing', 'place_value_equal', 'pull_changes',
-               'push_changes', 'report_place', 'suggest_center_edit', 'suggest_site_edit', 'suggestible_fields',
+               'push_changes', 'report_place', 'start_over', 'suggest_center_edit', 'suggest_site_edit', 'suggestible_fields',
                'sync_hidden_place_ids', 'sync_json_array', 'sync_reject_unknown_keys', 'version_home']
 $$;
 
@@ -68,9 +68,9 @@ do $$ declare f record; begin
     assert has_function_privilege('authenticated', f.oid, 'execute') = (f.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())),
       format('authenticated on %s', f.oid::regprocedure);
   end loop;
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 87,
-    format('%s functions in public, not the 87 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 56,
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 88,
+    format('%s functions in public, not the 88 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 57,
     'a name on the two lists is not a function in public';
 end $$;
 

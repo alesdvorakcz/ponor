@@ -8,8 +8,6 @@ import {
   flagAllRows,
   pendingPage,
   stampLocalWrite,
-  tombstoneAllRows,
-  type LocalWriteStamp,
   type PushPage,
   type PushedRow,
 } from './dirty';
@@ -289,17 +287,6 @@ export async function applyPulledDiveSamples(
   rows: readonly PulledDiveSample[],
 ): Promise<string[]> {
   return applyPulledRows(db, diveSamples, rows);
-}
-
-/**
- * §7.4's *start over*, for series — `tombstoneAllRows` (db/dirty.ts) is the rule.
- *
- * A profile is one dive's, so it goes exactly where that dive goes: §7.4's own account of the
- * local logbook makes dives one of the tables that "came from an account" and must not survive
- * a start over standing beside a dive that no longer does.
- */
-export async function tombstoneAllDiveSamples(db: Db, stamp: LocalWriteStamp): Promise<string[]> {
-  return tombstoneAllRows(db, diveSamples, stamp);
 }
 
 /** §7.4's adoption, for series — `flagAllRows` (db/dirty.ts) is the rule, and `adoptCertifications`

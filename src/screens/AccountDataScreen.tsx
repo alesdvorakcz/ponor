@@ -321,8 +321,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   /**
    * Runs one of the two acts, and **reports its own outcome in every case**.
    *
-   * §1: "never block", and every one of these has an offline case — a start over whose
-   * tombstones could not be sent, a deletion that could not reach the server at all. **Refusing
+   * §1: "never block", and both of these have an offline case — they could not reach the server, so
+   * nothing was deleted. **Refusing
    * is correct and silence is not** (M2e's sign-out refusal is the precedent), so both arms of
    * both outcomes end in a sentence on this screen and neither ends in a dialog: §0.6 puts what
    * went wrong in text, under the pills it belongs to.

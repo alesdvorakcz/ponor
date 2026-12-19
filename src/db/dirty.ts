@@ -1,7 +1,6 @@
 import { and, asc, eq, getTableColumns, gt, or, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { inBatches } from './batches';
-import { liveRows } from './tombstone';
 import type { Db } from './types';
 
 /**
@@ -17,9 +16,7 @@ import type { Db } from './types';
  * M2g added the three other ways the flag legitimately moves, each of them §7 as well:
  * `flagAllRows` is §7.4's adoption ("every local row is marked dirty and pushed"),
  * `applyPulledRows` is §7.2's upsert (a row that came down is a row that does not have to go
- * up), and `countPendingRows` is what §7.4's wipe is gated on. M3j added a fourth,
- * `tombstoneAllRows` — §7.4's *start over*, which is a deletion that has to travel and is
- * therefore a stamp and a flag like any other write. #54 added `applyPushedRows`, the same
+ * up), and `countPendingRows` is what §7.4's wipe is gated on. #54 added `applyPushedRows`, the same
  * upsert as a pull's for a push's answer, with one rule changed. They are here rather than
  * copied into three repositories for this file's whole reason: the rules are identical on all
  * four synced tables, and the copy that got one wrong would be the one nobody looked at.
@@ -69,10 +66,8 @@ const DIRTY_KEY = 'dirty' satisfies keyof PushableTable;
  * **It promises *a* moment, not *the* moment, and the difference is the caller's to close.**
  * Each call reads the clock afresh, so an act that writes more than one row through more than
  * one call gets more than one instant — which is right for two separate saves and wrong for
- * one act. An act spanning several tables therefore takes the stamp *once, at the act*, and
- * hands it down; §7.4's start over is the only such act in the app and does exactly that
- * (`tombstonePersonalRows`, cloud/sync.ts). M3j's first version did not: it let each table's
- * sweep stamp itself, and three tombstones written by one tap could land a millisecond apart.
+ * one act. An act spanning several tables would take the stamp *once, at the act*, and hand it down.
+ * §7.4's start over was the only one, until the server took its sweep over (#194).
  *
  * **A write that changes nothing must not call this.** §6 states that rule for `updated_at`
  * ("a device that did nothing must not win against one that did") and the flag inherits it
@@ -295,68 +290,6 @@ export async function flagAllRows(db: Db, table: PushableTable): Promise<string[
     .set({ dirty: true } as Record<string, unknown>)
     .returning({ id: table.id });
   return flagged.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));
-}
-
-/**
- * A synced table that also carries a tombstone — everything `PushableTable` is, plus the
- * `deleted_at` §6 gives every synced table. Structural for `PushableTable`'s own reason: the
- * one table this app has *without* a tombstone (`settings`, §6) is a compile error here rather
- * than a sweep that silently matched nothing.
- */
-export type TombstonableTable = PushableTable & { readonly deletedAt: SQLiteColumn };
-
-/**
- * **Tombstones every live row of a table — DESIGN.md §7.4's *start over*, on one table.**
- *
- * §7.4: *"Start over must go through tombstones, not a server-side purge… A hard delete on the
- * server leaves a second device holding rows it believes are unsynced — and its next push puts
- * the whole logbook back. A tombstone is the only form of deletion §7 can carry to a device
- * that was not there when it happened."* This is that deletion being written down; getting it
- * to the server is `cloud/sync.ts`'s push and `cloud/localLogbook.ts`'s ordering.
- *
- * **It is `softDeleteDive` applied to a whole table, not a new rule**, and it is here beside
- * `flagAllRows` for this file's stated reason: the three personal tables need exactly this and
- * the copy that got one wrong would be the one nobody looked at. Each of the three keeps its
- * own named wrapper, so `db/dives.ts` stays the only writer to dives (§4.1).
- *
- * Three things it does deliberately:
- *
- * · **The stamp is a `LocalWriteStamp`**, so `deleted_at`, `updated_at` and the flag are the
- *   one fact this file exists to keep together. A tombstone written without the flag never
- *   leaves the phone, and start over would then be a local hide that the next pull undoes.
- * · **The stamp is handed in rather than taken here, and that is a required argument.** A
- *   start over sweeps three tables and is *one act*, so its rows carry one instant — which is
- *   only true if the clock is read once, above all three. Taking it here read it three times:
- *   the tombstones of one tap could disagree by a millisecond, and the docblock that used to
- *   sit on this line claimed they could not. The parameter is what makes the claim structural
- *   — a fourth personal table cannot join the sweep without being handed the act's own moment,
- *   because it will not compile otherwise. `tombstonePersonalRows` (cloud/sync.ts) is the act;
- *   a lone caller passes `stampLocalWrite()` at the call site, which is the act being one row.
- * · **Only live rows** (`liveRows`, db/tombstone.ts). A row that is already tombstoned is
- *   already deleted, and re-stamping it would advance `updated_at` on a row nothing changed —
- *   which §6 forbids and §7's last-write-wins punishes, here by letting a start over beat the
- *   diver's other phone's genuine edit of a dive they had both already deleted.
- *
- * Returns the ids it tombstoned, so a caller can report what it did rather than assume.
- *
- * The write is announced by whoever took the stamp, whether or not there turns out to be a row
- * to take — which costs at most one sync cycle that finds nothing, and the alternative, a read
- * before the write to decide whether to announce, is a second answer to "are there live rows"
- * standing beside the `where` that already asks it. One act announcing once rather than once
- * per table is the same correction as the stamp, and §7.5's window is ten seconds wide either
- * way.
- */
-export async function tombstoneAllRows(
-  db: Db,
-  table: TombstonableTable,
-  stamp: LocalWriteStamp,
-): Promise<string[]> {
-  const tombstoned = await db
-    .update(table)
-    .set({ deletedAt: stamp.updatedAt, ...stamp } as Record<string, unknown>)
-    .where(liveRows(table))
-    .returning({ id: table.id });
-  return tombstoned.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));
 }
 
 /**

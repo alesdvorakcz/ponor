@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 
 import type { DiveCenter, DiveSite } from '../domain/types';
-import { stampLocalWrite, type PushPage } from './dirty';
+import type { PushPage } from './dirty';
 import {
   applyPulledPlaceVersions,
   clearPlaceVersionDirtyFlags,
@@ -11,7 +11,6 @@ import {
   listOwnVersions,
   pendingPlaceVersions,
   saveOwnChanges,
-  tombstoneAllPlaceVersions,
   toOwnVersions,
   type PulledPlaceVersion,
 } from './placeVersions';
@@ -273,14 +272,5 @@ describe('the sync wrappers follow dirty.ts’ contract', () => {
     const cleared = await clearPlaceVersionDirtyFlags(db, page.map((row) => ({ id: row.id, updatedAt: row.updatedAt })));
     expect(cleared).toEqual(['p2']);
     expect(await countPendingPlaceVersions(db)).toBe(0);
-  });
-
-  it('the start over tombstones every version and flags it for the push', async () => {
-    const db = createTestDb();
-    await applyPulledPlaceVersions(db, [pulled('p1', { fields: { name: 'A' } })]);
-    const ids = await tombstoneAllPlaceVersions(db, stampLocalWrite());
-    expect(ids).toEqual(['p1']);
-    expect((await rowOf(db, 'p1'))?.deletedAt).not.toBeNull();
-    expect(await countPendingPlaceVersions(db)).toBe(1);
   });
 });

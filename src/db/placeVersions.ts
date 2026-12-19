@@ -11,8 +11,6 @@ import {
   flagAllRows,
   pendingPage,
   stampLocalWrite,
-  tombstoneAllRows,
-  type LocalWriteStamp,
   type PushPage,
   type PushedRow,
 } from './dirty';
@@ -287,11 +285,6 @@ export async function applyPulledPlaceVersions(db: Db, rows: readonly PulledPlac
 /** §7.4's adoption, for the versions — `flagAllRows` (db/dirty.ts) is the rule. */
 export async function adoptPlaceVersions(db: Db): Promise<void> {
   await flagAllRows(db, placeVersions);
-}
-
-/** §7.4's start over, for the versions — `tombstoneAllRows` (db/dirty.ts) is the rule. */
-export async function tombstoneAllPlaceVersions(db: Db, stamp: LocalWriteStamp): Promise<string[]> {
-  return tombstoneAllRows(db, placeVersions, stamp);
 }
 
 /** §7.4's sign-out erase: the versions came from the account, so they go (`wipeGearItems`' reasons). */

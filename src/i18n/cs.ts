@@ -2256,8 +2256,6 @@ export const cs = {
         'Tento telefon má ponory, které váš účet ještě nedostal. Nic se nevymazalo a jste stále přihlášeni — zkuste to znovu později.',
       signOutFailed: 'Deník tohoto zařízení byl vymazán, ale odhlášení se nedokončilo. Zkuste to znovu.',
       startOverUnavailable: 'Tento build neumí vyčistit zařízení, takže se nic nesmazalo.',
-      startOverUnpushed:
-        'V tomto zařízení smazáno. Váš účet zatím smazání nedostal — odejde, jakmile se synchronizace podaří.',
       startOverFailed:
         'Váš účet je prázdný, ale deník v tomto zařízení se nepodařilo vymazat. Zkuste to znovu.',
       deleteAccountUnavailable:
