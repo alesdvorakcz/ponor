@@ -266,6 +266,24 @@ describe('every Pressable says what a press does (#5)', () => {
     }
   });
 
+  // #210: a row that only passes its press on to the control inside it is no control of its own, and
+  // it has to say so twice. `accessible={false}` tells a screen reader; react-native-web does not read
+  // it and makes every Pressable a stop of the Tab key, so in a browser the row took the focus first
+  // and nothing could be typed until Tab was pressed again.
+  it('leaves a row that is no control of its own out of the Tab order', () => {
+    const passing = PRESSABLES.filter(({ tag }) => /\baccessible=\{false\}/.test(withoutComments(tag)));
+    expect(new Set(passing.map(({ file }) => file))).toEqual(
+      new Set([
+        'src/components/DateTimeField.tsx',
+        'src/components/FormField.tsx',
+        'src/screens/DiveFormGasFields.tsx',
+        'src/screens/DiveFormScreen.tsx',
+      ]),
+    );
+    const stops = passing.filter(({ tag }) => !/\btabIndex=\{-1\}/.test(withoutComments(tag)));
+    expect(stops.map(({ file, line }) => `${file}:${String(line)}`)).toEqual([]);
+  });
+
   // One owner of the ground→fill mapping: a screen names the ground it stands on, never a fill.
   it('lets only pressedStyle name a pressed fill', () => {
     const naming = FILES.filter((file) => /\bstyles\.pressed(Row|Card|Pill|Dim)\b/.test(withoutComments(sourceOf(file))));

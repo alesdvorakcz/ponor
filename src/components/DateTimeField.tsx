@@ -303,6 +303,7 @@ export function DateTimeField({ name, label, info, value, onChange, mode, scheme
         }
         onPress={toggle}
         accessible={false}
+        tabIndex={-1}
         // The page puts an open picker away when a finger comes up anywhere but on its own row
         // (`FormPage`), which answers for itself: a second press closes it, the ⓘ leaves it.
         onTouchEnd={open ? (event) => event.stopPropagation() : undefined}
