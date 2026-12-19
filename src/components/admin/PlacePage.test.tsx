@@ -149,7 +149,7 @@ describe('PlacePage', () => {
     it('opens the editor and saves only what changed', async () => {
       const ctx = await open();
       await fireEvent.press(screen.getByLabelText('Edit'));
-      expect(screen.getByText('Phones take it on their next sync.')).toBeTruthy();
+      expect(screen.getByText('Everyone gets it on their next sync.')).toBeTruthy();
       await fireEvent.changeText(screen.getByLabelText('Description'), 'The wall below the lighthouse.');
       await fireEvent.press(screen.getByLabelText('Save'));
       await waitFor(() => expect(editPlace).toHaveBeenCalledWith({}, 'site', SITE_ID, { description: 'The wall below the lighthouse.' }));
@@ -229,7 +229,7 @@ describe('PlacePage', () => {
       (fetchPlace as jest.Mock).mockResolvedValue(publicPlace({ status: 'hidden' }));
       await fireEvent.press(screen.getByLabelText('Hide'));
       await waitFor(() => expect(hidePlace).toHaveBeenCalledWith({}, 'site', SITE_ID));
-      await waitFor(() => expect(screen.getByText(/^Done\. Every phone drops it/u)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/^Done\. It disappears for everyone/u)).toBeTruthy());
       expect(ctx.changed).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(screen.getByLabelText('Unhide')).toBeTruthy());
     });
@@ -280,7 +280,7 @@ describe('PlacePage', () => {
     it('says what hiding did and offers Unhide and Edit', async () => {
       await open();
       expect(screen.getByText('Site · hidden')).toBeTruthy();
-      expect(screen.getByText(/^Hidden\. Phones dropped it from the map/u)).toBeTruthy();
+      expect(screen.getByText(/^Hidden\. It has left everyone’s map/u)).toBeTruthy();
       expect(screen.getByLabelText('Unhide')).toBeTruthy();
       expect(screen.getByLabelText('Edit')).toBeTruthy();
       expect(screen.queryByLabelText('Hide…')).toBeNull();

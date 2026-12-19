@@ -168,9 +168,9 @@ describe('PlaceEditor', () => {
   it('draws a place with no position, odd values and a line without throwing', async () => {
     const { onCancel } = await render_({
       values: { name: null, entry: 'boat', site_types: [3, null, 'wall'], alt_names: 'x', description: 7 },
-      line: 'Phones take it on their next sync.',
+      line: 'Everyone gets it on their next sync.',
     });
-    expect(screen.getByText('Phones take it on their next sync.')).toBeTruthy();
+    expect(screen.getByText('Everyone gets it on their next sync.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Move the pin' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalledTimes(1);

@@ -238,7 +238,7 @@ describe('DiverPage', () => {
       await waitFor(() => expect(suspendDiver).toHaveBeenCalledWith({}, DIVER_ID, 'Spam in the notes'));
       expect(
         await screen.findByText(
-          'Suspended on 11 Dec: 1 place became Not added, 1 suggestion was rejected, 0 reports were closed. Their phone says so, with support@ponor.app.',
+          'Suspended on 11 Dec: 1 place became Not added, 1 suggestion was rejected, 0 reports were closed. Ponor tells them so, with support@ponor.app.',
         ),
       ).toBeTruthy();
       expect(screen.getByText('Diver · suspended')).toBeTruthy();
@@ -281,7 +281,7 @@ describe('DiverPage', () => {
 
     it('shows its line, the mark and Reinstate with what it does', async () => {
       await open();
-      expect(screen.getByText('Suspended on 11 Dec. Their phone says so, with support@ponor.app.')).toBeTruthy();
+      expect(screen.getByText('Suspended on 11 Dec. Ponor tells them so, with support@ponor.app.')).toBeTruthy();
       expect(screen.getByText('Diver · suspended')).toBeTruthy();
       expect(screen.getByText('Suspended')).toBeTruthy();
       expect(screen.getByText('Reinstating brings nothing back: a Not added place can be shared again and goes to review.')).toBeTruthy();

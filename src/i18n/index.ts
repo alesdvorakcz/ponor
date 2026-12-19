@@ -10,7 +10,9 @@
 import { getLocales } from 'expo-localization';
 import i18next from 'i18next';
 import { initReactI18next, useTranslation } from 'react-i18next';
+import { Platform } from 'react-native';
 
+import { csBrowser, enBrowser } from './browser';
 import { cs } from './cs';
 import { en } from './en';
 import { LANGUAGES, type Language } from './languages';
@@ -150,7 +152,10 @@ export type TranslationValues = Readonly<Record<string, string | number>>;
 installPluralRulesPolyfill();
 
 void i18next.use(initReactI18next).init({
-  resources: { en, cs },
+  resources: {
+    en: { ...en, browser: enBrowser },
+    cs: { ...cs, browser: csBrowser },
+  },
   lng: deviceLanguage(),
   fallbackLng: FALLBACK_LANGUAGE,
   supportedLngs: LANGUAGES,
@@ -211,8 +216,16 @@ function numberText(value: number): string {
  * makes "who is allowed to translate" a question with an answer.
  */
 export function t(key: TranslationKey, values?: TranslationValues): string {
-  return i18next.t(key, values);
+  return Platform.OS === 'web' ? i18next.t(key, { ...values, ns: BROWSER_FIRST }) : i18next.t(key, values);
 }
+
+/**
+ * **In a browser, the browser's own sentence first** (#140, `i18n/browser.ts`): a key the
+ * `browser` namespace holds is answered from it, and every other key from `translation` as on
+ * a phone. Asked per call rather than fixed at start-up so a test can put `Platform.OS` on
+ * `'web'` and read what the browser reads, the way #161's tests already did.
+ */
+const BROWSER_FIRST = ['browser', 'translation'];
 
 /**
  * **The language a render is happening in, and the subscription that makes a language change

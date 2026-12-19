@@ -8,7 +8,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
 import * as Linking from 'expo-linking';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { db } from '../db/client';
@@ -759,9 +759,9 @@ it('opens the device’s own Settings when the row is pressed', async () => {
 
 /**
  * §1, in the direction this row can actually fail: **nothing here may leave a diver pressing a
- * control that does nothing.** `openSettings` rejects where the platform has no such page — a
- * browser has none at all (§9's testing target) — and a press that silently swallowed that is
- * the dead control the row was built to fix, reappearing inside the fix.
+ * control that does nothing.** `openSettings` can reject, and a press that silently swallowed that
+ * is the dead control the row was built to fix, reappearing inside the fix. (A browser, where it
+ * always rejects, has nothing to press: the test after the next.)
  */
 it('says so when Settings could not be opened, rather than doing nothing', async () => {
   stubSettings({ permission: 'denied' });
@@ -792,6 +792,30 @@ it('drops that complaint when the next press works', async () => {
   await fireEvent.press(findLocationRow(t));
 
   await waitFor(() => expect(textIn(t).join(' ')).not.toContain('Couldn’t open Settings from here'));
+});
+
+/**
+ * **In a browser the row only reports** (#140, the owner's call): a page cannot open the browser's
+ * settings, so there is no press to offer and no ↗ to promise one (§0.6: ↗ leaves Ponor). The note
+ * says where the answer is changed, in every state, so nothing is lost with the press.
+ */
+it('is no button and wears no ↗ in a browser, and still says where things stand', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    stubSettings({ permission: 'denied' });
+    const t = await render(<PreferencesScreen />);
+    await waitFor(() => expect(textIn(t)).toContain('Not allowed'));
+
+    expect(textIn(t)).toContain('Location access');
+    expect(textIn(t)).toContain('Ponor may not use your location. Allow it for this page in the browser’s settings.');
+    expect(marksIn(t.root!, 'row-mark-out')).toHaveLength(0);
+    expect(t.root!.queryAll((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Location access'))).toEqual([]);
+
+    await fireEvent.press(t.getByText('Not allowed'));
+    expect(mockOpenSettings).not.toHaveBeenCalled();
+  } finally {
+    os.restore();
+  }
 });
 
 /**

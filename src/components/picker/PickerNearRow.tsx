@@ -95,9 +95,7 @@ function refusedRow(
 ): { line: string; onPress: () => void } {
   switch (reason) {
     case 'denied':
-      return Platform.OS === 'web'
-        ? { line: t('picker.nearDeniedWeb'), onPress: onAsk }
-        : { line: t('picker.nearDenied'), onPress: onOpenSettings };
+      return { line: t('picker.nearDenied'), onPress: Platform.OS === 'web' ? onAsk : onOpenSettings };
     case 'servicesOff':
       return { line: t('picker.nearServicesOff'), onPress: onOpenSettings };
     case 'failed':

@@ -1232,9 +1232,6 @@ export const en = {
       positionServicesOff: 'Location Services are off for this device. Turn them on to pin a place.',
       positionDenied:
         'Ponor is not allowed to use your location. Allow it in the device’s Settings, then tap again.',
-      /** The browser's version of the sentence above: Settings does not exist there (#161). */
-      positionDeniedWeb:
-        'Ponor is not allowed to use your location. Allow it for this page in the browser, then tap again.',
       positionTimedOut: 'That took too long. Try again where there is more sky.',
       positionImprecise:
         'That fix was only good to about {{metres, figure}} m — too rough to pin a dive site. Try again where there is more sky.',
@@ -1593,8 +1590,6 @@ export const en = {
       nearAskName: 'Places near you',
       nearAsk: 'asks where you are · nothing is kept',
       nearDenied: 'location is off for Ponor · turn it on in Settings',
-      /** The browser's version of the line above: Settings does not exist there. */
-      nearDeniedWeb: 'location is blocked for this page · allow it in the browser',
       nearServicesOff: 'Location Services are off for this device',
       nearFailed: 'couldn’t find where you are · try again',
       /** Opens the rest of *Near you*; only from six places on, so no plural forms. */
@@ -1664,8 +1659,6 @@ export const en = {
        * say them (the picker's map page, the placing map), and the row that asks has its own lines
        * (`nearDenied` …). */
       locationDenied: 'Location is off for Ponor. Turn it on in the device’s Settings.',
-      /** The browser's version of the sentence above: Settings does not exist there (#161). */
-      locationDeniedWeb: 'Location is blocked for this page. Allow it in the browser.',
       locationServicesOff: 'Location Services are off for this device.',
       locationFailed: 'Couldn’t find where you are. Try again.',
     },
@@ -2001,7 +1994,7 @@ export const en = {
         searching: 'Searching…',
         confirm: 'Merge',
         dialogTitle: 'Merge {{name}} into {{into}}?',
-        leaves: '{{name}} leaves every phone that holds it.',
+        leaves: '{{name}} disappears for everyone who has it, on their next sync.',
         noDives: 'No dive is logged there.',
         dives_one: 'The {{count, figure}} dive logged there points at {{into}} from now on, and keeps the name it was logged with.',
         dives_other: 'The {{count, figure}} dives logged there point at {{into}} from now on, and keep the names they were logged with.',
@@ -2035,14 +2028,14 @@ export const en = {
         none: '—',
         diverNote: 'Diver’s note',
         changeLine: 'You start from the diver’s values, and what you leave here is applied. Their suggestion closes as applied.',
-        lateLine: 'Its creator changed it after you approved it. Their phone shows their own version until you decide.',
+        lateLine: 'Its creator changed it after you approved it. They see their own version until you decide.',
         importLine: 'OpenStreetMap changed these since the last import, and so had we, so the import asks rather than overwrites. Nobody waits on it.',
         apply: 'Apply',
         changeApply: 'Change, then apply',
         applyYours: 'Apply your values',
         reject: 'Reject',
         done: {
-          applied: 'Applied. Every phone takes it on its next sync, and the suggestion has left the list.',
+          applied: 'Applied. Everyone gets it on their next sync, and the suggestion has left the list.',
           rejected: 'Rejected. The suggestion has left the list.',
         },
         notDone: {
@@ -2072,7 +2065,7 @@ export const en = {
         dismiss: 'Dismiss',
         closeDone: 'Close as done',
         saveClose: 'Save and close the report',
-        cleanLine: 'Change what should not be public, then save. Every phone takes the new text on its next sync, and the report closes as done.',
+        cleanLine: 'Change what should not be public, then save. Everyone gets the new text on their next sync, and the report closes as done.',
         line: {
           hidden: 'This place is hidden. Nothing more to do here.',
           merged: 'This place was merged into another. Nothing more to do here.',
@@ -2080,7 +2073,7 @@ export const en = {
         },
         hide: {
           title: 'Hide {{name}}?',
-          leaves: 'It leaves every map, list and picker on each phone’s next sync.',
+          leaves: 'It leaves everyone’s map, lists and picker on their next sync.',
           noDives: 'No dive is logged there.',
           dives_one: 'The {{count, figure}} dive logged there keeps its name.',
           dives_other: 'The {{count, figure}} dives logged there keep its name.',
@@ -2091,8 +2084,8 @@ export const en = {
           confirm: 'Hide',
         },
         done: {
-          cleaned: 'Saved. Every phone takes the new text on its next sync, and the report has closed.',
-          hidden: 'Hidden. It leaves every phone on its next sync, and the report has closed.',
+          cleaned: 'Saved. Everyone gets the new text on their next sync, and the report has closed.',
+          hidden: 'Hidden. It disappears for everyone on their next sync, and the report has closed.',
           dismissed: 'Dismissed. The report has closed with nothing done.',
           closed: 'Closed. The report has left the list.',
         },
@@ -2167,18 +2160,18 @@ export const en = {
         hideDots: 'Hide…',
         unhide: 'Unhide',
         save: 'Save',
-        saveLine: 'Phones take it on their next sync.',
+        saveLine: 'Everyone gets it on their next sync.',
         hiddenLine:
-          'Hidden. Phones dropped it from the map, the lists and the picker; the dives logged there keep its name. Unhiding brings it back as it was; what the hide closed stays closed.',
+          'Hidden. It has left everyone’s map, lists and picker; the dives logged there keep its name. Unhiding brings it back as it was; what the hide closed stays closed.',
         mergedLine:
           'Merged into {{name}}. Its dives point there now, under the names they were logged with. There is no undo.',
         mergedLineUnnamed:
           'Merged into another place. Its dives point there now, under the names they were logged with. There is no undo.',
         openSurvivor: 'Open {{name}}',
         done: {
-          saved: 'Saved. Every phone takes the new text on its next sync.',
-          hidden: 'Done. Every phone drops it on its next sync.',
-          unhidden: 'Unhidden. Every phone shows it again on its next sync.',
+          saved: 'Saved. Everyone gets the new text on their next sync.',
+          hidden: 'Done. It disappears for everyone on their next sync.',
+          unhidden: 'Unhidden. Everyone sees it again on their next sync.',
         },
         notDone: {
           edit: 'Not saved: {{why}}',
@@ -2282,8 +2275,8 @@ export const en = {
         suspendReports: 'Their reports close.',
         suspendPublic: 'What is public stays.',
         suspendNote: 'Your note · optional · only you read it',
-        suspendedOn: 'Suspended on {{date}}. Their phone says so, with support@ponor.app.',
-        suspendedResult: 'Suspended on {{date}}: {{places}}, {{suggestions}}, {{reports}}. Their phone says so, with support@ponor.app.',
+        suspendedOn: 'Suspended on {{date}}. Ponor tells them so, with support@ponor.app.',
+        suspendedResult: 'Suspended on {{date}}: {{places}}, {{suggestions}}, {{reports}}. Ponor tells them so, with support@ponor.app.',
         resultPlaces_one: '{{count, figure}} place became Not added',
         resultPlaces_other: '{{count, figure}} places became Not added',
         resultSuggestions_one: '{{count, figure}} suggestion was rejected',
@@ -2372,7 +2365,7 @@ export const en = {
         },
         hide: {
           title: 'Hide {{name}}?',
-          leaves: 'It leaves every map, list and picker on each phone’s next sync.',
+          leaves: 'It leaves everyone’s map, lists and picker on their next sync.',
           noDives: 'No dive is logged there.',
           dives_one: 'The {{count, figure}} dive logged there keeps its name.',
           dives_other: 'The {{count, figure}} dives logged there keep its name.',
@@ -2382,9 +2375,9 @@ export const en = {
         done: {
           closed: 'Closed. The note has left the list.',
           real: 'Closed. The site stays as it is.',
-          saved: 'Saved. Every phone takes the change on its next sync, and the note has closed.',
-          moved: 'Moved. Every phone takes the new position on its next sync, and the note has closed.',
-          hidden: 'Hidden. It leaves every phone on its next sync, and the note has closed.',
+          saved: 'Saved. Everyone gets the change on their next sync, and the note has closed.',
+          moved: 'Moved. Everyone gets the new position on their next sync, and the note has closed.',
+          hidden: 'Hidden. It disappears for everyone on their next sync, and the note has closed.',
           closedOther: 'Closed.',
         },
         notDone: {

@@ -44,6 +44,34 @@ it('sends a refused pin to the browser on the web, and to Settings on a phone', 
   }
 });
 
+// More sky helps a phone's receiver and no computer, so a browser's pin that failed for any other reason
+// sends the diver to the map it is asked on, and its figure still comes from the one place that owns it.
+it('sends a browser’s failed pin to the map, not out for more sky', () => {
+  expect(positionRefusalSentence('timedOut')).toBe('That took too long. Try again where there is more sky.');
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    expect(positionRefusalSentence('servicesOff')).toBe(
+      'This browser can’t tell where you are. Move the map to the place instead.',
+    );
+    expect(positionRefusalSentence('timedOut')).toBe('That took too long. Try again, or move the map to the place.');
+    expect(positionRefusalSentence('imprecise')).toBe(
+      `The browser’s position could be off by more than ${String(COARSEST_USABLE_FIX_M)} m — too rough for a pin. Move the map to the place instead.`,
+    );
+    setActiveLanguage('cs');
+    expect(positionRefusalSentence('servicesOff')).toBe(
+      'Tento prohlížeč neumí zjistit, kde jste. Místo najděte posunutím mapy.',
+    );
+    expect(positionRefusalSentence('timedOut')).toBe(
+      'Trvalo to příliš dlouho. Zkuste to znovu, nebo místo najděte posunutím mapy.',
+    );
+    expect(positionRefusalSentence('imprecise')).toBe(
+      `Poloha z prohlížeče může být mimo o víc než ${String(COARSEST_USABLE_FIX_M)} m — na připnutí je to příliš hrubé. Místo najděte posunutím mapy.`,
+    );
+  } finally {
+    os.restore();
+  }
+});
+
 // A map that asked and was refused sends the diver to the switch: the device's Settings on a phone,
 // the page's permission in a browser, which has no Settings to go to (#161).
 it('sends a refused map to the browser on the web, and to Settings on a phone', () => {

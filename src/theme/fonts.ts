@@ -51,4 +51,24 @@ export const iosFonts: Record<string, string> = {
   'mono-medium': 'IBMPlexMono-Medium',
 };
 
-export const fonts = Platform.OS === 'ios' ? iosFonts : androidFonts;
+/**
+ * **The browser's faces, each followed by the system's** (#140). Archivo and IBM Plex Mono
+ * carry Latin and nothing else, and a browser reaching a glyph no listed family has draws it in
+ * its own default face, which is a serif: a Cyrillic or Chinese place name came out in Times on
+ * the map and in the lists. The system's sans (or mono) after the bundled face gives those
+ * glyphs a face of the same kind, and `sans-serif` the script's own where `system-ui` has none.
+ *
+ * Only the browser: a phone falls back to its system face on its own, and iOS and Android take
+ * one family name, not a list. No entry may name the family `System`, which react-native-web
+ * swaps for a stack of its own.
+ */
+const WEB_FALLBACK = { sans: 'system-ui, sans-serif', mono: 'ui-monospace, monospace' } as const;
+
+export const webFonts: Record<string, string> = Object.fromEntries(
+  Object.entries(androidFonts).map(([key, face]) => [
+    key,
+    `${face}, ${key.startsWith('mono') ? WEB_FALLBACK.mono : WEB_FALLBACK.sans}`,
+  ]),
+);
+
+export const fonts = Platform.OS === 'ios' ? iosFonts : Platform.OS === 'web' ? webFonts : androidFonts;
