@@ -150,6 +150,19 @@ it('never sends the diver to the system’s Settings', () => {
   expect([...new Set(says)].sort()).toEqual(Object.keys(NOT_THE_SYSTEM).sort());
 });
 
+/**
+ * **What a browser reads never sends the diver out for more sky**: a computer's position comes from
+ * the network. The phone's sentences are checked to still say it, so the sweep cannot go blind.
+ */
+const ASKS_FOR_SKY = { en: /\bsky\b/iu, cs: /\bobloh/iu } as const;
+
+it.each(LANGUAGES)('never asks a browser for more sky ($name)', (language) => {
+  const asks = (sentences: Map<string, string>) =>
+    [...sentences].filter(([, text]) => ASKS_FOR_SKY[language.name].test(text)).map(([key]) => key);
+  expect(asks(inTheBrowser(language))).toEqual([]);
+  expect(asks(language.base).sort()).toEqual(['form.positionImprecise', 'form.positionTimedOut']);
+});
+
 /** The rules `i18n/index.test.ts` holds the phone's sentences to, held here too (#8, §0.5). */
 it('never tells the diver to wait until they are online, or to connect', () => {
   expect([...flatten(enBrowser).values()].filter((text) => /\bonline\b|\b(re)?connect(s|ed|ing)?\b/i.test(text))).toEqual(

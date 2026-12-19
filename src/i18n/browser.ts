@@ -23,6 +23,9 @@ import type { en } from './en';
  *   `settings.locationUnreachable` needs no browser's version.
  *   A browser with no `navigator.geolocation` at all is the only way to reach the
  *   *services off* sentences, so they say the browser can't tell where you are.
+ * - **A computer has no sky to look for.** Its position comes from the network, so a fix that took
+ *   too long or came back too rough is not mended by *more sky*. The page those sentences are on
+ *   is a map, and moving it to the place always works, so that is what they say.
  * - **A page is reloaded**, not closed and reopened, and its data is cleared in the browser, not
  *   by deleting an app.
  *
@@ -63,7 +66,10 @@ export const enBrowser = {
     onThisPhoneOnly: 'in this browser only',
     positionDenied:
       'Ponor is not allowed to use your location. Allow it for this page in the browser, then tap again.',
-    positionServicesOff: 'This browser can’t tell where you are, so it can’t pin a place.',
+    positionServicesOff: 'This browser can’t tell where you are. Move the map to the place instead.',
+    positionTimedOut: 'That took too long. Try again, or move the map to the place.',
+    positionImprecise:
+      'The browser’s position could be off by more than {{metres, figure}} m — too rough for a pin. Move the map to the place instead.',
   },
   picker: {
     createSiteGuest: 'new site · kept in this browser until you sign in',
@@ -176,7 +182,10 @@ export const csBrowser = {
   form: {
     onThisPhoneOnly: 'jen v tomto prohlížeči',
     positionDenied: 'Ponor nesmí používat vaši polohu. Povolte ji pro tuto stránku v prohlížeči a klepněte znovu.',
-    positionServicesOff: 'Tento prohlížeč neumí zjistit, kde jste, takže místo připnout nejde.',
+    positionServicesOff: 'Tento prohlížeč neumí zjistit, kde jste. Místo najděte posunutím mapy.',
+    positionTimedOut: 'Trvalo to příliš dlouho. Zkuste to znovu, nebo místo najděte posunutím mapy.',
+    positionImprecise:
+      'Poloha z prohlížeče může být mimo o víc než {{metres, figure}} m — na připnutí je to příliš hrubé. Místo najděte posunutím mapy.',
   },
   picker: {
     createSiteGuest: 'nová lokalita · zůstane v tomto prohlížeči, dokud se nepřihlásíte',
