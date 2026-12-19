@@ -855,9 +855,9 @@ describe('with the keyboard up', () => {
   beforeEach(() => mockKeyboardShown.mockReturnValue(true));
   afterEach(() => mockKeyboardShown.mockReturnValue(false));
 
-  it('walks the card’s text fields and ends the page with Save', async () => {
+  it('walks the card’s fields, its dates among them, and ends the page with Save', async () => {
     const t = await render(<CertificationScreen mode="create" />);
-    const fields = ['Agency', 'Course', 'Card number'];
+    const fields = ['Agency', 'Course', 'Card number', 'Issued', 'Expires'];
     expect(drawnFields(t)).toEqual(fields);
     expect(await walkedFields(t, 'Next field', 0)).toEqual(fields);
     const [scroll] = t.container.queryAll((n) => n.props.contentContainerStyle !== undefined);

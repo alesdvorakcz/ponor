@@ -1,16 +1,14 @@
 import { eq } from 'drizzle-orm';
 
-import { stampLocalWrite, type PushPage } from './dirty';
+import type { PushPage } from './dirty';
 import {
   applyPulledGearItems,
-  countPendingGearItems,
   createGearItem,
   getGearItem,
   listGearItems,
   pendingGearItems,
   softDeleteGearItem,
   toGearItems,
-  tombstoneAllGearItems,
   updateGearItem,
   type PulledGearItem,
 } from './gearItems';
@@ -279,32 +277,5 @@ describe('the sync helpers', () => {
 
     expect(await storedRow(pulled.id)).toEqual({ ...pulled, dirty: false });
     expect(await pendingGearItems(db, FIRST_PAGE)).toEqual([]);
-  });
-
-  /**
-   * §7.4's *start over*, for the gear list: every live item tombstoned with the act's own stamp
-   * and flagged, so the deletion reaches the server; one already deleted keeps its own moment.
-   */
-  it('tombstones every live item with the stamp it is handed, and leaves a deleted one alone', async () => {
-    const torch = await aTorch();
-    const fins = await createGearItem(db, { name: 'Jets', type: 'fins', retiredAt: '2026-11-01T00:00:00.000Z' });
-    const gone = await createGearItem(db, { name: 'Old mask', type: 'mask' });
-    await softDeleteGearItem(db, gone.id);
-    const goneBefore = await storedRow(gone.id);
-    await tick();
-    const stamp = stampLocalWrite();
-
-    expect((await tombstoneAllGearItems(db, stamp)).sort()).toEqual([torch.id, fins.id].sort());
-
-    for (const id of [torch.id, fins.id]) {
-      expect(await storedRow(id)).toMatchObject({
-        deletedAt: stamp.updatedAt,
-        updatedAt: stamp.updatedAt,
-        dirty: true,
-      });
-    }
-    expect(await storedRow(gone.id)).toEqual(goneBefore);
-    expect(await listGearItems(db)).toEqual([]);
-    expect(await countPendingGearItems(db)).toBe(3);
   });
 });

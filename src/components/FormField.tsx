@@ -12,7 +12,7 @@ import { ClearFieldControl } from './ClearFieldControl';
 import { caretLine, COPY_END, useKeepInView, useListOpen, type LaidLine } from './FormReveal';
 import { FieldLabel } from './FieldLabel';
 import { type FieldInfoKey } from './InfoSheet';
-import { returnKeyOn } from './returnKey';
+import { isPad, keysOn, returnKeyOn, typedOn } from './inputKeys';
 
 /** How long a focused block waits to be told where its caret is (issue #136). The report comes in the
  * same breath as the focus when it comes at all, so this only has to outlast one queue. */
@@ -76,6 +76,9 @@ export interface FormFieldProps {
    * same for the *New dive centre* page's *Website* (issue #19): `/` and `.` on the keys.
    * `'numbers-and-punctuation'` is a site's *Altitude* (issue #31): digits with a minus sign on
    * iOS, which `'decimal-pad'` lacks, for a place below sea level.
+   *
+   * An iPad has no pads: it is given its keyboard instead, and the figure keeps to what its pad would
+   * have typed (`inputKeys.ts`, #155).
    */
   keyboardType?:
     | 'default'
@@ -85,6 +88,8 @@ export interface FormFieldProps {
     | 'email-address'
     | 'url'
     | 'numbers-and-punctuation';
+  /** The figure can be below zero, so an iPad's keyboard may type the minus (`typedOn`): a temperature. */
+  signed?: boolean;
   multiline?: boolean;
   /**
    * Masks what is typed — the account screen's password rows (signing in or up, and the new
@@ -351,7 +356,7 @@ export interface FormFieldProps {
  * and typecheck gates.
  */
 export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function FormField(
-  { label, leading, info, value, onChange, onBlur, onFocus, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
+  { label, leading, info, value, onChange, onBlur, onFocus, scheme, keyboardType, signed, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
   ref,
 ) {
   const styles = makeStyles(scheme);
@@ -443,7 +448,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       ref={attachInput}
       style={[styles.formFieldInput, mono === true && styles.formFieldInputMono, stacked && styles.formFieldInputMultiline]}
       value={value}
-      onChangeText={onChange}
+      onChangeText={(text) => onChange(typedOn(keyboardType, text, signed))}
       onFocus={() => {
         setFocused(true);
         if (!stacked) atEnd.onFocus();
@@ -484,7 +489,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       // Kept up through a press that moves focus to the next field, so the keyboard does not
       // drop and rise again between two rows. Only where a caller handles the press.
       submitBehavior={onSubmitEditing === undefined ? undefined : 'submit'}
-      keyboardType={keyboardType ?? 'default'}
+      keyboardType={keysOn(keyboardType)}
       // A drag that begins here is the page's (#154). By default the input keeps the touch, so a drag
       // that also ended inside a tall note counted as a press on it and brought the keyboard back.
       rejectResponderTermination={false}
@@ -494,7 +499,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       // exactly as it did.
       secureTextEntry={secureTextEntry}
       autoCapitalize={autoCapitalize}
-      autoCorrect={autoCorrect}
+      autoCorrect={isPad(keyboardType) ? false : autoCorrect}
       spellCheck={spellCheck}
       // `placeholder` is for the fields whose hint is not a unit — a conditions scale's `0-3`,
       // a rating's `1-5`. **A unit is never a placeholder any more** (2026-11-14): it is drawn

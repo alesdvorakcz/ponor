@@ -2537,8 +2537,6 @@ export const en = {
       /* §7.4's other two destructive acts (M3j). Each names a state sign-out cannot be in —
        * see the functions in `cloud/auth.ts` for why none of them reuses a sentence above. */
       startOverUnavailable: 'This build can’t clear the device, so nothing was deleted.',
-      startOverUnpushed:
-        'Deleted on this device. Your account hasn’t received the deletion yet — it goes up once a sync gets through.',
       startOverFailed:
         'Your account is empty, but this device’s logbook couldn’t be cleared. Try again.',
       deleteAccountUnavailable:

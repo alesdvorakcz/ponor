@@ -47,7 +47,6 @@ import {
   startOver,
   startOverFailed,
   startOverUnavailable,
-  startOverUnpushed,
   tooManyTries,
   unpushedChanges,
   wipeFailed,
@@ -143,7 +142,7 @@ function wiredLogbook(
 ) {
   const claim = over.claim ?? jest.fn().mockResolvedValue({ kind: 'same' });
   const wipe = over.wipe ?? jest.fn().mockResolvedValue({ done: true });
-  const startOver = over.startOver ?? jest.fn().mockResolvedValue({ done: true });
+  const startOver = over.startOver ?? jest.fn().mockResolvedValue('done');
   const erase = over.erase ?? jest.fn().mockResolvedValue(undefined);
   const logbook: LocalLogbook = { wired: true, claim, wipe, startOver, erase };
   return { logbook, claim, wipe, startOver, erase };
@@ -828,8 +827,7 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
     expect(client).toBeDefined();
   });
 
-  /** It is the start-over sequence it runs, not the sign-out one — those differ by the
-   * tombstones, which are the only thing that makes the deletion reach a second device. */
+  /** It is the start-over sequence it runs, not the sign-out one, which leaves the account as it is. */
   it('runs the start-over sequence and never the plain wipe', async () => {
     const { logbook, wipe, startOver: sweep } = wiredLogbook();
 
@@ -839,26 +837,26 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
     expect(wipe).not.toHaveBeenCalled();
   });
 
-  /**
-   * **The refusal is its own sentence, and this is the assertion that keeps it one.** Sign-out's
-   * `unpushedChanges` says "nothing was cleared, and you're still signed in" — true there, and a
-   * plain lie here, where the tombstones are written and the diver's logbook is already empty on
-   * screen. Reusing it would be the app telling a diver nothing happened while they look at the
-   * evidence that something did.
-   */
-  it('says what is true of a start over that could not be delivered', async () => {
-    const { logbook } = wiredLogbook({
-      startOver: jest.fn().mockResolvedValue({ done: false, pending: 3 }),
-    });
+  /** #194: nothing was deleted, here or there, which is what *Delete account* says when its call does not
+   * get through. One sentence for one fact, and it names no cause (#74). */
+  it('says nothing was deleted when the account could not be reached', async () => {
+    const { logbook } = wiredLogbook({ startOver: jest.fn().mockResolvedValue('notReached') });
 
-    // #74, in the owner's approved words, asserted as words: no cause named, and no promise a row
-    // the server keeps refusing could break (the deletion goes up once a sync gets through, not on
-    // the next one, which may be refused too).
     await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({
       ok: false,
-      message: 'Deleted on this device. Your account hasn’t received the deletion yet — it goes up once a sync gets through.',
+      message: 'Couldn’t reach your account, so nothing was deleted. Try again later.',
     });
-    expect(startOverUnpushed()).not.toBe(unpushedChanges());
+  });
+
+  /** The account is empty and the device is not, whether the erase failed or was held back for a dive
+   * written meanwhile. One sentence for both, and it never says the logbook is empty here. */
+  it('says the device was kept when it was', async () => {
+    const { logbook } = wiredLogbook({ startOver: jest.fn().mockResolvedValue('deviceKept') });
+
+    await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({
+      ok: false,
+      message: 'Your account is empty, but this device’s logbook couldn’t be cleared. Try again.',
+    });
   });
 
   it('tells a refusal apart from an erase that rejected', async () => {
@@ -867,7 +865,7 @@ describe('startOver — §7.4’s second destructive act (M3j)', () => {
     });
 
     await expect(startOver(logbook, { id: 'u1', email: null })).resolves.toEqual({ ok: false, message: startOverFailed() });
-    expect(startOverFailed()).not.toBe(startOverUnpushed());
+    expect(startOverFailed()).not.toBe(deleteAccountFailed());
   });
 
   it('refuses on a build whose seam is not wired', async () => {
@@ -1741,6 +1739,5 @@ describe('in Czech', () => {
     expect(unpushedChanges()).toBe(
       'Tento telefon má ponory, které váš účet ještě nedostal. Nic se nevymazalo a jste stále přihlášeni — zkuste to znovu později.',
     );
-    expect(startOverUnpushed()).toBe('V tomto zařízení smazáno. Váš účet zatím smazání nedostal — odejde, jakmile se synchronizace podaří.');
   });
 });

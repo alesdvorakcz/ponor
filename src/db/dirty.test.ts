@@ -11,7 +11,6 @@ import {
   clearCertificationDirtyFlags,
   createCertification,
   softDeleteCertification,
-  tombstoneAllCertifications,
   updateCertification,
   wipeCertifications,
 } from './certifications';
@@ -43,7 +42,6 @@ import {
   applyPulledDiveSamples,
   clearDiveSampleDirtyFlags,
   putDiveSamples,
-  tombstoneAllDiveSamples,
   tombstoneDiveSamples,
   tombstoneSamplesOfDeletedDives,
   wipeDiveSamples,
@@ -59,7 +57,6 @@ import {
   reorderDivesForDate,
   repointDivesToSurvivors,
   softDeleteDive,
-  tombstoneAllDives,
   updateDive,
   wipeDives,
 } from './dives';
@@ -71,7 +68,6 @@ import {
   clearGearItemDirtyFlags,
   createGearItem,
   softDeleteGearItem,
-  tombstoneAllGearItems,
   updateGearItem,
   wipeGearItems,
 } from './gearItems';
@@ -271,18 +267,6 @@ const DIVES: Record<keyof typeof divesModule, WritePath> = {
       return subject;
     },
   },
-  tombstoneAllDives: {
-    // §7.4's start over. It is a soft delete of every live dive at once, so it leaves the row
-    // exactly where `softDeleteDive` leaves one — dirty, because the deletion has to reach the
-    // account or the next pull hands the logbook straight back.
-    leaves: 'dirty',
-    given: aDive,
-    when: async (database, given) => {
-      const subject = required(given);
-      await tombstoneAllDives(database, stampLocalWrite());
-      return subject;
-    },
-  },
   adoptDives: {
     leaves: 'dirty',
     given: aDive,
@@ -379,16 +363,6 @@ const CERTIFICATIONS: Record<keyof typeof certificationsModule, WritePath> = {
       return subject;
     },
   },
-  tombstoneAllCertifications: {
-    // §7.4's start over, for the wallet — `tombstoneAllDives` above carries the reasoning.
-    leaves: 'dirty',
-    given: aCard,
-    when: async (database, given) => {
-      const subject = required(given);
-      await tombstoneAllCertifications(database, stampLocalWrite());
-      return subject;
-    },
-  },
   adoptCertifications: {
     leaves: 'dirty',
     given: aCard,
@@ -463,16 +437,6 @@ const GEAR_ITEMS: Record<keyof typeof gearItemsModule, WritePath> = {
       return subject;
     },
   },
-  tombstoneAllGearItems: {
-    // §7.4's start over, for the gear list — `tombstoneAllDives` above carries the reasoning.
-    leaves: 'dirty',
-    given: aGearItem,
-    when: async (database, given) => {
-      const subject = required(given);
-      await tombstoneAllGearItems(database, stampLocalWrite());
-      return subject;
-    },
-  },
   adoptGearItems: {
     leaves: 'dirty',
     given: aGearItem,
@@ -537,15 +501,6 @@ const PLACE_VERSIONS: Record<keyof typeof placeVersionsModule, WritePath> = {
     when: async (database, given) => {
       const subject = required(given);
       await placeVersionsModule.clearPlaceVersionDirtyFlags(database, [{ id: subject.id, updatedAt: subject.updatedAt ?? '' }]);
-      return subject;
-    },
-  },
-  tombstoneAllPlaceVersions: {
-    leaves: 'dirty',
-    given: aPlaceVersion,
-    when: async (database, given) => {
-      const subject = required(given);
-      await placeVersionsModule.tombstoneAllPlaceVersions(database, stampLocalWrite());
       return subject;
     },
   },
@@ -639,18 +594,6 @@ const DIVE_SAMPLES: Record<keyof typeof diveSamplesModule, WritePath> = {
     when: async (database, given) => {
       const subject = required(given);
       await clearDiveSampleDirtyFlags(database, [{ id: subject.id, updatedAt: subject.updatedAt ?? '' }]);
-      return subject;
-    },
-  },
-  tombstoneAllDiveSamples: {
-    // \u00a77.4's start over, for series \u2014 `tombstoneAllDives` above carries the reasoning, and
-    // `cloud/sync.ts`'s `SYNCED_TABLES` entry is why a series is swept at all: it has no life
-    // apart from the dive it belongs to.
-    leaves: 'dirty',
-    given: aSeries,
-    when: async (database, given) => {
-      const subject = required(given);
-      await tombstoneAllDiveSamples(database, stampLocalWrite());
       return subject;
     },
   },
@@ -915,18 +858,18 @@ describe('every write path is classified, and the classification is exhaustive (
     // never be exercised, which is a green suite that has stopped checking the thing it is
     // named after. These are today's counts, and they go UP by a deliberate edit.
     const FLOORS: Record<string, number> = {
-      // create · update · reorder · soft-delete · clear · adopt · apply-pulled · repoint ·
-      // tombstone-all (M3j)
-      'db/dives.ts': 9,
-      // create · update · soft-delete · clear · adopt · apply-pulled (M3b) · tombstone-all
-      'db/certifications.ts': 7,
-      // the same seven, for the gear list (#58)
-      'db/gearItems.ts': 7,
-      // save · drop a field · clear · tombstone-all · adopt · apply-pulled (#55)
-      'db/placeVersions.ts': 6,
-      // put (create+update in one) · tombstone · clear · adopt · apply-pulled · tombstone-all ·
-      // tombstone the profiles of deleted dives (#9)
-      'db/diveSamples.ts': 7,
+      // create · update · reorder · soft-delete · clear · adopt · apply-pulled · repoint. The start
+      // over's sweep went from each of these five with #194: the server tombstones the account's rows.
+      'db/dives.ts': 8,
+      // create · update · soft-delete · clear · adopt · apply-pulled (M3b)
+      'db/certifications.ts': 6,
+      // the same six, for the gear list (#58)
+      'db/gearItems.ts': 6,
+      // save · drop a field · clear · adopt · apply-pulled (#55)
+      'db/placeVersions.ts': 5,
+      // put (create+update in one) · tombstone · clear · adopt · apply-pulled · tombstone the
+      // profiles of deleted dives (#9)
+      'db/diveSamples.ts': 6,
       // create ×2 · update ×2 · set sharing (#54) · apply-pulled ×2 · clear ×2 — no adopt since #28: adoption no longer visits the
       // catalogue (a guest's own places are already dirty; the rest are the community's). A
       // deliberate decrease, not a lost write path.
@@ -938,8 +881,9 @@ describe('every write path is classified, and the classification is exhaustive (
         `${owner}: ${floor}`,
       );
     }
-    // 38 until #28 took the catalogue's two adopt paths away, and 45 with #55's six (five flag paths and the erase).
-    expect(writePaths.length).toBe(45);
+    // 38 until #28 took the catalogue's two adopt paths away, 45 with #55's six (five flag paths and the erase),
+    // and 40 since #194 took the five sweeps.
+    expect(writePaths.length).toBe(40);
 
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one

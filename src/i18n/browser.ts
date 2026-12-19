@@ -120,8 +120,6 @@ export const enBrowser = {
     unpushedChanges:
       'This browser has dives your account hasn’t received yet. Nothing was cleared, and you’re still signed in — try again later.',
     signOutFailed: 'This browser’s logbook was cleared, but signing out didn’t finish. Try again.',
-    startOverUnpushed:
-      'Deleted in this browser. Your account hasn’t received the deletion yet — it goes up once a sync gets through.',
     startOverFailed: 'Your account is empty, but this browser’s logbook couldn’t be cleared. Try again.',
     accountDeletedDeviceKept:
       'Your account is deleted, but this browser’s logbook couldn’t be cleared. Clearing this site’s data in the browser removes it.',
@@ -244,8 +242,6 @@ export const csBrowser = {
     unpushedChanges:
       'V tomto prohlížeči jsou ponory, které váš účet ještě nedostal. Nic se nevymazalo a jste stále přihlášeni — zkuste to znovu později.',
     signOutFailed: 'Deník v tomto prohlížeči byl vymazán, ale odhlášení se nedokončilo. Zkuste to znovu.',
-    startOverUnpushed:
-      'V tomto prohlížeči smazáno. Váš účet zatím smazání nedostal — odejde, jakmile se synchronizace podaří.',
     startOverFailed: 'Váš účet je prázdný, ale deník v tomto prohlížeči se nepodařilo vymazat. Zkuste to znovu.',
     accountDeletedDeviceKept:
       'Váš účet je smazaný, ale deník v tomto prohlížeči se nepodařilo vymazat. Smažete ho, když v prohlížeči vymažete data tohoto webu.',

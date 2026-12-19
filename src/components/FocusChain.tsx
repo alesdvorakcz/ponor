@@ -10,14 +10,14 @@ import { Keyboard } from 'react-native';
  * "Next" is decided by the form's own declared field order rather than by measuring the screen
  * or by the order fields happened to mount in — the dive form already names its order once
  * (`CORE_STRIP_FIELDS` and `FORM_GROUPS`), and a group opened later mounts its fields later
- * without being any further down. The order names pickers and chip rows too; only text fields
- * register, and only while mounted, so the walk steps over everything a keyboard cannot land
- * in and everything collapsed behind a chevron.
+ * without being any further down. The order names places and chip rows too; only text fields and,
+ * on an iPhone or an iPad, dates and times register (#155: their picker stands where the keyboard
+ * does), and only while mounted, so the walk steps over everything else and everything collapsed
+ * behind a chevron.
  *
- * Moving focus is the caller's (`focus`) — on the dive form it is react-hook-form's own
- * `setFocus`, which reaches the input through the `field.ref` every `FormField` already hands
- * over. A page that holds its fields itself leaves it out, and each field brings its own
- * (`WalkField`).
+ * Moving focus is the field's own way in where it brings one (`WalkField`, `DateTimeField`), and
+ * otherwise the page's (`focus`) — on the dive form it is react-hook-form's own `setFocus`, which
+ * reaches the input through the `field.ref` every `FormField` already hands over.
  *
  * **The bar over the keys takes the same walk, both ways** (#154, `KeyboardBar`): `useWalk` says
  * where it leads from the field the diver is in.
@@ -32,9 +32,17 @@ export function nextInOrder(order: readonly string[], mounted: { has(name: strin
   return null;
 }
 
+/** What a field brings to the walk, read at the press. */
+interface Place {
+  /** Its own way in, where it has one. */
+  way: () => (() => void) | undefined;
+  /** An arrow or the return key leads on from it. */
+  passed: () => void;
+}
+
 interface FocusChain {
-  /** A text field on screen, with its own way in; the returned function takes it off again. */
-  register(name: string, focusSelf: () => void): () => void;
+  /** A field on screen; the returned function takes it off again. */
+  register(name: string, place: Place): () => void;
   /** The diver is in `name` now. */
   enter(name: string): void;
   /** The return key was pressed in `name`. */
@@ -47,7 +55,7 @@ const FocusChainContext = createContext<FocusChain | null>(null);
 export interface Walk {
   canGoBack: boolean;
   canGoOn: boolean;
-  /** One text field on the page: there is no walk to offer. */
+  /** One field on the page: there is no walk to offer. */
   alone: boolean;
   goBack(): void;
   goOn(): void;
@@ -65,21 +73,24 @@ export function FocusChainProvider({
   order,
   focus,
   onEnd = Keyboard.dismiss,
+  onEnter,
   children,
 }: {
   order: readonly string[];
-  /** The page's own way into a field; left out, the field's. */
+  /** The page's way into a field that brings none of its own. */
   focus?: (name: string) => void;
-  /** No text field after this one on screen — the keyboard's work is done. */
+  /** No field after this one on screen — the keyboard's work is done. */
   onEnd?: () => void;
+  /** The diver is in this field now, however they came to it. */
+  onEnter?: (name: string) => void;
   children?: ReactNode;
 }) {
-  const mounted = useRef(new Map<string, () => void>());
+  const mounted = useRef(new Map<string, Place>());
   const at = useRef<string | null>(null);
   const [around, setAround] = useState<{ back: string | null; on: string | null; alone: boolean }>({ back: null, on: null, alone: true });
   // The latest callbacks, read at the press rather than captured at registration, so the chain
   // itself never has to be rebuilt — a rebuilt chain would re-register every field on the form.
-  const latest = useRef({ order, focus, onEnd });
+  const latest = useRef({ order, focus, onEnd, onEnter });
   const look = useCallback(() => {
     const { order: names } = latest.current;
     const here = at.current;
@@ -89,18 +100,19 @@ export function FocusChainProvider({
     setAround((was) => (was.back === back && was.on === on && was.alone === alone ? was : { back, on, alone }));
   }, []);
   useEffect(() => {
-    latest.current = { order, focus, onEnd };
+    latest.current = { order, focus, onEnd, onEnter };
     look();
   });
-  const go = useCallback((name: string) => {
-    const { focus: moveTo } = latest.current;
-    if (moveTo !== undefined) moveTo(name);
-    else mounted.current.get(name)?.();
+  const go = useCallback((from: string | null, name: string) => {
+    if (from !== null) mounted.current.get(from)?.passed();
+    const own = mounted.current.get(name)?.way();
+    if (own !== undefined) own();
+    else latest.current.focus?.(name);
   }, []);
   const chain = useMemo<FocusChain>(
     () => ({
-      register(name, focusSelf) {
-        mounted.current.set(name, focusSelf);
+      register(name, place) {
+        mounted.current.set(name, place);
         look();
         return () => {
           mounted.current.delete(name);
@@ -111,11 +123,12 @@ export function FocusChainProvider({
       enter(name) {
         at.current = name;
         look();
+        latest.current.onEnter?.(name);
       },
       step(name) {
         const next = nextInOrder(latest.current.order, mounted.current, name);
         if (next === null) latest.current.onEnd();
-        else go(next);
+        else go(name, next);
       },
     }),
     [go, look],
@@ -126,10 +139,10 @@ export function FocusChainProvider({
       canGoOn: around.on !== null,
       alone: around.alone,
       goBack: () => {
-        if (around.back !== null) go(around.back);
+        if (around.back !== null) go(at.current, around.back);
       },
       goOn: () => {
-        if (around.on !== null) go(around.on);
+        if (around.on !== null) go(at.current, around.on);
       },
     }),
     [around, go],
@@ -150,20 +163,30 @@ export interface FocusChainStep {
 }
 
 /**
- * One text field's place in the chain. It registers while mounted, so the step from the row
+ * One field's place in the chain. It registers while mounted, so the step from the row
  * above can land in it; `steps` says whether its OWN return key steps on — false for notes,
- * whose return key writes a new line. `focusSelf` is the field's own way in, for a page that has
- * none of its own. `undefined` back outside a chain, so the field's keyboard is exactly what it was.
+ * whose return key writes a new line, and for a picker, which has none. `focusSelf` is the field's
+ * own way in, and `onPassed` hears that the walk led on from it, which a press elsewhere never says.
+ * `undefined` back outside a chain, so the field's keyboard is exactly what it was, and
+ * for a field that gives no name, which has no place in the walk.
  */
-export function useFocusChainStep(name: string, steps: boolean, focusSelf?: () => void): FocusChainStep | undefined {
+export function useFocusChainStep(
+  name: string | null,
+  steps: boolean,
+  focusSelf?: () => void,
+  onPassed?: () => void,
+): FocusChainStep | undefined {
   const chain = useContext(FocusChainContext);
-  const self = useRef(focusSelf);
+  const self = useRef({ focusSelf, onPassed });
   useEffect(() => {
-    self.current = focusSelf;
+    self.current = { focusSelf, onPassed };
   });
-  useEffect(() => (chain === null ? undefined : chain.register(name, () => self.current?.())), [chain, name]);
+  useEffect(
+    () => (chain === null || name === null ? undefined : chain.register(name, { way: () => self.current.focusSelf, passed: () => self.current.onPassed?.() })),
+    [chain, name],
+  );
   return useMemo<FocusChainStep | undefined>(() => {
-    if (chain === null) return undefined;
+    if (chain === null || name === null) return undefined;
     const onFocus = () => chain.enter(name);
     return steps ? { onFocus, returnKeyType: 'next', onSubmitEditing: () => chain.step(name) } : { onFocus };
   }, [chain, name, steps]);

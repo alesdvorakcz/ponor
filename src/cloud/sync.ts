@@ -18,12 +18,9 @@ import {
   clearCertificationDirtyFlags,
   countPendingCertifications,
   pendingCertifications,
-  tombstoneAllCertifications,
 } from '../db/certifications';
 import {
   applyPushedRows,
-  stampLocalWrite,
-  type LocalWriteStamp,
   type PushableTable,
   type PushedRow,
   type PushPage,
@@ -33,7 +30,6 @@ import {
   clearDiveSampleDirtyFlags,
   countPendingDiveSamples,
   pendingDiveSamples,
-  tombstoneAllDiveSamples,
   tombstoneSamplesOfDeletedDives,
 } from '../db/diveSamples';
 import {
@@ -42,21 +38,18 @@ import {
   countPendingDives,
   pendingDives,
   repointDivesToSurvivors,
-  tombstoneAllDives,
 } from '../db/dives';
 import {
   applyPulledGearItems,
   clearGearItemDirtyFlags,
   countPendingGearItems,
   pendingGearItems,
-  tombstoneAllGearItems,
 } from '../db/gearItems';
 import {
   applyPulledPlaceVersions,
   clearPlaceVersionDirtyFlags,
   countPendingPlaceVersions,
   pendingPlaceVersions,
-  tombstoneAllPlaceVersions,
 } from '../db/placeVersions';
 import { applyPulledRegions } from '../db/regions';
 import { setSuspended, setTrusted } from '../db/settings';
@@ -141,6 +134,8 @@ export const PULL_RPC = 'pull_changes';
 export const STANDING_RPC = 'my_standing';
 /** A guest's catalogue download (#28) — `pullCatalogue` below. */
 export const PULL_CATALOGUE_RPC = 'pull_catalogue';
+/** A start over's deletion in the account (#194) — `startOverInAccount` below. */
+export const START_OVER_RPC = 'start_over';
 
 /**
  * How many rows a pull asks for at a time, counted across all tables (#76).
@@ -199,22 +194,6 @@ interface SyncedTable {
   readonly clear: (db: Db, pushed: readonly PushedRow[]) => Promise<string[]>;
   readonly apply: (db: Db, rows: readonly Record<string, unknown>[]) => Promise<string[]>;
   readonly countPending: (db: Db) => Promise<number>;
-  /**
-   * **How this table answers §7.4's *start over*, and `null` is the answer for a community
-   * one** — the repository's own tombstone sweep, or nothing at all.
-   *
-   * §7.4: *"Community rows are not included in either start-over or deletion: a site or centre
-   * the diver contributed belongs to everyone who has dived it, and §5 has never allowed
-   * hard-deleting one."* That exclusion is **required rather than optional** on this interface
-   * on purpose, so a seventh synced table cannot join the protocol without somebody deciding
-   * which of the two it is — §4.1's "derive, or tie at compile time", in the form
-   * `schemaParity.test.ts` already uses for the server's own cascade/set-null classification.
-   * Left optional, a personal table added later would silently survive a start over.
-   *
-   * **It is handed the act's own moment** (`LocalWriteStamp`, db/dirty.ts) rather than reading
-   * a clock, so the whole sweep carries one instant — see `tombstonePersonalRows` below.
-   */
-  readonly tombstoneAll: ((db: Db, stamp: LocalWriteStamp) => Promise<string[]>) | null;
 }
 
 /**
@@ -237,7 +216,6 @@ function synced<Pending extends object, Pulled extends object>(spec: {
   readonly clear: (db: Db, pushed: readonly PushedRow[]) => Promise<string[]>;
   readonly apply: (db: Db, rows: readonly Pulled[]) => Promise<string[]>;
   readonly countPending: (db: Db) => Promise<number>;
-  readonly tombstoneAll: ((db: Db, stamp: LocalWriteStamp) => Promise<string[]>) | null;
 }): SyncedTable {
   return {
     table: spec.table,
@@ -245,7 +223,6 @@ function synced<Pending extends object, Pulled extends object>(spec: {
     clear: spec.clear,
     apply: (db, rows) => spec.apply(db, rows as readonly Pulled[]),
     countPending: spec.countPending,
-    tombstoneAll: spec.tombstoneAll,
   };
 }
 
@@ -271,7 +248,6 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     clear: clearDiveDirtyFlags,
     apply: applyPulledDives,
     countPending: countPendingDives,
-    tombstoneAll: tombstoneAllDives,
   }),
   synced({
     table: certifications,
@@ -279,17 +255,15 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     clear: clearCertificationDirtyFlags,
     apply: applyPulledCertifications,
     countPending: countPendingCertifications,
-    tombstoneAll: tombstoneAllCertifications,
   }),
   // `gear_items` (#58) is private like a card: one diver's, pushed and pulled whole-row, and swept by
-  // start over.
+  // `start_over` (file 4).
   synced({
     table: gearItems,
     pending: pendingGearItems,
     clear: clearGearItemDirtyFlags,
     apply: applyPulledGearItems,
     countPending: countPendingGearItems,
-    tombstoneAll: tombstoneAllGearItems,
   }),
   // `place_versions` (#55) is private like gear: the diver's own values over a public place, pushed and
   // pulled whole-row, and swept by start over. The server alone adds to `waiting` (a save here only drops
@@ -300,7 +274,6 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     clear: clearPlaceVersionDirtyFlags,
     apply: applyPulledPlaceVersions,
     countPending: countPendingPlaceVersions,
-    tombstoneAll: tombstoneAllPlaceVersions,
   }),
   // **The fifth table, and it needed no protocol change** — a series is one row keyed by its
   // dive's id, so §7's whole-row LWW carries it exactly as it carries a dive. It is also
@@ -312,7 +285,6 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     clear: clearDiveSampleDirtyFlags,
     apply: applyPulledDiveSamples,
     countPending: countPendingDiveSamples,
-    tombstoneAll: tombstoneAllDiveSamples,
   }),
   synced({
     table: diveSites,
@@ -320,10 +292,6 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     clear: clearDiveSiteDirtyFlags,
     apply: applyPulledDiveSites,
     countPending: countPendingDiveSites,
-    // §7.4 and §5: a site the diver contributed belongs to everyone who has dived it, and
-    // other divers' dives point at it. `delete_account` severs authorship on the server for
-    // the same reason; start over does the same by leaving the row alone.
-    tombstoneAll: null,
   }),
   synced({
     table: diveCenters,
@@ -331,7 +299,6 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     clear: clearDiveCenterDirtyFlags,
     apply: applyPulledDiveCenters,
     countPending: countPendingDiveCenters,
-    tombstoneAll: null,
   }),
 ];
 
@@ -1122,49 +1089,11 @@ export async function countUnsyncedRows(db: Db): Promise<number> {
 }
 
 /**
- * **§7.4's *start over*, written down: a tombstone on every row of this device that is the
- * diver's own, and none on any row that is the community's.**
- *
- * §7.4 decides the mechanism and this is the half of it that happens on the device: *"Start
- * over must go through tombstones, not a server-side purge… A hard delete on the server leaves
- * a second device holding rows it believes are unsynced — and its next push puts the whole
- * logbook back."* Getting these up is the ordinary push; the ordering that makes the pair safe
+ * **§7.4's *start over*, in the account** (#194): `start_over` (file 4) tombstones every personal row the
+ * account holds, whether or not this device has it. It leaves the places the diver added, which belong
+ * to everyone who has dived them (§5). Throws when the server did not say it was done. The order around it
  * is `cloud/localLogbook.ts`'s.
- *
- * **The exclusion is the reason this lives here rather than in the seam that calls it.** It has
- * to be taken from the same list a cycle pushes and counts, or "which tables does start over
- * touch" becomes a second copy of "which tables does the protocol carry" — §4.1's defining
- * defect, on the one operation in the app that deletes a diver's whole logbook. `tombstoneAll`
- * is a required field on `SyncedTable` precisely so the two cannot come apart: a table added to
- * the protocol has to say which kind it is before it compiles.
- *
- * **One act, one moment: the stamp is taken here, once, and handed to every table.** M3j read
- * the clock inside each sweep instead, which is one read per *table* against a docblock
- * promising one per *act* — so the tombstones of a single tap could carry instants a
- * millisecond apart. Nothing downstream can currently see the difference (`deleted_at` is only
- * ever tested for null, `updated_at` is compared per row and §7.1 has the server restamp it on
- * push anyway), which is precisely why it had to be closed here rather than left: the promise
- * was already written down, the test already asserted it, and a defect that no reader can
- * observe is one no reader can report.
- *
- * **And it is not a clock of this module's own** — the sibling case in `sync.test.ts` bars
- * `new Date` from this file and still should. That rule is about the *protocol's* two
- * timestamps, `updated_at` and `last_pulled_at`, both of which are the server's; this is a
- * local write's stamp, produced by `db/dirty.ts`, which is the one owner of local write stamps
- * and the only thing in the app that reads a clock for a row. Taking it here says which act
- * the deletion belongs to, which is a fact only this function knows.
- *
- * It is also the one announcement (§7.5's debounced trigger, made by `stampLocalWrite`): one
- * tap, one stamp, one "this device wrote something" — where three sweeps meant three.
- *
- * Returns how many rows it tombstoned, which is what it did rather than what it intended.
  */
-export async function tombstonePersonalRows(db: Db): Promise<number> {
-  const stamp = stampLocalWrite();
-  let tombstoned = 0;
-  for (const synced of SYNCED_TABLES) {
-    if (synced.tombstoneAll === null) continue;
-    tombstoned += (await synced.tombstoneAll(db, stamp)).length;
-  }
-  return tombstoned;
+export async function startOverInAccount(client: AccountClient): Promise<void> {
+  await call(client, START_OVER_RPC, {});
 }

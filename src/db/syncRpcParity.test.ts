@@ -1721,3 +1721,38 @@ describe('a signed-in diver writes only the columns the push writes (#93)', () =
     expect(granted.insert.size).toBeGreaterThan(10);
   });
 });
+
+/**
+ * **`start_over` — §7.4's start over, in the account (#194).** It names its tables one by one, so a
+ * personal table added later could be left out and quietly survive a start over. File 2 says which
+ * tables are somebody's: the ones with a `user_id`. The community's have a `created_by`.
+ */
+describe('start_over — the account’s logbook, tombstoned (#194)', () => {
+  const startOver = fn('public.start_over');
+  const body = startOver.body.toLowerCase();
+  const updates = [...body.matchAll(/update public\.([a-z_]+) set ([^;]*?) where ([^;]*?);/g)];
+
+  it('takes no argument, so no other account can be named in one', () => {
+    expect(startOver.args).toBe('');
+  });
+
+  it('tombstones every pushed table that is a diver’s own, and no community table', () => {
+    const personal = PUSHED_TABLES.filter((table) => ownershipColumn(table) === 'user_id');
+    expect(updates.map((update) => update[1]).sort()).toEqual([...personal].sort());
+    // Floored: two empty lists are equal.
+    expect(personal.length).toBe(5);
+  });
+
+  it('stamps a tombstone with the server clock, on the caller’s live rows only', () => {
+    expect(body).toContain('v_now timestamptz := now()');
+    expect(body).toContain('v_uid uuid := (select auth.uid())');
+    for (const [, table, set, where] of updates) {
+      expect(`${String(table)}: ${String(set).trim()}`).toBe(`${String(table)}: deleted_at = v_now, updated_at = v_now`);
+      expect(`${String(table)}: ${String(where).trim()}`).toBe(`${String(table)}: user_id = v_uid and deleted_at is null`);
+    }
+  });
+
+  it('refuses a call with no account behind it', () => {
+    expect(body).toMatch(/if v_uid is null then raise exception '[^']*' using errcode = '28000'/);
+  });
+});

@@ -5,6 +5,15 @@ import { aroundRegion, openingView } from '../domain/mapOpening';
 import { refitRegion, regionFor, type MapPoint, type MapRegion } from '../domain/mapSites';
 import { grantedPosition } from '../platform/location';
 
+/** Where the Map opens, and the diver's position when it opened around them: the Map then stands on them
+ * from the start, as after a press on *Show where I am* (#159). */
+export interface OpeningView {
+  region: MapRegion | null;
+  around: MapPoint | null;
+}
+
+const UNDECIDED: OpeningView = { region: null, around: null };
+
 /**
  * **Where the Map tab opens, decided once** (issue #158): the diver's own places when they have any,
  * else around them when Ponor may already know where they are, else the opening view. Null until it is
@@ -23,12 +32,12 @@ export function useOpeningView({
   ready: boolean;
   own: readonly MapPoint[];
   sites: readonly MapPoint[];
-}): MapRegion | null {
+}): OpeningView {
   const window = useWindowDimensions();
-  const [view, setView] = useState<MapRegion | null>(null);
+  const [view, setView] = useState<OpeningView>(UNDECIDED);
   // Set during render, React's own pattern for state derived from what a render saw: the map is there
   // in the first frame the dives are.
-  if (view === null && ready && own.length > 0) setView(regionFor(own));
+  if (view.region === null && ready && own.length > 0) setView({ region: regionFor(own), around: null });
 
   // What the answer is measured by when it comes, up to two seconds after it was asked for: a first
   // download may have landed sites in between.
@@ -37,13 +46,13 @@ export function useOpeningView({
     latest.current = { sites, window };
   });
 
-  const looking = view === null && ready && own.length === 0;
+  const looking = view.region === null && ready && own.length === 0;
   useEffect(() => {
     if (!looking) return undefined;
     let wanted = true;
     void grantedPosition().then((at) => {
       if (!wanted) return;
-      setView(at === null ? openingView(latest.current.window) : aroundRegion(at, latest.current.sites));
+      setView({ region: at === null ? openingView(latest.current.window) : aroundRegion(at, latest.current.sites), around: at });
     });
     return () => {
       wanted = false;

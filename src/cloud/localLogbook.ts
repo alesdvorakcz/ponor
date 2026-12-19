@@ -1,13 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from '../db/client';
+import { announceLocalWrite } from '../db/dirty';
+import { forgetDivesBefore } from '../db/settings';
 import { getLogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
-import { accountClient } from './accountClient';
+import { accountClient, type AccountClient } from './accountClient';
 import { claimLogbook, claimToStartOver, eraseLocalLogbook, type ClaimOutcome, type SessionAccount } from './claim';
 import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
-import { countUnsyncedRows, pushPendingRows, tombstonePersonalRows } from './sync';
+import { countUnsyncedRows, pushPendingRows, startOverInAccount } from './sync';
 import { cloud } from './supabase';
 import { syncEngine } from './syncEngine';
 
@@ -26,9 +28,8 @@ import { syncEngine } from './syncEngine';
  * - **The wipe.** "Signing out wipes the local logbook... it is the one destructive action in
  *   v1." `wipe` is that erase, and it refuses to run on a device that still owes the server.
  * - **Start over** (M3j). §7.4's second destructive act: "wipes this device **and the account's
- *   data**, and the account survives". `startOver` is the tombstone-first sequence that makes
- *   that reach a device which was not there — see its own docblock, where the ordering is the
- *   whole of the design.
+ *   data**, and the account survives". `startOver` has the server delete the account's data, and only
+ *   then erases the device (#194) — see its own docblock for the order.
  * - **The unconditional erase.** `erase` is the wipe with the gate taken off, and it exists for
  *   exactly one caller: `deleteAccount` (cloud/auth.ts), where the rows the gate protects have
  *   just been deleted server-side. Its docblock argues that the gate would be not merely
@@ -126,6 +127,17 @@ import { syncEngine } from './syncEngine';
  */
 export type WipeOutcome = { readonly done: true } | { readonly done: false; readonly pending: number };
 
+/**
+ * How a start over ended.
+ *
+ * - `notReached` and `anotherAccount`: **nothing was deleted**, here or in the account. The account was
+ *   not asked, or did not answer, or did not take what this device still owed it; or the logbook or the
+ *   session is another account's by now.
+ * - `deviceKept`: the account is empty and the device is not, because a row written meanwhile could not
+ *   be sent. The next sync that gets through sends it and empties the rest.
+ */
+export type StartOverResult = 'done' | 'notReached' | 'anotherAccount' | 'deviceKept';
+
 export type LocalLogbook =
   | {
       readonly wired: true;
@@ -149,13 +161,12 @@ export type LocalLogbook =
        */
       readonly wipe: () => Promise<WipeOutcome>;
       /**
-       * §7.4's **start over**: tombstones this diver's own rows, sends the tombstones, checks
-       * that they arrived, and only then erases the device. Refuses in exactly the same shape
-       * the wipe does, and for a reason of its own — see the implementation. **`account` is the one
-       * the diver was asked about**: a logbook that is another's by now is not touched, and the answer
-       * is `'anotherAccount'`.
+       * §7.4's **start over**: sends what this device still owes, has the server delete the account's
+       * logbook, and only then erases the device. **Nothing is deleted until the account has answered**
+       * (#194). **`account` is the one the diver was asked about.** Rejects only when this device could
+       * not be cleared, with the account already empty.
        */
-      readonly startOver: (account: SessionAccount) => Promise<WipeOutcome | 'anotherAccount'>;
+      readonly startOver: (account: SessionAccount) => Promise<StartOverResult>;
       /**
        * The erase with no gate on it, for the caller whose rows are already gone from the server —
        * `deleteAccount` (cloud/auth.ts) — and, since #115, for the account screen's way out of a
@@ -226,44 +237,34 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
   };
 
   /**
-   * **Push, then look, then erase** — the sequence §7.4 gates the wipe with, shared by
-   * sign-out and by start over because it is one rule and the difference between them happens
-   * *before* it.
+   * **Push, then look** — what §7.4 gates an erase with, shared by sign-out and by start over because it
+   * is one rule: how many rows the server has not got once a push has been tried.
    *
    * The push is attempted and its failure is *ignored on purpose* — not swallowed, ignored,
    * and the difference is that nothing is decided by it. What decides is the count that
-   * follows, read from the flags themselves: a push that threw leaves them set and the erase
+   * follows, read from the flags themselves: a push that threw leaves them set and the caller
    * refuses; a push that was never possible (no backend, no signal) leaves them set and the
-   * erase refuses; a device with nothing pending answers zero however the push went, and there
+   * caller refuses; a device with nothing pending answers zero however the push went, and there
    * is nothing to lose. That is why a failed push is not an error here — treating it as one
    * would refuse an erase that is provably safe.
    *
    * **Nothing is deleted before the count is taken**, which is the ordering that makes the
    * rule mean anything: the check is only a check while there is still something to refuse.
    */
-  const pushAndEraseIfNothingIsOwed = async (): Promise<WipeOutcome> => {
-    const client = deps.client();
-    if (client !== null) {
-      try {
-        const accountId = await pushesFor(client);
-        if (accountId !== null) {
-          const own = accountClient(client, accountId);
-          await pushPendingRows(deps.db, own);
-          await sendQueuedSuggestions(deps.db, own);
-          // Its outcome is not counted: a report waiting never holds a sign-out (#57), and it never throws.
-          await sendQueuedReports(deps.db, own);
-        }
-      } catch {
-        // Deliberately not reported: the count below is what decides, and it is unaffected
-        // by why the push did not happen.
+  const pushThenCount = async (own: () => Promise<AccountClient | null>): Promise<number> => {
+    try {
+      const client = await own();
+      if (client !== null) {
+        await pushPendingRows(deps.db, client);
+        await sendQueuedSuggestions(deps.db, client);
+        // Its outcome is not counted: a report waiting never holds a sign-out (#57), and it never throws.
+        await sendQueuedReports(deps.db, client);
       }
+    } catch {
+      // Deliberately not reported: the count below is what decides, and it is unaffected
+      // by why the push did not happen.
     }
-
-    const pending = await countUnsyncedRows(deps.db);
-    if (pending > 0) return { done: false, pending };
-
-    await eraseEverything();
-    return { done: true };
+    return countUnsyncedRows(deps.db);
   };
 
   return {
@@ -278,87 +279,86 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
     claim: (account) => deps.exclusive(() => claimLogbook(deps.db, account, 'signIn')),
 
     /**
-     * §7.4's sign-out erase, gated on the rule this module's docblock states —
-     * `pushAndEraseIfNothingIsOwed` above is that rule and carries its reasoning.
+     * §7.4's sign-out erase, gated on the rule this module's docblock states — `pushThenCount` above is
+     * that rule and carries its reasoning.
      */
     wipe: () =>
       // Held for the whole of it — push, count and erase — rather than around the erase alone.
       // A cycle overlapping the *push* is the double-push `syncEngine.ts` exists to prevent,
       // and one overlapping the *count* would have the gate read flags a concurrent push was
       // in the middle of clearing. See `LocalLogbookDeps.exclusive`.
-      deps.exclusive(pushAndEraseIfNothingIsOwed),
+      deps.exclusive(async () => {
+        const pending = await pushThenCount(async () => {
+          const client = deps.client();
+          if (client === null) return null;
+          const accountId = await pushesFor(client);
+          return accountId === null ? null : accountClient(client, accountId);
+        });
+        if (pending > 0) return { done: false, pending };
+        await eraseEverything();
+        return { done: true };
+      }),
 
     /**
-     * **§7.4's start over, and the order of these four steps is the whole design.**
+     * **§7.4's start over, and the order of its steps is the whole design: push, count, delete in the
+     * account, erase.** Until the server has answered, nothing is deleted (#194).
      *
-     * > "**Start over must go through tombstones, not a server-side purge**… A hard delete on
-     * > the server leaves a second device holding rows it believes are unsynced — and its next
-     * > push **puts the whole logbook back**. A tombstone is the only form of deletion §7 can
-     * > carry to a device that was not there when it happened."
+     * **The account's rows are the server's to delete** (`start_over`, file 4), and it leaves tombstones,
+     * which is what carries the deletion to a device that was not there (§7.4). Until #194 this device
+     * wrote them, for the rows it held. A dive it had not downloaded, or that another device had sent
+     * since, stayed in the account and came back with the next sync, after the diver had read that the
+     * account was empty.
      *
-     * So: **tombstone, push, confirm nothing is still owed, erase.**
+     * **So it needs the account to answer, and it never waits for one** (the owner's call). A start over
+     * kept for the next sync would run whenever that sync happened, and delete what the diver had logged
+     * on another device in the meantime: half a year of dives, on a phone left in a drawer.
      *
-     * **The erase cannot come first, and that is not a preference.** It is a hard delete
-     * (`db/wipe.ts`), so running it before the tombstones have gone up destroys the very rows
-     * that carry the deletion — leaving the account holding a full logbook that the next pull
-     * hands straight back to this phone, and to every other one. The diver would have watched
-     * their logbook be deleted and then return.
+     * **What this device still owes goes up first, and the gate is `wipe`'s own.** The dives in it are
+     * deleted a moment later, but a site made on the boat belongs to the community (§5) and is nowhere
+     * else. Sent before rather than after, a push that fails finds nothing deleted yet.
      *
-     * **The gate is `wipe`'s own, unchanged, and it means something different here.** For
-     * sign-out it asks *has the account received everything, because the dialog promised it
-     * comes back*. Here it asks *has the account received the deletions*, which is the same
-     * question about the same flags — the tombstones are ordinary dirty rows, and
-     * `countUnsyncedRows` counts them for free. That is why this is one shared step and not a
-     * second check written to look like the first.
+     * **The gate is asked again before the erase.** A save does not wait for the engine's lock, so a dive
+     * can be written while the server answers, and the erase is a hard delete. So the dive is sent first,
+     * and the next sync brings it back. If it cannot be sent, the device keeps everything and the diver
+     * reads that it was not cleared (`deviceKept`).
      *
-     * **What a refusal leaves behind is deliberate.** The tombstones stay: written, flagged,
-     * and invisible to every read (`liveRows`, §4.1). That is not a half-finished erase, it is
-     * the deletion recorded durably and waiting for a push to get through — §7.2's "a
-     * tombstone is applied, not deleted… deleting it would throw away the fact of the
-     * deletion". A diver who starts over on a boat gets exactly what they asked for on this
-     * device and the account catches up once a cycle gets through (#74: not necessarily the
-     * next one); undoing the tombstones instead would be the app second-guessing an act it had
-     * already asked them to confirm. What is deferred is the *hard* delete, which is the only
-     * step that could lose the deletion.
+     * **`dives_before` goes as soon as the account has answered**, not only with the erase: it counts into
+     * the logbook that is gone by then (§2.5), and no sync would ever clear it on a device that was kept.
      *
-     * **Community rows are not tombstoned** (§7.4, §5) — `tombstonePersonalRows` (cloud/sync.ts)
-     * owns that exclusion and is required to state it per table. They are still *pushed* by the
-     * step below and still counted by the gate, which is right: a site created on the boat and
-     * never sent is a row the erase would destroy, exactly as it is for sign-out.
+     * **A database that fails before the account is asked is `notReached` too**, since nothing was deleted.
+     * Only a failure after the answer rejects, and then the account really is empty.
      *
-     * **It does not touch the session**, because §7.4's table says the account survives. The
-     * device is left signed in and empty, which is what a second device that had never logged
-     * anything looks like — and the next pull refills its catalogue.
+     * **That sync is asked for however this ended.** `runExclusive` has dropped the save timer and the
+     * retry ladder, and an emptied device has no places until it downloads them again.
      *
-     * ── Two consequences, stated rather than left to be discovered ────────────────────────
-     *
-     * **The tombstones come back on the next pull, and that is correct rather than a leak.**
-     * The erase clears the watermark, so the next cycle asks for everything and the server
-     * returns the rows this act has just deleted — as tombstones, clean, hidden by `liveRows`
-     * from every read, and never pushed again. It is exactly what a second device that was not
-     * here receives (§7.2: "a tombstone is applied, not deleted"), so the device that *did* the
-     * start over ends up in the same state as the ones that only heard about it. The only cost
-     * is rows.
-     *
-     * **`dives_before` goes and the account's `profiles` row does not.** The erase takes the
-     * local count with everything else, which is right for an act that empties a logbook — §2.5
-     * numbers dives from it. The server's copy is untouched, and nothing in §7 pushes or pulls
-     * `profiles` at all (`SYNCED_TABLES`, cloud/sync.ts), so there is nothing here that could
-     * have gone stale against it. If a profile ever joins the protocol, this act joins the list
-     * of things that has to have an opinion about it.
+     * **It does not touch the session**, because §7.4's table says the account survives. The account's
+     * `profiles` row stays, and nothing in §7 pushes or pulls it (`SYNCED_TABLES`, cloud/sync.ts).
      */
     startOver: (account) =>
-      // The same lock, for the same reasons, and one more: a cycle landing between the
-      // tombstones and the push would push them itself and clear their flags against a clock
-      // this call is about to compare — the gate would then read zero for work it did not
-      // watch happen.
       deps.exclusive(async () => {
-        // Asked under the lock, where no claim can change the answer. The platform's question does not
-        // stop the app on a phone, so a mail's link can have signed somebody else in below it, and the
-        // sweep would mark their whole logbook and send the deletions up.
-        if (!(await claimToStartOver(deps.db, account))) return 'anotherAccount';
-        await tombstonePersonalRows(deps.db);
-        return pushAndEraseIfNothingIsOwed();
+        try {
+          const client = deps.client();
+          if (client === null) return 'notReached';
+          const own = accountClient(client, account.id);
+          const refused = () => (own.lost() ? 'anotherAccount' : 'notReached');
+          try {
+            // Asked under the lock, where no claim can change the answer. The platform's question does not
+            // stop the app on a phone, so a mail's link can have signed somebody else in below it. A logbook
+            // nobody has claimed is put down to the account that was asked before any of it is sent (#189).
+            if (!(await claimToStartOver(deps.db, account))) return 'anotherAccount';
+            if ((await pushThenCount(async () => own)) > 0) return refused();
+            await startOverInAccount(own);
+          } catch {
+            return refused();
+          }
+
+          await forgetDivesBefore(deps.db);
+          if ((await countUnsyncedRows(deps.db)) > 0 && (await pushThenCount(async () => own)) > 0) return 'deviceKept';
+          await eraseEverything();
+          return 'done';
+        } finally {
+          announceLocalWrite();
+        }
       }),
 
     /**

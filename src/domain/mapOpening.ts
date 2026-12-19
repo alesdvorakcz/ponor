@@ -52,3 +52,19 @@ export function aroundRegion(at: MapPoint, sites: readonly MapPoint[]): MapRegio
     longitudeDelta: Math.min((reach * 2) / (KM_PER_DEGREE * narrowing), 360),
   };
 }
+
+/** How far off the middle still counts as on it: a twentieth of what the map shows, about 20 points on a phone. */
+const ON_THE_MIDDLE = 1 / 20;
+
+/**
+ * **Whether a map stands on a point** (#159): what keeps *Show where I am* standing on. Measured by what
+ * the map shows rather than in metres, since the Map shows 60 km around the diver and the picker's map
+ * two. The longitudes are compared the short way round, across the 180° line too.
+ */
+export function centredOn(region: MapRegion, at: MapPoint): boolean {
+  const apart = Math.abs(region.longitude - at.longitude) % 360;
+  return (
+    Math.abs(region.latitude - at.latitude) <= region.latitudeDelta * ON_THE_MIDDLE &&
+    Math.min(apart, 360 - apart) <= region.longitudeDelta * ON_THE_MIDDLE
+  );
+}

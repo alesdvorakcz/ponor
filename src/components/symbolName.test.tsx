@@ -18,7 +18,7 @@ import { CLEAR_REGION_GLYPH, CLOSE_SITES_GLYPH } from '../screens/DiveSitesScree
 import { MAP_FILTER_GLYPH } from '../screens/MapScreen';
 import { SET_POSITION_GLYPH } from '../screens/NewPlaceScreen';
 import { CREATE_PLACE_GLYPH, MAP_ROW_GLYPH, PICKED_PLACE_GLYPH, PICKER_SEARCH_GLYPH } from '../screens/PlacePickerScreen';
-import { LOCATE_GLYPH } from '../screens/PlacePositionScreen';
+import { LOCATE_GLYPH } from './locateAction';
 import { CLOSE_SEARCH_GLYPH } from '../screens/SearchScreen';
 import { makeStyles } from '../theme/styles';
 import { ACCOUNT_PERK_GLYPHS } from './AccountPerks';

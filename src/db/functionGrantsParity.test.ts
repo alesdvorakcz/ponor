@@ -68,7 +68,7 @@ function typesOf(args: string): string {
 }
 
 /**
- * **What only a signed-in diver may call**: file 4's push, pull and the two helpers the push calls
+ * **What only a signed-in diver may call**: file 4's push, pull, start over (#194) and the two helpers the push calls
  * as the diver; file 6's suggestions and account deletion; file 12's `report_place` (#57); file 8's
  * `cap_text_set`, which its triggers call as the pushing diver; file 10's four (#54) and file 11's
  * three (#55). Every function on none of the three lists (`ADMIN_CALLABLE` below is the third) is the server's own: no client role may call it — file
@@ -80,6 +80,7 @@ const DIVER_CALLABLE = [
   'public.sync_reject_unknown_keys',
   'public.push_changes',
   'public.pull_changes',
+  'public.start_over',
   'public.suggestible_fields',
   'public.suggest_site_edit',
   'public.suggest_center_edit',
