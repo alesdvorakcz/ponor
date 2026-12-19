@@ -1346,6 +1346,7 @@ function PlaceField({
               }
               onPress={open}
               accessible={false}
+              tabIndex={-1}
             >
               <Text style={styles.formFieldLabel}>{label}</Text>
               <Pressable

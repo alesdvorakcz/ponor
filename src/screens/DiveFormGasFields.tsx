@@ -437,6 +437,7 @@ function PressureSlot({
           style={styles.pressureSlotBox}
           onPress={() => input.current?.focus()}
           accessible={false}
+          tabIndex={-1}
         >
           <TextInput
             ref={(node) => {

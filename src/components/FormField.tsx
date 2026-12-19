@@ -564,7 +564,8 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
     >
       {/* The card: the field itself. A `Pressable` so that a press nothing inside it takes —
           the label above all — focuses the input; `accessible={false}` so a screen reader
-          still lands on the input alone, which announces itself by the label already. Its answer to
+          still lands on the input alone, which announces itself by the label already, and
+          `tabIndex={-1}` so a browser's Tab key does too (#210). Its answer to
           the finger is the focus card it opens on (#5), so it draws no held fill of its own. */}
       <Pressable
         // pressable-parity: focus
@@ -574,6 +575,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
         ]}
         onPress={() => inputRef.current?.focus()}
         accessible={false}
+        tabIndex={-1}
       >
         <View style={styles.formFieldRow}>
           <FieldLabel label={label} scheme={scheme} info={info} leading={leading} />
