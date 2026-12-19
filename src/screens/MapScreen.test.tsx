@@ -24,11 +24,11 @@ import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { saveMapLayers, useMapLayers } from '../db/useMapLayers';
 import { aroundRegion, EUROPE_AFRICA, openingView } from '../domain/mapOpening';
-import { grantedPosition } from '../platform/location';
+import { freshRoughPosition, grantedPosition, type PositionOutcome } from '../platform/location';
 import { locationPermission, requestLocationPermission } from '../platform/locationPermission';
 import { regionContains, type MapRegion } from '../domain/mapSites';
 import { type MapFocus } from '../domain/mapFocus';
-import { mockPixels } from '../testing/mapPixels';
+import { mockFlights, mockPixels } from '../testing/mapPixels';
 import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor } from '../theme/depth';
@@ -53,10 +53,23 @@ jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric')
 jest.mock('../cloud/useAuthSession', () => ({
   useAuthSession: jest.fn(() => ({ session: null, resolved: true })),
 }));
-// `back`/`canGoBack`/`replace` are a focused map's way back (issue #21), which `leaveTo` takes.
+// `back`/`canGoBack`/`replace` are a focused map's way back (issue #21), which `leaveTo` takes. The tab is
+// in focus from the start; `leaveTab` is the diver going to another one, which keeps this one mounted.
+let mockLeaveTab: void | (() => void);
+let mockEnterTab: () => void | (() => void);
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual('react').useEffect(() => {
+      mockEnterTab = effect;
+      mockLeaveTab = effect();
+    }, [effect]),
 }));
+const leaveTab = () => act(async () => mockLeaveTab?.());
+const returnToTab = () =>
+  act(async () => {
+    mockLeaveTab = mockEnterTab();
+  });
 // **Both halves mocked, and the second one is the point.** `platform/locationPermission.ts`
 // keeps reading the status apart from asking for it precisely because iOS spends its one sheet
 // on whoever asks first (§3, M2m). Mocking only the read would leave "this screen never asks"
@@ -72,18 +85,27 @@ jest.mock('../platform/locationPermission', () => ({
 jest.mock('../db/useMapLayers', () => ({ useMapLayers: jest.fn(), saveMapLayers: jest.fn() }));
 jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn() }));
 // Where the diver is, when Ponor may already know (#158). `platform/location.test.ts` owns the rule that
-// this never asks; the two halves mocked above say the screen does not either.
-jest.mock('../platform/location', () => ({ grantedPosition: jest.fn() }));
+// this never asks; the two halves mocked above say the screen does not either. `freshRoughPosition` is
+// what may ask, and only *Show where I am* calls it (#159).
+jest.mock('../platform/location', () => ({ grantedPosition: jest.fn(), freshRoughPosition: jest.fn(), ROUGH_POSITION_MAX_AGE_MS: 600_000 }));
+let mockReturnToApp: () => void;
+jest.mock('../hooks/useForegroundReturn', () => ({
+  useForegroundReturn: (back: () => void) => {
+    mockReturnToApp = back;
+  },
+}));
 
 const mockUseMapLayers = useMapLayers as jest.MockedFunction<typeof useMapLayers>;
 const mockSaveMapLayers = saveMapLayers as jest.MockedFunction<typeof saveMapLayers>;
 const mockDownload = useCatalogueDownload as jest.MockedFunction<typeof useCatalogueDownload>;
 const mockGrantedPosition = grantedPosition as jest.MockedFunction<typeof grantedPosition>;
+const mockFind = freshRoughPosition as jest.MockedFunction<typeof freshRoughPosition>;
 beforeEach(() => {
   mockUseMapLayers.mockReturnValue({ stored: ['mine'], resolved: true });
   mockSaveMapLayers.mockReset();
   mockDownload.mockReturnValue('done');
   mockGrantedPosition.mockReset().mockResolvedValue(null);
+  mockFind.mockReset();
 });
 
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
@@ -301,9 +323,9 @@ async function layerRows(t: RenderResult) {
   return rows();
 }
 
-/** The capsule's button, pressed — in whatever language the screen is in. */
+/** The capsule's filter, its last glyph, pressed — in whatever language the screen is in. */
 async function openLayers(t: RenderResult) {
-  const [button] = capsuleButtons(t);
+  const button = capsuleButtons(t).at(-1);
   if (button === undefined) throw new Error('MapScreen drew no button in its capsule');
   await fireEvent.press(button);
 }
@@ -1702,15 +1724,15 @@ it.each([
 
 // **The half `styles.test.ts` structurally cannot see** (`DivesScreen.test.tsx` makes the same
 // pairing for its own capsule): the sheet derives the header's trailing reserve from a glyph
-// COUNT, and how many glyphs are in the capsule is a prop rather than a style. The count went
-// from one to two to three across three milestones, and each time this is what would have caught
+// COUNT, and how many glyphs are in the capsule is a prop rather than a style. The count has gone up
+// and down across the milestones, and each time this is what would have caught
 // the reserve being left behind — putting the summary line back under the glass, silently.
 it('reserves exactly the header width the capsule it renders actually needs', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
   const t = await show();
   const styles = makeStyles('light') as unknown as Record<string, Record<string, number>>;
   const glyphs = new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel))).size;
-  expect(glyphs).toBe(1);
+  expect(glyphs).toBe(2);
   const capsuleWidth =
     (styles.actionCapsulePlain?.paddingHorizontal ?? 0) * 2 +
     glyphs * (styles.capsuleGlyph?.width ?? 0) +
@@ -2399,8 +2421,8 @@ it('names each mark beside it by its place alone', async () => {
 
 /** **The filter is the legend**: each switch draws the mark it puts on the map, not a symbol. */
 /**
- * **One button, and the sheet it opens** (#113, the owner's call): the capsule holds the filter
- * alone, and a press opens the sheet with a row per kind — its name, how many there are, and the
+ * **One button for the kinds, and the sheet it opens** (#113, the owner's call; *Show where I am* stands
+ * before it since #159): a press opens the sheet with a row per kind — its name, how many there are, and the
  * row outlined while its kind is on. A press on a row switches its kind and leaves the sheet open,
  * so the map behind it changes as the diver goes; *Close* puts it away.
  */
@@ -2409,7 +2431,7 @@ it('opens the sheet of what the map shows from its one button', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
   mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka', latitude: 43.5, longitude: 16.44 })]));
   const t = await show();
-  expect(new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel)))).toEqual(new Set(['Choose what the map shows']));
+  expect(new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel)))).toEqual(new Set(['Show where I am', 'Choose what the map shows']));
   expect(textIn(t)).not.toContain('On the map');
   await press(t, 'Choose what the map shows');
   // The sites count every site with a position, the one you have dived included (review of PR
@@ -2670,5 +2692,295 @@ describe('the first look', () => {
         setActiveLanguage('en');
       }
     });
+  });
+});
+
+// Issue #159 — where the diver is, and the way back there
+// ----------------------------------------------------------------------------
+
+describe('Show where I am', () => {
+  const LABEL = 'Show where I am';
+  const DAHAB = { latitude: 28.4955, longitude: 34.5178 };
+  const FOUND: PositionOutcome = { found: true, ...DAHAB };
+  const LIGHTHOUSE = { latitude: 28.4989, longitude: 34.5203 };
+  const around = () => aroundRegion(DAHAB, [HERE, LIGHTHOUSE]);
+
+  beforeEach(() => {
+    mockFind.mockResolvedValue(FOUND);
+    mockUseDives.mockReturnValue(divesState([pinned()]));
+    mockUseDiveSites.mockReturnValue(
+      catalogueState([BLUE_HOLE_SITE, site({ id: 'lighthouse', name: 'Lighthouse', ...LIGHTHOUSE }), site({ id: 'nowhere', name: 'Nowhere' })]),
+    );
+  });
+
+  const glyph = (t: RenderResult) => capsuleButtons(t).find((n) => n.props.accessibilityLabel === LABEL);
+  const on = (t: RenderResult) => (glyph(t)?.props.accessibilityState as { selected?: boolean } | undefined)?.selected === true;
+  const dot = (t: RenderResult) => allNodes(t).find((n) => n.props?.initialRegion !== undefined)?.props.showsUserLocation as boolean;
+  const locate = async (t: RenderResult) => {
+    await fireEvent.press(labelled(t, LABEL));
+    await act(async () => {});
+  };
+  const DENIED = 'Location is off for Ponor. Turn it on in the device’s Settings.';
+
+  it('stands before the filter while there is a map, and not without one', async () => {
+    const t = await show();
+    const labels = () => [...new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel)))];
+    expect(labels()).toEqual([LABEL, 'Choose what the map shows']);
+    await press(t, 'Hide your dives');
+    expect(hasMap(t)).toBe(false);
+    // Nothing to bring anywhere, so a press would do nothing; the filter is how a map comes back.
+    expect(labels()).toEqual(['Choose what the map shows']);
+  });
+
+  it('a press takes the map around the diver, as it opens there, and draws the dot', async () => {
+    const t = await show();
+    expect(dot(t)).toBe(false);
+    await locate(t);
+    expect(cameraOf(t)).toEqual(around());
+    expect(dot(t)).toBe(true);
+    expect(mockFind).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns the ring while the phone looks, and opening the map asks nothing', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    expect(mockFind).not.toHaveBeenCalled();
+    const rings = () => allNodes(t).filter((n) => n.props?.testID === 'busy-ring').length;
+    expect(rings()).toBe(0);
+    await locate(t);
+    expect(rings()).toBe(1);
+    await act(async () => answer(FOUND));
+    expect(rings()).toBe(0);
+  });
+
+  it('stands on while the map is on the diver, off once it is moved, and on again back there', async () => {
+    const t = await show();
+    expect(on(t)).toBe(false);
+    await locate(t);
+    expect(on(t)).toBe(true);
+    const there = around();
+    await pan(t, { ...there, latitude: there.latitude + there.latitudeDelta / 4 });
+    expect(on(t)).toBe(false);
+    expect(dot(t)).toBe(true);
+    await pan(t, there);
+    expect(on(t)).toBe(true);
+    // Closer in on the same spot is no move.
+    await pan(t, { ...there, latitudeDelta: there.latitudeDelta / 3, longitudeDelta: there.longitudeDelta / 3 });
+    expect(on(t)).toBe(true);
+  });
+
+  // A browser asked for less motion lands the map inside the call that sends it, before the fix it was
+  // sent to has been drawn (round 1 of the review of PR #208).
+  it('stands on when the map lands in the very call that sent it', async () => {
+    mockFlights.landAtOnce = true;
+    try {
+      const t = await show();
+      await locate(t);
+      expect(cameraOf(t)).toEqual(around());
+      expect(on(t)).toBe(true);
+    } finally {
+      mockFlights.landAtOnce = false;
+    }
+  });
+
+  it('goes off when a later fix finds the diver elsewhere and the map is left where it is', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['mine', 'community'], resolved: true });
+    const t = await show();
+    await locate(t);
+    expect(on(t)).toBe(true);
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await locate(t);
+    await tapMark(t, 'Lighthouse, dive site');
+    await act(async () => answer({ found: true, latitude: 27.3, longitude: 33.9 }));
+    expect(cameraOf(t)).toEqual(around());
+    expect(on(t)).toBe(false);
+  });
+
+  it('does not say the map is on the diver by where they were before a long time away', async () => {
+    const t = await show();
+    await locate(t);
+    mockLocationPermission.mockResolvedValue('granted');
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 601_000);
+    await act(async () => mockReturnToApp());
+    now.mockRestore();
+    expect(on(t)).toBe(false);
+    expect(dot(t)).toBe(true);
+    await locate(t);
+    expect(on(t)).toBe(true);
+  });
+
+  it('stands on when the map opened around the diver', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    mockUseMapLayers.mockReturnValue({ stored: ['community'], resolved: true });
+    mockGrantedPosition.mockResolvedValue(DAHAB);
+    mockLocationPermission.mockResolvedValue('granted');
+    const t = await show();
+    expect(cameraOf(t)).toEqual(around());
+    expect(on(t)).toBe(true);
+    expect(mockFind).not.toHaveBeenCalled();
+  });
+
+  it('goes off with the dot when access is turned off in Settings', async () => {
+    const t = await show();
+    await locate(t);
+    mockLocationPermission.mockResolvedValue('denied');
+    await act(async () => mockReturnToApp());
+    expect(dot(t)).toBe(false);
+    expect(on(t)).toBe(false);
+  });
+
+  it.each([
+    ['denied', DENIED],
+    ['servicesOff', 'Location Services are off for this device.'],
+    ['failed', 'Couldn’t find where you are. Try again.'],
+  ] as const)('refused as %s, says why and leaves the map where it was', async (reason, sentence) => {
+    mockFind.mockResolvedValue({ found: false, reason });
+    const t = await show();
+    const before = cameraOf(t);
+    await locate(t);
+    expect(textIn(t)).toContain(sentence);
+    expect(cameraOf(t)).toBe(before);
+    expect(dot(t)).toBe(false);
+    expect(on(t)).toBe(false);
+  });
+
+  it('says one refusal at a time, and none after a fix', async () => {
+    mockFind.mockResolvedValueOnce({ found: false, reason: 'denied' }).mockResolvedValueOnce({ found: false, reason: 'failed' });
+    const t = await show();
+    await locate(t);
+    await locate(t);
+    expect(textIn(t)).not.toContain(DENIED);
+    expect(textIn(t)).toContain('Couldn’t find where you are. Try again.');
+    await locate(t);
+    expect(textIn(t)).not.toContain('Couldn’t find where you are. Try again.');
+  });
+
+  it('forgets a refusal when the diver leaves the tab', async () => {
+    mockFind.mockResolvedValue({ found: false, reason: 'failed' });
+    const t = await show();
+    await locate(t);
+    await leaveTab();
+    expect(textIn(t)).not.toContain('Couldn’t find where you are. Try again.');
+  });
+
+  it('closes the open sheet when the map leaves for the diver, and not on a refusal', async () => {
+    mockFind.mockResolvedValueOnce({ found: false, reason: 'failed' });
+    const t = await show();
+    const open = () => allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole');
+    await tapMark(t, 'Blue Hole, 1 dive');
+    expect(open()).toBe(true);
+    await locate(t);
+    expect(open()).toBe(true);
+    await locate(t);
+    expect(open()).toBe(false);
+  });
+
+  // The first places to land are not the nearest ones: ten reefs off Bali would have shown a diver in
+  // Dahab half the world.
+  it('does not measure by the sites landed so far while the catalogue is still coming down', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['community'], resolved: true });
+    mockUseDives.mockReturnValue(divesState([]));
+    mockUseDiveSites.mockReturnValue(
+      catalogueState(Array.from({ length: 12 }, (_, i) => site({ name: `Bali ${String(i)}`, latitude: -8.5 + i / 50, longitude: 115.5 }))),
+    );
+    mockDownload.mockReturnValue('running');
+    const t = await show();
+    await locate(t);
+    expect(cameraOf(t)).toEqual(aroundRegion(DAHAB, []));
+  });
+
+  it('pressed while the map still glides from a flick, goes to the diver all the same', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
+    await act(async () => (map?.props.onRegionChangeStart as () => void)());
+    await locate(t);
+    await pan(t, { latitude: 42, longitude: 15, latitudeDelta: 1, longitudeDelta: 1 });
+    await act(async () => answer(FOUND));
+    expect(cameraOf(t)).toEqual(around());
+  });
+
+  it('a nudge of the map, or its own resizing, is not the diver going elsewhere', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    const before = cameraOf(t);
+    await pan(t, before);
+    await locate(t);
+    await pan(t, { ...before, latitude: before.latitude + before.latitudeDelta / 50 });
+    await act(async () => answer(FOUND));
+    expect(cameraOf(t)).toEqual(around());
+  });
+
+  it('a place opened while the phone looks keeps its sheet, and the map', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    const before = cameraOf(t);
+    await locate(t);
+    await tapMark(t, 'Blue Hole, 1 dive');
+    await act(async () => answer(FOUND));
+    expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole')).toBe(true);
+    expect(cameraOf(t)).toEqual(before);
+    expect(dot(t)).toBe(true);
+  });
+
+  it('a sheet left for its page while the phone looks is there on the way back', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    await tapMark(t, 'Blue Hole, 1 dive');
+    await locate(t);
+    await fireEvent.press(labelled(t, 'Open Blue Hole'));
+    expect(router.push).toHaveBeenCalledWith('/site/s1');
+    await act(async () => answer(FOUND));
+    expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole')).toBe(true);
+  });
+
+  it('a refusal that comes after the diver left the tab is not waiting when they return', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    await locate(t);
+    await leaveTab();
+    await act(async () => answer({ found: false, reason: 'failed' }));
+    await returnToTab();
+    expect(textIn(t)).not.toContain('Couldn’t find where you are. Try again.');
+  });
+
+  it('with no site on the device yet, goes to the diver all the same', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    mockUseMapLayers.mockReturnValue({ stored: ['community'], resolved: true });
+    mockUseDiveSites.mockReturnValue(catalogueState([]));
+    mockDownload.mockReturnValue('running');
+    const t = await show();
+    await locate(t);
+    expect(cameraOf(t)).toEqual(aroundRegion(DAHAB, []));
+    expect(on(t)).toBe(true);
+  });
+
+  it('the last kind switched off while the phone looks leaves nothing standing on', async () => {
+    let answer: (outcome: PositionOutcome) => void = () => {};
+    mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const t = await show();
+    await locate(t);
+    await press(t, 'Hide your dives');
+    expect(hasMap(t)).toBe(false);
+    await act(async () => answer(FOUND));
+    await press(t, 'Show your dives');
+    expect(regionContains(cameraOf(t), HERE)).toBe(true);
+    expect(dot(t)).toBe(true);
+    expect(on(t)).toBe(false);
+  });
+
+  it('is on a map opened from a place’s page too, and leaves Directions there', async () => {
+    const t = await render(<MapScreen focus={{ kind: 'site', id: 'lighthouse' }} />);
+    await act(async () => {});
+    await locate(t);
+    expect(cameraOf(t)).toEqual(around());
+    expect(textIn(t)).toContain('Directions');
   });
 });

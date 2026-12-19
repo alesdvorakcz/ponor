@@ -1,10 +1,12 @@
 import { createRef } from 'react';
 
 import { act, render, type RenderResult } from '@testing-library/react-native';
+import { Platform, PlatformColor } from 'react-native';
 
 import { type MapRegion } from '../domain/mapSites';
 import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
 import { CENTERS_GLYPH, DiveMap, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
+import { DOT_Z, MARK_Z, PIN_Z, webZ } from './mapMarks';
 import { mockPixels } from '../testing/mapPixels';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
@@ -424,6 +426,228 @@ it('leaves the order alone when a mark is selected', async () => {
   const at = async (selected: MapMarkRef | null) =>
     markers(await draw({ marks, selected })).map((m) => Number(m.props.zIndex));
   expect(await at({ kind: 'community', key: SITE.key })).toEqual(await at(null));
+});
+
+/**
+ * **The phone's dot lies over every mark** (#159; #158 found it under them, lost in a town full of
+ * centres). Apple draws it itself, at a layer height of 0, so what the app can do is keep its own marks
+ * below that. The simulator settled that iOS then draws it on top, and that a press on it still opens
+ * the mark beneath.
+ */
+it('keeps every mark under the phone’s dot, and the dropped pin over it', async () => {
+  const marks = [MARKS[0]!, SITE, CENTRE];
+  const t = await draw({ marks, pin: { latitude: 43.2, longitude: 16.2 }, showsUserLocation: true });
+  const heights = markers(t).map((m) => Number(m.props.zIndex));
+  expect(heights).toHaveLength(4);
+  expect(heights.slice(0, 3).every((z) => z < DOT_Z)).toBe(true);
+  expect(heights[3]).toBeGreaterThan(DOT_Z);
+});
+
+// The browser lays its marks beside MapLibre's own canvas, where a height below 0 is behind the map.
+it('in a browser keeps the same order, with the marks as high over the map as ever', () => {
+  const marks = [MARK_Z.community, MARK_Z.centers, MARK_Z.mine].map(webZ);
+  const order = [...marks, webZ(DOT_Z), webZ(PIN_Z)];
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(new Set(order).size).toBe(5);
+  // Exactly as high as ever beside MapLibre's own controls, whose credit line lies at 2.
+  expect(marks).toEqual([1, 2, 3]);
+});
+
+/**
+ * **What iOS does not say about a flight** (#159; review of PR #208). While the library flies the map it
+ * holds the map's reports back, and on iOS 27 that often takes the one from the flight's own end with it: the
+ * map says that it set off and not that it arrived. Sent where it already stands, it does not set off at all,
+ * and the report held back is the next one, the diver's own pan. Each was seen on the simulator, and what
+ * ends each was measured there: an order with no time to it holds nothing back, and a camera put where it
+ * is, a millionth higher, has the map say where it stands without moving its middle.
+ */
+describe('a flight on iOS', () => {
+  const THERE: MapRegion = { latitude: 28.5, longitude: 34.5, latitudeDelta: 0.5, longitudeDelta: 0.5 };
+  /** What the map reports for it: the same middle, and a height of its own shape. */
+  const LANDED: MapRegion = { ...THERE, latitudeDelta: 0.9 };
+  interface Order { region?: MapRegion; duration?: number; nudge?: number }
+  const orders = (t: RenderResult) => mapView(t).props.__orders as Order[];
+  /** Each order as it was given: a flight's time, 0 for being put there, or a nudge. */
+  const given = (t: RenderResult) => orders(t).map((order) => order.duration ?? 'nudge');
+  const starts = (t: RenderResult) => act(async () => (mapView(t).props.onRegionChangeStart as () => void)());
+  const rests = (t: RenderResult, region: MapRegion) =>
+    act(async () => (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(region, {}));
+  const pass = (milliseconds: number) => act(async () => jest.advanceTimersByTime(milliseconds));
+  const shown = async (handle: { current: DiveMapHandle | null }, over = {}) => {
+    const t = await draw({ ref: handle, ...over });
+    // As a map opens: it moves to its first region, and says so.
+    await starts(t);
+    await rests(t, REGION);
+    return t;
+  };
+  const send = (handle: { current: DiveMapHandle | null }, to: MapRegion) => act(async () => handle.current?.moveTo(to));
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('is asked where it landed, once it has had the time to', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const onRegionSettled = jest.fn();
+    const t = await shown(handle, { onRegionSettled });
+    await send(handle, THERE);
+    await starts(t);
+    await pass(500);
+    expect(given(t)).toEqual([400]);
+    // Read twice, and the same both times.
+    await pass(250);
+    expect(given(t)).toEqual([400, 'nudge']);
+    // A hair higher and nowhere else: the placing page stores the middle.
+    const { nudge } = orders(t)[1] as { nudge: number };
+    expect(nudge).toBeGreaterThan(0);
+    expect(nudge).toBeLessThan(0.00001);
+    // Its answer is a report like any other, and asks for nothing more.
+    await starts(t);
+    await rests(t, LANDED);
+    await pass(5000);
+    expect(given(t)).toEqual([400, 'nudge']);
+    expect(onRegionSettled).toHaveBeenLastCalledWith(LANDED);
+  });
+
+  it('is not asked when it has said so itself, or when the diver has taken hold of the map', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await shown(handle);
+    await send(handle, THERE);
+    await starts(t);
+    await rests(t, LANDED);
+    await pass(5000);
+    await send(handle, { ...THERE, latitude: 40 });
+    await starts(t);
+    await starts(t);
+    await pass(5000);
+    expect(given(t)).toEqual([400, 400]);
+  });
+
+  it('is asked after a mark is brought out of its sheet, too', async () => {
+    mockPixels.map = { point: ({ latitude }) => ({ x: 100, y: (44 - latitude) * 500 }), coordinate: ({ x, y }) => ({ latitude: 44 - y / 500, longitude: x / 10 }) };
+    try {
+      const handle = createRef<DiveMapHandle>();
+      const t = await shown(handle);
+      await act(async () => {
+        (mapView(t).props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 393, height: 600, x: 0, y: 0 } } });
+      });
+      await act(async () => handle.current?.reveal({ latitude: 42.9, longitude: 16.4 }, { height: 300, left: 0, right: 393 }));
+      await starts(t);
+      await pass(500);
+      await pass(250);
+      expect(given(t)).toEqual(['nudge']);
+    } finally {
+      mockPixels.map = null;
+    }
+  });
+
+  it('is not made to where the map already stands: it is put there', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await shown(handle);
+    await send(handle, THERE);
+    await starts(t);
+    await rests(t, LANDED);
+    // The phone never finds the diver in quite the same place twice.
+    await send(handle, { ...THERE, latitude: 28.5002 });
+    await send(handle, THERE);
+    await pass(5000);
+    expect(given(t)).toEqual([400, 0, 0]);
+  });
+
+  it('is not made to where the map opened', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await shown(handle);
+    await send(handle, REGION);
+    expect(given(t)).toEqual([0]);
+  });
+
+  it('is made once the diver has moved the map, or zoomed it, or is moving it', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await shown(handle);
+    const land = async () => {
+      await send(handle, THERE);
+      await starts(t);
+      await rests(t, LANDED);
+    };
+    await land();
+    await starts(t);
+    await rests(t, { ...LANDED, latitude: 28.7 });
+    await land();
+    await starts(t);
+    await rests(t, { ...LANDED, latitudeDelta: 0.1, longitudeDelta: 0.06 });
+    await land();
+    await starts(t);
+    await send(handle, THERE);
+    expect(given(t)).toEqual([400, 400, 400, 400]);
+  });
+
+  it('is made again when the last one was stopped short of there', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await shown(handle);
+    await send(handle, THERE);
+    await starts(t);
+    await rests(t, { ...LANDED, latitude: 30 });
+    await send(handle, THERE);
+    expect(given(t)).toEqual([400, 400]);
+  });
+
+  it('is made to somewhere else, and to the same place closer in', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await shown(handle);
+    await send(handle, THERE);
+    await starts(t);
+    await rests(t, LANDED);
+    await send(handle, { ...THERE, latitude: 28.6 });
+    await starts(t);
+    await rests(t, { ...LANDED, latitude: 28.6 });
+    await send(handle, { ...THERE, latitude: 28.6, latitudeDelta: 0.02, longitudeDelta: 0.02 });
+    expect(given(t)).toEqual([400, 400, 400]);
+  });
+
+  // The second line, for a map that stood there without the app knowing it.
+  it('that never sets off is given up for being put there, which lets the reports through, and asked', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await draw({ ref: handle });
+    await send(handle, THERE);
+    await pass(249);
+    expect(given(t)).toEqual([400]);
+    await pass(1);
+    expect(orders(t).slice(0, 2)).toEqual([{ region: THERE, duration: 400 }, { region: THERE, duration: 0 }]);
+    await pass(250);
+    expect(given(t)).toEqual([400, 0, 'nudge']);
+  });
+
+  it('is forgotten when the map is sent elsewhere first, or goes', async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await draw({ ref: handle });
+    await send(handle, THERE);
+    await send(handle, { ...THERE, latitude: 40 });
+    await pass(5000);
+    expect(orders(t).filter((order) => order.duration === 0).map((order) => order.region?.latitude)).toEqual([40]);
+    await send(handle, THERE);
+    await t.unmount();
+    expect(() => jest.advanceTimersByTime(5000)).not.toThrow();
+  });
+
+  it('is all there is to it on Android', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    const handle = createRef<DiveMapHandle>();
+    const t = await shown(handle);
+    await send(handle, REGION);
+    await starts(t);
+    await pass(5000);
+    expect(given(t)).toEqual([400]);
+    os.restore();
+  });
+});
+
+/**
+ * **The dot is the system's blue on every map** (#159). iOS tints it with whatever the map inherits, and
+ * on the Map tab that was the native tab bar's ink: one more monochrome mark among the marks.
+ */
+it('names the system’s blue for the dot, on iOS alone', async () => {
+  expect(mapView(await draw({ showsUserLocation: true })).props.tintColor).toEqual(PlatformColor('systemBlue'));
+  const os = jest.replaceProperty(Platform, 'OS', 'android');
+  expect(mapView(await draw({ showsUserLocation: true })).props.tintColor).toBeUndefined();
+  os.restore();
 });
 
 /**

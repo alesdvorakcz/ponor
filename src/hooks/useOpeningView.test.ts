@@ -22,34 +22,34 @@ beforeEach(() => {
 
 it('opens on the diver’s own places, and does not look for the diver', async () => {
   const { result } = await open({ ready: true, own: [SPLIT], sites: QUARRIES });
-  expect(result.current).toEqual(regionFor([SPLIT]));
+  expect(result.current).toEqual({ region: regionFor([SPLIT]), around: null });
   expect(mockPosition).not.toHaveBeenCalled();
 });
 
 it('opens around the diver when there are no dives and the position is known', async () => {
   mockPosition.mockResolvedValue(PRAGUE);
   const { result } = await open({ ready: true, own: [], sites: QUARRIES });
-  expect(result.current).toEqual(aroundRegion(PRAGUE, QUARRIES));
+  expect(result.current).toEqual({ region: aroundRegion(PRAGUE, QUARRIES), around: PRAGUE });
 });
 
 it('opens on Europe, Africa and the Red Sea when it is not', async () => {
   const { result } = await open({ ready: true, own: [], sites: QUARRIES });
-  expect(result.current).toEqual(EUROPE_AFRICA);
+  expect(result.current).toEqual({ region: EUROPE_AFRICA, around: null });
 });
 
 it('decides nothing until the logbook and the places have been read', async () => {
   const { result, rerender } = await open({ ready: false, own: [], sites: [] });
-  expect(result.current).toBeNull();
+  expect(result.current).toEqual({ region: null, around: null });
   expect(mockPosition).not.toHaveBeenCalled();
   await rerender({ ready: true, own: [SPLIT], sites: QUARRIES });
-  expect(result.current).toEqual(regionFor([SPLIT]));
+  expect(result.current).toEqual({ region: regionFor([SPLIT]), around: null });
 });
 
 it('decides once: neither new places nor dives that arrive later move it', async () => {
   const { result, rerender } = await open({ ready: true, own: [], sites: [] });
-  expect(result.current).toEqual(EUROPE_AFRICA);
+  expect(result.current).toEqual({ region: EUROPE_AFRICA, around: null });
   await rerender({ ready: true, own: [SPLIT], sites: QUARRIES });
-  expect(result.current).toEqual(EUROPE_AFRICA);
+  expect(result.current).toEqual({ region: EUROPE_AFRICA, around: null });
   expect(mockPosition).toHaveBeenCalledTimes(1);
 });
 
@@ -57,10 +57,10 @@ it('measures by the sites there are when the answer comes, not when it was asked
   let answer: (at: MapPoint | null) => void = () => {};
   mockPosition.mockReturnValue(new Promise((resolve) => (answer = resolve)));
   const { result, rerender } = await open({ ready: true, own: [], sites: [] });
-  expect(result.current).toBeNull();
+  expect(result.current).toEqual({ region: null, around: null });
   await rerender({ ready: true, own: [], sites: QUARRIES });
   await act(async () => answer(PRAGUE));
-  expect(result.current).toEqual(aroundRegion(PRAGUE, QUARRIES));
+  expect(result.current).toEqual({ region: aroundRegion(PRAGUE, QUARRIES), around: PRAGUE });
   expect(mockPosition).toHaveBeenCalledTimes(1);
 });
 
@@ -70,10 +70,10 @@ it('drops an answer that comes after the diver has left, or after their dives di
   const left = await open({ ready: true, own: [], sites: QUARRIES });
   await left.unmount();
   await act(async () => answer(PRAGUE));
-  expect(left.result.current).toBeNull();
+  expect(left.result.current.region).toBeNull();
 
   const { result, rerender } = await open({ ready: true, own: [], sites: QUARRIES });
   await rerender({ ready: true, own: [SPLIT], sites: QUARRIES });
   await act(async () => answer(PRAGUE));
-  expect(result.current).toEqual(regionFor([SPLIT]));
+  expect(result.current).toEqual({ region: regionFor([SPLIT]), around: null });
 });

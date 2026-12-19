@@ -3,7 +3,9 @@ import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-ro
 import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PickerMap } from '../components/PickerMap';
+import { ActionCapsule } from '../components/ActionCapsule';
+import { locateAction } from '../components/locateAction';
+import { PickerMap, type PickerMapHandle } from '../components/PickerMap';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
@@ -12,8 +14,9 @@ import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { todayCalendarDate } from '../domain/datetime';
 import { catalogueUnreadable } from '../domain/logbook';
-import { pointOf, type MapPoint } from '../domain/mapSites';
-import { needsPosition, pickerMapOpening } from '../domain/pickerMap';
+import { centredOn } from '../domain/mapOpening';
+import { pointOf, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { needsPosition, pickerMapOpening, zoomTowards } from '../domain/pickerMap';
 import {
   NEAR_ME_RADIUS_KM,
   NO_REGION_NAMES,
@@ -24,11 +27,13 @@ import {
 } from '../domain/placePicker';
 import { type PickerWording } from '../format/display';
 import { roughPositionRefusalSentence } from '../format/positionRefusal';
+import { standingRefusal, useLocate } from '../hooks/useLocate';
+import { useMapCamera } from '../hooks/useMapCamera';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
 import { backToDives } from '../navigation/leaveScreen';
 import { completePlacePick, depthParam, firstParam, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
-import { grantedPosition } from '../platform/location';
+import { freshRoughPosition, grantedPosition } from '../platform/location';
 import { locationPermission } from '../platform/locationPermission';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -255,9 +260,35 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
     void (async () => {
       const fix = needsPosition(input) ? await quietPosition() : null;
       if (!alive.current) return;
-      open(pickerMapOpening({ ...input, fix }), every);
+      open(pickerMapOpening({ ...input, fix }), every, fix);
     })();
   }, [readsAnswered, mapped, chosen, anchor, open]);
+
+  /**
+   * ***Show where I am*** (#159), the placing page's control on the map a place is picked from. To one
+   * place's view, which is where this page opens when it knows where the diver is (#161), and close enough
+   * to drop a pin. A rough fix, since nothing here is stored, and a fresh one, since the view is two
+   * kilometres across: the rest of the rules are `useLocate`'s.
+   */
+  const pickerMap = useRef<PickerMapHandle | null>(null);
+  const [camera, setCamera] = useState<MapRegion | null>(null);
+  const stands = useMapCamera();
+  const toCamera = useCallback(
+    (region: MapRegion) => {
+      stands.at(region);
+      setCamera(region);
+    },
+    [stands],
+  );
+  const { granted, fix, here, refusal, locating, locate, touched } = useLocate({
+    find: freshRoughPosition,
+    camera: stands.now,
+    // A nudge is not going elsewhere, and neither is a browser's window being resized.
+    moved: (from, to) => !centredOn(to, from),
+    go: (found) => pickerMap.current?.goTo(zoomTowards(found)),
+    opened: opening.state === 'open' ? opening.around : null,
+  });
+  const onDiver = granted && here !== null && camera !== null && centredOn(camera, here);
 
   // **The first way off wins** (the list's rule): a second *Use* would be nothing to the registry, but
   // a push or `‹ Back` landing while a pick's dismiss is under way would not be. Released on focus:
@@ -281,15 +312,25 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
       if (request === null) backToDives();
       else completePlacePick(token, { id: row.id, name: row.name ?? '' }, depth);
     });
-  const openPage = (row: PickerRow) => once(() => router.push(placePageHref(kind, row.id, token, depth)));
-  const createAt = (point: MapPoint) => once(() => router.push(newPlaceAtHref(kind, token, point, depth)));
+  // Each comes back to this map, with the card it left from still up: not to one a late fix has moved.
+  const openPage = (row: PickerRow) =>
+    once(() => {
+      touched();
+      router.push(placePageHref(kind, row.id, token, depth));
+    });
+  const createAt = (point: MapPoint) =>
+    once(() => {
+      touched();
+      router.push(newPlaceAtHref(kind, token, point, depth));
+    });
 
   // What stands over the map: a catalogue that could not be read leaves it empty, and without the
-  // reason a diver would drop a pin for a place that is there; and why the location was refused, when
-  // the rule asked and the map opened zoomed out instead.
+  // reason a diver would drop a pin for a place that is there; and why the location was refused, the
+  // newest word only: a press's over the opening's, when the rule asked and the map opened zoomed out.
   const notes: string[] = [];
   if (catalogue.error !== undefined) notes.push(catalogueUnreadable());
-  if (opening.state === 'open' && opening.refusal !== null) notes.push(roughPositionRefusalSentence(opening.refusal));
+  const refused = refusal ?? standingRefusal(opening.state === 'open' ? opening.refusal : null, { fix, granted });
+  if (refused !== null) notes.push(roughPositionRefusalSentence(refused));
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
@@ -301,6 +342,15 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
       >
         <Text style={styles.pickerBackLabel}>{t('back.any')}</Text>
       </Pressable>
+      {/* At the level of *‹ Back*, at the end of the page's column, letting a touch beside it through:
+          the placing page's capsule, and like there none before there is a map to bring anywhere. */}
+      {opening.state === 'open' && (
+        <View style={[styles.capsuleLayer, { top: screenTopInset(insets.top) }]} pointerEvents="box-none">
+          <View style={styles.capsuleColumn} pointerEvents="box-none">
+            <ActionCapsule scheme={scheme} actions={[locateAction({ on: onDiver, locating, onPress: locate })]} />
+          </View>
+        </View>
+      )}
       <Text style={styles.pickerHeading} accessibilityRole="header">
         {t('picker.mapRow')}
       </Text>
@@ -311,6 +361,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
       ))}
       {opening.state === 'open' ? (
         <PickerMap
+          ref={pickerMap}
           kind={kind}
           scheme={scheme}
           places={mapped}
@@ -321,6 +372,10 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
           onPage={openPage}
           onCreateAt={createAt}
           bottomInset={insets.bottom}
+          showsUserLocation={granted}
+          onCamera={toCamera}
+          onMoveStart={stands.moving}
+          onTouched={touched}
         />
       ) : (
         // The map's ground while the reads, a position or the phone's answer are out. **While the rule

@@ -1604,21 +1604,22 @@ describe('the app content column', () => {
 
   // **The Map tab's own cap, read the same way and against its own capsule** (M2n).
   //
-  // Written as a relation for the reason the Dives one is, and with one difference that is the
-  // whole point of it being a separate test: the two capsules hold different numbers of glyphs,
-  // so the sum below has to be this one's. A sheet that gave this header the Dives reserve would
-  // pass every "is it capped" check and put the map's summary line back under the glass; a sheet
-  // that gave the Dives header THIS reserve would leave a column of empty header on it. Neither
-  // can happen while both are derived, and this is what fails if either stops being.
+  // Written as a relation for the reason the Dives one is, and as a test of its own because each
+  // capsule counts its own glyphs. Both hold two today (#159); they have held different numbers
+  // before, and then a sheet that gave one header the other's reserve put a line under the glass or
+  // left a column of empty header. Neither can happen while both are derived, and this is what fails
+  // if either stops being.
   it('stops the map header text column short of its own capsule, glyph for glyph', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-      // **One glyph since #113** — the filter button, which opens the sheet of what the map shows;
+      // **Two glyphs since #159** — *Show where I am* and the filter button; the filter alone under #113,
       // three under M3e (a switch per kind), two under M3c, one under M2n's toggle. The count moves
       // here each time because a hand-typed reserve is the defect this pairing exists to catch.
-      const oneGlyphCapsule =
-        (sheet.actionCapsulePlain?.paddingHorizontal as number) * 2 + (sheet.capsuleGlyph?.width as number);
-      const leadingEdge = (sheet.capsuleFloat?.right as number) + oneGlyphCapsule;
+      const twoGlyphCapsule =
+        (sheet.actionCapsulePlain?.paddingHorizontal as number) * 2 +
+        (sheet.capsuleGlyph?.width as number) * 2 +
+        (sheet.capsuleDivider?.width as number);
+      const leadingEdge = (sheet.capsuleFloat?.right as number) + twoGlyphCapsule;
       expect(leadingEdge).toBeGreaterThan(0);
 
       const short = ['mapTitle', 'mapSummary'].filter((name) => {
@@ -1628,11 +1629,10 @@ describe('the app content column', () => {
       expect(short).toEqual([]);
       // One column, so one cap across both lines of the block.
       expect(sheet.mapSummary?.paddingRight).toBe(sheet.mapTitle?.paddingRight);
-      // ...and it is NARROWER than the Dives header's since #113 (one glyph against two). Asserted
-      // as a relation rather than a number, so the day either capsule changes only the one that
-      // changed has to move — and asserted at all, because a sheet quietly reusing the other
-      // screen's number is invisible to anything else in this file.
-      expect(sheet.mapTitle?.paddingRight).toBeLessThan(sheet.divesTitle?.paddingRight as number);
+      // ...and it is the Dives header's own since #159, two glyphs each (narrower from #113 until then).
+      // Asserted as a relation rather than a number, so the day either capsule changes only the one
+      // that changed has to move.
+      expect(sheet.mapTitle?.paddingRight).toBe(sheet.divesTitle?.paddingRight);
       // The LEADING edge is untouched, exactly as on the Dives header.
       expect(sheet.mapTitle?.paddingHorizontal).toBe(sheet.diveRow?.paddingHorizontal);
     }

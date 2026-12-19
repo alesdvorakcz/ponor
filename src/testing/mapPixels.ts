@@ -10,3 +10,6 @@ export interface MapPixels {
 
 /** The mocked map's pixels (`__mocks__/react-native-maps.js`): none, until a test sets `map`. */
 export const mockPixels = (maps as unknown as { __pixels: { map: MapPixels | null } }).__pixels;
+
+/** Whether a flight lands, and says so, inside the call that asked for it, as a browser asked for less motion does. */
+export const mockFlights = (maps as unknown as { __flights: { landAtOnce: boolean } }).__flights;

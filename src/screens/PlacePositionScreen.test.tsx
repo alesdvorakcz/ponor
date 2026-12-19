@@ -747,3 +747,15 @@ it('a fix landing after the page was left changes nothing', async () => {
     spy.mockRestore();
   }
 });
+
+// #159's review: a map reports where it stands only once it stops, so a press during the glide of a
+// flick took the glide's own end for the diver moving on, and did nothing.
+it('pressed while the map still glides, flies to the fix all the same', async () => {
+  const answer = phoneAnswer();
+  const t = await show();
+  await act(async () => (mapView(t)?.props.onRegionChangeStart as () => void)());
+  await press(t, 'Show where I am');
+  await settle(t, AWAY);
+  await answer({ found: true, ...FIX });
+  expect(mapView(t)?.props.__camera).toEqual(zoomTowards(FIX));
+});

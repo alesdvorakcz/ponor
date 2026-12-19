@@ -810,11 +810,11 @@ function build(scheme: ColorScheme) {
   const DIVES_HEADER_TRAILING_INSET =
     CONTENT_INSET + actionCapsuleWidth(DIVES_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
 
-  // **The same clearance for the Map tab's header**, for its own capsule: one glyph since #113, the
-  // button that opens the sheet of what the map shows — three layer switches from M3e until then.
+  // **The same clearance for the Map tab's header**, for its own capsule: *Show where I am* (#159) and
+  // the button that opens the sheet of what the map shows (#113) — three layer switches from M3e until then.
   // Derived from the count, never typed, for the reason `actionCapsuleWidth` exists; the day the
   // capsule gains a glyph, only this number moves.
-  const MAP_CAPSULE_GLYPHS = 1;
+  const MAP_CAPSULE_GLYPHS = 2;
   const MAP_HEADER_TRAILING_INSET =
     CONTENT_INSET + actionCapsuleWidth(MAP_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
 

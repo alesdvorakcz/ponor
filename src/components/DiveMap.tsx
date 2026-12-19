@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import MapView, { Marker } from 'react-native-maps';
-import { Platform, View } from 'react-native';
+import { Platform, PlatformColor, View } from 'react-native';
 
 import { riseFor, type Covered } from '../domain/mapFocus';
 import { markAtPress, type LabelSide, type MapSize } from '../domain/mapLabels';
@@ -8,6 +8,7 @@ import { settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites
 import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DroppedPinDrawing } from './DroppedPin';
+import { mapFlights } from './mapFlights';
 import {
   isChosen,
   MARK_Z,
@@ -180,7 +181,7 @@ async function clearedCamera(view: MapView, point: MapPoint, size: MapSize, cove
 const MARK_ANCHOR = { x: 0.5, y: 0.5 } as const;
 
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
+  { scheme, region, onRegionSettled, onMoveStart, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -234,14 +235,23 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   // answer about a mark pressed before the last one moves nothing.
   const standing = useRef(false);
   const reveals = useRef(0);
+  /** The app's own flights, whose end iOS may not report (`mapFlights`, #159). */
+  const [flights] = useState(() => mapFlights(region));
+  useEffect(() => flights.over, [flights]);
   useImperativeHandle(
     handle,
     () => {
       const moveTo = (to: MapRegion) => {
+        if (flights.standsAt(to)) {
+          map.current?.animateToRegion(to, 0);
+          return;
+        }
         // The names are placed against where the camera is going, at once — the map's own report
         // arrives only when the flight ends (issue #84).
         setCamera(to);
-        map.current?.animateToRegion(to, REFIT_MS);
+        if (map.current === null) return;
+        map.current.animateToRegion(to, REFIT_MS);
+        flights.flown(map.current, to);
       };
       return {
         moveTo,
@@ -255,6 +265,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
               if (to === null || asked !== reveals.current) return;
               setCamera((now) => ({ ...now, ...to.center }));
               view.animateCamera(to, { duration: REFIT_MS });
+              flights.flown(view, null);
             },
             // A map that cannot say where the mark is leaves it where it is.
             () => {},
@@ -262,7 +273,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         },
       };
     },
-    [size],
+    [size, flights],
   );
   // Which marks are drawn, and which side each name goes (`useMarkLayout`, mapMarks.tsx: #113's
   // thinning and #84's names, the same on the browser's map).
@@ -276,11 +287,16 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // Where the camera came to rest, handed back to the screen — `…Complete`, so it is one
       // update at the end of a gesture rather than one per frame of it (see the prop's docblock)
       // — and kept here too, because the names beside the marks are placed against it.
+      onRegionChangeStart={() => {
+        flights.setOff();
+        onMoveStart?.();
+      }}
       onRegionChangeComplete={(reported) => {
         // Android measures the width across 180° the wrong way round (`settledRegion`), so the
         // region is put right once, here, for the names, the marks drawn and the screen alike.
         const settled = settledRegion(reported);
         standing.current = true;
+        flights.rested(settled);
         setCamera(settled);
         onRegionSettled(settled);
       }}
@@ -312,6 +328,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // the caller only ever passes `true` when the standing permission has already been READ
       // as granted. There is no state in which this prop is set and a sheet could still appear.
       showsUserLocation={showsUserLocation}
+      tintColor={locationDotTint()}
       // The compass appears while the map is rotated and is the platform's own control, in the
       // platform's own material — the same category as the pull-to-refresh spinner §0.6 allows
       // and the destructive dialog §10 keeps: chrome the app does not draw.
@@ -375,6 +392,20 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
     </MapView>
   );
 });
+
+/**
+ * **The phone's dot is the system's blue on every map** (#159). iOS tints it with what the map inherits,
+ * and on the Map tab that is the native tab bar's ink (navigation/tabs.ts): the dot came out as one more
+ * monochrome mark among the marks, while the placing page, outside the tabs, had it blue. Named as the
+ * system's colour rather than written as one: the dot is the platform's drawing, as the compass is, and
+ * §0.1's rule is about the app's.
+ *
+ * The library types the prop `string` and hands it to the native side as a colour, which takes the
+ * system's by name; hence the cast. Android's dot takes no tint.
+ */
+function locationDotTint(): string | undefined {
+  return Platform.OS === 'ios' ? (PlatformColor('systemBlue') as unknown as string) : undefined;
+}
 
 /**
  * **One mark on Apple's or Google's map** (issue #84): `MarkDrawing` (mapMarks.tsx) drawn in a
