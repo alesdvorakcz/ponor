@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { Text, View } from 'react-native';
 
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
@@ -67,6 +67,11 @@ function markOf(kind: PlaceKind, place: PickerMapPlace, unnamed: () => string): 
   }
 }
 
+/** What the page may ask of the map. */
+export interface PickerMapHandle {
+  goTo: (region: MapRegion) => void;
+}
+
 /**
  * **The picker's map** (issue #30) — the map page's (`PlacePickerMapScreen`, #161), which the site and
  * centre pickers open from their list's *Choose on the map* row and a card's *Show on map ›*.
@@ -95,8 +100,13 @@ function markOf(kind: PlaceKind, place: PickerMapPlace, unnamed: () => string): 
  * map's page is the one on screen. The card stays up under a page pushed from it (*See its page*,
  * *Create a site here*), with this page mounted beneath, and a listener kept there would be asked
  * first and shut a card nobody can see while the page on screen did not move.
+ *
+ * **The page's *Show where I am* moves it through the handle** (#159): the page owns the capsule and the
+ * note over the map, and the map tells it where it stands (`onCamera`). An open card goes with the move,
+ * and a dropped pin with its card, since neither would be about what the map then shows.
  */
 export function PickerMap({
+  ref,
   kind,
   scheme,
   places,
@@ -107,7 +117,12 @@ export function PickerMap({
   onPage,
   onCreateAt,
   bottomInset,
+  showsUserLocation,
+  onCamera,
+  onMoveStart,
+  onTouched,
 }: {
+  ref?: Ref<PickerMapHandle>;
   kind: PlaceKind;
   scheme: ColorScheme;
   places: readonly PickerMapPlace[];
@@ -122,6 +137,13 @@ export function PickerMap({
   /** *Create a site here* on a dropped pin. */
   onCreateAt: (point: MapPoint) => void;
   bottomInset: number;
+  /** Whether the phone's dot is drawn: the page's word, from a read and never an ask. */
+  showsUserLocation: boolean;
+  /** Where the map stands: as it opens, as it comes to rest, and as it is sent somewhere. */
+  onCamera: (region: MapRegion) => void;
+  onMoveStart: () => void;
+  /** A mark or the water pressed: the diver has gone on to something on this map. */
+  onTouched: () => void;
 }) {
   const styles = makeStyles(scheme);
   const map = useRef<DiveMapHandle | null>(null);
@@ -133,7 +155,14 @@ export function PickerMap({
       ? { region, chosen: null }
       : { region: clearOfCard(region, first.point) ?? region, chosen: first.row.id };
   });
-  const [camera, setCamera] = useState<MapRegion>(start.region);
+  const [camera, setCameraHere] = useState<MapRegion>(start.region);
+  const setCamera = useCallback(
+    (region: MapRegion) => {
+      setCameraHere(region);
+      onCamera(region);
+    },
+    [onCamera],
+  );
   const [chosen, setChosen] = useState<string | null>(start.chosen);
   const [pin, setPin] = useState<MapPoint | null>(null);
   // A move this map asks for is where the camera is from then on: a real map reports it when the
@@ -154,6 +183,13 @@ export function PickerMap({
   }, []);
   useDismiss(useIsFocused() && (pin !== null || chosenPlace !== null), closeCard);
 
+  useImperativeHandle(ref, () => ({
+    goTo: (region) => {
+      closeCard();
+      moveTo(region);
+    },
+  }));
+
   /** Brings `point` clear of the card when the card would stand over it. */
   const bringClear = (point: MapPoint) => {
     const to = clearOfCard(camera, point);
@@ -161,12 +197,14 @@ export function PickerMap({
   };
 
   const choose = (mark: MapMark) => {
+    onTouched();
     setChosen(mark.key);
     setPin(null);
     bringClear(mark.point);
   };
 
   const pressWater = (point: MapPoint) => {
+    onTouched();
     if (!preciseEnough(camera)) {
       moveTo(zoomTowards(point));
       return;
@@ -183,10 +221,11 @@ export function PickerMap({
         scheme={scheme}
         region={start.region}
         onRegionSettled={setCamera}
+        onMoveStart={onMoveStart}
         marks={marks}
         selected={chosenPlace === null ? null : { kind: kindOf(kind, chosenPlace), key: chosenPlace.row.id }}
         onSelect={choose}
-        showsUserLocation={false}
+        showsUserLocation={showsUserLocation}
         onPressMap={pressWater}
         pin={pin}
       />

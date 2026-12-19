@@ -1,12 +1,15 @@
+import { createRef, type Ref } from 'react';
+
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { useIsFocused } from 'expo-router';
 import { BackHandler, Platform } from 'react-native';
 
+import { type MapRegion } from '../domain/mapSites';
 import { zoomTowards } from '../domain/pickerMap';
 import { type PickerMapPlace, type PickerRow } from '../domain/placePicker';
 import { formatCoordinates } from '../format/display';
 import { makeStyles } from '../theme/styles';
-import { PickerMap } from './PickerMap';
+import { PickerMap, type PickerMapHandle } from './PickerMap';
 
 jest.mock('expo-router', () => ({
   // The map's page on screen; a test that pushes a page over it says when it is not.
@@ -42,10 +45,29 @@ const textIn = (t: RenderResult) =>
 function picker(
   region = CLOSE,
   onCreateAt = jest.fn(),
-  { initialChosen, onPage = jest.fn(), places = [VIS] }: { initialChosen?: string | null; onPage?: (row: PickerRow) => void; places?: PickerMapPlace[] } = {},
+  {
+    initialChosen,
+    onPage = jest.fn(),
+    places = [VIS],
+    showsUserLocation = false,
+    onCamera = () => {},
+    onMoveStart = () => {},
+    onTouched = () => {},
+    ref,
+  }: {
+    initialChosen?: string | null;
+    onPage?: (row: PickerRow) => void;
+    places?: PickerMapPlace[];
+    showsUserLocation?: boolean;
+    onCamera?: (region: MapRegion) => void;
+    onMoveStart?: () => void;
+    onTouched?: () => void;
+    ref?: Ref<PickerMapHandle>;
+  } = {},
 ) {
   return (
     <PickerMap
+      ref={ref}
       kind="site"
       scheme="light"
       places={places}
@@ -56,6 +78,10 @@ function picker(
       onPage={onPage}
       onCreateAt={onCreateAt}
       bottomInset={34}
+      showsUserLocation={showsUserLocation}
+      onCamera={onCamera}
+      onMoveStart={onMoveStart}
+      onTouched={onTouched}
     />
   );
 }
@@ -249,5 +275,68 @@ describe('Back and Esc', () => {
       os.restore();
       delete (globalThis as { document?: unknown }).document;
     }
+  });
+});
+
+/** **What the page's *Show where I am* needs of the map** (#159): to send it somewhere, to know where it
+ * stands, and to draw the phone's dot when the page may. */
+describe('moved by the page', () => {
+  const DIVER = { latitude: 43.2, longitude: 16.4 };
+  const choose = async (t: RenderResult) => {
+    const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
+    await act(async () => {
+      (vis.props.onPress as () => void)();
+    });
+  };
+
+  it('goes there, and puts a mark’s card away', async () => {
+    const ref = createRef<PickerMapHandle>();
+    const t = await render(picker(BOTH, jest.fn(), { ref }));
+    await choose(t);
+    expect(textIn(t)).toContain('Use this site');
+    await act(async () => ref.current?.goTo(zoomTowards(DIVER)));
+    expect(mapView(t).props.__camera).toEqual(zoomTowards(DIVER));
+    expect(textIn(t)).not.toContain('Use this site');
+  });
+
+  it('puts a dropped pin away too: its card would offer a place off the screen', async () => {
+    const ref = createRef<PickerMapHandle>();
+    const t = await render(picker(CLOSE, jest.fn(), { ref }));
+    await tapWater(t, WATER);
+    expect(pins(t)).toHaveLength(1);
+    await act(async () => ref.current?.goTo(zoomTowards(DIVER)));
+    expect(pins(t)).toHaveLength(0);
+    expect(textIn(t)).not.toContain('Create a site here');
+  });
+
+  it('says where it stands as it opens, where it is going, and where a finger left it', async () => {
+    const onCamera = jest.fn();
+    const ref = createRef<PickerMapHandle>();
+    const t = await render(picker(CLOSE, jest.fn(), { ref, onCamera }));
+    expect(onCamera).toHaveBeenLastCalledWith(CLOSE);
+    await act(async () => ref.current?.goTo(zoomTowards(DIVER)));
+    expect(onCamera).toHaveBeenLastCalledWith(zoomTowards(DIVER));
+    await act(async () => {
+      (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(BOTH, {});
+    });
+    expect(onCamera).toHaveBeenLastCalledWith(BOTH);
+  });
+
+  it('says when it starts to move, and when a mark or the water is pressed on it', async () => {
+    const onMoveStart = jest.fn();
+    const onTouched = jest.fn();
+    const t = await render(picker(BOTH, jest.fn(), { onMoveStart, onTouched }));
+    await act(async () => (mapView(t).props.onRegionChangeStart as () => void)());
+    expect(onMoveStart).toHaveBeenCalledTimes(1);
+    expect(onTouched).not.toHaveBeenCalled();
+    await choose(t);
+    expect(onTouched).toHaveBeenCalledTimes(1);
+    await tapWater(t, WATER);
+    expect(onTouched).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([true, false])('draws the phone’s dot when the page says so: %s', async (showsUserLocation) => {
+    const t = await render(picker(CLOSE, jest.fn(), { showsUserLocation }));
+    expect(mapView(t).props.showsUserLocation).toBe(showsUserLocation);
   });
 });

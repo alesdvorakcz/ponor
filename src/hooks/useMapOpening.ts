@@ -5,11 +5,12 @@ import { refusedRegion, zoomTowards } from '../domain/pickerMap';
 import { roughPosition, type PositionOutcome, type PositionRefusal } from '../platform/location';
 
 /** A map that is off, waiting on the phone's answer, or open — and, open, whether it was
- * refused. */
+ * refused, and the diver's position when it opened on them (#159): the map then stands on them from the
+ * start, as after a press on *Show where I am*. */
 export type MapOpening =
   | { state: 'closed' }
   | { state: 'asking' }
-  | { state: 'open'; region: MapRegion; refusal: PositionRefusal | null };
+  | { state: 'open'; region: MapRegion; refusal: PositionRefusal | null; around: MapPoint | null };
 
 /**
  * **Opening a map that may have to ask where the diver is** (issue #30) — the picker's map and
@@ -19,14 +20,15 @@ export type MapOpening =
  * once. `'ask'` — nothing to frame — asks `roughPosition`, as the picker's row that asks does (the owner's call,
  * 2026-11-29): a fix opens on that point, a single place's view; a refusal opens on `every()`
  * place the phone holds, zoomed out (`refusedRegion`), and carries the reason for the screen to
- * say. The fix centres the map and is kept nowhere.
+ * say. The fix centres the map and is stored nowhere. A caller whose own region is already the diver's
+ * position says so (`around`).
  *
  * **An answer that lands after the diver moved on changes nothing** (#30's review focus): `close`
  * and unmounting both drop the ask in flight, and an open map is never replaced by a late one.
  */
 export function useMapOpening(initial?: { rule: MapRegion | 'ask'; every: () => readonly MapPoint[] }): {
   opening: MapOpening;
-  open: (rule: MapRegion | 'ask', every: () => readonly MapPoint[]) => void;
+  open: (rule: MapRegion | 'ask', every: () => readonly MapPoint[], around?: MapPoint | null) => void;
   close: () => void;
 } {
   // A screen that opens straight onto a map (the placing screen) hands its rule in: a region opens
@@ -36,7 +38,7 @@ export function useMapOpening(initial?: { rule: MapRegion | 'ask'; every: () => 
       ? { state: 'closed' }
       : initial.rule === 'ask'
         ? { state: 'asking' }
-        : { state: 'open', region: initial.rule, refusal: null },
+        : { state: 'open', region: initial.rule, refusal: null, around: null },
   );
   const alive = useRef(true);
   // Which ask is the live one; null when none is. Each ask gets the next number.
@@ -54,11 +56,12 @@ export function useMapOpening(initial?: { rule: MapRegion | 'ask'; every: () => 
     }
     if (!alive.current || pending.current !== ask) return;
     pending.current = null;
-    setOpening(
-      outcome.found
-        ? { state: 'open', region: zoomTowards({ latitude: outcome.latitude, longitude: outcome.longitude }), refusal: null }
-        : { state: 'open', region: refusedRegion(every()), refusal: outcome.reason },
-    );
+    if (!outcome.found) {
+      setOpening({ state: 'open', region: refusedRegion(every()), refusal: outcome.reason, around: null });
+      return;
+    }
+    const around = { latitude: outcome.latitude, longitude: outcome.longitude };
+    setOpening({ state: 'open', region: zoomTowards(around), refusal: null, around });
   }, []);
 
   const startingRule = useRef(initial);
@@ -77,10 +80,10 @@ export function useMapOpening(initial?: { rule: MapRegion | 'ask'; every: () => 
   }, [answer]);
 
   const open = useCallback(
-    (rule: MapRegion | 'ask', every: () => readonly MapPoint[]) => {
+    (rule: MapRegion | 'ask', every: () => readonly MapPoint[], around: MapPoint | null = null) => {
       if (rule !== 'ask') {
         pending.current = null;
-        setOpening({ state: 'open', region: rule, refusal: null });
+        setOpening({ state: 'open', region: rule, refusal: null, around });
         return;
       }
       if (pending.current !== null) return;

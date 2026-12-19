@@ -75,7 +75,8 @@ const config: ExpoConfig = {
     // one way a phone's position is stored, because a dive's place is its site and the dive's own
     // GPS pin is gone), the picker's *Near me* (a list of places near you; nothing stored), and
     // since #30 the picker's *Map* and the create page's *Choose on map* when they have nothing to
-    // frame (the map opens near you; nothing stored). The string is what iOS shows in the
+    // frame (the map opens near you; nothing stored), and *Show where I am* on every map (#162, #159:
+    // the map goes to you and the places around you). The string is what iOS shows in the
     // permission sheet, and it is the app's own sentence rather than the library's default: a
     // diver deciding whether to grant this is entitled to know it is for a tap they make, not a
     // background trail — so it says *find* places near you, which covers the list and the map
