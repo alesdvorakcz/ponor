@@ -216,6 +216,7 @@ const EXEMPTIONS: Record<string, readonly Exemption[]> = {
   'src/screens/AddProfileGas.tsx': ['scrim'],
   'src/components/AppRail.tsx': ['scrim'],
   'src/components/picker/PlaceCardOverlay.tsx': ['scrim'],
+  'src/components/PagePicker.tsx': ['scrim'],
   'src/components/FormField.tsx': ['focus'],
   'src/screens/DiveFormGasFields.tsx': ['focus'],
   'src/components/DateTimeField.tsx': ['held'],

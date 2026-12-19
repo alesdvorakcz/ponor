@@ -1074,8 +1074,8 @@ function build(scheme: ColorScheme) {
   // edge, the same rule dive rows follow" — which they now do at the same width as well as by
   // the same rule.
 
-  // What a field puts UNDER its label/value row — the option chips, an open date picker, the
-  // notes box, and §2.3's autocomplete list, which §0.6 positions there — owns the clearance
+  // What a field puts UNDER its label/value row — the option chips, the notes box, and §2.3's
+  // autocomplete list, which §0.6 positions there — owns the clearance
   // between itself and the NEXT row's hairline. The row above it deliberately has no vertical
   // padding of its own: it is `minHeight: 48` with its input stretched to match, so the row IS
   // the tap target (§0.5), and padding there would leave the input short of the floor while
@@ -5399,17 +5399,6 @@ function build(scheme: ColorScheme) {
       ...nameMeta,
       textAlign: 'right',
     },
-    // The native picker itself, once the trigger opens it — in the slot §0.6 fixes for
-    // anything a field puts under its own row. `alignSelf: 'flex-start'` keeps the OS control
-    // at its own intrinsic width instead of stretching it across the form.
-    //
-    // No `marginTop` any more: `formField`'s own `gap` is what separates this from the row
-    // above it now, and the two stacked read as roughly double what either asked for.
-    // `marginBottom` is `FIELD_EXTRA_CLEARANCE` — see that constant.
-    formFieldPickerControl: {
-      alignSelf: 'flex-start',
-      marginBottom: FIELD_EXTRA_CLEARANCE,
-    },
     // Colour handed to the picker's own iOS API (`textColor`, `accentColor`) — read as
     // `.color` at the call site, the same way FormField.tsx already reads
     // `formFieldLabel.color` for `placeholderTextColor`. A native control is OS chrome, like
@@ -5899,6 +5888,47 @@ function build(scheme: ColorScheme) {
     keyboardBarStepShut: { opacity: 0.35 },
     keyboardBarDone: { height: 48, paddingHorizontal: CONTENT_INSET, justifyContent: 'center' },
     keyboardBarDoneLabel: { fontFamily: fonts['sans-semibold'], fontSize: 16, color: theme.fg },
+    // Everything on a form page but what stands at its foot: the bar, the keys and a picker
+    // (`FormPage`, #155).
+    formPageBody: { flex: 1 },
+    // A date's or a time's picker in the keyboard's place on a phone (#155), under the same bar and on
+    // the same ground.
+    pagePickerPanel: { alignItems: 'center', backgroundColor: theme.bg },
+    // The same on a tablet: a window over the page, floating from the field's row (`PickerWindow`). The
+    // sheets' ground and radius, as every card that a phone's sheet becomes; no scrim, since the row it
+    // changes stays in sight; a shadow, which is what parts it from the form it floats over.
+    pagePickerLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+    pagePickerWindow: {
+      ...floatingShadow,
+      shadowOffset: { width: 0, height: 8 },
+      shadowRadius: 24,
+      position: 'absolute',
+      alignItems: 'center',
+      borderRadius: 22,
+      paddingBottom: 8,
+      backgroundColor: theme.sheet,
+    },
+    // Before the window has a place, and a wheel put away that has not come to rest (`WHEEL_RESTS_MS`).
+    pagePickerUnseen: { opacity: 0 },
+    // The same on a phone: the panel just where it stood, only out of the page's flow, since a wheel that
+    // is laid out again stops.
+    pagePickerResting: { position: 'absolute', right: 0, bottom: 0, left: 0, opacity: 0 },
+    // The bar on the window: its hairline is under it, between it and the picker, and the window's own
+    // ground shows through.
+    pagePickerWindowBar: {
+      alignSelf: 'stretch',
+      marginBottom: 4,
+      borderTopWidth: 0,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.border,
+      backgroundColor: 'transparent',
+    },
+    // The system's own sizes for its wheel and its calendar (iOS 27), which the window is as wide as, 8
+    // on each side. The control says its size only once it has been drawn, and until then it is 0 high:
+    // the bar over it stood on the screen's bottom edge for a tenth of a second, behind the leaving
+    // keyboard, before it jumped up. A minimum, so that a control iOS draws taller is not cut off.
+    pagePickerWheel: { width: 330, minHeight: 216, marginHorizontal: 8 },
+    pagePickerCalendar: { width: 330, minHeight: 324, marginHorizontal: 8 },
     // M1d task 6: shown when createDive's own write rejects — §1's "never block a save"
     // cuts both ways, and this is the other one: a diver who thinks a dive logged and
     // later finds it missing is worse off than one told immediately. Sits between

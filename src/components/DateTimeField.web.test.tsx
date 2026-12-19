@@ -29,7 +29,7 @@ function clearOf(t: RenderResult, label: string) {
 it('shows the words in place of the date input, and a × that hands back the empty string', async () => {
   const onClear = jest.fn();
   const t = await render(
-    <DateTimeField label="Expires" value={null} onChange={noop} onClear={onClear} mode="date" scheme="dark" stated="Doesn’t expire" />,
+    <DateTimeField name="field" label="Expires" value={null} onChange={noop} onClear={onClear} mode="date" scheme="dark" stated="Doesn’t expire" />,
   );
 
   expect(inputOf(t)).toBeUndefined();
@@ -41,7 +41,7 @@ it('shows the words in place of the date input, and a × that hands back the emp
 });
 
 it('keeps the date input when there are no words to say', async () => {
-  const t = await render(<DateTimeField label="Expires" value={null} onChange={noop} onClear={noop} mode="date" scheme="dark" />);
+  const t = await render(<DateTimeField name="field" label="Expires" value={null} onChange={noop} onClear={noop} mode="date" scheme="dark" />);
 
   expect(inputOf(t)?.props.type).toBe('date');
   expect(textIn(t)).not.toContain('Doesn’t expire');
@@ -49,7 +49,7 @@ it('keeps the date input when there are no words to say', async () => {
 
 it('keeps the date input, holding its date, when the field holds one', async () => {
   const t = await render(
-    <DateTimeField label="Expires" value="2027-07-14" onChange={noop} onClear={noop} mode="date" scheme="dark" stated="Doesn’t expire" />,
+    <DateTimeField name="field" label="Expires" value="2027-07-14" onChange={noop} onClear={noop} mode="date" scheme="dark" stated="Doesn’t expire" />,
   );
 
   expect(inputOf(t)?.props.value).toBe('2027-07-14');

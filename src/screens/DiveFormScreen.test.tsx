@@ -10,7 +10,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
-import { Alert, StyleSheet, TextInput } from 'react-native';
+import { Alert, Platform, StyleSheet, TextInput } from 'react-native';
 import { router, useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -8034,9 +8034,43 @@ describe('Gas & cylinders (#44)', () => {
     mockKeyboardShown.mockReturnValue(true);
     const t = await render(<DiveFormScreen mode="create" />);
     const fields = drawnFields(t);
-    expect(fields).toEqual(expect.arrayContaining(['Max depth', 'Start pressure', 'End pressure', 'Water temp', 'Notes']));
+    expect(fields).toEqual(expect.arrayContaining(['Date', 'Max depth', 'Time in', 'Start pressure', 'End pressure', 'Water temp', 'Notes']));
     expect(await walkedFields(t, 'Next field', 0)).toEqual(fields);
     expect(await walkedFields(t, 'Previous field', fields.length - 1)).toEqual([...fields].reverse());
+  });
+
+  // Found in review (PR #207): the iPad's keyboard is kept to what a pad types, which has no minus.
+  it('lets a temperature be below zero on an iPad, and a depth not', async () => {
+    const pad = jest.spyOn(Platform as unknown as { isPad: boolean }, 'isPad', 'get').mockReturnValue(true);
+    stubLogbookFor(dive({ id: 'target', date: '2026-08-16', airTempC: -3, waterTempC: -1 }));
+    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await typeInto(t, 'Air temp', '-3,5');
+    await typeInto(t, 'Water temp', '-1,8');
+    await typeInto(t, 'Max depth', '-18');
+    expect(findTextInput(t, 'Air temp')?.props.value).toBe('-3,5');
+    expect(findTextInput(t, 'Water temp')?.props.value).toBe('-1,8');
+    expect(findTextInput(t, 'Max depth')?.props.value).toBe('18');
+    pad.mockRestore();
+  });
+
+  // #155: an empty time fills as it opens and is empty again when the arrows lead on, so nothing has
+  // changed and there is nothing to ask about.
+  it('leaves the form as it was after the arrows have passed through an empty time', async () => {
+    mockKeyboardShown.mockReturnValue(true);
+    stubLogbookFor(dive({ id: 'target', date: '2026-08-16', timeIn: null }));
+    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await focusField(t, 'Duration');
+    const arrow = () => {
+      const [found] = t.container.queryAll((n) => n.props.accessibilityLabel === 'Next field' && n.props.accessibilityRole === 'button');
+      if (!found) throw new Error('no arrow');
+      return found;
+    };
+    await fireEvent.press(arrow());
+    expect(shownIn(t, 'Time in')).toMatch(/^\d\d:\d\d$/);
+    expect((usePreventRemove as jest.Mock).mock.lastCall?.[0]).toBe(true);
+    await fireEvent.press(arrow());
+    expect(shownIn(t, 'Time in')).toBe('Not set');
+    expect((usePreventRemove as jest.Mock).mock.lastCall?.[0]).toBe(false);
   });
 
   it('keeps Nitrox chosen while its O₂ is still empty', async () => {
