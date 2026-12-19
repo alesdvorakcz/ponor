@@ -1,5 +1,5 @@
 import { distanceKm } from './geo';
-import { aroundRegion, EUROPE_AFRICA, openingView, WORLD } from './mapOpening';
+import { aroundRegion, centredOn, EUROPE_AFRICA, openingView, WORLD } from './mapOpening';
 import { regionContains, type MapPoint, type MapRegion } from './mapSites';
 
 const PRAGUE: MapPoint = { latitude: 50.087, longitude: 14.42 };
@@ -78,5 +78,32 @@ describe('around the diver', () => {
     expect(region.latitudeDelta).toBeLessThanOrEqual(180);
     expect(region.longitudeDelta).toBeLessThanOrEqual(360);
     expect(Math.abs(region.latitude) + region.latitudeDelta / 2).toBeLessThanOrEqual(90);
+  });
+});
+
+/** **Whether a map stands on the diver** (#159): what keeps *Show where I am* standing on. */
+describe('a map centred on a point', () => {
+  const region = (over: Partial<MapRegion> = {}): MapRegion => ({ latitude: 28, longitude: 34, latitudeDelta: 1, longitudeDelta: 1, ...over });
+
+  it('is, at its centre and within a twentieth of what it shows', () => {
+    expect(centredOn(region(), { latitude: 28, longitude: 34 })).toBe(true);
+    expect(centredOn(region(), { latitude: 28.049, longitude: 34 })).toBe(true);
+    expect(centredOn(region(), { latitude: 28, longitude: 33.951 })).toBe(true);
+  });
+
+  it('is not, further off either way', () => {
+    expect(centredOn(region(), { latitude: 28.051, longitude: 34 })).toBe(false);
+    expect(centredOn(region(), { latitude: 28, longitude: 33.949 })).toBe(false);
+  });
+
+  it('measures by what the map shows: the same step leaves a closer map', () => {
+    const close = region({ latitudeDelta: 0.1, longitudeDelta: 0.1 });
+    expect(centredOn(close, { latitude: 28.02, longitude: 34 })).toBe(false);
+    expect(centredOn(close, { latitude: 28, longitude: 34.02 })).toBe(false);
+  });
+
+  it('takes the short way round across the 180° line', () => {
+    expect(centredOn(region({ longitude: -179.99 }), { latitude: 28, longitude: 179.99 })).toBe(true);
+    expect(centredOn(region({ longitude: -179.9 }), { latitude: 28, longitude: 179.9 })).toBe(false);
   });
 });

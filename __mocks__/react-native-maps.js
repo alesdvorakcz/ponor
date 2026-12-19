@@ -49,6 +49,9 @@ const { View } = require('react-native');
 // the answers. This stand-in has none, so it says so; a test about that move sets `__pixels.map` to a
 // projection of its own, `{ point(coordinate, camera), coordinate(point, camera) }`, and clears it after.
 const pixels = { map: null };
+// **A flight with no time to it** (#159): a browser asked for less motion lands inside the very call that
+// sent the map off, and reports it there. Off unless a test turns it on.
+const flights = { landAtOnce: false };
 const ask = (answer) => (pixels.map === null ? Promise.reject(new Error('This map has no pixels.')) : Promise.resolve(answer(pixels.map)));
 
 const MapView = React.forwardRef(function MapView(props, ref) {
@@ -57,6 +60,12 @@ const MapView = React.forwardRef(function MapView(props, ref) {
   // render would quietly make a broken screen look fixed.
   const opened = React.useRef(props.initialRegion);
   const [camera, setCamera] = React.useState(null);
+  const orders = React.useRef([]);
+  // The report as of the last render drawn, which is what a real map has in hand during the call.
+  const landedRef = React.useRef(props.onRegionChangeComplete);
+  React.useLayoutEffect(() => {
+    landedRef.current = props.onRegionChangeComplete;
+  });
   // The duration is dropped rather than forwarded to `setCamera`: nothing here animates, and a
   // React setter reads a second argument as nothing at all — so passing it on would be a line
   // that looks like it does something.
@@ -64,8 +73,15 @@ const MapView = React.forwardRef(function MapView(props, ref) {
   React.useImperativeHandle(
     ref,
     () => ({
-      animateToRegion: (region) => setCamera(region),
+      animateToRegion: (region, duration) => {
+        // Every order the app gave, with its time, for a test about what is asked of the map (`__orders`).
+        orders.current.push({ region, duration });
+        setCamera(region);
+        if (flights.landAtOnce) landedRef.current?.(region, {});
+      },
       animateCamera: ({ center, altitude }) => setCamera({ ...now, ...center, altitude }),
+      // Put somewhere with no flight. `nudge` is how far it changed the height it was at, nothing else.
+      setCamera: ({ center, altitude }) => orders.current.push({ center, nudge: altitude / 1000 - 1 }),
       getCamera: () => Promise.resolve({ center: { latitude: now.latitude, longitude: now.longitude }, altitude: 1000, heading: 0, pitch: 0 }),
       pointForCoordinate: (coordinate) => ask((map) => map.point(coordinate, now)),
       coordinateForPoint: (point) => ask((map) => map.coordinate(point, now)),
@@ -80,6 +96,7 @@ const MapView = React.forwardRef(function MapView(props, ref) {
     ...props,
     onRegionChangeComplete: settled,
     __camera: now,
+    __orders: orders.current,
   });
 });
 
@@ -96,4 +113,5 @@ module.exports = {
   PROVIDER_DEFAULT: undefined,
   PROVIDER_GOOGLE: 'google',
   __pixels: pixels,
+  __flights: flights,
 };
