@@ -4,12 +4,15 @@
  */
 
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { Keyboard, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { Keyboard, Platform, StyleSheet, Text } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
-import { DateTimeField } from './DateTimeField';
+import { DateTimeField, type DateTimeFieldProps } from './DateTimeField';
+import { FormPage } from './FormPage';
 
 /**
  * Run in UTC+14 rather than in the machine's own zone, for the same reason
@@ -56,7 +59,10 @@ function clearOf(t: RenderResult, label: string) {
  * renders under (`RNDateTimePicker`) rather than a testID, so this can only pass while a
  * REAL picker is in the tree — a hand-rolled replacement would not answer to it. */
 function pickerOf(t: RenderResult) {
-  return t.root ? t.root.queryAll((n) => n.type === 'RNDateTimePicker')[0] : undefined;
+  // One that has been put away may still be drawn, unseen, until its wheel has stopped (`FormPage.test.tsx`).
+  type Drawn = RenderResult['container'];
+  const unseen = (n: Drawn | null): boolean => n !== null && (n.props.pointerEvents === 'none' || unseen(n.parent));
+  return t.root ? t.root.queryAll((n) => n.type === 'RNDateTimePicker').find((n) => !unseen(n)) : undefined;
 }
 
 async function openPicker(t: RenderResult, label: string) {
@@ -87,6 +93,18 @@ async function choose(picker: ReturnType<typeof pickerOf>, moment: Date) {
 
 const noop = () => {};
 
+/** The field on a form page, which is what draws its picker (#155). */
+function Field({ name = 'field', ...props }: Omit<DateTimeFieldProps, 'name'> & { name?: string }) {
+  const styles = makeStyles(props.scheme);
+  return (
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 402, height: 874 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <FormPage scheme={props.scheme} scrollStyle={styles.formScroll} contentStyle={styles.formScrollContent}>
+        <DateTimeField name={name} {...props} />
+      </FormPage>
+    </SafeAreaProvider>
+  );
+}
+
 it('is really running in UTC+14, so the day-boundary assertions below mean what they say', () => {
   expect(-new Date(2026, 7, 31, 12).getTimezoneOffset()).toBe(14 * 60);
   // The trap itself, as a fact about the platform: the instant a date picker returns for
@@ -95,7 +113,7 @@ it('is really running in UTC+14, so the day-boundary assertions below mean what 
 });
 
 it('reads a stored date the way a diver writes one, not the way it is stored', async () => {
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   // format/display.ts's formatDiveDate is the single owner of this text (§10).
   expect(textIn(t)).toContain('31 Aug 2026');
   expect(textIn(t).join(' ')).not.toContain('2026-08-31');
@@ -103,7 +121,7 @@ it('reads a stored date the way a diver writes one, not the way it is stored', a
 });
 
 it('reads a stored time as the 24-hour clock this app stores, canonicalised', async () => {
-  const t = await render(<DateTimeField label="Time in" value="7:30" onChange={noop} mode="time" scheme="light" />);
+  const t = await render(<Field label="Time in" value="7:30" onChange={noop} mode="time" scheme="light" />);
   // datetime.ts is lenient about spelling, so a value that reached the row as '7:30' still
   // reads as the canonical 07:30 rather than sorting-hostile text.
   expect(textIn(t)).toContain('07:30');
@@ -111,7 +129,7 @@ it('reads a stored time as the 24-hour clock this app stores, canonicalised', as
 
 it('says a field is not recorded rather than showing an invented value', async () => {
   const t = await render(
-    <DateTimeField label="Time in" value={null} onChange={noop} mode="time" scheme="light" placeholder="Not set" onClear={noop} />,
+    <Field label="Time in" value={null} onChange={noop} mode="time" scheme="light" placeholder="Not set" onClear={noop} />,
   );
   expect(textIn(t)).toContain('Not set');
   const styles = makeStyles('light');
@@ -123,7 +141,7 @@ it('says a field is not recorded rather than showing an invented value', async (
 
 it('keeps a recorded value in mono figures', async () => {
   const styles = makeStyles('light');
-  const set = await render(<DateTimeField label="Issued" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const set = await render(<Field label="Issued" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   expect(textNodesOf(set).find((n) => String(n.children[0] ?? '') === '31 Aug 2026')?.props?.style).toBe(
     styles.formFieldPickerText,
   );
@@ -139,7 +157,7 @@ describe('a value in words (#144)', () => {
   it('stands where the empty word would, in ink and in words, and is what a screen reader hears', async () => {
     const styles = makeStyles('light');
     const t = await render(
-      <DateTimeField label="Expires" value={null} onChange={noop} onClear={noop} mode="date" scheme="light" placeholder="Not set" stated="Doesn’t expire" />,
+      <Field label="Expires" value={null} onChange={noop} onClear={noop} mode="date" scheme="light" placeholder="Not set" stated="Doesn’t expire" />,
     );
 
     expect(textIn(t)).not.toContain('Not set');
@@ -150,7 +168,7 @@ describe('a value in words (#144)', () => {
   it('can be cleared, and clearing hands back the empty string', async () => {
     const onClear = jest.fn();
     const t = await render(
-      <DateTimeField label="Expires" value={null} onChange={noop} onClear={onClear} mode="date" scheme="light" stated="Doesn’t expire" />,
+      <Field label="Expires" value={null} onChange={noop} onClear={onClear} mode="date" scheme="light" stated="Doesn’t expire" />,
     );
 
     fireEvent.press(clearOf(t, 'Expires') as never);
@@ -160,7 +178,7 @@ describe('a value in words (#144)', () => {
 
   it('gives way to a date the field holds', async () => {
     const t = await render(
-      <DateTimeField label="Expires" value="2027-07-14" onChange={noop} onClear={noop} mode="date" scheme="light" stated="Doesn’t expire" />,
+      <Field label="Expires" value="2027-07-14" onChange={noop} onClear={noop} mode="date" scheme="light" stated="Doesn’t expire" />,
     );
 
     expect(textIn(t)).toContain('14 Jul 2027');
@@ -169,7 +187,7 @@ describe('a value in words (#144)', () => {
 });
 
 it('opens a real platform picker on the field, and closes it again', async () => {
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   expect(pickerOf(t)).toBeUndefined();
   const trigger = triggerOf(t, 'Date');
   if (!trigger) throw new Error('no Date field found');
@@ -180,7 +198,7 @@ it('opens a real platform picker on the field, and closes it again', async () =>
 });
 
 it('opens the picker on the day already stored, in local time', async () => {
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   const picker = await openPicker(t, 'Date');
   const seeded = new Date(picker.props.date);
   expect(seeded.getFullYear()).toBe(2026);
@@ -204,7 +222,7 @@ it("opens a time picker on the dive's own day, which is the only day that time i
   // Sundays; from the dive's own date it can only reach a dive whose own day lacked the
   // hour it records. `datetime.dst.test.ts` covers the hour, in a zone whose clocks move.
   const t = await render(
-    <DateTimeField label="Time in" value="02:30" onChange={noop} mode="time" scheme="light" day="2026-08-16" />,
+    <Field label="Time in" value="02:30" onChange={noop} mode="time" scheme="light" day="2026-08-16" />,
   );
   const picker = await openPicker(t, 'Time in');
   const seeded = new Date(picker.props.date);
@@ -221,7 +239,7 @@ it("opens a time picker on the dive's own day, which is the only day that time i
 it('falls back to today when it is given no day, rather than inventing one', async () => {
   // The default still has to be usable: a caller with no date to offer gets a picker that
   // opens at the stored time on the current day, exactly as before.
-  const t = await render(<DateTimeField label="Time in" value="07:05" onChange={noop} mode="time" scheme="light" />);
+  const t = await render(<Field label="Time in" value="07:05" onChange={noop} mode="time" scheme="light" />);
   const picker = await openPicker(t, 'Time in');
   const seeded = new Date(picker.props.date);
   const today = new Date();
@@ -232,7 +250,7 @@ it('falls back to today when it is given no day, rather than inventing one', asy
 
 it('stores the day the diver picked, not the UTC day that instant falls in', async () => {
   const onChange = jest.fn();
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={onChange} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={onChange} mode="date" scheme="light" />);
   const picker = await openPicker(t, 'Date');
   // What an iOS date picker returns for "1 September": local midnight on that day, which in
   // this zone is still 31 August in UTC.
@@ -242,7 +260,7 @@ it('stores the day the diver picked, not the UTC day that instant falls in', asy
 
 it('stores the wall-clock time the diver picked, in canonical HH:MM', async () => {
   const onChange = jest.fn();
-  const t = await render(<DateTimeField label="Time in" value={null} onChange={onChange} mode="time" scheme="light" placeholder="Not set" />);
+  const t = await render(<Field label="Time in" value={null} onChange={onChange} mode="time" scheme="light" placeholder="Not set" />);
   const picker = await openPicker(t, 'Time in');
   expect(picker.props.mode).toBe('time');
   await choose(picker, new Date(2026, 7, 31, 7, 5));
@@ -254,13 +272,13 @@ it('sets no minimum or maximum date, so a planned dive and a backfilled one both
   // future; divers also backfill paper logbooks decades old. A clamp to today would make
   // planning a dive impossible, which is why this is asserted rather than left to whoever
   // reads the component next.
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   const picker = await openPicker(t, 'Date');
   expect(picker.props.maximumDate).toBeUndefined();
   expect(picker.props.minimumDate).toBeUndefined();
 
   // And the value itself: a date years ahead is shown and seeded like any other.
-  const planned = await render(<DateTimeField label="Date" value="2031-04-05" onChange={noop} mode="date" scheme="light" />);
+  const planned = await render(<Field label="Date" value="2031-04-05" onChange={noop} mode="date" scheme="light" />);
   expect(textIn(planned)).toContain('5 Apr 2031');
   expect(new Date((await openPicker(planned, 'Date')).props.date).getFullYear()).toBe(2031);
 });
@@ -268,7 +286,7 @@ it('sets no minimum or maximum date, so a planned dive and a backfilled one both
 it('takes every colour it gives the OS control from the theme, in both schemes', async () => {
   for (const scheme of ['light', 'dark'] as const) {
     const styles = makeStyles(scheme);
-    const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme={scheme} />);
+    const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme={scheme} />);
     const picker = await openPicker(t, 'Date');
     // §0.1: colour encodes depth and nothing else, so the OS control must not bring iOS's
     // own accent blue into a form. Compared against the token values rather than literals,
@@ -296,7 +314,7 @@ it('takes every colour it gives the OS control from the theme, in both schemes',
 // its arrows'.
 it('gives the clear control a 48 dp box and no invisible target beyond it', async () => {
   const t = await render(
-    <DateTimeField label="Time in" value="07:30" onChange={noop} mode="time" scheme="light" onClear={noop} />,
+    <Field label="Time in" value="07:30" onChange={noop} mode="time" scheme="light" onClear={noop} />,
   );
   const clear = clearOf(t, 'Time in');
   if (!clear) throw new Error('no clear control on a set optional field');
@@ -318,7 +336,7 @@ it('gives the clear control a 48 dp box and no invisible target beyond it', asyn
 it('clears an optional field back to unrecorded, with the empty string and never a value', async () => {
   const onClear = jest.fn();
   const t = await render(
-    <DateTimeField label="Time in" value="07:30" onChange={noop} mode="time" scheme="light" placeholder="Not set" onClear={onClear} />,
+    <Field label="Time in" value="07:30" onChange={noop} mode="time" scheme="light" placeholder="Not set" onClear={onClear} />,
   );
   const clear = clearOf(t, 'Time in');
   if (!clear) throw new Error('no clear control on a set optional field');
@@ -332,18 +350,105 @@ it('offers nothing to clear on a required field, or on one already unrecorded', 
   // `date` is the form's one required field (§2.2), so it is rendered without `onClear` and
   // must show no `×` — an affordance that empties a field the form cannot save without is
   // worse than none.
-  const required = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const required = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   expect(clearOf(required, 'Date')).toBeUndefined();
 
   const empty = await render(
-    <DateTimeField label="Time in" value="" onChange={noop} mode="time" scheme="light" placeholder="Not set" onClear={noop} />,
+    <Field label="Time in" value="" onChange={noop} mode="time" scheme="light" placeholder="Not set" onClear={noop} />,
   );
   expect(clearOf(empty, 'Time in')).toBeUndefined();
 });
 
+/**
+ * #155, from the owner's question on the board: an untouched wheel sends no value, and neither does a
+ * tap on the day a calendar already has picked, so a field that held nothing could not be given what
+ * its picker opened on.
+ */
+describe('opening a field that holds nothing (#155)', () => {
+  beforeEach(() => jest.useFakeTimers({ now: new Date(2026, 11, 18, 8, 31), doNotFake: ['setImmediate', 'setTimeout', 'queueMicrotask', 'nextTick'] }));
+  afterEach(() => jest.useRealTimers());
+  const opened = async (props: Partial<DateTimeFieldProps>) => {
+    const onChange = jest.fn();
+    const t = await render(<Field label="Field" value={null} onChange={onChange} onClear={noop} mode="time" scheme="light" {...props} />);
+    await openPicker(t, 'Field');
+    return onChange;
+  };
+
+  it('sets it to what the picker shows', async () => {
+    expect(await opened({ mode: 'time' })).toHaveBeenCalledWith('08:31');
+    // Local, like every date here: in this zone the same moment is still the 17th in UTC.
+    expect(await opened({ mode: 'date', value: '' })).toHaveBeenCalledWith('2026-12-18');
+  });
+
+  it('leaves what the field holds: a value, words, and what this app cannot read', async () => {
+    expect(await opened({ mode: 'time', value: '14:00' })).not.toHaveBeenCalled();
+    expect(await opened({ mode: 'date', stated: 'Doesn’t expire' })).not.toHaveBeenCalled();
+    expect(await opened({ mode: 'date', value: '31.8.2026' })).not.toHaveBeenCalled();
+  });
+
+  // Android's dialog has an OK of its own, and Cancel beside it has to mean it.
+  it('sets nothing on Android, where the field draws the dialog itself', async () => {
+    const os = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      const onChange = jest.fn();
+      const t = await render(<Field label="Field" value={null} onChange={onChange} mode="time" scheme="light" />);
+      const trigger = triggerOf(t, 'Field');
+      if (!trigger) throw new Error('no field');
+      await fireEvent.press(trigger);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(pickerOf(t)?.props.displayIOS).toBe('default');
+    } finally {
+      Platform.OS = os;
+    }
+  });
+
+  it('gives Not set back with the ×, and puts the picker away with it', async () => {
+    function Time() {
+      const [value, setValue] = useState<string | null>(null);
+      return <Field label="Field" value={value} onChange={setValue} onClear={setValue} mode="time" scheme="light" placeholder="Not set" />;
+    }
+    const t = await render(<Time />);
+    const picker = await openPicker(t, 'Field');
+    expect(textIn(t)).toContain('08:31');
+    await choose(picker, new Date(2026, 11, 18, 9, 5));
+    expect(textIn(t)).toContain('09:05');
+    expect(new Date(pickerOf(t)?.props.date as number).getHours()).toBe(9);
+    await fireEvent.press(clearOf(t, 'Field')!);
+    expect(textIn(t)).toContain('Not set');
+    expect(pickerOf(t)).toBeUndefined();
+  });
+});
+
+// §0.6: the whole row is the field, and the label is a third of it.
+it('opens from its label, and closes from it again', async () => {
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const label = t.getByText('Date');
+  await fireEvent.press(label);
+  expect(pickerOf(t)).toBeDefined();
+  await fireEvent.press(label);
+  expect(pickerOf(t)).toBeUndefined();
+});
+
+it('takes its picker with it when it leaves the page', async () => {
+  const styles = makeStyles('light');
+  const page = (drawn: boolean) => (
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 402, height: 874 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <FormPage scheme="light" scrollStyle={styles.formScroll} contentStyle={styles.formScrollContent}>
+        <Text>the group</Text>
+        {drawn && <DateTimeField name="timeIn" label="Time in" value="14:00" onChange={noop} mode="time" scheme="light" />}
+      </FormPage>
+    </SafeAreaProvider>
+  );
+  const t = await render(page(true));
+  await openPicker(t, 'Time in');
+  await t.rerender(page(false));
+  expect(pickerOf(t)).toBeUndefined();
+});
+
 it('leaves the recorded value alone when the picker is dismissed without a choice', async () => {
   const onChange = jest.fn();
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={onChange} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={onChange} mode="date" scheme="light" />);
   const picker = await openPicker(t, 'Date');
   // A change event carrying no timestamp: the library's own JS layer drops this one before
   // it reaches this component, and pinning that is what makes the next case meaningful
@@ -364,7 +469,7 @@ it('leaves the recorded value alone when the picker is dismissed without a choic
 });
 
 it('announces what it holds, not only what it is for', async () => {
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   expect(triggerOf(t, 'Date')?.props?.accessibilityLabel).toBe('Date: 31 Aug 2026');
   expect(triggerOf(t, 'Date')?.props?.accessibilityState?.expanded).toBe(false);
   await openPicker(t, 'Date');
@@ -373,7 +478,7 @@ it('announces what it holds, not only what it is for', async () => {
 
 it('draws nothing outside its own makeStyles treatment, open or closed', async () => {
   for (const scheme of ['light', 'dark'] as const) {
-    const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme={scheme} />);
+    const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme={scheme} />);
     expect(unexpectedGraphics(t, scheme)).toHaveLength(0);
     await openPicker(t, 'Date');
     expect(unexpectedGraphics(t, scheme)).toHaveLength(0);
@@ -387,7 +492,7 @@ it('shows a value it cannot read as it stands, rather than claiming the field is
   // the schema's message underneath is complaining about.
   const onClear = jest.fn();
   const t = await render(
-    <DateTimeField label="Date" value="31.8.2026" onChange={noop} mode="date" scheme="light" placeholder="Not set" onClear={onClear} />,
+    <Field label="Date" value="31.8.2026" onChange={noop} mode="date" scheme="light" placeholder="Not set" onClear={onClear} />,
   );
   expect(textIn(t)).toContain('31.8.2026');
   expect(textIn(t)).not.toContain('Not set');
@@ -408,7 +513,7 @@ it('shows a value it cannot read as it stands, rather than claiming the field is
  * the reason this rule is written per mode rather than once.
  */
 it('closes the calendar when a date is picked, so the next tap cannot re-date the dive', async () => {
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   const picker = await openPicker(t, 'Date');
   await choose(picker, new Date(2026, 8, 1, 0, 0));
   expect(pickerOf(t)).toBeUndefined();
@@ -418,10 +523,10 @@ it('closes the calendar when a date is picked, so the next tap cannot re-date th
  * The other half of the same rule, and the reason it could not simply be "close on change".
  * `onValueChange` fires on every wheel movement of the iOS spinner, so closing on the first
  * one would pull the control out from under a thumb still turning it. A time is chosen by
- * coming to rest, not by a tap, so this picker stays up and the row's own trigger closes it.
+ * coming to rest, not by a tap, so this picker stays up until the diver is done with it.
  */
 it('leaves the time spinner open while it is being turned', async () => {
-  const t = await render(<DateTimeField label="Time in" value={null} onChange={noop} mode="time" scheme="light" placeholder="Not set" />);
+  const t = await render(<Field label="Time in" value={null} onChange={noop} mode="time" scheme="light" placeholder="Not set" />);
   const picker = await openPicker(t, 'Time in');
   await choose(picker, new Date(2026, 7, 31, 7, 5));
   expect(pickerOf(t)).toBeDefined();
@@ -441,7 +546,7 @@ it('leaves the time spinner open while it is being turned', async () => {
 it('puts the keyboard away when the picker opens, rather than opening under one', async () => {
   const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
   try {
-    const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+    const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
     const trigger = triggerOf(t, 'Date');
     if (!trigger) throw new Error('no Date field found');
 
@@ -456,7 +561,7 @@ it('puts the keyboard away when the picker opens, rather than opening under one'
 /** Closing it again is not a request to type: the keyboard was already gone when it opened,
  * and dismissing on the way out would be a second call with nothing to dismiss. */
 it('says nothing about the keyboard when the picker is closed again', async () => {
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   const trigger = triggerOf(t, 'Date');
   if (!trigger) throw new Error('no Date field found');
   await fireEvent.press(trigger);
@@ -471,11 +576,10 @@ it('says nothing about the keyboard when the picker is closed again', async () =
 });
 
 // An open picker is this field's focus, so it wears the same focus the text fields do — since
-// the 2026-11-14 design pass a card around the row, with the picker itself below it on the
-// screen's own ground, the way a text field's suggestion list sits below its card.
-it('draws its row as the focused card while the picker is open, and the picker outside it', async () => {
+// the 2026-11-14 design pass a card around the row. The picker is the page's (#155).
+it('draws its row as the focused card while the picker is open', async () => {
   const styles = makeStyles('light');
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   const cards = () =>
     t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.formFieldCardFocused)) : [];
   expect(cards()).toHaveLength(0);
@@ -484,7 +588,9 @@ it('draws its row as the focused card while the picker is open, and the picker o
   const [card] = cards();
   expect(card).toBeDefined();
   expect(card?.queryAll((n) => n.type === 'RNDateTimePicker')).toHaveLength(0);
-  expect([t.root?.props.style].flat(5)).toContain(styles.formFieldFocused);
+  const fields = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.formField)) : [];
+  expect([fields[0]?.props.style].flat(5)).toContain(styles.formFieldFocused);
+  expect(fields[0]?.queryAll((n) => n.type === 'RNDateTimePicker')).toHaveLength(0);
 });
 
 // #5: everything answers the finger. A finger down on the value fills the whole row's card —
@@ -492,7 +598,7 @@ it('draws its row as the focused card while the picker is open, and the picker o
 it('fills its whole row while the value is held', async () => {
   const styles = makeStyles('light');
   const theme = themeFor('light');
-  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const t = await render(<Field label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   const cardFill = () => {
     const [card] = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.formFieldCard)) : [];
     return StyleSheet.flatten(card?.props.style as never)?.backgroundColor;

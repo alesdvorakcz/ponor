@@ -10,7 +10,7 @@ import { FieldLabel } from '../components/FieldLabel';
 import { FormField } from '../components/FormField';
 import { useKeepInView } from '../components/FormReveal';
 import { OptionChips } from '../components/OptionChips';
-import { returnKeyOn } from '../components/returnKey';
+import { keysOn, returnKeyOn, typedOn } from '../components/inputKeys';
 import { GAS_KINDS, cylinderName, gasKind, namedCylinder, type GasKind, type NamedCylinderKey } from '../domain/cylinders';
 import {
   optionNote,
@@ -445,7 +445,7 @@ function PressureSlot({
             }}
             style={[styles.pressureSlot, focused && styles.pressureSlotFocused]}
             value={toInputString(field.value)}
-            onChangeText={field.onChange}
+            onChangeText={(text) => field.onChange(typedOn('decimal-pad', text))}
             onFocus={() => {
               setFocused(true);
               atEnd.onFocus();
@@ -458,7 +458,8 @@ function PressureSlot({
               onHold(false);
               field.onBlur();
             }}
-            keyboardType="decimal-pad"
+            keyboardType={keysOn('decimal-pad')}
+            autoCorrect={false}
             // A drag that begins here is the page's, as in `FormField`.
             rejectResponderTermination={false}
             accessibilityLabel={label}

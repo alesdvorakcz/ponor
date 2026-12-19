@@ -3,15 +3,14 @@ import { Text } from 'react-native';
 
 import { FocusChainProvider, nextInOrder, useFocusChainStep, useWalk, type FocusChainStep, type Walk } from './FocusChain';
 
-// The order is the form's own declared field order, which names every field — pickers and chip
-// rows included. Only the text fields that are on screen register, so the walk is over what a
-// keyboard can actually land in.
+// The order is the form's own declared field order, which names every field, chip rows included.
+// Only the fields the diver can stand in register, and only while on screen, so the walk is over
+// those.
 const ORDER = ['date', 'siteName', 'centerName', 'maxDepthM', 'timeIn', 'buddy', 'notes'];
 
-it('steps to the next text field on screen, past fields no keyboard can land in', () => {
+it('steps to the next field on screen, past the rows that are not one', () => {
   const mounted = new Set(['siteName', 'centerName', 'maxDepthM', 'buddy']);
   expect(nextInOrder(ORDER, mounted, 'siteName')).toBe('centerName');
-  // `timeIn` is a picker and never registers, so it is stepped over.
   expect(nextInOrder(ORDER, mounted, 'maxDepthM')).toBe('buddy');
 });
 
@@ -166,6 +165,75 @@ describe('the walk the bar over the keys takes', () => {
     await act(() => steps.get('siteName')?.onFocus());
     walk().goOn();
     expect(enter).toHaveBeenCalledTimes(1);
+  });
+
+  // #155: a date or a time is not react-hook-form's to focus, on a page that focuses the rest by it.
+  it('opens a field by the field’s own way where it has one, whatever the page’s', async () => {
+    const focus = jest.fn();
+    const open = jest.fn();
+    const steps = new Map<string, FocusChainStep | undefined>();
+    function Picker() {
+      steps.set('timeIn', useFocusChainStep('timeIn', false, open));
+      return null;
+    }
+    await render(
+      <FocusChainProvider order={ORDER} focus={focus}>
+        <Field name="maxDepthM" steps={steps} />
+        <Picker />
+        <Field name="buddy" steps={steps} />
+        <Bar />
+      </FocusChainProvider>,
+    );
+    await act(() => steps.get('maxDepthM')?.onFocus());
+    walk().goOn();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(focus).not.toHaveBeenCalled();
+    await act(() => steps.get('timeIn')?.onFocus());
+    walk().goOn();
+    expect(focus).toHaveBeenLastCalledWith('buddy');
+  });
+
+  // #155: what a picker was given on the way in goes again on the way out.
+  it('tells a field the walk has led on from it, and only the walk', async () => {
+    const passed = jest.fn();
+    const steps = new Map<string, FocusChainStep | undefined>();
+    function Picker() {
+      steps.set('timeIn', useFocusChainStep('timeIn', false, () => {}, passed));
+      return null;
+    }
+    await render(
+      <FocusChainProvider order={ORDER} focus={() => {}}>
+        <Field name="maxDepthM" steps={steps} />
+        <Picker />
+        <Field name="buddy" steps={steps} />
+        <Bar />
+      </FocusChainProvider>,
+    );
+    await act(() => steps.get('timeIn')?.onFocus());
+    await act(() => steps.get('buddy')?.onFocus());
+    expect(passed).not.toHaveBeenCalled();
+    await act(() => steps.get('timeIn')?.onFocus());
+    walk().goBack();
+    expect(passed).toHaveBeenCalledTimes(1);
+  });
+
+  // Android's dialog is not a place to stand in: the walk steps over it.
+  it('steps over a field that gives no name', async () => {
+    const steps = new Map<string, FocusChainStep | undefined>();
+    function Dialog() {
+      steps.set('timeIn', useFocusChainStep(null, false, () => {}));
+      return null;
+    }
+    await render(
+      <FocusChainProvider order={ORDER}>
+        <Field name="maxDepthM" steps={steps} />
+        <Dialog />
+        <Bar />
+      </FocusChainProvider>,
+    );
+    await act(() => steps.get('maxDepthM')?.onFocus());
+    expect(steps.get('timeIn')).toBeUndefined();
+    expect(walk()).toMatchObject({ canGoOn: false, alone: true });
   });
 
   it('has nowhere to go outside a chain', async () => {
