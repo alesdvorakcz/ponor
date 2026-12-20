@@ -91,6 +91,8 @@ jest.mock('../hooks/useNewAccountsClosed', () => ({ useNewAccountsClosed: jest.f
 // a database read, mocked per module as everywhere. What that page does is its own suite's
 // (AccountDataScreen.test.tsx); here it is the page a signed-in diver lands on.
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
+// #147: who the diver is to others, a live read *Account & data* makes; none known here.
+jest.mock('../db/useProfileNames', () => ({ useProfileNames: jest.fn(() => ({ username: null, name: null, namePending: false })) }));
 // The way out. Nothing else on this screen navigates.
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },

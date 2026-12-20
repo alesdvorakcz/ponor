@@ -8,7 +8,7 @@ import { createDive, softDeleteDive } from './dives';
 import { readExportSource } from './exportSource';
 import { createGearItem, softDeleteGearItem } from './gearItems';
 import { saveOwnChanges } from './placeVersions';
-import { setDivesBefore } from './settings';
+import { keepServerNames, setDivesBefore } from './settings';
 import { settings } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -127,6 +127,12 @@ describe('readExportSource', () => {
     const source = await readExportSource(db, null);
 
     expect(source.gearItems.map((row) => row.id)).toEqual([old.id, torch.id]);
+  });
+
+  it('carries the username and the name the phone holds, null when it holds none (#147)', async () => {
+    expect(await readExportSource(db, null)).toMatchObject({ username: null, name: null });
+    await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
+    expect(await readExportSource(db, null)).toMatchObject({ username: 'jana.d', name: 'Jana' });
   });
 
   it('leaves out a dive the diver deleted', async () => {

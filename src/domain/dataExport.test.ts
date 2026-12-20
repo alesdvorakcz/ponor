@@ -392,7 +392,7 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 5,\n' +
+          '  "version": 6,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
@@ -475,10 +475,16 @@ describe('jsonExport', () => {
     expect(parsed.diveCenters[0]?.services).toEqual(['air']);
   });
 
-  /** 5 since #144: in a file of 4 or lower an empty `expiresOn` could be either state, and a reader
-   * has to know which kind of file says *Doesn't expire* out loud. */
-  it('the export version is 5', () => {
-    expect(JSON.parse(jsonExport(source()).text).version).toBe(5);
+  /** 6 since #147, when the username and the name arrive; 5 since #144: in a file of 4 or lower an empty
+   * `expiresOn` could be either state, and a reader has to know which kind of file says *Doesn't expire*. */
+  it('the export version is 6', () => {
+    expect(JSON.parse(jsonExport(source()).text).version).toBe(6);
+  });
+
+  it('carries the username and the name after the pre-Ponor count, null when the phone knows none (#147)', () => {
+    const text = jsonExport(source({ divesBefore: 100, username: 'jana.d', name: 'Jana' })).text;
+    expect(text).toContain('  "divesBefore": 100,\n  "username": "jana.d",\n  "name": "Jana",\n');
+    expect(JSON.parse(jsonExport(source()).text)).toMatchObject({ username: null, name: null });
   });
 
   it('carries each live place version as held, without the dirty flag (#55)', () => {
