@@ -46,7 +46,8 @@ begin
   assert found, 'no profile row for a new account';
   assert v.username ~ '^diver[0-9]{5}$', format('the made-up username is %s', v.username);
   assert v.display_name is null, 'a new account has a name';
-  assert v.display_name_flagged_at is null and v.username_flagged_at is null, 'a new account is stamped';
+  assert not exists (select 1 from public.name_flags as f where f.user_id = '14700000-0000-0000-0000-0000000000a1'
+                      and (f.name_flagged_at is not null or f.username_flagged_at is not null)), 'a new account is stamped';
 end $$;
 
 \echo case: every account gets a profile once, and a second call changes nothing
@@ -108,24 +109,38 @@ do $$ begin
   perform test.as_owner();
 end $$;
 
-\echo case: a push cannot write a username or a stamp
+\echo case: a push cannot write a username
 do $$ begin
   perform test.as_user('14700000-0000-0000-0000-0000000000a1');
   perform public.push_changes(jsonb_build_object('profiles', jsonb_build_array(jsonb_build_object(
-    'id', '14700000-0000-0000-0000-0000000000a1', 'username', 'hacked', 'display_name', 'Jana',
-    'username_flagged_at', '2026-01-01T00:00:00Z'))));
+    'id', '14700000-0000-0000-0000-0000000000a1', 'username', 'hacked', 'display_name', 'Jana'))));
   perform test.as_owner();
   assert (select username from public.profiles where id = '14700000-0000-0000-0000-0000000000a1') = 'jana.pod.vodou', 'a push wrote the username';
-  assert (select username_flagged_at from public.profiles where id = '14700000-0000-0000-0000-0000000000a1') is null, 'a push wrote a stamp';
 end $$;
 
-\echo case: a diver's own update cannot write a username or a stamp
+\echo case: a diver's own update cannot write a username
 do $$ begin
   perform test.as_user('14700000-0000-0000-0000-0000000000a1');
-  update public.profiles set username = 'admin2', display_name_flagged_at = now() where id = '14700000-0000-0000-0000-0000000000a1';
+  update public.profiles set username = 'admin2' where id = '14700000-0000-0000-0000-0000000000a1';
   perform test.as_owner();
   assert (select username from public.profiles where id = '14700000-0000-0000-0000-0000000000a1') = 'jana.pod.vodou', 'an update wrote the username';
-  assert (select display_name_flagged_at from public.profiles where id = '14700000-0000-0000-0000-0000000000a1') is null, 'an update wrote a stamp';
+end $$;
+
+\echo case: no client reads or writes a stamp, and no answer a diver gets carries one
+do $$
+declare refused int := 0; answer jsonb;
+begin
+  perform test.as_user('14700000-0000-0000-0000-0000000000a1');
+  begin perform 1 from public.name_flags; exception when insufficient_privilege then refused := refused + 1; end;
+  begin insert into public.name_flags (user_id) values ('14700000-0000-0000-0000-0000000000a1'); exception when insufficient_privilege then refused := refused + 1; end;
+  answer := public.pull_changes();
+  perform test.as_guest();
+  begin perform 1 from public.name_flags; exception when insufficient_privilege then refused := refused + 1; end;
+  perform test.as_owner();
+  assert refused = 3, format('only %s of three reads and writes were refused', refused);
+  assert answer::text not like '%flagged%', 'a pull carries a stamp';
+  assert not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name like '%flagged%'),
+    'a stamp is on profiles, which the diver reads';
 end $$;
 
 \echo case: set_name tidies, refuses an @ or a long name, and clears on an empty one
@@ -150,12 +165,13 @@ begin
   perform test.as_owner();
   select * into v from public.profiles where id = '14700000-0000-0000-0000-0000000000b2';
   assert v.display_name = 'Captain Hook' and v.username = 'kapitan.hook', 'a listed word changed what was saved';
-  assert v.display_name_flagged_at is not null and v.username_flagged_at is not null, 'a listed word went unstamped';
+  select * into v from public.name_flags where user_id = '14700000-0000-0000-0000-0000000000b2';
+  assert v.name_flagged_at is not null and v.username_flagged_at is not null, 'a listed word went unstamped';
   perform test.as_user('14700000-0000-0000-0000-0000000000b2');
   perform public.set_name('Captain');
   perform test.as_owner();
-  select * into v from public.profiles where id = '14700000-0000-0000-0000-0000000000b2';
-  assert v.display_name_flagged_at is null, 'a clean name kept the stamp';
+  select * into v from public.name_flags where user_id = '14700000-0000-0000-0000-0000000000b2';
+  assert v.name_flagged_at is null, 'a clean name kept the stamp';
   assert v.username_flagged_at is not null, 'a new name cleared the username''s stamp';
 end $$;
 
@@ -281,7 +297,7 @@ do $$
 declare state text;
 begin
   perform test.as_user('14700000-0000-0000-0000-0000000000a1');
-  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'name');
+  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'name', 'Hook Ota');
   exception when others then get stacked diagnostics state = returned_sqlstate; end;
   assert state = '42501', format('a diver kept a name (%s)', state);
   state := null;
@@ -296,21 +312,26 @@ do $$
 declare state text;
 begin
   perform test.as_user('14700000-0000-0000-0000-0000000000d4');
-  perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'name');
-  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'name');
+  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'name', 'Hook Ota the Second');
+  exception when others then get stacked diagnostics state = returned_sqlstate; end;
+  assert state = '55000', format('keeping words the admin did not see answered %s', state);
+  state := null;
+  perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'name', 'Hook Ota');
+  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'name', 'Hook Ota');
   exception when others then get stacked diagnostics state = returned_sqlstate; end;
   assert state = '55000', format('keeping twice answered %s', state);
   state := null;
-  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'nick');
+  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000e5', 'nick', 'Hook Ota');
   exception when others then get stacked diagnostics state = returned_sqlstate; end;
   assert state = '22023', format('a nick answered %s', state);
   state := null;
-  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000ff', 'name');
+  begin perform public.admin_keep_name('14700000-0000-0000-0000-0000000000ff', 'name', 'Hook Ota');
   exception when others then get stacked diagnostics state = returned_sqlstate; end;
   assert state = 'P0002', format('nobody answered %s', state);
   perform test.as_owner();
-  assert (select display_name = 'Hook Ota' and display_name_flagged_at is null from public.profiles
-           where id = '14700000-0000-0000-0000-0000000000e5'), 'keeping changed the name or kept the stamp';
+  assert (select p.display_name = 'Hook Ota' and f.name_flagged_at is null from public.profiles as p
+           join public.name_flags as f on f.user_id = p.id where p.id = '14700000-0000-0000-0000-0000000000e5'),
+    'keeping changed the name or kept the stamp';
   assert not exists (select 1 from public.review_queue where kind = 'name' and edit_id = '14700000-0000-0000-0000-0000000000e5'),
     'a kept name is still waiting';
 end $$;
@@ -336,7 +357,8 @@ begin
   v := public.admin_new_username('14700000-0000-0000-0000-0000000000a1');
   perform test.as_owner();
   assert v ~ '^diver[0-9]{5}$', format('the new username is %s', v);
-  assert (select username = v and username_flagged_at is null from public.profiles where id = '14700000-0000-0000-0000-0000000000a1'),
+  assert (select p.username = v and f.username_flagged_at is null from public.profiles as p
+           join public.name_flags as f on f.user_id = p.id where p.id = '14700000-0000-0000-0000-0000000000a1'),
     'the username was not replaced, or kept its stamp';
   assert not exists (select 1 from public.review_queue where item = 'name'), 'something still waits';
   assert public.admin_summary() is null, 'the summary still has something';

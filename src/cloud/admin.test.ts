@@ -425,8 +425,8 @@ describe('every call, by server name and exact arguments', () => {
     ['setTrustedAfter', (c) => setTrustedAfter(c, 4), 'admin_set_trusted_after', { p_count: 4 }],
     ['markResearch', (c) => markResearch(c, ID), 'admin_mark_research', { p_site: ID }],
     ['unmarkResearch', (c) => unmarkResearch(c, ID), 'admin_unmark_research', { p_site: ID }],
-    ['keepName name', (c) => keepName(c, ID, 'name'), 'admin_keep_name', { p_user: ID, p_which: 'name' }],
-    ['keepName username', (c) => keepName(c, ID, 'username'), 'admin_keep_name', { p_user: ID, p_which: 'username' }],
+    ['keepName name', (c) => keepName(c, ID, 'name', 'Ana'), 'admin_keep_name', { p_user: ID, p_which: 'name', p_words: 'Ana' }],
+    ['keepName username', (c) => keepName(c, ID, 'username', 'ana.m'), 'admin_keep_name', { p_user: ID, p_which: 'username', p_words: 'ana.m' }],
     ['removeName', (c) => removeName(c, ID), 'admin_remove_name', { p_user: ID }],
     ['newUsername', (c) => newUsername(c, ID), 'admin_new_username', { p_user: ID }],
   ];

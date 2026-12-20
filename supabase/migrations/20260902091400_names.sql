@@ -7,16 +7,15 @@
 --   username_problem(text) what is wrong with a username's shape, or null
 --   moderation.made_up_username()
 --                          `diver` and five figures nobody has (wider once those run out)
---   moderation.name_flagged(text)
---                          the word filter (file 12) on a name or a username
---   profiles_guard()       the trigger that keeps a username and both stamps from a client's write
+--   profiles_guard()       the trigger that keeps a username from a client's write
+--   profiles_flag()        the trigger that writes `name_flags` from the word filter (file 12)
 --   give_new_account_a_profile()
 --                          the trigger on `auth.users` that gives a new account its row
 --   give_every_account_a_profile()
 --                          the same for every account that has none, called once at the end here
 --   set_username(text)     the diver's one way to change a username (online: it answers `taken`)
 --   set_name(text)         the diver's way to give, change or clear the name
---   admin_keep_name(uuid, text), admin_remove_name(uuid), admin_new_username(uuid)
+--   admin_keep_name(uuid, text, text), admin_remove_name(uuid), admin_new_username(uuid)
 --                          what the admin does with a listed word (#56's area)
 --
 -- Files 10, 12 and 13 read these: `my_standing` hands the two to the phone, the queue lists a listed
@@ -24,24 +23,27 @@
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- ONE WRITER FOR A USERNAME. A push (file 4) and a diver's own REST update both run as
--- `authenticated`, and `profiles_guard` puts the held username and stamps back on either; only
--- `set_username`, which runs as its owner, gets a new one past it. So the fold, the shape and the
--- reserved words are checked in one place, and a build that never heard of a username cannot write
--- one. The name needs no such door: any write may carry it, and the guard tidies it, stamps a listed
--- word, and keeps the old one for a suspended diver. The checks in file 2 hold the shapes on every
--- path.
+-- `authenticated`, and `profiles_guard` puts the held username back on either; only `set_username`,
+-- which runs as its owner, gets a new one past it. So the fold, the shape and the reserved words are
+-- checked in one place, and a build that never heard of a username cannot write one. The name needs no
+-- such door: any write may carry it, and the guard tidies it and keeps the old one for a suspended
+-- diver. The checks in file 2 hold the shapes on every path.
 --
 -- A LISTED WORD REFUSES NOTHING (§5, the owner's call on #147). The name or username is kept and shown
 -- as saved, and its stamp puts it in the admin's queue (file 12) until he keeps or replaces it. In v1
--- nobody but the admin reads either, so holding one back would protect nobody.
+-- nobody but the admin reads either, so holding one back would protect nobody. **The stamps are in a
+-- table of their own, `name_flags` (file 12), closed to every client** (found in the PR's review): on `profiles` a diver reads
+-- their own row, through REST and in every push's and pull's answer, so a stamp there would tell them
+-- which of the words they try is on the list — what file 12 keeps the filter off the API for. The
+-- trigger that writes them runs as its owner.
 --
 -- THE SIGN-UP PATH. `give_new_account_a_profile` runs inside the auth server's transaction, so it may
 -- not fail: two accounts made in the same moment can draw the same name, and a clash is drawn again;
 -- anything else is caught and warned, and the account goes on. `my_standing` (file 10) makes the row of
 -- an account that still has none, at its next sync.
 --
--- WHY `moderation`. The guard runs as the pushing diver, so the two helpers it calls need EXECUTE for
--- `authenticated`, and in `public` they would be on the API (file 12 says the same of the filter).
+-- WHY `moderation`. The guard runs as the pushing diver, so the helper it calls needs EXECUTE for
+-- `authenticated`, and in `public` it would be on the API (file 12 says the same of the filter).
 --
 -- RE-RUNNING: `create or replace function`, `create unique index if not exists`, `create or replace
 -- trigger`, the revokes and grants, and `give_every_account_a_profile()`, which touches only an account
@@ -118,24 +120,14 @@ begin
 end;
 $$;
 
--- File 12's filter, which is granted to nobody, on one name or username.
-create or replace function moderation.name_flagged(p_text text)
-  returns boolean
-  language sql
-  stable
-  security definer
-  set search_path = ''
-as $$
-  select coalesce(moderation.text_flagged(p_text), false)
-$$;
 
 
 -- ─── profiles_guard ──────────────────────────────────────────────────────────────────────
 --
 -- On every write to a profile. The name is tidied first (runs of white space to one space, trimmed,
 -- empty to none). As `authenticated` — a push, a diver's own update, `set_name`, `my_standing`'s new row
--- — the username and both stamps stay as held (a new row gets a made-up username), and a suspended
--- diver's name stays as held. Then a value that changed is stamped again by the filter.
+-- — the username stays as held (a new row gets a made-up username), and a suspended diver's name stays
+-- as held.
 create or replace function public.profiles_guard()
   returns trigger
   language plpgsql
@@ -148,27 +140,17 @@ begin
   if current_user = 'authenticated' then
     if tg_op = 'INSERT' then
       new.username := moderation.made_up_username();
-      new.username_flagged_at := null;
-      new.display_name_flagged_at := null;
       if moderation.caller_suspended() then
         new.display_name := null;
       end if;
     else
       new.username := old.username;
-      new.username_flagged_at := old.username_flagged_at;
-      new.display_name_flagged_at := old.display_name_flagged_at;
       if moderation.caller_suspended() then
         new.display_name := old.display_name;
       end if;
     end if;
   end if;
 
-  if tg_op = 'INSERT' or new.display_name is distinct from old.display_name then
-    new.display_name_flagged_at := case when new.display_name is not null and moderation.name_flagged(new.display_name) then now() end;
-  end if;
-  if tg_op = 'INSERT' or new.username is distinct from old.username then
-    new.username_flagged_at := case when new.username is not null and moderation.name_flagged(new.username) then now() end;
-  end if;
   return new;
 end;
 $$;
@@ -176,6 +158,38 @@ $$;
 create or replace trigger profiles_guard
   before insert or update on public.profiles
   for each row execute function public.profiles_guard();
+
+-- After every write that changed a name or a username: its stamp in `name_flags` is set when the filter
+-- finds a word from the list in the new words, cleared when it does not. Runs as its owner, so it reads
+-- the list and writes a table no client may touch, whoever wrote the profile.
+create or replace function public.profiles_flag()
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_name_changed boolean := tg_op = 'INSERT' or new.display_name is distinct from old.display_name;
+  v_username_changed boolean := tg_op = 'INSERT' or new.username is distinct from old.username;
+  v_name_at timestamptz := case when new.display_name is not null and coalesce(moderation.text_flagged(new.display_name), false) then now() end;
+  v_username_at timestamptz := case when new.username is not null and coalesce(moderation.text_flagged(new.username), false) then now() end;
+begin
+  if not v_name_changed and not v_username_changed then
+    return null;
+  end if;
+  insert into public.name_flags as f (user_id, name_flagged_at, username_flagged_at)
+    values (new.id, v_name_at, v_username_at)
+    on conflict (user_id) do update set
+      name_flagged_at = case when v_name_changed then excluded.name_flagged_at else f.name_flagged_at end,
+      username_flagged_at = case when v_username_changed then excluded.username_flagged_at else f.username_flagged_at end,
+      updated_at = now();
+  return null;
+end;
+$$;
+
+create or replace trigger profiles_flag
+  after insert or update of display_name, username on public.profiles
+  for each row execute function public.profiles_flag();
 
 
 -- ─── A row for every account ─────────────────────────────────────────────────────────────
@@ -311,8 +325,10 @@ $$;
 -- username not in the state the act needs. None tells the diver: their phone reads the new words at its
 -- next sync, as `my_standing` hands them over.
 
--- The words stay; the item leaves the queue. A later change comes back as a new item.
-create or replace function public.admin_keep_name(p_user uuid, p_which text)
+-- The words stay; the item leaves the queue. A later change comes back as a new item. `p_words` are the
+-- words the admin looked at: words saved since are not his to keep unseen, and answer 55000 (found in the
+-- PR's review).
+create or replace function public.admin_keep_name(p_user uuid, p_which text, p_words text)
   returns void
   language plpgsql
   volatile
@@ -328,14 +344,16 @@ begin
     raise exception 'admin_keep_name: no profile %', p_user using errcode = 'P0002';
   end if;
   if p_which = 'name' then
-    update public.profiles set display_name_flagged_at = null, updated_at = now()
-     where id = p_user and display_name_flagged_at is not null;
+    update public.name_flags as f set name_flagged_at = null, updated_at = now()
+     where f.user_id = p_user and f.name_flagged_at is not null
+       and exists (select 1 from public.profiles as p where p.id = p_user and p.display_name = p_words);
   else
-    update public.profiles set username_flagged_at = null, updated_at = now()
-     where id = p_user and username_flagged_at is not null;
+    update public.name_flags as f set username_flagged_at = null, updated_at = now()
+     where f.user_id = p_user and f.username_flagged_at is not null
+       and exists (select 1 from public.profiles as p where p.id = p_user and p.username = p_words);
   end if;
   if not found then
-    raise exception 'admin_keep_name: the % of % waits for nobody', p_which, p_user using errcode = '55000';
+    raise exception 'admin_keep_name: the % of % is not the one that waits', p_which, p_user using errcode = '55000';
   end if;
 end;
 $$;
@@ -393,28 +411,27 @@ $$;
 --
 -- Every function is revoked from all three roles by name (#60); the diver's two and the admin's three
 -- are granted back (the admin's ask `require_admin`), the
--- guard's two helpers, which live outside the API, and the fold: a diver's write computes the index
+-- guard's helper, which lives outside the API, and the fold: a diver's write computes the index
 -- over it, and Postgres asks EXECUTE of the writer (file 6 grants `name_fold` for the same reason).
 
 revoke all on function public.username_fold(text) from public, anon, authenticated;
 revoke all on function public.username_problem(text) from public, anon, authenticated;
 revoke all on function moderation.made_up_username() from public, anon, authenticated;
-revoke all on function moderation.name_flagged(text) from public, anon, authenticated;
 revoke all on function public.profiles_guard() from public, anon, authenticated;
+revoke all on function public.profiles_flag() from public, anon, authenticated;
 revoke all on function public.give_new_account_a_profile() from public, anon, authenticated;
 revoke all on function public.give_every_account_a_profile() from public, anon, authenticated;
 revoke all on function public.set_username(text) from public, anon, authenticated;
 revoke all on function public.set_name(text) from public, anon, authenticated;
-revoke all on function public.admin_keep_name(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_keep_name(uuid, text, text) from public, anon, authenticated;
 revoke all on function public.admin_remove_name(uuid) from public, anon, authenticated;
 revoke all on function public.admin_new_username(uuid) from public, anon, authenticated;
 
 grant execute on function public.username_fold(text) to authenticated;
 grant execute on function moderation.made_up_username() to authenticated;
-grant execute on function moderation.name_flagged(text) to authenticated;
 grant execute on function public.set_username(text) to authenticated;
 grant execute on function public.set_name(text) to authenticated;
-grant execute on function public.admin_keep_name(uuid, text) to authenticated;
+grant execute on function public.admin_keep_name(uuid, text, text) to authenticated;
 grant execute on function public.admin_remove_name(uuid) to authenticated;
 grant execute on function public.admin_new_username(uuid) to authenticated;
 

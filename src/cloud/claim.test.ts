@@ -10,7 +10,7 @@ import {
   type ImportReport,
 } from '../db/importNotice';
 import { dives, syncState } from '../db/schema';
-import { keepServerNames, profileNamesQuery, readProfileNames, saveNameHere } from '../db/settings';
+import { keepServerNames, profileNamesQuery, readProfileNames } from '../db/settings';
 import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
@@ -159,7 +159,10 @@ describe('another account, with everything sent (the issue’s second row)', () 
     await janasSyncedLogbook();
     signedInAs(PETR);
 
+    await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
     expect(await claimLogbook(db, PETR, 'signIn')).toEqual({ kind: 'replaced', previous: JANA });
+    // #147: who Jana is to others is not Petr's.
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
     expect(await listDives(db)).toEqual([]);
     expect(await getLastPulledAt(db)).toBeNull();
     expect(await getLogbookOwner(db)).toEqual(PETR);
@@ -230,12 +233,11 @@ describe('the erase', () => {
     expect(await getLogbookOwner(db)).toBeNull();
     expect(await getLastPulledAt(db)).toBeNull();
   });
-  /** #147: who the diver is to others belongs to the account, as the standing does. */
-  it('forgets the username and the name', async () => {
+  /** #147: the erase is start over's too, and the account keeps both, so this phone does. */
+  it('keeps the username and the name', async () => {
     await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
-    await saveNameHere(db, 'Jana N.');
     await eraseLocalLogbook(db);
-    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: 'jana.d', name: 'Jana', namePending: false });
   });
 });
 

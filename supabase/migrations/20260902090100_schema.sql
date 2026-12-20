@@ -340,9 +340,9 @@ create table if not exists public.dive_samples (
 --
 -- **Who the diver is to others** (#147): `username`, which every account has — file 15 makes one
 -- up when the account is made, and only file 15's `set_username` changes it — and `display_name`,
--- a name the diver may give. The two stamps say that a word on the admin's list is in one of them
--- and the admin has not looked yet (§5). The two checks hold the shapes §6 states; the username's
--- uniqueness is file 15's index, since it compares a fold.
+-- a name the diver may give. The two checks hold the shapes §6 states; the username's uniqueness is
+-- file 15's index, since it compares a fold. Whether a word on the admin's list is in either is not
+-- here but in file 12's `name_flags`, which no client reads.
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text,
@@ -351,8 +351,6 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
   username text,
-  display_name_flagged_at timestamptz,
-  username_flagged_at timestamptz,
   constraint profiles_display_name_shape check (
     display_name is null
     or (char_length(display_name) between 1 and 30 and strpos(display_name, '@') = 0 and display_name = btrim(display_name))),

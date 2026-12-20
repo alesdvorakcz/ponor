@@ -5,6 +5,7 @@ import { FieldNote } from '../components/FieldNote';
 import { FormPage } from '../components/FormPage';
 import { WalkField } from '../components/WalkField';
 import { syncEngine } from '../cloud/syncEngine';
+import { useAuthSession } from '../cloud/useAuthSession';
 import { db } from '../db/client';
 import { saveNameHere } from '../db/settings';
 import { useProfileNames } from '../db/useProfileNames';
@@ -23,7 +24,8 @@ import { makeStyles, type Styles } from '../theme/styles';
  * field and *Save name*. Optional, and anyone may have any, so nothing here asks the server: the name is
  * kept on the phone at once and goes with the next sync (`sendQueuedName`), offline like the logbook. An
  * empty field clears it. A suspended diver reads what is set, the share sheet's sentence, and no *Save*:
- * nothing they write would reach anyone.
+ * nothing they write would reach anyone. Nor does a guest who reached the page by its address (found in
+ * the PR's review): a name belongs to an account, and one saved here would go to whoever signs in next.
  */
 export default function NameScreen() {
   useT();
@@ -31,6 +33,9 @@ export default function NameScreen() {
   const styles = makeStyles(scheme);
   const here = useProfileNames();
   const suspended = useSuspended();
+  const { session } = useAuthSession();
+  // Nothing to save to: suspended, or nobody signed in.
+  const readOnly = suspended || session === null;
   // `undefined` until the diver types: the field shows the kept name, which a live read may bring a frame late.
   const [typed, setTyped] = useState<string | undefined>(undefined);
   const value = typed ?? here.name ?? '';
@@ -38,13 +43,13 @@ export default function NameScreen() {
   const busyRef = useRef(false);
 
   const leaveFreely = useDiscardGuard({
-    dirty: !suspended && typed !== undefined && tidyName(typed) !== (here.name ?? ''),
+    dirty: !readOnly && typed !== undefined && tidyName(typed) !== (here.name ?? ''),
     subject: 'name',
     editing: true,
   });
 
   const save = async () => {
-    if (busyRef.current) return;
+    if (busyRef.current || readOnly) return;
     const tidied = tidyName(value);
     if (nameProblem(tidied) !== null) {
       setNote(t('names.nameInvalid'));
@@ -66,11 +71,11 @@ export default function NameScreen() {
   return (
     <FormPage
       scheme={scheme}
-      top={<BackControl styles={styles} suspended={suspended} />}
+      top={<BackControl styles={styles} suspended={readOnly} />}
       scrollStyle={styles.formScroll}
       contentStyle={styles.formScrollContent}
       footer={
-        suspended ? undefined : (
+        readOnly ? undefined : (
           // Written to the phone: nothing to wait for, so no ring (#153).
           <ActionButton kind="primary" label={t('names.saveName')} onPress={() => void save()} running={false} />
         )
@@ -92,7 +97,7 @@ export default function NameScreen() {
         autoComplete="off"
         returnKeyType="go"
         onSubmitEditing={() => void save()}
-        editable={!suspended}
+        editable={!readOnly}
       />
       <FieldNote message={note} scheme={scheme} />
       <View style={styles.settingsCaption}>

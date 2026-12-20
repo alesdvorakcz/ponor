@@ -103,6 +103,10 @@ export const UNSYNCED_TABLES: Record<string, string> = {
     '#14: how many auth mails went out on each day, counted by the trigger on `auth.users` and read by ' +
     "the same question and the admin's mails. Server-only, with no address and no account in it. No " +
     '`deleted_at`: a day is never taken back.',
+  name_flags:
+    "#147: whether a word from the admin's list is in a diver's name or username, written by file 15's " +
+    "trigger as its owner and read by the admin's functions. Server-only, so a diver cannot learn the list " +
+    'by reading their own stamp. No `deleted_at`: it goes with the account.',
 };
 
 /**

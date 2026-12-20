@@ -30,20 +30,7 @@ import {
 import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
 import { queuedReports, queueReport } from '../db/reportQueue';
 import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
-import {
-  divesBeforeQuery,
-  readDivesBefore,
-  readOpenFormGroups,
-  readTrusted,
-  readUnitSystem,
-  openFormGroupsQuery,
-  setDivesBefore,
-  setOpenFormGroups,
-  setTrusted,
-  setUnitSystem,
-  trustedQuery,
-  unitSystemQuery,
-} from '../db/settings';
+import { divesBeforeQuery, keepServerNames, openFormGroupsQuery, profileNamesQuery, readDivesBefore, readOpenFormGroups, readProfileNames, readTrusted, readUnitSystem, setDivesBefore, setOpenFormGroups, setTrusted, setUnitSystem, trustedQuery, unitSystemQuery } from '../db/settings';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeRequest, fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
 import { accountChanged, deleteAccount, deleteAccountFailed, startOver } from './auth';
@@ -415,6 +402,13 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     expect(server.rows('dives').length).toBe(1);
     expect(server.rows('dive_sites').length).toBe(1);
     expect(await listDives(db)).toEqual([]);
+  });
+
+  /** #147: the username and the name are the account's, so a sign-out takes them with the standing. */
+  it('forgets the username and the name', async () => {
+    await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
   });
 
   /** #54: a suggestion waiting on the phone is something the server has not got, so it counts as owed. */

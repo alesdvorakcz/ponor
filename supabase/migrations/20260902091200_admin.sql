@@ -841,8 +841,8 @@ $$;
 --   suggestions  suggestions they sent, of any state; `suggestions_applied` and `suggestions_open` its two states
 --   reports      reports they sent
 --   trusted      `is_trusted` — the diver's standing now, as the trigger reads it
---   username, name   who they are to others (#147, file 15); `*_flagged_at` when a word from the list
---                was saved in one and the admin has not looked yet
+--   username, name   who they are to others (#147, file 15); `*_flagged_at` (from `name_flags`) when a
+--                word from the list was saved in one and the admin has not looked yet
 -- A diver's own private places are in none of it. Filters: `all` · `contributed` (a place of theirs, not deleted, that is not private,
 -- or private with a rejection; a suggestion; a report) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address, the name or the
 -- `@username` anywhere, case aside (#147); the order is the name, else the username, else the address, then the id. `total` follows the filter and the query;
@@ -916,7 +916,7 @@ begin
            coalesce(pl.published, 0) as published, coalesce(pl.shared, 0) as shared,
            coalesce(ed.n, 0) as suggestions, coalesce(ed.applied, 0) as suggestions_applied, coalesce(ed.opened, 0) as suggestions_open,
            coalesce(rp.n, 0) as reports, c.trust, c.suspended_at, c.note,
-           pr.username, pr.display_name, pr.display_name_flagged_at, pr.username_flagged_at,
+           pr.username, pr.display_name, nf.name_flagged_at, nf.username_flagged_at,
            case when c.suspended_at is not null then false
                 else case c.trust when 'always' then true when 'never' then false
                                   else coalesce(pl.approved, 0) >= v_threshold end end as trusted
@@ -926,6 +926,7 @@ begin
       left join edits as ed on ed.u = u.id
       left join reps as rp on rp.u = u.id
       left join public.profiles as pr on pr.id = u.id
+      left join public.name_flags as nf on nf.user_id = u.id
   ),
   hit as (
     select * from d
@@ -951,7 +952,7 @@ begin
                        'suggestions', pg.suggestions, 'suggestions_applied', pg.suggestions_applied,
                        'suggestions_open', pg.suggestions_open, 'reports', pg.reports,
                        'trust', pg.trust, 'trusted', pg.trusted, 'suspended_at', public.iso_z(pg.suspended_at), 'note', pg.note,
-                       'username', pg.username, 'name', pg.display_name, 'name_flagged_at', public.iso_z(pg.display_name_flagged_at),
+                       'username', pg.username, 'name', pg.display_name, 'name_flagged_at', public.iso_z(pg.name_flagged_at),
                        'username_flagged_at', public.iso_z(pg.username_flagged_at))
                      order by lower(coalesce(pg.display_name, pg.username, pg.email, '')), pg.user_id), '[]'::jsonb) from page as pg))
     into v_result;
@@ -987,12 +988,13 @@ begin
                              + (select count(*) from public.center_edits as e where e.suggested_by = u.id and e.status = 'open'),
            'reports', (select count(*) from public.reports as r where r.reported_by = u.id),
            'trust', c.trust, 'trusted', public.is_trusted(u.id), 'suspended_at', public.iso_z(c.suspended_at), 'note', c.note,
-           'username', pr.username, 'name', pr.display_name, 'name_flagged_at', public.iso_z(pr.display_name_flagged_at),
-           'username_flagged_at', public.iso_z(pr.username_flagged_at))
+           'username', pr.username, 'name', pr.display_name, 'name_flagged_at', public.iso_z(nf.name_flagged_at),
+           'username_flagged_at', public.iso_z(nf.username_flagged_at))
     into v_result
     from auth.users as u
     left join public.contributors as c on c.user_id = u.id
     left join public.profiles as pr on pr.id = u.id
+    left join public.name_flags as nf on nf.user_id = u.id
    where u.id = p_user;
   if v_result is null then
     raise exception '%: there is no account %', 'admin_diver', p_user using errcode = 'P0002';

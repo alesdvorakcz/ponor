@@ -8,6 +8,7 @@ import { saveNameHere } from '../db/settings';
 import { useProfileNames } from '../db/useProfileNames';
 import { useSuspended } from '../db/useSuspended';
 import { syncEngine } from '../cloud/syncEngine';
+import { useAuthSession } from '../cloud/useAuthSession';
 import { setActiveLanguage } from '../i18n';
 import NameScreen from './NameScreen';
 
@@ -24,6 +25,7 @@ jest.mock('../db/useProfileNames', () => ({ useProfileNames: jest.fn() }));
 jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
 jest.mock('../db/settings', () => ({ ...jest.requireActual('../db/settings'), saveNameHere: jest.fn(async () => undefined) }));
 jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn(async () => undefined) } }));
+jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), push: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({})),
@@ -40,6 +42,7 @@ beforeEach(() => {
   mockNames.mockImplementation(() => ({ username: 'jana.d', name: null, namePending: false }));
   mockSuspended.mockImplementation(() => false);
   jest.clearAllMocks();
+  (useAuthSession as jest.Mock).mockImplementation(() => ({ session: { user: { id: 'u1', email: 'jana@example.com' } }, resolved: true }));
 });
 
 const field = (screen: Awaited<ReturnType<typeof render>>) => screen.getByLabelText('Name');
@@ -98,5 +101,12 @@ describe('the name page', () => {
     expect(field(screen).props.editable).toBe(false);
     expect(screen.getByText(/Sharing is off for your account/)).toBeTruthy();
     expect(screen.getByText('‹ Back')).toBeTruthy();
+  });
+
+  it('gives a guest who reached it by its address no Save', async () => {
+    (useAuthSession as jest.Mock).mockImplementation(() => ({ session: null, resolved: true }));
+    const screen = await render(<NameScreen />);
+    expect(screen.queryByText('Save name')).toBeNull();
+    expect(field(screen).props.editable).toBe(false);
   });
 });

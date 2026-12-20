@@ -249,10 +249,10 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
     } else if (outcome.kind === 'refused') turnedAway(outcome.refusal, t('admin.divers.alreadySuspended'));
   }
 
-  /** #147: the words stay, and the item leaves *Waiting*. */
-  async function keep(which: NameWhich) {
+  /** #147: the words the admin sees stay, and the item leaves *Waiting*; words saved since are a change. */
+  async function keep(which: NameWhich, words: string) {
     setLine(null);
-    const outcome = await attempt(act, (client) => keepName(client, item.id, which), 'keep');
+    const outcome = await attempt(act, (client) => keepName(client, item.id, which, words), which === 'name' ? 'keepName' : 'keepUsername');
     if (outcome.kind === 'done') done(t('admin.names.kept'));
     else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
   }
@@ -298,8 +298,9 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   // Who they are to others (#147): the name, else the username; the address under them, on this page alone.
   const handle = diver.username === null ? null : `@${diver.username}`;
   const who = diver.name ?? handle ?? address;
-  // The words a listed word waits in, the name first when both do: the admin keeps or replaces one at a time.
-  const held: NameWhich | null = diver.nameFlaggedAt !== null ? 'name' : diver.usernameFlaggedAt !== null ? 'username' : null;
+  // Which of the two holds a word from the list and waits for the admin, each on its own.
+  const heldName = diver.nameFlaggedAt !== null && diver.name !== null;
+  const heldUsername = diver.usernameFlaggedAt !== null && diver.username !== null;
   const since = fullDate(diver.createdAt);
   const date = shortDate(diver.suspendedAt);
   const trustChips: { trust: DiverTrust | null; label: string }[] = [
@@ -311,7 +312,8 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   return (
     <View style={styles.adminPane}>
       <ScrollView contentContainerStyle={styles.adminPaneBody}>
-        {held !== null && !gone && <AdminLine text={t(held === 'name' ? 'admin.names.heldName' : 'admin.names.heldUsername')} />}
+        {heldName && !gone && <AdminLine text={t('admin.names.heldName')} />}
+        {heldUsername && !gone && <AdminLine text={t('admin.names.heldUsername')} />}
         {line !== null && <AdminLine text={line} />}
         {suspended && !gone && (
           <AdminLine text={result === null ? t('admin.divers.suspendedOn', { date }) : resultText(date, result)} />
@@ -324,7 +326,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
             ...(who !== address ? [address] : []),
             ...(since === '' ? [] : [t('admin.divers.since', { date: since })]),
           ]}
-          pills={[...(suspended ? [t('admin.divers.suspended')] : []), ...(held !== null ? [t('admin.pill.listed')] : [])]}
+          pills={[...(suspended ? [t('admin.divers.suspended')] : []), ...(heldName || heldUsername ? [t('admin.pill.listed')] : [])]}
         />
         <ClusterLabel text={t('admin.divers.contributions')} />
         <FieldRows rows={recordRows(diver)} />
@@ -355,16 +357,27 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
       </ScrollView>
       {!gone && (
         <View style={styles.adminActionBar}>
-          {held !== null && (
+          {/* #147: *Keep* for each of the two that waits, and *Remove name…* and *New username…* on every
+              diver's page, for what the list misses (the issue's decision). */}
+          {heldName && diver.name !== null && (
             <ActionButton
               kind="primary"
-              label={t(held === 'name' ? 'admin.names.keepName' : 'admin.names.keepUsername')}
-              onPress={() => void keep(held)}
+              label={t('admin.names.keepName')}
+              onPress={() => void keep('name', diver.name as string)}
               busy={act.busy}
-              running={act.running === 'keep'}
+              running={act.running === 'keepName'}
             />
           )}
-          {diver.name !== null && held !== 'username' && (
+          {heldUsername && diver.username !== null && (
+            <ActionButton
+              kind={heldName ? 'secondary' : 'primary'}
+              label={t('admin.names.keepUsername')}
+              onPress={() => void keep('username', diver.username as string)}
+              busy={act.busy}
+              running={act.running === 'keepUsername'}
+            />
+          )}
+          {diver.name !== null && (
             <ActionButton
               kind="secondary"
               label={t('admin.names.removeNameDots')}
@@ -373,7 +386,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
               running={act.running === 'removeName'}
             />
           )}
-          {diver.username !== null && held !== 'name' && (
+          {diver.username !== null && (
             <ActionButton
               kind="secondary"
               label={t('admin.names.newUsernameDots')}

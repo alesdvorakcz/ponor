@@ -2000,9 +2000,10 @@ select to_regprocedure('public.start_over()') is not null as created,
 
 ### Applying #147 to a project that already has files 1–14
 
-\#147 gives every account a username and lets a diver give a name. File 2 declares three columns on
-`profiles` — `username` and the two stamps that say a word from the admin's list is in the name or the
-username — and two checks on their shape; file 15 is new: the fold and its unique index, the made-up
+\#147 gives every account a username and lets a diver give a name. File 2 declares `username` on
+`profiles` and two checks on the shapes of it and the name; file 12 a table, `name_flags`, closed to every
+client, which says a word from the admin's list is in a name or a username — the paste creates it first,
+because file 15 writes it; file 15 is new: the fold and its unique index, the made-up
 username, the guard that keeps a username from every write but `set_username`, the trigger that gives
 a new account its row, and the diver's and the admin's functions; it ends by giving every account that
 has none a username. File 10's `my_standing` hands the two to the phone, file 12's `review_queue` and
@@ -2012,9 +2013,16 @@ paste:
 ```sql
 begin;
 alter table public.profiles
-  add column if not exists username text,
-  add column if not exists display_name_flagged_at timestamptz,
-  add column if not exists username_flagged_at timestamptz;
+  add column if not exists username text;
+create table if not exists public.name_flags (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  name_flagged_at timestamptz,
+  username_flagged_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.name_flags enable row level security;
+revoke all on table public.name_flags from anon, authenticated;
 -- No build has ever written a name; one a direct call left is tidied, or emptied if it breaks the rule.
 update public.profiles
    set display_name = nullif(btrim(regexp_replace(display_name, '\s+', ' ', 'g')), '')
@@ -2045,7 +2053,8 @@ two new keys `my_standing` answers.
 
 File 15 first, because file 10's `my_standing` makes a missing row through file 15's guard. The two
 `update`s touch a name only where it would break the rule, and a second paste finds none; the checks are
-dropped and added again, which changes nothing; `create or replace`, `create … if not exists`, the
+dropped and added again, which changes nothing; `create table if not exists`, the RLS statements,
+`create or replace`, `create … if not exists`, the
 revokes and grants and `give_every_account_a_profile()`, which touches only an account without a
 username, can all be pasted again: a second paste changes nothing.
 

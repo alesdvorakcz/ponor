@@ -119,4 +119,11 @@ describe('the username page', () => {
     expect(field(screen).props.editable).toBe(false);
     expect(screen.getByText(/Sharing is off for your account/)).toBeTruthy();
   });
+
+  it('gives a guest who reached it by its address no Save', async () => {
+    mockSession.mockImplementation(() => ({ session: null, resolved: true }));
+    const screen = await render(<UsernameScreen />);
+    expect(screen.queryByText('Save username')).toBeNull();
+    expect(field(screen).props.editable).toBe(false);
+  });
 });

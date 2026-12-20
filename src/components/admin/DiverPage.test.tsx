@@ -554,22 +554,39 @@ describe('the name and the username', () => {
     expect(screen.queryByLabelText('Remove name…')).toBeNull();
   });
 
-  it('says a listed name waits, keeps it, and tells the list', async () => {
+  it('says a listed name waits, keeps the words it shows, and tells the list', async () => {
     const ctx = await openNamed({ nameFlaggedAt: '2026-12-19T09:00:00Z' });
     expect(screen.getByText(/Their name holds a word from your list/u)).toBeTruthy();
     expect(screen.getByText('Listed word')).toBeTruthy();
-    expect(screen.queryByLabelText('New username…')).toBeNull();
+    // *Remove name…* and *New username…* stand on every diver's page (the issue's decision).
+    expect(screen.getByLabelText('Remove name…')).toBeTruthy();
+    expect(screen.getByLabelText('New username…')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Keep name'));
-    await waitFor(() => expect(keepName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'name'));
+    await waitFor(() => expect(keepName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'name', 'Ana Marín'));
     await waitFor(() => expect(ctx.changed).toHaveBeenCalled());
   });
 
   it('keeps a listed username', async () => {
     await openNamed({ usernameFlaggedAt: '2026-12-19T09:00:00Z' });
     expect(screen.getByText(/Their username holds a word from your list/u)).toBeTruthy();
-    expect(screen.queryByLabelText('Remove name…')).toBeNull();
+    expect(screen.queryByLabelText('Keep name')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Keep username'));
-    await waitFor(() => expect(keepName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'username'));
+    await waitFor(() => expect(keepName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'username', 'ana.marin'));
+  });
+
+  it('offers to keep each when both wait', async () => {
+    await openNamed({ nameFlaggedAt: '2026-12-19T09:00:00Z', usernameFlaggedAt: '2026-12-19T09:00:00Z' });
+    expect(screen.getByText(/Their name holds/u)).toBeTruthy();
+    expect(screen.getByText(/Their username holds/u)).toBeTruthy();
+    expect(screen.getByLabelText('Keep name')).toBeTruthy();
+    expect(screen.getByLabelText('Keep username')).toBeTruthy();
+  });
+
+  it('says so, and looks again, when the words changed since the page was read', async () => {
+    (keepName as jest.Mock).mockRejectedValueOnce(refused('55000'));
+    await openNamed({ nameFlaggedAt: '2026-12-19T09:00:00Z' });
+    await fireEvent.press(screen.getByLabelText('Keep name'));
+    await waitFor(() => expect(fetchDiver).toHaveBeenCalledTimes(2));
   });
 
   it('removes a name after asking', async () => {

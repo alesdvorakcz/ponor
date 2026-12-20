@@ -27,7 +27,7 @@ import { BackControl } from './NameScreen';
  * nobody is told off for either; the rest of the shape is checked here before anything is sent, and
  * whether the username is taken only the server knows, so saving needs a connection (§1's one bend,
  * as *Start over* since #194) and the button turns while it asks. A suspended diver reads what is set,
- * the share sheet's sentence, and no *Save*.
+ * the share sheet's sentence, and no *Save*; so does a guest who reached the page by its address.
  */
 export default function UsernameScreen() {
   useT();
@@ -36,6 +36,7 @@ export default function UsernameScreen() {
   const here = useProfileNames();
   const suspended = useSuspended();
   const { session } = useAuthSession();
+  const readOnly = suspended || session === null;
   const [typed, setTyped] = useState<string | undefined>(undefined);
   const value = typed ?? here.username ?? '';
   const [note, setNote] = useState<string | undefined>(undefined);
@@ -43,7 +44,7 @@ export default function UsernameScreen() {
   const runningRef = useRef(false);
 
   const leaveFreely = useDiscardGuard({
-    dirty: !suspended && typed !== undefined && typed !== (here.username ?? ''),
+    dirty: !readOnly && typed !== undefined && typed !== (here.username ?? ''),
     subject: 'username',
     editing: true,
   });
@@ -54,7 +55,7 @@ export default function UsernameScreen() {
   };
 
   const save = async () => {
-    if (runningRef.current) return;
+    if (runningRef.current || readOnly) return;
     if (value === here.username) {
       leave();
       return;
@@ -92,11 +93,11 @@ export default function UsernameScreen() {
   return (
     <FormPage
       scheme={scheme}
-      top={<BackControl styles={styles} suspended={suspended} />}
+      top={<BackControl styles={styles} suspended={readOnly} />}
       scrollStyle={styles.formScroll}
       contentStyle={styles.formScrollContent}
       footer={
-        suspended ? undefined : (
+        readOnly ? undefined : (
           <ActionButton kind="primary" label={t('names.saveUsername')} onPress={() => void save()} running={running} busy={running} />
         )
       }
@@ -120,7 +121,7 @@ export default function UsernameScreen() {
         autoComplete="off"
         returnKeyType="go"
         onSubmitEditing={() => void save()}
-        editable={!suspended && !running}
+        editable={!readOnly && !running}
       />
       <FieldNote message={note} scheme={scheme} />
       <View style={styles.settingsCaption}>

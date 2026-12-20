@@ -107,6 +107,23 @@ revoke all on table public.reports from anon, authenticated;
 alter table public.flagged_words enable row level security;
 revoke all on table public.flagged_words from anon, authenticated;
 
+-- **Whether a word from the list is in a diver's name or username** (#147): one row per account a stamp
+-- was ever written for, by file 15's `profiles_flag` as its owner. A stamp is set when the words are saved
+-- with a listed word in them, cleared when they are saved again without one or the admin keeps them, and
+-- lists the account in `review_queue` meanwhile. Not on `profiles`, which a diver reads: a stamp there
+-- would tell them which of the words they try is on the list. Closed like the two above, and gone with
+-- the account. *Applying #147* creates it ahead of file 15 too, which writes it.
+create table if not exists public.name_flags (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  name_flagged_at timestamptz,
+  username_flagged_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.name_flags enable row level security;
+revoke all on table public.name_flags from anon, authenticated;
+
 
 -- ─── The schema ──────────────────────────────────────────────────────────────────────────
 --
@@ -437,16 +454,18 @@ select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.re
      where r.status = 'open' and r.kind = 'centre'
     union all
     select 'name', 'name', null, p.id, p.display_name, p.id, null, null, null, null,
-           null, null, null, null, p.display_name_flagged_at,
+           null, null, null, null, f.name_flagged_at,
            null, true
-      from public.profiles as p
-     where p.display_name_flagged_at is not null and p.display_name is not null
+      from public.name_flags as f
+      join public.profiles as p on p.id = f.user_id
+     where f.name_flagged_at is not null and p.display_name is not null
     union all
     select 'name', 'username', null, p.id, p.username, p.id, null, null, null, null,
-           null, null, null, null, p.username_flagged_at,
+           null, null, null, null, f.username_flagged_at,
            null, true
-      from public.profiles as p
-     where p.username_flagged_at is not null and p.username is not null
+      from public.name_flags as f
+      join public.profiles as p on p.id = f.user_id
+     where f.username_flagged_at is not null and p.username is not null
   ) as q
  order by q.item, q.created_at, q.kind, q.place_id;
 

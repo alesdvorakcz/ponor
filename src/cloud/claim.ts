@@ -144,7 +144,6 @@ export async function eraseLocalLogbook(db: Db): Promise<void> {
   await forgetDivesBefore(db);
   await forgetTrusted(db);
   await forgetSuspended(db);
-  await forgetProfileNames(db);
   // Empty by now for the gated acts (the gate sends it first); the ungated ones take it as it is.
   await wipeQueuedSuggestions(db);
   await wipeQueuedReports(db);
@@ -201,6 +200,8 @@ export async function claimLogbook(db: Db, account: SessionAccount, mode: ClaimM
   const pending = await countUnsyncedRows(db);
   if (pending > 0) return { kind: 'refused', previous: owner, pending };
   await eraseLocalLogbook(db);
+  // Who the last account was to others is no account's on this phone now (#147).
+  await forgetProfileNames(db);
   await recordLogbookOwner(db, account);
   return { kind: 'replaced', previous: owner };
 }

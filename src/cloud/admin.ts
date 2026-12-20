@@ -730,9 +730,12 @@ export async function unmarkResearch(client: SupabaseClient, siteId: string): Pr
   await call(client, ADMIN_RPC.unmarkResearch, { p_site: siteId });
 }
 
-/** The words stay and the item leaves *Waiting* (#147). */
-export async function keepName(client: SupabaseClient, userId: string, which: NameWhich): Promise<void> {
-  await call(client, ADMIN_RPC.keepName, { p_user: userId, p_which: which });
+/**
+ * The words stay and the item leaves *Waiting* (#147). `words` are the ones the admin looked at: the
+ * server keeps only those, and answers words saved since as a change (`changed`).
+ */
+export async function keepName(client: SupabaseClient, userId: string, which: NameWhich, words: string): Promise<void> {
+  await call(client, ADMIN_RPC.keepName, { p_user: userId, p_which: which, p_words: words });
 }
 
 /** The account has no name then (#147). */

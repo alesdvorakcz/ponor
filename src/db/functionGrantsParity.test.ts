@@ -194,7 +194,7 @@ describe('who may call each server function (#60)', () => {
         .split('\n')
         .filter((line) => /^\s*create\s+(or\s+replace\s+)?function\b/i.test(line));
       // Unqualified, a function would land wherever the search path points, unseen by these checks;
-      // `moderation` (#57) is the one other schema, closed to the API but for four grants (#57, #147).
+      // `moderation` (#57) is the one other schema, closed to the API but for three grants (#57, #147).
       expect(lines.filter((line) => !/^create (or replace )?function (public|moderation)\.[a-z_][a-z0-9_]*\s*\(/i.test(line))).toEqual([]);
       expect(`${file}: ${declared.filter((d) => d.file === file).length}`).toBe(`${file}: ${lines.length}`);
     }
