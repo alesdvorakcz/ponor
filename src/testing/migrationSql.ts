@@ -263,6 +263,13 @@ const IGNORED_STATEMENT_HEADS = [
   'do ',
 ];
 
+/**
+ * The only statements that call a function rather than declare something (#147): file 15 ends by giving
+ * every account without one a username. Named whole, so any other call is still a statement this parser
+ * has not been taught.
+ */
+const ALLOWED_CALLS = ['select public.give_every_account_a_profile()'];
+
 /** The only `alter table` forms that are not a column-set change. */
 const ALLOWED_ALTER_TABLE = /^alter table \S+ (enable|disable|force|no force) row level security$/;
 
@@ -414,6 +421,7 @@ export function parseMigrationSql(sql: string): ParsedSql {
       throw new Error(`alter table form the parity parser has not been taught: ${statement}`);
     }
     if (IGNORED_STATEMENT_HEADS.some((head) => lower.startsWith(head))) continue;
+    if (ALLOWED_CALLS.includes(lower)) continue;
 
     throw new Error(`Statement the parity parser has not been taught: ${statement.slice(0, 120)}`);
   }

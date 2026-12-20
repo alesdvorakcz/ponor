@@ -170,6 +170,13 @@ function exceptionHandler(): string {
 
 /** Schema columns `push_changes` deliberately does not let a client write. */
 const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
+  profiles: {
+    username:
+      "#147: the diver's username, unique by its fold. Only file 15's set_username writes it, online, so the " +
+      'one-diver rule is checked in one place; the guard puts the held one back on a push.',
+    display_name_flagged_at: "#147: a word from the admin's list is in the name. The guard stamps it; the admin clears it.",
+    username_flagged_at: '#147: as display_name_flagged_at, for the username.',
+  },
   dive_sites: {
     // `status` is pushed since #54, as the creator's wish; file 10's trigger decides what is stored,
     // and keeps a merged or hidden place's status, so the admin's merge still stands.
@@ -692,7 +699,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(19);
+    expect(reasons.length).toBe(22);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 });

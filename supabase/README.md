@@ -1998,6 +1998,73 @@ select to_regprocedure('public.start_over()') is not null as created,
 
 **false**, with nothing in the other two, means file 4 did not go up: paste the block again, whole.
 
+### Applying #147 to a project that already has files 1–14
+
+\#147 gives every account a username and lets a diver give a name. File 2 declares three columns on
+`profiles` — `username` and the two stamps that say a word from the admin's list is in the name or the
+username — and two checks on their shape; file 15 is new: the fold and its unique index, the made-up
+username, the guard that keeps a username from every write but `set_username`, the trigger that gives
+a new account its row, and the diver's and the admin's functions; it ends by giving every account that
+has none a username. File 10's `my_standing` hands the two to the phone, file 12's `review_queue` and
+morning summary list a listed word in either, and file 13's admin reads name the diver by them. One
+paste:
+
+```sql
+begin;
+alter table public.profiles
+  add column if not exists username text,
+  add column if not exists display_name_flagged_at timestamptz,
+  add column if not exists username_flagged_at timestamptz;
+-- No build has ever written a name; one a direct call left is tidied, or emptied if it breaks the rule.
+update public.profiles
+   set display_name = nullif(btrim(regexp_replace(display_name, '\s+', ' ', 'g')), '')
+ where display_name is distinct from nullif(btrim(regexp_replace(display_name, '\s+', ' ', 'g')), '');
+update public.profiles
+   set display_name = null
+ where char_length(display_name) > 30 or strpos(display_name, '@') > 0;
+alter table public.profiles drop constraint if exists profiles_display_name_shape;
+alter table public.profiles add constraint profiles_display_name_shape check (
+  display_name is null
+  or (char_length(display_name) between 1 and 30 and strpos(display_name, '@') = 0 and display_name = btrim(display_name)));
+alter table public.profiles drop constraint if exists profiles_username_shape;
+alter table public.profiles add constraint profiles_username_shape check (
+  username is null or (char_length(username) between 3 and 20 and username ~ '^[a-z0-9]+([._][a-z0-9]+)*$'));
+-- the whole of migrations/20260902091400_names.sql (file 15), pasted here
+-- the whole of migrations/20260902090900_review.sql (file 10), pasted here
+-- the whole of migrations/20260902091100_moderation.sql (file 12), pasted here
+-- the whole of migrations/20260902091200_admin.sql (file 13), pasted here
+commit;
+```
+
+**Paste it before the merge.** ponor.app goes out from `main` at the merge, and the admin area there
+acts on a listed name through file 15's functions; a phone build with #147 saves a username through
+`set_username` and sends a name through `set_name`. Until the paste those calls fail: the username page
+says the account could not be reached, and a name the diver gave waits on the phone for the next sync.
+A build from before #147 keeps syncing after the paste: it never pushes `profiles`, and it ignores the
+two new keys `my_standing` answers.
+
+File 15 first, because file 10's `my_standing` makes a missing row through file 15's guard. The two
+`update`s touch a name only where it would break the rule, and a second paste finds none; the checks are
+dropped and added again, which changes nothing; `create or replace`, `create … if not exists`, the
+revokes and grants and `give_every_account_a_profile()`, which touches only an account without a
+username, can all be pasted again: a second paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select (select count(*) from auth.users as u left join public.profiles as p on p.id = u.id
+         where p.username is null) as without_username,
+       pg_get_functiondef('public.my_standing()'::regprocedure) like '%username%' as standing,
+       pg_get_viewdef('public.review_queue'::regclass) like '%username_flagged_at%' as queue,
+       pg_get_functiondef('public.admin_divers(text, text, integer, integer)'::regprocedure) like '%username%' as divers,
+       has_function_privilege('authenticated', 'public.set_username(text)'::regprocedure, 'execute') as diver,
+       has_function_privilege('anon', 'public.set_username(text)'::regprocedure, 'execute') as guest;
+-- expected: 0, true, true, true, true, false
+```
+
+A **false** in `standing`, `queue` or `divers` means a file after file 15 did not go up: paste the block
+again, whole. An error on `set_username` means file 15 did not.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its

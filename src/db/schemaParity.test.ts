@@ -141,7 +141,9 @@ type SyncedTable = (typeof SYNCED_TABLES)[number];
 const LOCAL_ONLY_TABLES: Record<string, string> = DEVICE_ONLY_TABLES;
 
 const POSTGRES_ONLY_TABLES: Record<string, string> = {
-  profiles: '§6: display_name + dives_before. A device has one diver, so nothing local mirrors it.',
+  profiles:
+    '§6: display_name + dives_before, and since #147 username and its stamps. A device has one diver, so it keeps what ' +
+    'my_standing hands it in settings rather than mirroring the row.',
   site_edits:
     "§5's review queue — \"everyone else taps *suggest a correction*, which lands in a review " +
     'queue" — created by M2c, which also found that §6\'s table list never mentioned it. ' +
@@ -579,7 +581,10 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // ids and timestamps, which stay the client's and push_changes'; the BEFORE trigger assigns only
     // `fields`, `waiting` and, for a version left with nothing, `deleted_at` (below). #14's one is on
     // Supabase's own `auth.users`: it counts a sent mail in `mail_days` and changes nothing else
-    // (mailParity.test.ts). Any other trigger is refused here by name.
+    // (mailParity.test.ts). #147's two: `profiles_guard`, a BEFORE trigger on `profiles` that tidies the name
+    // and keeps the username and the stamps from a client's write, and `give_new_account_a_profile` on
+    // `auth.users`, which writes a new account's profile row with a made-up username; neither assigns an
+    // id or a timestamp (supabase/tests/names.sql). Any other trigger is refused here by name.
     expect(
       postgres.statements
         .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
@@ -595,6 +600,8 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'dive_centers_fold_versions',
       'place_versions_fold_at_write',
       'count_auth_mail',
+      'profiles_guard',
+      'give_new_account_a_profile',
     ]);
     const atWrite = postgres.statements.find((statement) =>
       statement.startsWith('create or replace function public.fold_version_at_write('),

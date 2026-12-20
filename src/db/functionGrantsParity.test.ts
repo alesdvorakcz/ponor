@@ -95,6 +95,11 @@ const DIVER_CALLABLE = [
   'public.place_value_equal',
   'public.version_home',
   'public.move_late_versions',
+  // #147: the diver's two ways to change who they are to others, and the fold their write computes an
+  // index over (file 15).
+  'public.set_username',
+  'public.set_name',
+  'public.username_fold',
 ];
 
 /**
@@ -128,6 +133,9 @@ const ADMIN_CALLABLE: string[] = [
   'public.admin_place',
   'public.admin_search_places',
   'public.admin_divers',
+  'public.admin_keep_name',
+  'public.admin_remove_name',
+  'public.admin_new_username',
   'public.admin_diver',
 ];
 
@@ -186,7 +194,7 @@ describe('who may call each server function (#60)', () => {
         .split('\n')
         .filter((line) => /^\s*create\s+(or\s+replace\s+)?function\b/i.test(line));
       // Unqualified, a function would land wherever the search path points, unseen by these checks;
-      // `moderation` (#57) is the one other schema, closed to the API but for two grants.
+      // `moderation` (#57) is the one other schema, closed to the API but for four grants (#57, #147).
       expect(lines.filter((line) => !/^create (or replace )?function (public|moderation)\.[a-z_][a-z0-9_]*\s*\(/i.test(line))).toEqual([]);
       expect(`${file}: ${declared.filter((d) => d.file === file).length}`).toBe(`${file}: ${lines.length}`);
     }
@@ -225,7 +233,7 @@ describe('who may call each server function (#60)', () => {
     expect(grants.filter((g) => /\bto public\b/.test(g.statement))).toEqual([]);
   });
 
-  it('grants a signed-in diver the guest\'s functions and their own eighteen, and the admin\'s, and nothing else (§5)', () => {
+  it('grants a signed-in diver the guest\'s functions and their own twenty-one, and the admin\'s, and nothing else (§5)', () => {
     const toDiver = grants.filter((g) => /\bauthenticated\b/.test(g.statement)).flatMap((g) => grantedNames(g.statement));
     expect([...toDiver].sort()).toEqual([...GUEST_CALLABLE, ...DIVER_CALLABLE, ...ADMIN_CALLABLE].sort());
     expect(toDiver.length).toBe(new Set(toDiver).size);

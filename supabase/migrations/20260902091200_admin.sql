@@ -500,6 +500,8 @@ create index if not exists dives_center_id_idx on public.dives (center_id);
 -- Oldest first (`created_at`, then `item`). The queue is short by design — the morning mail — so
 -- the area reads it whole. `place_status` is a suggestion's or report's place, null when it is gone
 -- (no row, or deleted) and null for a place item (the item is the place). A gone place has no position.
+-- `diver_username` and `diver_name` say who the diver is to others (#147), beside the address; a name
+-- item (file 12) is the diver's, so they are its own words too.
 create or replace function public.admin_queue()
   returns jsonb
   language plpgsql
@@ -516,6 +518,8 @@ begin
              'created_at', public.iso_z(q.created_at),
              'rejected_at', public.iso_z(q.rejected_at),
              'diver_email', (select u.email from auth.users as u where u.id = q.diver),
+             'diver_username', (select pr.username from public.profiles as pr where pr.id = q.diver),
+             'diver_name', (select pr.display_name from public.profiles as pr where pr.id = q.diver),
              'latitude', case when p.deleted_at is null then extensions.st_y(p.location::extensions.geometry) end,
              'longitude', case when p.deleted_at is null then extensions.st_x(p.location::extensions.geometry) end,
              'research_requested_at', (select public.iso_z(min(n.created_at)) from public.dive_site_review_notes as n
@@ -826,7 +830,8 @@ $$;
 -- ─── admin_divers / admin_diver ──────────────────────────────────────────────────────────
 --
 -- A `Diver` is `{ user_id, email, created_at, approved, published, in_review, not_added, suggestions,
--- suggestions_applied, suggestions_open, reports, trust, trusted, suspended_at, note }`:
+-- suggestions_applied, suggestions_open, reports, trust, trusted, suspended_at, note, username, name,
+-- name_flagged_at, username_flagged_at }`:
 --   approved     places of theirs approved through review (what `is_trusted` counts)
 --   published    places of theirs public now (active, approved, not deleted), whoever approved them
 --   in_review    places of theirs waiting (pending, not approved, not deleted)
@@ -834,9 +839,11 @@ $$;
 --   suggestions  suggestions they sent, of any state; `suggestions_applied` and `suggestions_open` its two states
 --   reports      reports they sent
 --   trusted      `is_trusted` — the diver's standing now, as the trigger reads it
+--   username, name   who they are to others (#147, file 15); `*_flagged_at` when a word from the list
+--                was saved in one and the admin has not looked yet
 -- A diver's own private places are in none of it. Filters: `all` · `contributed` (a place of theirs, not deleted, that is not private,
--- or private with a rejection; a suggestion; a report) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address anywhere,
--- case aside; the order is the address, then the id. `total` follows the filter and the query;
+-- or private with a rejection; a suggestion; a report) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address, the name or the
+-- `@username` anywhere, case aside (#147); the order is the name, else the username, else the address, then the id. `total` follows the filter and the query;
 -- `trusted` and `suspended` count every account; `threshold` is the approvals that make a diver trusted.
 --
 -- `admin_diver` (the same argument and signature) returns the one `Diver` and, besides, what they added:
@@ -907,6 +914,7 @@ begin
            coalesce(pl.published, 0) as published, coalesce(pl.shared, 0) as shared,
            coalesce(ed.n, 0) as suggestions, coalesce(ed.applied, 0) as suggestions_applied, coalesce(ed.opened, 0) as suggestions_open,
            coalesce(rp.n, 0) as reports, c.trust, c.suspended_at, c.note,
+           pr.username, pr.display_name, pr.display_name_flagged_at, pr.username_flagged_at,
            case when c.suspended_at is not null then false
                 else case c.trust when 'always' then true when 'never' then false
                                   else coalesce(pl.approved, 0) >= v_threshold end end as trusted
@@ -915,10 +923,12 @@ begin
       left join places as pl on pl.u = u.id
       left join edits as ed on ed.u = u.id
       left join reps as rp on rp.u = u.id
+      left join public.profiles as pr on pr.id = u.id
   ),
   hit as (
     select * from d
-     where (v_pattern is null or lower(coalesce(d.email, '')) like v_pattern)
+     where (v_pattern is null or lower(coalesce(d.email, '')) like v_pattern or lower(coalesce(d.display_name, '')) like v_pattern
+            or ('@' || d.username) like v_pattern)
        and case v_filter
              when 'contributed' then d.shared + d.suggestions + d.reports > 0
              when 'trusted' then d.trusted
@@ -926,7 +936,7 @@ begin
              else true end
   ),
   page as (
-    select * from hit order by lower(coalesce(hit.email, '')), hit.user_id limit v_limit offset v_offset
+    select * from hit order by lower(coalesce(hit.display_name, hit.username, hit.email, '')), hit.user_id limit v_limit offset v_offset
   )
   select jsonb_build_object(
            'total', (select count(*) from hit),
@@ -938,8 +948,10 @@ begin
                        'approved', pg.approved, 'published', pg.published, 'in_review', pg.in_review, 'not_added', pg.not_added,
                        'suggestions', pg.suggestions, 'suggestions_applied', pg.suggestions_applied,
                        'suggestions_open', pg.suggestions_open, 'reports', pg.reports,
-                       'trust', pg.trust, 'trusted', pg.trusted, 'suspended_at', public.iso_z(pg.suspended_at), 'note', pg.note)
-                     order by lower(coalesce(pg.email, '')), pg.user_id), '[]'::jsonb) from page as pg))
+                       'trust', pg.trust, 'trusted', pg.trusted, 'suspended_at', public.iso_z(pg.suspended_at), 'note', pg.note,
+                       'username', pg.username, 'name', pg.display_name, 'name_flagged_at', public.iso_z(pg.display_name_flagged_at),
+                       'username_flagged_at', public.iso_z(pg.username_flagged_at))
+                     order by lower(coalesce(pg.display_name, pg.username, pg.email, '')), pg.user_id), '[]'::jsonb) from page as pg))
     into v_result;
   return v_result;
 end;
@@ -972,10 +984,13 @@ begin
            'suggestions_open', (select count(*) from public.site_edits as e where e.suggested_by = u.id and e.status = 'open')
                              + (select count(*) from public.center_edits as e where e.suggested_by = u.id and e.status = 'open'),
            'reports', (select count(*) from public.reports as r where r.reported_by = u.id),
-           'trust', c.trust, 'trusted', public.is_trusted(u.id), 'suspended_at', public.iso_z(c.suspended_at), 'note', c.note)
+           'trust', c.trust, 'trusted', public.is_trusted(u.id), 'suspended_at', public.iso_z(c.suspended_at), 'note', c.note,
+           'username', pr.username, 'name', pr.display_name, 'name_flagged_at', public.iso_z(pr.display_name_flagged_at),
+           'username_flagged_at', public.iso_z(pr.username_flagged_at))
     into v_result
     from auth.users as u
     left join public.contributors as c on c.user_id = u.id
+    left join public.profiles as pr on pr.id = u.id
    where u.id = p_user;
   if v_result is null then
     raise exception '%: there is no account %', 'admin_diver', p_user using errcode = 'P0002';
