@@ -47,7 +47,17 @@ import {
   recordPull,
   recordPullPosition,
 } from '../db/syncState';
-import { readSuspended, readTrusted, setTrusted, suspendedQuery, trustedQuery } from '../db/settings';
+import {
+  keepServerNames,
+  profileNamesQuery,
+  readProfileNames,
+  readSuspended,
+  readTrusted,
+  saveNameHere,
+  setTrusted,
+  suspendedQuery,
+  trustedQuery,
+} from '../db/settings';
 import { queuedReports, queueReport } from '../db/reportQueue';
 import { dropQueuedSuggestion, queueSuggestion, queuedSuggestions } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
@@ -1061,6 +1071,45 @@ describe('a whole cycle (§4.1, §7)', () => {
     await expect(fetchStanding(answering({ trusted: true, suspended: 'yes' }))).resolves.toEqual({ trusted: true, suspended: false });
     await expect(fetchStanding(answering({ suspended: true }))).resolves.toBeNull();
     await expect(fetchStanding(answering({ trusted: 1 }))).resolves.toBeNull();
+  });
+
+  /** #147: the standing says who the diver is to others; a server without *Applying #147* says neither. */
+  it('fetchStanding reads the username and the name when the server says them', async () => {
+    const answering = (data: unknown) => ({ rpc: async () => ({ data, error: null }) }) as unknown as ProtocolClient;
+    await expect(fetchStanding(answering({ trusted: true, suspended: false, username: 'jana.d', name: 'Jana' }))).resolves.toEqual({
+      trusted: true, suspended: false, username: 'jana.d', name: 'Jana',
+    });
+    const named = await fetchStanding(answering({ trusted: false, suspended: false, username: 'jana.d', name: null }));
+    expect(named).toEqual({ trusted: false, suspended: false, username: 'jana.d', name: null });
+    expect(named).toHaveProperty('name', null);
+    const old = await fetchStanding(answering({ trusted: true, suspended: false }));
+    expect(old).not.toHaveProperty('username');
+    expect(old).not.toHaveProperty('name');
+    const odd = await fetchStanding(answering({ trusted: true, username: 7, name: ['x'] }));
+    expect(odd).not.toHaveProperty('username');
+    expect(odd).not.toHaveProperty('name');
+  });
+
+  it('syncNow sends a name given here before it asks the standing, and keeps what the standing says', async () => {
+    await saveNameHere(db, 'Jana Nováková');
+    const named = { rpc: async (rpc: string, args: Record<string, unknown>) =>
+      rpc === 'set_name' ? { data: { result: 'ok', name: args.p_name }, error: null }
+      : rpc === 'my_standing' ? { data: { trusted: false, suspended: false, username: 'diver48213', name: 'Jana Nováková' }, error: null }
+      : client.rpc(rpc, args) } as unknown as ProtocolClient;
+    const calls: string[] = [];
+    const watched = { ...named, rpc: async (rpc: string, args: Record<string, unknown>) => { calls.push(rpc); return named.rpc(rpc, args); } } as unknown as ProtocolClient;
+
+    await syncNow(db, watched);
+
+    expect(calls).toEqual(['set_name', 'my_standing', PULL_RPC]);
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: 'diver48213', name: 'Jana Nováková', namePending: false });
+  });
+
+  /** Review Focus 4. */
+  it('a standing without names keeps the stored ones', async () => {
+    await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
+    await syncNow(db, client);
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: 'jana.d', name: 'Jana', namePending: false });
   });
 
   it('syncNow stores a suspension, and clears it', async () => {

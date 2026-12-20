@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { isDiveCount } from '../domain/diveNumber';
 import { DEFAULT_UNIT_SYSTEM, isUnitSystem, type UnitSystem } from '../format/units';
 import { isLanguagePreference, type LanguagePreference } from '../i18n';
@@ -529,4 +529,91 @@ export async function setSuspended(db: Db, suspended: boolean): Promise<void> {
 /** Forgets the suspension — it belongs to the account, so a sign-out takes it (§7.4). */
 export async function forgetSuspended(db: Db): Promise<void> {
   await db.delete(settings).where(eq(settings.key, SUSPENDED_KEY));
+}
+
+/**
+ * **Who the diver is to others** (#147): the username every account has and the name a diver may give,
+ * as `my_standing` last said them — facts about the account, so `forgetProfileNames` takes them with a
+ * sign-out. The name is also written here first: a diver gives it offline, `display_name_pending` says it
+ * has not gone yet, and until it has, the server's answer does not overwrite it (`keepServerNames`).
+ * A cleared name is kept as an empty value rather than no row, so a cleared name that has not gone is
+ * still a row the server's answer cannot fill.
+ */
+const USERNAME_KEY = 'username';
+const NAME_KEY = 'display_name';
+const NAME_PENDING_KEY = 'display_name_pending';
+
+export interface ProfileNames {
+  /** Null until the first sync that brings it (and on a server without *Applying #147*). */
+  readonly username: string | null;
+  readonly name: string | null;
+  /** A name saved here that the server has not taken yet. */
+  readonly namePending: boolean;
+}
+
+/** The three rows as a builder, for `useLiveQuery`. */
+export function profileNamesQuery(db: Db) {
+  return db.select().from(settings).where(inArray(settings.key, [USERNAME_KEY, NAME_KEY, NAME_PENDING_KEY]));
+}
+
+/** The names out of `profileNamesQuery`'s rows; an empty value is none. */
+export function readProfileNames(rows: unknown[]): ProfileNames {
+  const value = (key: string) => {
+    const row = (rows as { key?: unknown; value?: unknown }[]).find((r) => r.key === key);
+    return typeof row?.value === 'string' && row.value !== '' ? row.value : null;
+  };
+  return { username: value(USERNAME_KEY), name: value(NAME_KEY), namePending: value(NAME_PENDING_KEY) === 'true' };
+}
+
+const notPending = sql`not exists (select 1 from ${settings} as s where s.key = ${NAME_PENDING_KEY} and s.value = 'true')`;
+
+/**
+ * Keeps what the server said. A key the answer does not carry keeps what is here (a server without
+ * *Applying #147* says neither); the name only while no name saved here waits to go, in one statement, so
+ * a name saved between the read and the write is never overwritten.
+ */
+export async function keepServerNames(db: Db, names: { username?: string | null; name?: string | null }): Promise<void> {
+  if (names.username !== undefined) {
+    const value = names.username ?? '';
+    await db.insert(settings).values({ key: USERNAME_KEY, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+  }
+  if (names.name !== undefined) {
+    const value = names.name ?? '';
+    await db
+      .insert(settings)
+      .values({ key: NAME_KEY, value })
+      .onConflictDoUpdate({ target: settings.key, set: { value }, setWhere: notPending });
+  }
+}
+
+/** A username the server just took on the username page. */
+export async function keepUsername(db: Db, username: string): Promise<void> {
+  await keepServerNames(db, { username });
+}
+
+/** A name given here (null clears it), to go with the next sync. */
+export async function saveNameHere(db: Db, name: string | null): Promise<void> {
+  const value = name ?? '';
+  await db.insert(settings).values({ key: NAME_KEY, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+  await db
+    .insert(settings)
+    .values({ key: NAME_PENDING_KEY, value: 'true' })
+    .onConflictDoUpdate({ target: settings.key, set: { value: 'true' } });
+}
+
+/** The name `sent` has gone: stop waiting, unless the diver has given another since. */
+export async function clearNamePending(db: Db, sent: string | null): Promise<void> {
+  await db
+    .delete(settings)
+    .where(
+      and(
+        eq(settings.key, NAME_PENDING_KEY),
+        sql`exists (select 1 from ${settings} as s where s.key = ${NAME_KEY} and s.value = ${sent ?? ''})`,
+      ),
+    );
+}
+
+/** Forgets both — they belong to the account, so a sign-out takes them (§7.4). */
+export async function forgetProfileNames(db: Db): Promise<void> {
+  await db.delete(settings).where(inArray(settings.key, [USERNAME_KEY, NAME_KEY, NAME_PENDING_KEY]));
 }

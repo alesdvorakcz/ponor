@@ -52,7 +52,7 @@ import {
   pendingPlaceVersions,
 } from '../db/placeVersions';
 import { applyPulledRegions } from '../db/regions';
-import { setSuspended, setTrusted } from '../db/settings';
+import { keepServerNames, setSuspended, setTrusted } from '../db/settings';
 import { countQueuedSuggestions } from '../db/suggestionQueue';
 import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems, placeVersions } from '../db/schema';
 import {
@@ -69,6 +69,7 @@ import {
 } from '../db/syncState';
 import type { Db } from '../db/types';
 import type { AccountClient } from './accountClient';
+import { sendQueuedName } from './profileNames';
 import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
 import type { DiveRegion } from '../domain/types';
@@ -483,19 +484,33 @@ async function call(
   return readEnvelope(data, rpc);
 }
 
+/** What `fetchStanding` hands back. `username` and `name` are there only when the server said them. */
+export interface Standing {
+  readonly trusted: boolean;
+  readonly suspended: boolean;
+  readonly username?: string | null;
+  readonly name?: string | null;
+}
+
 /**
- * What the server says of this diver (#54, #57): whether they are trusted and whether their sharing is
- * switched off — or `null` when it could not say, any failure at all, because the answer is a
- * convenience for a line of text and must never cost a sync cycle. **`suspended` absent or not a
- * boolean is false**: a server without *Applying #57* answers `trusted` alone.
+ * What the server says of this diver (#54, #57, #147): whether they are trusted, whether their sharing
+ * is switched off, and who they are to others — or `null` when it could not say, any failure at all,
+ * because the answer is a convenience for a line of text and must never cost a sync cycle. **`suspended`
+ * absent or not a boolean is false**: a server without *Applying #57* answers `trusted` alone. **A
+ * `username` or `name` that is not a string or null is left out**, so a server without *Applying #147*
+ * changes nothing the phone keeps.
  */
-export async function fetchStanding(
-  client: AccountClient,
-): Promise<{ trusted: boolean; suspended: boolean } | null> {
+export async function fetchStanding(client: AccountClient): Promise<Standing | null> {
   try {
     const envelope = await call(client, STANDING_RPC, {});
     if (typeof envelope.trusted !== 'boolean') return null;
-    return { trusted: envelope.trusted, suspended: envelope.suspended === true };
+    const said = (value: unknown) => typeof value === 'string' || value === null;
+    return {
+      trusted: envelope.trusted,
+      suspended: envelope.suspended === true,
+      ...(said(envelope.username) ? { username: envelope.username as string | null } : {}),
+      ...(said(envelope.name) ? { name: envelope.name as string | null } : {}),
+    };
   } catch {
     return null;
   }
@@ -1055,12 +1070,15 @@ export async function syncNow(
   await sendQueuedSuggestions(db, client);
   // Never throws, and never counted as owed: a report is not part of the logbook (#57).
   await sendQueuedReports(db, client);
+  // A name given here goes before the standing, so the standing already says it (#147). Never throws.
+  await sendQueuedName(db, client);
   // After the push so a place the diver just sent is judged by the standing they hold now;
   // a failed call keeps the last answer rather than failing the cycle.
   const standing = await fetchStanding(client);
   if (standing !== null) {
     await setTrusted(db, standing.trusted);
     await setSuspended(db, standing.suspended);
+    await keepServerNames(db, { username: standing.username, name: standing.name });
   }
   const pulled = await pullChanges(db, client, stop, landed);
   return { pushed, pulled };
