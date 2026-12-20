@@ -4,7 +4,10 @@ import {
   AdminCallError,
   fetchDiver,
   fetchDivers,
+  keepName,
+  newUsername,
   reinstateDiver,
+  removeName,
   setDiverNote,
   setTrust,
   suspendDiver,
@@ -25,6 +28,9 @@ jest.mock('../../cloud/admin', () => ({
   setDiverNote: jest.fn(),
   suspendDiver: jest.fn(),
   reinstateDiver: jest.fn(),
+  keepName: jest.fn(),
+  removeName: jest.fn(),
+  newUsername: jest.fn(),
 }));
 
 const SUSPENDED_AT = '2026-12-11T12:00:00Z';
@@ -37,6 +43,9 @@ beforeEach(() => {
   (setDiverNote as jest.Mock).mockResolvedValue(undefined);
   (suspendDiver as jest.Mock).mockResolvedValue({ places: 1, suggestions: 1, reports: 0 });
   (reinstateDiver as jest.Mock).mockResolvedValue(undefined);
+  (keepName as jest.Mock).mockResolvedValue(undefined);
+  (removeName as jest.Mock).mockResolvedValue(undefined);
+  (newUsername as jest.Mock).mockResolvedValue('diver20577');
 });
 
 afterEach(async () => {
@@ -516,5 +525,68 @@ describe('DiverPage · when Back returns to it', () => {
     await view.rerender(<DiverPage item={{ kind: 'diver', id: DIVER_ID }} ctx={{ ...ctx, returned: 1 }} />);
     await waitFor(() => expect(fetchDiver).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(valueOf('Suggestions')).toContain('4 · applied 4'));
+  });
+});
+
+/** #147: who the diver is to others, and a word from the list in either. */
+describe('the name and the username', () => {
+  async function openNamed(over: Parameters<typeof aDiver>[0]) {
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ username: 'ana.marin', name: 'Ana Marín', ...over }));
+    const ctx = context();
+    await render(<DiverPage item={{ kind: 'diver', id: DIVER_ID }} ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText('ana.marin@example.com')).toBeTruthy());
+    return ctx;
+  }
+
+  it('heads the page with the name, the username and the address under it', async () => {
+    await openNamed({});
+    expect(screen.getByText('Ana Marín')).toBeTruthy();
+    expect(screen.getByText('@ana.marin')).toBeTruthy();
+    expect(screen.queryByText(/a word from your list/u)).toBeNull();
+    expect(screen.getByLabelText('Remove name…')).toBeTruthy();
+    expect(screen.getByLabelText('New username…')).toBeTruthy();
+    expect(screen.queryByLabelText('Keep name')).toBeNull();
+  });
+
+  it('heads a diver with no name with the username, and offers no Remove name…', async () => {
+    await openNamed({ name: null });
+    expect(screen.getByText('@ana.marin')).toBeTruthy();
+    expect(screen.queryByLabelText('Remove name…')).toBeNull();
+  });
+
+  it('says a listed name waits, keeps it, and tells the list', async () => {
+    const ctx = await openNamed({ nameFlaggedAt: '2026-12-19T09:00:00Z' });
+    expect(screen.getByText(/Their name holds a word from your list/u)).toBeTruthy();
+    expect(screen.getByText('Listed word')).toBeTruthy();
+    expect(screen.queryByLabelText('New username…')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Keep name'));
+    await waitFor(() => expect(keepName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'name'));
+    await waitFor(() => expect(ctx.changed).toHaveBeenCalled());
+  });
+
+  it('keeps a listed username', async () => {
+    await openNamed({ usernameFlaggedAt: '2026-12-19T09:00:00Z' });
+    expect(screen.getByText(/Their username holds a word from your list/u)).toBeTruthy();
+    expect(screen.queryByLabelText('Remove name…')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Keep username'));
+    await waitFor(() => expect(keepName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'username'));
+  });
+
+  it('removes a name after asking', async () => {
+    await openNamed({});
+    await fireEvent.press(screen.getByLabelText('Remove name…'));
+    expect(screen.getByText('Remove the name Ana Marín?')).toBeTruthy();
+    expect(screen.getByText('Their account has no name then, and they can choose another. Ponor doesn’t tell them why.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Remove'));
+    await waitFor(() => expect(removeName).toHaveBeenCalledWith(expect.anything(), DIVER_ID));
+  });
+
+  it('gives a new username after asking, and says which', async () => {
+    await openNamed({});
+    await fireEvent.press(screen.getByLabelText('New username…'));
+    expect(screen.getByText('Give @ana.marin a new username?')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Give a new one'));
+    await waitFor(() => expect(newUsername).toHaveBeenCalledWith(expect.anything(), DIVER_ID));
+    await waitFor(() => expect(screen.getByText('Their username is now @diver20577.')).toBeTruthy());
   });
 });

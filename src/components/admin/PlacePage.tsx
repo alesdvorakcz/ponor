@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View, useColorScheme } from 'react-native';
 
 import {
+  diverWord,
   editPlace,
   fetchPlace,
   hidePlace,
@@ -40,7 +41,7 @@ const pointOf = (fields: Readonly<Record<string, unknown>>): MapPoint | null => 
 
 /** *Approved 3 Oct · from <address>*: how and when it became public, and by whom; what the server knows of it. */
 function approvedLine(place: AdminPlace): string {
-  const who = place.creatorEmail ?? t('admin.places.aDiver');
+  const who = diverWord(place.creatorUsername, place.creatorEmail) ?? t('admin.places.aDiver');
   const date = shortDate(place.approvedAt);
   if (place.approvedVia === 'existing') return t('admin.places.approvedExisting', { who });
   if (date !== '') {
@@ -48,7 +49,8 @@ function approvedLine(place: AdminPlace): string {
     if (place.approvedVia === 'trusted') return t('admin.places.approvedTrusted', { date, who });
     return t('admin.places.approvedFrom', { date, who });
   }
-  return place.creatorEmail === null ? t('admin.place.fromUnknown') : t('admin.place.from', { who: place.creatorEmail });
+  const from = diverWord(place.creatorUsername, place.creatorEmail);
+  return from === null ? t('admin.place.fromUnknown') : t('admin.place.from', { who: from });
 }
 
 /** *14 dives point here · 2 open suggestions · 1 research note* (and open reports when there are some). */

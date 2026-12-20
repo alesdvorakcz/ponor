@@ -20,6 +20,10 @@ import {
   setTrustedAfter,
   unhidePlace,
   unmarkResearch,
+  keepName,
+  removeName,
+  newUsername,
+  diverWord,
   closeReport,
   fetchDiver,
   fetchDivers,
@@ -302,6 +306,38 @@ describe('the calls', () => {
     expect(hits.map((hit) => hit.createdAt)).toEqual(['2026-12-02T10:00:00.000Z', null, null]);
   });
 
+  /** #147: who the diver is to others, and a word from the list in either. */
+  it('parses the username, the name and their stamps, null when absent', async () => {
+    const { client } = scripted([
+      { data: { user_id: ID, email: 'a@example.com', username: 'ana.marin', name: 'Ana', name_flagged_at: '2026-12-19T09:00:00Z', username_flagged_at: 7 } },
+      { data: { user_id: OTHER } },
+    ]);
+    expect(await fetchDiver(client, ID)).toMatchObject({ username: 'ana.marin', name: 'Ana', nameFlaggedAt: '2026-12-19T09:00:00Z', usernameFlaggedAt: null });
+    expect(await fetchDiver(client, OTHER)).toMatchObject({ username: null, name: null, nameFlaggedAt: null, usernameFlaggedAt: null });
+  });
+
+  it('parses a name item as the account it is about, with which of the two', async () => {
+    const { client } = scripted([
+      {
+        data: [
+          { item: 'name', kind: 'username', place_id: null, edit_id: ID, diver: ID, name: 'kapitan.hook', diver_username: 'kapitan.hook', diver_name: null, flagged: true },
+          { item: 'name', kind: 'name', place_id: null, edit_id: null, name: 'x' },
+          { item: 'report', kind: 'site', place_id: OTHER, edit_id: ID, diver_username: 'petr_d', diver_name: 'Petr' },
+        ],
+      },
+    ]);
+    const items = await fetchQueue(client);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ item: 'name', which: 'username', placeId: ID, diver: ID, diverUsername: 'kapitan.hook', diverName: null });
+    expect(items[1]).toMatchObject({ item: 'report', which: null, diverUsername: 'petr_d', diverName: 'Petr' });
+  });
+
+  it('says a diver in one word: the username with its @, else the address', () => {
+    expect(diverWord('ana.marin', 'a@example.com')).toBe('@ana.marin');
+    expect(diverWord(null, 'a@example.com')).toBe('a@example.com');
+    expect(diverWord(null, null)).toBeNull();
+  });
+
   it('parses divers, defaulting what is missing', async () => {
     const { client, calls } = scripted([
       { data: { total: 1, trusted: 2, suspended: 0, threshold: 5, items: [{ user_id: ID, email: 'a@example.com', published: 2, trust: 'always', trusted: true }] } },
@@ -389,6 +425,10 @@ describe('every call, by server name and exact arguments', () => {
     ['setTrustedAfter', (c) => setTrustedAfter(c, 4), 'admin_set_trusted_after', { p_count: 4 }],
     ['markResearch', (c) => markResearch(c, ID), 'admin_mark_research', { p_site: ID }],
     ['unmarkResearch', (c) => unmarkResearch(c, ID), 'admin_unmark_research', { p_site: ID }],
+    ['keepName name', (c) => keepName(c, ID, 'name'), 'admin_keep_name', { p_user: ID, p_which: 'name' }],
+    ['keepName username', (c) => keepName(c, ID, 'username'), 'admin_keep_name', { p_user: ID, p_which: 'username' }],
+    ['removeName', (c) => removeName(c, ID), 'admin_remove_name', { p_user: ID }],
+    ['newUsername', (c) => newUsername(c, ID), 'admin_new_username', { p_user: ID }],
   ];
 
   it.each(table)('%s sends the right function and arguments', async (_name, run, rpc, args) => {
@@ -398,7 +438,10 @@ describe('every call, by server name and exact arguments', () => {
   });
 
   it('names only functions the migration declares', () => {
-    const sql = readFileSync(path.join(__dirname, '../../supabase/migrations/20260902091200_admin.sql'), 'utf8');
+    // File 13, and file 15's three acts on a listed name (#147).
+    const sql = ['20260902091200_admin.sql', '20260902091400_names.sql']
+      .map((file) => readFileSync(path.join(__dirname, '../../supabase/migrations', file), 'utf8'))
+      .join('\n');
     const declared = new Set([...sql.matchAll(/^create or replace function public\.(\w+)\(/gm)].map((m) => m[1]));
     expect(Object.values(ADMIN_RPC).filter((name) => !declared.has(name))).toEqual([]);
   });

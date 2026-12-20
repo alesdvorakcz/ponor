@@ -737,6 +737,7 @@ begin
     'rejection_note', v_rejection_note,
     'created_by', v_created_by,
     'creator_email', (select u.email from auth.users as u where u.id = v_created_by),
+    'creator_username', (select pr.username from public.profiles as pr where pr.id = v_created_by),
     'created_at', public.iso_z(v_created_at),
     'dives', v_dives,
     'open_suggestions', v_suggestions,
@@ -814,6 +815,7 @@ begin
                       when 'site' then (select count(*) from public.dives as d where d.site_id = h.id and d.deleted_at is null)
                       else (select count(*) from public.dives as d where d.center_id = h.id and d.deleted_at is null) end,
            'creator_email', (select u.email from auth.users as u where u.id = h.created_by),
+           'creator_username', (select pr.username from public.profiles as pr where pr.id = h.created_by),
            'created_at', public.iso_z(h.created_at),
            'merged_into_name', case h.kind
                       when 'site' then (select m.name from public.dive_sites as m where m.id = h.merged_into)

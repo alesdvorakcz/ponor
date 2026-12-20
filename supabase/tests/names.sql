@@ -342,4 +342,21 @@ begin
   assert public.admin_summary() is null, 'the summary still has something';
 end $$;
 
+\echo 'case: a place''s page and the place search name its creator by username'
+do $$
+declare v jsonb; ota text := (select username from public.profiles where id = '14700000-0000-0000-0000-0000000000e5');
+begin
+  insert into public.dive_sites (id, name, location, status, created_by) values
+    ('14700000-0000-0000-0000-000000000501', 'Names Test Site', extensions.st_setsrid(extensions.st_makepoint(140.5, -35.5), 4326)::extensions.geography,
+     'pending', '14700000-0000-0000-0000-0000000000e5');
+  perform test.as_user('14700000-0000-0000-0000-0000000000d4');
+  v := public.admin_place('site', '14700000-0000-0000-0000-000000000501');
+  assert v ->> 'creator_username' = ota,
+    format('admin_place reads %s', v ->> 'creator_username');
+  v := public.admin_search_places(p_query => 'Names Test Site');
+  perform test.as_owner();
+  assert v::text like '%"creator_username": "' || ota || '"%', format('admin_search_places reads %s', v);
+  delete from public.dive_sites where id = '14700000-0000-0000-0000-000000000501';
+end $$;
+
 \echo PASS names.sql

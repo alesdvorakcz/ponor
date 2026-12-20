@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View, useColorScheme } from 'react-native';
 
 import {
+  diverWord,
   approvePlace,
   fetchDiver,
   fetchPlace,
@@ -200,7 +201,9 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
 
   const ago = agoText(place.createdAt);
   const fromLine = [
-    place.creatorEmail !== null ? t('admin.place.from', { who: place.creatorEmail }) : t('admin.place.fromUnknown'),
+    diverWord(place.creatorUsername, place.creatorEmail) !== null
+      ? t('admin.place.from', { who: diverWord(place.creatorUsername, place.creatorEmail) ?? '' })
+      : t('admin.place.fromUnknown'),
     ...(ago === null ? [] : [ago]),
   ].join(METADATA_SEPARATOR);
   const record =

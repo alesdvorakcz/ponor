@@ -52,13 +52,15 @@ describe('the area’s panes', () => {
     expect(isValidElement(pane) && pane.type).toBe(PlacePage);
     expect(renderAdminItem(ctx({ view: 'waiting', item: { kind: 'place-page', placeKind: 'site', id: 'x' } }))).toBeNull();
   });
-  it('mounts Divers’ list, and a diver’s page only under Divers', () => {
+  it('mounts Divers’ list, and a diver’s page under Divers and, for a name waiting (#147), under Waiting', () => {
     const list = renderAdminList(ctx({ view: 'divers' }));
     expect(isValidElement(list) && list.type).toBe(DiversListView);
     const pane = renderAdminItem(ctx({ view: 'divers', item: { kind: 'diver', id: 'x' } }));
     expect(isValidElement(pane) && pane.type).toBe(DiverPage);
     expect(renderAdminItem(ctx({ view: 'divers' }))).toBeNull();
-    expect(renderAdminItem(ctx({ view: 'waiting', item: { kind: 'diver', id: 'x' } }))).toBeNull();
+    const waiting = renderAdminItem(ctx({ view: 'waiting', item: { kind: 'diver', id: 'x' } }));
+    expect(isValidElement(waiting) && waiting.type).toBe(DiverPage);
+    expect(renderAdminItem(ctx({ view: 'places', item: { kind: 'diver', id: 'x' } }))).toBeNull();
   });
   it('mounts nothing for an item that has no pane', () => {
     expect(renderAdminItem(ctx({}))).toBeNull();

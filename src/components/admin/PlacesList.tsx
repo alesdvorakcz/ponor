@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useColorScheme } from 'react-native';
 
-import { searchPlaces, type PlaceHit } from '../../cloud/admin';
+import { diverWord, searchPlaces, type PlaceHit } from '../../cloud/admin';
 import type { PlaceKind } from '../../domain/placePicker';
 import { shortDate } from '../../format/adminFormat';
 import { countryName, METADATA_SEPARATOR, unnamedCenter, unnamedSite } from '../../format/display';
@@ -50,7 +50,7 @@ export function countryDivesLine(countryCode: string | null, diveCount: number):
 
 function subOf(hit: PlaceHit): string {
   if (hit.status === 'merged') return hit.mergedIntoName === null ? '' : t('admin.places.rowInto', { name: hit.mergedIntoName });
-  if (hit.status === 'pending') return hit.creatorEmail ?? t('admin.place.fromUnknown');
+  if (hit.status === 'pending') return diverWord(hit.creatorUsername, hit.creatorEmail) ?? t('admin.place.fromUnknown');
   return countryDivesLine(hit.country, hit.dives);
 }
 

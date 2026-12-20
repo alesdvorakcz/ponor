@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View, useColorScheme } from 'react-native';
 
 import {
+  diverWord,
   AdminCallError,
   applyEdit,
   fetchDiver,
@@ -169,7 +170,9 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
     origin === 'import'
       ? t('admin.suggestion.fromImport', { date: shortDate(row.createdAt) })
       : [
-          row.diverEmail !== null ? t('admin.place.from', { who: row.diverEmail }) : t('admin.place.fromUnknown'),
+          diverWord(row.diverUsername, row.diverEmail) !== null
+            ? t('admin.place.from', { who: diverWord(row.diverUsername, row.diverEmail) ?? '' })
+            : t('admin.place.fromUnknown'),
           ...(ago === null ? [] : [ago]),
           ...(origin === 'late' ? [t('admin.suggestion.itsCreator')] : []),
         ].join(METADATA_SEPARATOR);

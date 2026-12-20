@@ -283,7 +283,9 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
         ) : (
           rows.map((row) => {
             const on = selectedDiver(ctx.item, row.userId);
-            const name = row.email ?? t('admin.divers.noAddress');
+            // Who they are to others (#147): the name with the username under it, or the username alone.
+            const handle = row.username === null ? null : `@${row.username}`;
+            const name = row.name ?? handle ?? row.email ?? t('admin.divers.noAddress');
             const summary = recordSummary(row);
             const mark = diverMark(row);
             return (
@@ -296,6 +298,7 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
                 accessibilityState={{ selected: on }}
               >
                 <Text style={styles.adminRowName}>{name}</Text>
+                {row.name !== null && handle !== null && <Text style={styles.adminRowSub}>{handle}</Text>}
                 <Text style={styles.adminRowSub}>{summary}</Text>
                 {mark !== null && (
                   <View style={styles.adminRowPills}>

@@ -46,6 +46,9 @@ export const ADMIN_RPC = {
   setTrustedAfter: 'admin_set_trusted_after',
   markResearch: 'admin_mark_research',
   unmarkResearch: 'admin_unmark_research',
+  keepName: 'admin_keep_name',
+  removeName: 'admin_remove_name',
+  newUsername: 'admin_new_username',
 } as const;
 
 /** What a refused call comes to for the screen (spec, *What a refusal says*). */
@@ -103,7 +106,10 @@ export interface NearbyPlace {
   position: MapPoint | null;
 }
 
-export type QueueItemKind = 'place' | 'suggestion' | 'report';
+export type QueueItemKind = 'place' | 'suggestion' | 'report' | 'name';
+
+/** Which of a diver's two a name item (#147) is about. */
+export type NameWhich = 'name' | 'username';
 
 export interface QueueItem {
   item: QueueItemKind;
@@ -114,6 +120,11 @@ export interface QueueItem {
   name: string | null;
   diver: string | null;
   diverEmail: string | null;
+  /** Who the diver is to others (#147): the one word a row has room for is `@username` (`diverWord`). */
+  diverUsername: string | null;
+  diverName: string | null;
+  /** A name item's: which of the two holds the listed word; null for any other item. */
+  which: NameWhich | null;
   approvals: number;
   createdAt: string | null;
   rejectedAt: string | null;
@@ -185,6 +196,8 @@ export interface AdminPlace {
   rejectionNote: string | null;
   createdBy: string | null;
   creatorEmail: string | null;
+  /** #147: the one word for who made it (`diverWord`). */
+  creatorUsername: string | null;
   createdAt: string | null;
   dives: number;
   openSuggestions: number;
@@ -205,6 +218,7 @@ export interface PlaceHit {
   position: MapPoint | null;
   dives: number;
   creatorEmail: string | null;
+  creatorUsername: string | null;
   /** The day the place was added (ISO), null when the server did not say. */
   createdAt: string | null;
   mergedIntoName: string | null;
@@ -230,6 +244,11 @@ export interface Diver {
   trusted: boolean;
   suspendedAt: string | null;
   note: string | null;
+  /** #147: who they are to others; a `*FlaggedAt` says a word from the list waits for the admin there. */
+  username: string | null;
+  name: string | null;
+  nameFlaggedAt: string | null;
+  usernameFlaggedAt: string | null;
 }
 
 /** A place a diver added, as their page lists it. `notAdded`: the admin turned it down. */
@@ -315,16 +334,21 @@ function nearbyOf(value: unknown): NearbyPlace[] {
 function queueItem(row: Json): QueueItem[] {
   const item = row.item;
   const placeId = str(row.place_id);
-  if ((item !== 'place' && item !== 'suggestion' && item !== 'report') || placeId === null) return [];
+  // A name item (#147) is about an account, not a place: its `edit_id` is the account, and stands in.
+  const at = item === 'name' ? str(row.edit_id) : placeId;
+  if ((item !== 'place' && item !== 'suggestion' && item !== 'report' && item !== 'name') || at === null) return [];
   return [
     {
       item,
       kind: kindOf(row.kind),
-      placeId,
+      placeId: at,
       editId: str(row.edit_id),
       name: str(row.name),
       diver: str(row.diver),
       diverEmail: str(row.diver_email),
+      diverUsername: str(row.diver_username),
+      diverName: str(row.diver_name),
+      which: item === 'name' ? (row.kind === 'username' ? 'username' : 'name') : null,
       approvals: num(row.approvals),
       createdAt: str(row.created_at),
       rejectedAt: str(row.rejected_at),
@@ -404,6 +428,7 @@ function adminPlace(data: unknown): AdminPlace {
     rejectionNote: str(root.rejection_note),
     createdBy: str(root.created_by),
     creatorEmail: str(root.creator_email),
+    creatorUsername: str(root.creator_username),
     createdAt: str(root.created_at),
     dives: num(root.dives),
     openSuggestions: num(root.open_suggestions),
@@ -449,6 +474,7 @@ function placeHit(row: Json): PlaceHit[] {
       position: point(row),
       dives: num(row.dives),
       creatorEmail: str(row.creator_email),
+      creatorUsername: str(row.creator_username),
       createdAt: str(row.created_at),
       mergedIntoName: str(row.merged_into_name),
     },
@@ -512,7 +538,20 @@ function diverOf(row: Json): Diver {
     trusted: row.trusted === true,
     suspendedAt: str(row.suspended_at),
     note: str(row.note),
+    username: str(row.username),
+    name: str(row.name),
+    nameFlaggedAt: str(row.name_flagged_at),
+    usernameFlaggedAt: str(row.username_flagged_at),
   };
+}
+
+/**
+ * **The one word for a diver where a row has room for one** (#147): `@username`, which every account has
+ * and no two share; the address only for an account the server has given none yet (a project before
+ * *Applying #147*). Null when it knows neither.
+ */
+export function diverWord(username: string | null, email: string | null): string | null {
+  return username !== null ? `@${username}` : email;
 }
 
 // ─── The calls ────────────────────────────────────────────────────────────────────────────
@@ -689,4 +728,19 @@ export async function markResearch(client: SupabaseClient, siteId: string): Prom
 
 export async function unmarkResearch(client: SupabaseClient, siteId: string): Promise<void> {
   await call(client, ADMIN_RPC.unmarkResearch, { p_site: siteId });
+}
+
+/** The words stay and the item leaves *Waiting* (#147). */
+export async function keepName(client: SupabaseClient, userId: string, which: NameWhich): Promise<void> {
+  await call(client, ADMIN_RPC.keepName, { p_user: userId, p_which: which });
+}
+
+/** The account has no name then (#147). */
+export async function removeName(client: SupabaseClient, userId: string): Promise<void> {
+  await call(client, ADMIN_RPC.removeName, { p_user: userId });
+}
+
+/** A made-up username in place of theirs (#147); answers it. */
+export async function newUsername(client: SupabaseClient, userId: string): Promise<string | null> {
+  return str(await call(client, ADMIN_RPC.newUsername, { p_user: userId }));
 }

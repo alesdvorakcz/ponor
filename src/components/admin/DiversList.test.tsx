@@ -46,7 +46,7 @@ describe('DiversListView', () => {
   it('searches by address once the typing pauses, trimmed, and lists all again when it is blank', async () => {
     (fetchDivers as jest.Mock).mockResolvedValue(aDiverPage());
     await open();
-    const field = screen.getByLabelText('Find a diver by address');
+    const field = screen.getByLabelText('Find a diver by name, username or address');
     await fireEvent.changeText(field, ' a');
     await fireEvent.changeText(field, ' ana ');
     await waitFor(() =>
@@ -62,7 +62,7 @@ describe('DiversListView', () => {
       args.query === null ? aDiverPage({ total: 214 }) : aDiverPage({ total: 2 }),
     );
     await open();
-    await fireEvent.changeText(screen.getByLabelText('Find a diver by address'), 'ana');
+    await fireEvent.changeText(screen.getByLabelText('Find a diver by name, username or address'), 'ana');
     await waitFor(() => expect(fetchDivers).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('214 accounts · 9 trusted · 1 suspended')).toBeTruthy();
   });
@@ -84,6 +84,24 @@ describe('DiversListView', () => {
     expect(screen.getByLabelText('mir@example.net, Trusted, 5 approved · 1 not added')).toBeTruthy();
     expect(screen.getByLabelText('sam@example.net, Suspended, 1 not added')).toBeTruthy();
     expect(screen.getByText('No contributions yet')).toBeTruthy();
+  });
+
+  /** #147: the name with the username under it, or the username alone; never the address once there is one. */
+  it('names a diver by name and username rather than the address', async () => {
+    (fetchDivers as jest.Mock).mockResolvedValue(
+      aDiverPage({
+        items: [
+          aDiver({ username: 'ana.marin', name: 'Ana Marín' }),
+          aDiver({ userId: 'b', email: 'mir@example.net', username: 'bublina', name: null, ...nothing }),
+        ],
+      }),
+    );
+    await open();
+    expect(screen.getByText('Ana Marín')).toBeTruthy();
+    expect(screen.getByText('@ana.marin')).toBeTruthy();
+    expect(screen.getByText('@bublina')).toBeTruthy();
+    expect(screen.queryByText('ana.marin@example.com')).toBeNull();
+    expect(screen.queryByText('mir@example.net')).toBeNull();
   });
 
   it('opens a diver by id and marks the open one', async () => {

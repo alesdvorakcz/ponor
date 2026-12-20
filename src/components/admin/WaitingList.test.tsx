@@ -170,3 +170,52 @@ describe('WaitingListView', () => {
     await waitFor(() => expect(screen.getByText('Nothing waits.')).toBeTruthy());
   });
 });
+
+/** #147: a name or username with a word from the list waits as an item of its own, and opens the diver. */
+describe('WaitingList: names', () => {
+  const DIVER = '0192f3c0-6666-7000-8000-000000000006';
+  const named = aQueueItem({
+    item: 'name', which: 'name', name: 'Captain Hook', placeId: DIVER, editId: DIVER, diver: DIVER,
+    diverEmail: 'hook@example.com', diverUsername: 'diver48213', diverName: 'Captain Hook', flagged: true, createdAt: agoIso(5 * HOUR),
+  });
+  const handle = aQueueItem({
+    item: 'name', which: 'username', name: 'kapitan.hook', placeId: DIVER, editId: DIVER, diver: DIVER,
+    diverEmail: 'hook@example.com', diverUsername: 'kapitan.hook', diverName: null, flagged: true, createdAt: agoIso(6 * HOUR),
+  });
+
+  it('draws a listed name with its kind, its words, the username and the mark, never the address', async () => {
+    await render(list({ items: [...MIX, named] }).view);
+    expect(names()).toContain('Name · 5 hours, Captain Hook');
+    expect(screen.getByText('@diver48213')).toBeTruthy();
+    expect(screen.queryByText('hook@example.com')).toBeNull();
+  });
+
+  it('draws a listed username with its @, and no line of who', async () => {
+    await render(list({ items: [handle] }).view);
+    expect(names()).toContain('Username · 6 hours, @kapitan.hook');
+    expect(screen.queryByText('hook@example.com')).toBeNull();
+  });
+
+  it('has a Names chip only while a name waits, and it narrows to them', async () => {
+    const { props, view } = list({ items: [...MIX, named] });
+    await render(view);
+    await fireEvent.press(screen.getByLabelText('Names, 1'));
+    expect(props.onFilter).toHaveBeenCalledWith('names');
+    await cleanup();
+    await render(list().view);
+    expect(screen.queryByLabelText(/^Names, /u)).toBeNull();
+  });
+
+  it('opens the diver’s page', async () => {
+    const { props, view } = list({ items: [named] });
+    await render(view);
+    await fireEvent.press(screen.getByLabelText('Name · 5 hours, Captain Hook'));
+    expect(props.onSelect).toHaveBeenCalledWith({ kind: 'diver', id: DIVER });
+  });
+
+  it('names who a suggestion is from by username when the diver has one', async () => {
+    await render(list({ items: [aQueueItem({ item: 'suggestion', editId: 'e9', diverUsername: 'petr_d' })] }).view);
+    expect(screen.getByText('@petr_d')).toBeTruthy();
+    expect(screen.queryByText('ana@example.com')).toBeNull();
+  });
+});

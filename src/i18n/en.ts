@@ -1881,6 +1881,7 @@ export const en = {
         chipPlaces: 'New places',
         chipSuggestions: 'Suggestions',
         chipReports: 'Reports',
+        chipNames: 'Names',
         chipSpoken: '{{label}}, {{count, figure}}',
         filter: 'Narrow the list',
         rowSpoken: '{{kicker}}, {{name}}',
@@ -2218,9 +2219,31 @@ export const en = {
           reports_other: 'Its {{count, figure}} open reports close as done.',
         },
       },
+      /**
+       * A name or a username with a word from the list (#147): an item in *Waiting* that opens the
+       * diver's page, where the admin keeps the words or replaces them. Nothing tells the diver.
+       */
+      names: {
+        heldName: 'Their name holds a word from your list — which word, the server does not say. It stands as they saved it, and nothing tells them.',
+        heldUsername:
+          'Their username holds a word from your list — which word, the server does not say. It stands as they saved it, and nothing tells them.',
+        keepName: 'Keep name',
+        keepUsername: 'Keep username',
+        removeNameDots: 'Remove name…',
+        newUsernameDots: 'New username…',
+        removeTitle: 'Remove the name {{name}}?',
+        removeText: 'Their account has no name then, and they can choose another. Ponor doesn’t tell them why.',
+        remove: 'Remove',
+        newTitle: 'Give {{username}} a new username?',
+        newText: 'They get a made-up one, as a new account does, and can choose another. Ponor doesn’t tell them why.',
+        newConfirm: 'Give a new one',
+        kept: 'Kept.',
+        removed: 'The name is removed.',
+        replaced: 'Their username is now {{username}}.',
+      },
       divers: {
         title: 'Divers',
-        search: 'Find a diver by address',
+        search: 'Find a diver by name, username or address',
         accounts_one: '{{count, figure}} account',
         accounts_other: '{{count, figure}} accounts',
         trustedCount: '{{count, figure}} trusted',

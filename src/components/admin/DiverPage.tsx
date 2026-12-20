@@ -5,13 +5,17 @@ import { Pressable, ScrollView, Text, TextInput, View, useColorScheme } from 're
 import {
   fetchDiver,
   fetchDivers,
+  keepName,
+  newUsername,
   reinstateDiver,
+  removeName,
   setDiverNote,
   setTrust,
   suspendDiver,
   type AdminDiverDetail,
   type Diver,
   type DiverTrust,
+  type NameWhich,
   type SuspendResult,
 } from '../../cloud/admin';
 import type { AdminItemRef } from '../../domain/adminRoute';
@@ -174,6 +178,8 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   const [suspendNote, setSuspendNote] = useState('');
   const [result, setResult] = useState<SuspendResult | null>(null);
   const [noteState, setNoteState] = useState<NoteState>('idle');
+  /** Which question about their words is open (#147): removing the name, or a new username. */
+  const [asking, setAsking] = useState<'removeName' | 'newUsername' | null>(null);
 
   useEffect(() => {
     if (query.refusal === 'gone') ctxRef.current.changed();
@@ -243,6 +249,30 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
     } else if (outcome.kind === 'refused') turnedAway(outcome.refusal, t('admin.divers.alreadySuspended'));
   }
 
+  /** #147: the words stay, and the item leaves *Waiting*. */
+  async function keep(which: NameWhich) {
+    setLine(null);
+    const outcome = await attempt(act, (client) => keepName(client, item.id, which), 'keep');
+    if (outcome.kind === 'done') done(t('admin.names.kept'));
+    else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
+  }
+
+  async function dropName() {
+    setLine(null);
+    setAsking(null);
+    const outcome = await attempt(act, (client) => removeName(client, item.id), 'removeName');
+    if (outcome.kind === 'done') done(t('admin.names.removed'));
+    else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
+  }
+
+  async function replaceUsername() {
+    setLine(null);
+    setAsking(null);
+    const outcome = await attempt(act, (client) => newUsername(client, item.id), 'newUsername');
+    if (outcome.kind === 'done') done(t('admin.names.replaced', { username: `@${outcome.value ?? ''}` }));
+    else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
+  }
+
   async function reinstate() {
     setLine(null);
     const outcome = await attempt(act, (client) => reinstateDiver(client, item.id), 'reinstate');
@@ -264,7 +294,12 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   const { diver, threshold } = query.data;
   const gone = left || query.refusal === 'gone';
   const suspended = diver.suspendedAt !== null;
-  const who = diver.email ?? t('admin.divers.noAddress');
+  const address = diver.email ?? t('admin.divers.noAddress');
+  // Who they are to others (#147): the name, else the username; the address under them, on this page alone.
+  const handle = diver.username === null ? null : `@${diver.username}`;
+  const who = diver.name ?? handle ?? address;
+  // The words a listed word waits in, the name first when both do: the admin keeps or replaces one at a time.
+  const held: NameWhich | null = diver.nameFlaggedAt !== null ? 'name' : diver.usernameFlaggedAt !== null ? 'username' : null;
   const since = fullDate(diver.createdAt);
   const date = shortDate(diver.suspendedAt);
   const trustChips: { trust: DiverTrust | null; label: string }[] = [
@@ -276,6 +311,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   return (
     <View style={styles.adminPane}>
       <ScrollView contentContainerStyle={styles.adminPaneBody}>
+        {held !== null && !gone && <AdminLine text={t(held === 'name' ? 'admin.names.heldName' : 'admin.names.heldUsername')} />}
         {line !== null && <AdminLine text={line} />}
         {suspended && !gone && (
           <AdminLine text={result === null ? t('admin.divers.suspendedOn', { date }) : resultText(date, result)} />
@@ -283,8 +319,12 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
         <PaneHead
           kicker={suspended ? t('admin.divers.kickerSuspended') : t('admin.divers.kicker')}
           title={who}
-          lines={since === '' ? [] : [t('admin.divers.since', { date: since })]}
-          pills={suspended ? [t('admin.divers.suspended')] : []}
+          lines={[
+            ...(diver.name !== null && handle !== null ? [handle] : []),
+            ...(who !== address ? [address] : []),
+            ...(since === '' ? [] : [t('admin.divers.since', { date: since })]),
+          ]}
+          pills={[...(suspended ? [t('admin.divers.suspended')] : []), ...(held !== null ? [t('admin.pill.listed')] : [])]}
         />
         <ClusterLabel text={t('admin.divers.contributions')} />
         <FieldRows rows={recordRows(diver)} />
@@ -315,6 +355,33 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
       </ScrollView>
       {!gone && (
         <View style={styles.adminActionBar}>
+          {held !== null && (
+            <ActionButton
+              kind="primary"
+              label={t(held === 'name' ? 'admin.names.keepName' : 'admin.names.keepUsername')}
+              onPress={() => void keep(held)}
+              busy={act.busy}
+              running={act.running === 'keep'}
+            />
+          )}
+          {diver.name !== null && held !== 'username' && (
+            <ActionButton
+              kind="secondary"
+              label={t('admin.names.removeNameDots')}
+              onPress={() => setAsking('removeName')}
+              busy={act.busy}
+              running={act.running === 'removeName'}
+            />
+          )}
+          {diver.username !== null && held !== 'name' && (
+            <ActionButton
+              kind="secondary"
+              label={t('admin.names.newUsernameDots')}
+              onPress={() => setAsking('newUsername')}
+              busy={act.busy}
+              running={act.running === 'newUsername'}
+            />
+          )}
           {suspended ? (
             <>
               <ActionButton
@@ -339,6 +406,26 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
             />
           )}
         </View>
+      )}
+      {asking === 'removeName' && !gone && diver.name !== null && (
+        <AdminDialog
+          title={t('admin.names.removeTitle', { name: diver.name })}
+          text={t('admin.names.removeText')}
+          confirm={t('admin.names.remove')}
+          onConfirm={() => void dropName()}
+          onCancel={() => setAsking(null)}
+          busy={act.busy}
+        />
+      )}
+      {asking === 'newUsername' && !gone && handle !== null && (
+        <AdminDialog
+          title={t('admin.names.newTitle', { username: handle })}
+          text={t('admin.names.newText')}
+          confirm={t('admin.names.newConfirm')}
+          onConfirm={() => void replaceUsername()}
+          onCancel={() => setAsking(null)}
+          busy={act.busy}
+        />
       )}
       {suspending && !gone && !suspended && (
         <AdminDialog
