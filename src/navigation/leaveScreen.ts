@@ -70,6 +70,13 @@ export function backToSettings(): void {
 }
 
 /**
+ * The way out of the name and username pages (#147): *Account & data*, whose two rows open them.
+ */
+export function backToAccountData(): void {
+  leaveTo('/account-data');
+}
+
+/**
  * The way out of §3's certification editor: the *Certifications* page, which lists the wallet the
  * editor was opened from (#163). Not the hub — on a cold deep link that would land the diver one
  * level above the card they were editing, on a page that does not show it.

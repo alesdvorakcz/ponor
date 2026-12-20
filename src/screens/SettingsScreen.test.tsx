@@ -47,6 +47,7 @@ jest.mock('../db/useLanguage', () => ({ useLanguagePreferenceRead: jest.fn() }))
 jest.mock('../db/useCertifications', () => ({ useCertifications: jest.fn() }));
 // The gear list (#58), whose count of items in use the hub says: stubbed per case by `stubSettings`.
 jest.mock('../db/useGearItems', () => ({ useGearItems: jest.fn() }));
+jest.mock('../db/useProfileNames', () => ({ useProfileNames: jest.fn(() => ({ username: null, name: null, namePending: false })) }));
 // Issue #24's offer is `offersAccount`'s to decide; a switch here, off unless a test turns it on,
 // so a test sees the signed-in hub unless it asks for the guest's.
 jest.mock('../cloud/accountOffer', () => ({ offersAccount: jest.fn(() => false) }));
@@ -706,6 +707,23 @@ describe('account & data', () => {
     const guest = await render(<SettingsScreen />);
     const [words] = guest.root ? guest.root.queryAll((n) => n.type === 'Text' && n.children.includes('Not signed in')) : [];
     expect([words?.props.style].flat(5)).toContain(makeStyles('light').settingsLocationStatus);
+  });
+
+  // #147: the row says the diver's name once they have given one, in sans; until then the address.
+  it("says the diver's name once there is one, in sans", async () => {
+    const names = jest.requireMock('../db/useProfileNames').useProfileNames as jest.Mock;
+    names.mockImplementation(() => ({ username: 'jana.d', name: 'Jana Nováková', namePending: false }));
+    stubSettings();
+    stubSession();
+    const t = await render(<SettingsScreen />);
+    expect(textIn(t)).toContain('Jana Nováková');
+    expect(textIn(t)).not.toContain('ales@example.com');
+    const [node] = t.root ? t.root.queryAll((n) => n.type === 'Text' && n.children.includes('Jana Nováková')) : [];
+    expect([node?.props.style].flat(5)).not.toContain(makeStyles('light').settingsHelpAddress);
+    mockPush.mockClear();
+    await pressRow(t, 'Open account & data, Jana Nováková');
+    expect(mockPush).toHaveBeenCalledWith('/account-data');
+    names.mockImplementation(() => ({ username: 'jana.d', name: null, namePending: false }));
   });
 
   // A screen must not say "not signed in" before anything has looked (M1f).

@@ -982,6 +982,27 @@ export const cs = {
      * half-written was never in it — and the delete dialogs say *Smazat* about rows that really are.
      * The cancel slot says *Pokračovat v úpravách* rather than *Zrušit*, for the reason the English
      * pair records: this dialog is reached by pressing something already called *Zrušit*. */
+    /**
+     * Kdo je potápěč pro ostatní (#147): uživatelské jméno, které má každý účet, a jméno, které si
+     * potápěč může dát. Dva řádky v *Účet a data* a dvě stránky za nimi.
+     */
+    names: {
+      name: 'Jméno',
+      username: 'Uživatelské jméno',
+      saveName: 'Uložit jméno',
+      saveUsername: 'Uložit uživatelské jméno',
+      nameCaption: 'Ostatní potápěči ho uvidí vedle vašeho uživatelského jména. Nemusí to být vaše skutečné jméno.',
+      usernameCaption:
+        'Uživatelské jméno vidí ostatní potápěči, vaši e-mailovou adresu nikdy. Písmena a–z, číslice, tečky a podtržítka, 3 až 20 znaků.',
+      taken: 'Tohle uživatelské jméno už má jiný potápěč. Zvolte jiné.',
+      invalid: 'Jen písmena a–z, číslice, tečky a podtržítka.',
+      short: 'Uživatelské jméno potřebuje aspoň 3 znaky.',
+      dots: 'Tečka ani podtržítko nesmí být na začátku, na konci ani dvakrát za sebou.',
+      nameInvalid: 'Jméno potřebuje písmeno nebo číslici a nesmí v něm být @.',
+      openName: 'Změnit jméno',
+      openUsername: 'Změnit uživatelské jméno',
+    },
+
     discard: {
       title: {
         dive: 'Zahodit tento ponor?',
@@ -990,6 +1011,8 @@ export const cs = {
         gear: 'Zahodit tento kus výbavy?',
         certification: 'Zahodit tuto certifikaci?',
         report: 'Zahodit toto hlášení?',
+        name: 'Zahodit toto jméno?',
+        username: 'Zahodit toto uživatelské jméno?',
       },
       body: 'Co jste vyplnili, se neuloží.',
       editTitle: 'Zahodit změny?',
@@ -1000,6 +1023,8 @@ export const cs = {
         gear: 'Kus výbavy zůstane tak, jak byl.',
         certification: 'Certifikace zůstane tak, jak byla.',
         report: 'Hlášení zůstane tak, jak bylo.',
+        name: 'Jméno zůstane tak, jak bylo.',
+        username: 'Uživatelské jméno zůstane tak, jak bylo.',
       },
       confirm: 'Zahodit',
       keep: 'Pokračovat v úpravách',

@@ -1195,6 +1195,28 @@ export const en = {
      * pressing something called Cancel, and two Cancels in one gesture is a question a diver has to
      * re-read to answer.
      */
+    /**
+     * Who a diver is to others (#147): the username every account has and the name a diver may give,
+     * on *Account & data*'s two rows and the two pages behind them. The rules the errors name are
+     * `domain/username.ts` and `domain/displayName.ts`; `taken` is the server's alone.
+     */
+    names: {
+      name: 'Name',
+      username: 'Username',
+      saveName: 'Save name',
+      saveUsername: 'Save username',
+      nameCaption: 'Other divers will see it beside your username. It doesn’t have to be your real name.',
+      usernameCaption:
+        'Other divers can see your username, never your email address. Letters a–z, numbers, dots and underscores, 3 to 20 of them.',
+      taken: 'Another diver has this username. Choose a different one.',
+      invalid: 'Only letters a–z, numbers, dots and underscores.',
+      short: 'A username needs at least 3 characters.',
+      dots: 'A dot or underscore can’t come first, last or twice in a row.',
+      nameInvalid: 'A name needs a letter or a number, and can’t contain @.',
+      openName: 'Change your name',
+      openUsername: 'Change your username',
+    },
+
     discard: {
       title: {
         dive: 'Discard this dive?',
@@ -1203,6 +1225,8 @@ export const en = {
         gear: 'Discard this item?',
         certification: 'Discard this certification?',
         report: 'Discard this report?',
+        name: 'Discard this name?',
+        username: 'Discard this username?',
       },
       body: "What you've filled in won't be saved.",
       editTitle: 'Discard your changes?',
@@ -1214,6 +1238,8 @@ export const en = {
         certification: 'This certification will stay as it was.',
         /** Never drawn: a report is sent or it is not, and none is ever edited. */
         report: 'Your report will stay as it was.',
+        name: 'Your name will stay as it was.',
+        username: 'Your username will stay as it was.',
       },
       confirm: 'Discard',
       keep: 'Keep editing',

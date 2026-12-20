@@ -7,7 +7,7 @@ import { t } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 
 /** What is half-written, for the question's own words (`discard.*`, src/i18n). */
-export type DiscardSubject = 'dive' | 'site' | 'center' | 'gear' | 'certification' | 'report';
+export type DiscardSubject = 'dive' | 'site' | 'center' | 'gear' | 'certification' | 'report' | 'name' | 'username';
 
 export interface DiscardGuard {
   /**
