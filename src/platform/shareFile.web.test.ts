@@ -10,6 +10,7 @@ import { shareTextFile } from './shareFile.web';
  * what is asserted about the file is asserted about its bytes.
  */
 interface Pressed {
+  readonly tag: string;
   readonly href: string;
   readonly download: string;
 }
@@ -29,10 +30,9 @@ beforeEach(() => {
     document: {
       createElement: (tag: string) => {
         const link = {
-          tag,
           href: '',
           download: '',
-          click: () => void pressed.push({ href: link.href, download: link.download }),
+          click: () => void pressed.push({ tag, href: link.href, download: link.download }),
         };
         return link;
       },
@@ -51,7 +51,7 @@ const handedOver = (): Blob => createObjectURL.mock.calls[0]![0];
 describe('shareTextFile in a browser (#141)', () => {
   it('downloads one file under the name a phone gives it', async () => {
     await expect(shareTextFile('ponor-dives-2026-09-06.csv', 'a,b\r\n')).resolves.toBe('shared');
-    expect(pressed).toEqual([{ href: 'blob:https://ponor.app/1', download: 'ponor-dives-2026-09-06.csv' }]);
+    expect(pressed).toEqual([{ tag: 'a', href: 'blob:https://ponor.app/1', download: 'ponor-dives-2026-09-06.csv' }]);
   });
 
   it('puts the text in the file byte for byte, the byte-order mark and the accents included', async () => {
@@ -74,8 +74,8 @@ describe('shareTextFile in a browser (#141)', () => {
     expect(pressed).toEqual([]);
   });
 
-  // An iPhone's Safari has saved nothing from an address taken back at once (WebKit bug 211234), and
-  // one never taken back keeps the whole file for as long as the page is open.
+  // iOS 13's Safari lost a file whose address was taken back at once (WebKit bug 211234, since fixed),
+  // and one never taken back keeps the whole file for as long as the page is open.
   it('leaves the file its address while the browser saves it, and takes it back afterwards', async () => {
     await shareTextFile('dives.csv', 'a\r\n');
     jest.advanceTimersByTime(30_000);

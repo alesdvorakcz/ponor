@@ -481,8 +481,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * Three things about it are rules rather than plumbing.
    *
    * **Nothing is caught in the middle.** `readExportSource` fails as a whole (its own docblock
-   * says why), the build cannot half-succeed, and `shareTextFile` deletes what it wrote if the
-   * write failed — so every failure lands in the one `catch` below and the diver is told
+   * says why), the build cannot half-succeed, and `shareTextFile` hands over nothing it could not
+   * write whole — so every failure lands in the one `catch` below and the diver is told
    * nothing was written. **A partial export that looks complete is the worst outcome available
    * here**, because a diver keeps it and discards the original, and the way to not produce one
    * is to have no path that reports success over less than everything.
@@ -493,7 +493,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the act it starts is what
    * turns the ring in the pill (#153), and a press while any act is in flight is ignored rather
-   * than queued — an export is idempotent and re-pressing it buys nothing but two share sheets.
+   * than queued — an export is idempotent and re-pressing it buys nothing but a second copy.
    */
   const runExport = (kind: ExportKind) => {
     const end = beginLogbookAct(EXPORT_KINDS[kind].act);
@@ -774,9 +774,9 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
           destroy a diver's data before it can hand them a copy.
 
           **A section of two pills and one caption** (#5: an act is a pill, §0.6). Two because
-          §8 names two files with two different jobs and `expo-sharing` hands over one file
-          per sheet; a single *Export* would have to open two sheets in a row, which reads as
-          the first one having failed. One caption for the pair rather than one under each,
+          §8 names two files with two different jobs and `shareTextFile` hands over one at a
+          time; a single *Export* would have to open two share sheets in a row on a phone, which
+          reads as the first one having failed, and start two downloads in a browser. One caption for the pair rather than one under each,
           because two captions between two adjacent pills read as two sections.
 
           The pills announce what pressing them does, as every other control on this screen

@@ -6,6 +6,7 @@ import { listDiveSamples } from './diveSamples';
 import { listDives } from './dives';
 import { listGearItems } from './gearItems';
 import { listHeldVersions } from './placeVersions';
+import { readAll } from './readAll';
 import { divesBeforeQuery, profileNamesQuery, readDivesBefore, readProfileNames } from './settings';
 import type { Db } from './types';
 
@@ -27,7 +28,7 @@ import type { Db } from './types';
  *
  * ── One rejection loses the whole export, deliberately ────────────────────────────────────
  *
- * The eight reads go out together and **a single failure rejects all of them**. There is no
+ * The reads go out together and **a single failure rejects all of them**. There is no
  * per-table `catch`, no "export what we could", and no partial result: a file that is missing
  * a diver's certifications but looks like a complete logbook is worse than no file at all,
  * because they keep it and throw away the original. §1's "never block" binds on the *logging*
@@ -68,9 +69,11 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
       listHeldDiveCenters(db),
       // The diver's own versions of public places, live ones, as held (#55).
       listHeldVersions(db),
-      divesBeforeQuery(db),
+      // The two settings reads are short, and go through `readAll` for its other half: in a browser it
+      // holds a read while room is being made, when Safari could answer none (`readAll.web.ts`, #141).
+      readAll(divesBeforeQuery(db)),
       // Who the diver is to others, as the last sync said (#147).
-      profileNamesQuery(db),
+      readAll(profileNamesQuery(db)),
     ]);
   const names = readProfileNames(nameRows);
   return {

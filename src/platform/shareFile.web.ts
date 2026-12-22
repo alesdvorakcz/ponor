@@ -11,13 +11,13 @@ import type { ShareOutcome, shareTextFile as nativeShareTextFile } from './share
  * Chromium shares only the file types on its list, and JSON is not on it: `canShare` says yes and
  * `share` then refuses, so one of the two exports would fail. A share also has to follow the press
  * within seconds, and a long logbook is read and built after it. A download has neither limit, and
- * every browser keeps it where the diver already looks for one.
+ * lands where the diver's browser puts everything else they download.
  *
  * What `shareFile.ts` promises holds here too. The whole document is in the blob before the link is
  * pressed, so a file that could not be made is never offered and the error reaches the caller. What
- * the page cannot know is whether the browser then saved it: that is between the browser and the
- * diver, and it says so itself when it could not. So `'shared'` means what it means on a phone,
- * handed over whole, and `'unavailable'` is never the answer.
+ * the page cannot know is whether the browser then saved it: no browser tells a page that, nor
+ * whether it keeps downloads at all, which one built into another app may not. So `'shared'` means
+ * what it means on a phone, handed over whole, and `'unavailable'` is an answer this cannot give.
  */
 export async function shareTextFile(name: string, text: string): Promise<ShareOutcome> {
   const address = URL.createObjectURL(new Blob([text], { type: fileTypeOf(name).mimeType }));
@@ -30,10 +30,10 @@ export async function shareTextFile(name: string, text: string): Promise<ShareOu
 }
 
 /**
- * How long the file keeps its address. Safari on an iPhone has saved nothing when the address was
- * taken back in the moment of the press (WebKit bug 211234, iOS 13). macOS's WebKit no longer minds
- * (measured on 27.2), but the app runs from Safari 16 up, and waiting costs nothing. Taken back in
- * the end, because until then the browser keeps the whole file.
+ * How long the file keeps its address: a caution, not a known need. Safari on iOS 13 lost the file
+ * when the address was taken back in the moment of the press (WebKit bug 211234), which was fixed in
+ * May 2020, before the oldest Safari the app runs in. Waiting costs nothing, so no browser is asked
+ * to get it right. Taken back in the end, because until then the browser keeps the whole file.
  */
 const KEPT_MS = 60_000;
 

@@ -159,7 +159,7 @@ export interface ExportSource {
   readonly exportedOn: string;
 }
 
-/** One file, ready to be written and handed to the share sheet. */
+/** One file, ready to be handed over (`platform/shareFile`). */
 export interface ExportFile {
   readonly name: string;
   readonly text: string;
