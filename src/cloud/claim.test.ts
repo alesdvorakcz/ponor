@@ -305,6 +305,7 @@ describe('an erase that stops part way', () => {
         { id: 'petrs', name: 'Shark Point', createdBy: PETR.id, ...PULLED },
         { id: 'kept', name: 'My secret reef', status: 'private', createdBy: JANA.id, ...PULLED },
         { id: 'in-review', name: 'New wreck', status: 'pending', createdBy: JANA.id, ...PULLED },
+        // Made up, so that only its flag can tell: a place made here has no source.
         { id: 'not-sent', name: 'Made on the boat', source: 'osm', ...PULLED, dirty: true },
         // Sent, its flag cleared, and the server's answer, which names its creator, not written. A build
         // before #54 made its places `active`, so that one still reads as public.
