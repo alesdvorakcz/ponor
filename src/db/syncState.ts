@@ -1,4 +1,5 @@
 import { eq, inArray } from 'drizzle-orm';
+import { readAll } from './readAll';
 import { syncState } from './schema';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
@@ -216,6 +217,25 @@ export function readLogbookOwner(rows: unknown[]): LogbookOwner | null {
 /** The awaited form of the read above. */
 export async function getLogbookOwner(db: Db): Promise<LogbookOwner | null> {
   return readLogbookOwner(await logbookOwnerQuery(db));
+}
+
+/**
+ * **Whether this device keeps an account's logbook and has never had the whole of it** (#141): claimed,
+ * and no download of the account's has finished yet, so there may be dives it does not know of. What
+ * the export asks before it reads (`cloud/wholeLogbook.ts`, `db/exportSource.ts`).
+ *
+ * **`signedIn` is for the moment before the claim**: a diver who has just signed in, on a device that
+ * does not say yet whose logbook it keeps. An owner answers for a device with nobody signed in, whose
+ * session lapsed part way (#115).
+ *
+ * The watermark says so because it is written once a download's last page is in, and never before. A
+ * later download part way is not this: the logbook was whole, and is only as old as its last sync. Nor
+ * is a guest's download, which is the catalogue. Read through `readAll`, since in a browser this is
+ * asked exactly while pages are being written.
+ */
+export async function awaitingFirstDownload(db: Db, signedIn: boolean): Promise<boolean> {
+  const [owner, pulled] = await Promise.all([readAll(logbookOwnerQuery(db)), readAll(lastPulledAtQuery(db))]);
+  return (signedIn || readLogbookOwner(owner) !== null) && readLastPulledAt(pulled) === null;
 }
 
 /**

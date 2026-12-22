@@ -17,15 +17,15 @@ import {
 } from '../cloud/auth';
 import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { sessionAccount, type SessionAccount } from '../cloud/claim';
-import { currentUserId } from '../cloud/currentUser';
 import { localLogbook } from '../cloud/localLogbook';
 import { adoptionSentence, replacedSentence } from '../cloud/signInNotice';
 import { cloud } from '../cloud/supabase';
+import { syncEngine } from '../cloud/syncEngine';
 import { offersAccount } from '../cloud/accountOffer';
 import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
 import { useNewPassword } from '../cloud/useNewPassword';
+import { readWholeLogbook } from '../cloud/wholeLogbook';
 import { db } from '../db/client';
-import { readExportSource } from '../db/exportSource';
 import { importFiles } from '../db/importDives';
 import { dismissImportNotice, importSaid, leaveImportNotice, logbookChanges, type ImportReport } from '../db/importNotice';
 import { beginLogbookAct, useLogbookAct, type LogbookAct } from '../db/logbookAct';
@@ -480,12 +480,13 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    *
    * Three things about it are rules rather than plumbing.
    *
-   * **Nothing is caught in the middle.** `readExportSource` fails as a whole (its own docblock
-   * says why), the build cannot half-succeed, and `shareTextFile` hands over nothing it could not
-   * write whole — so every failure lands in the one `catch` below and the diver is told
-   * nothing was written. **A partial export that looks complete is the worst outcome available
-   * here**, because a diver keeps it and discards the original, and the way to not produce one
-   * is to have no path that reports success over less than everything.
+   * **Nothing is caught in the middle.** `readWholeLogbook` waits for an account's first download
+   * and then gives the whole logbook or fails (`db/exportSource.ts` says why), the build cannot
+   * half-succeed, and `shareTextFile` hands over nothing it could not write whole — so every
+   * failure lands in the one `catch` below and the diver is told nothing was written. **A partial
+   * export that looks complete is the worst outcome available here**, because a diver keeps it and
+   * discards the original, and the way to not produce one is to have no path that reports success
+   * over less than everything.
    *
    * **Sharing being unavailable is not a failure**, and it gets its own sentence: a pill that
    * silently did nothing is the dead-control shape §0.6 has recorded three times over. Only a
@@ -493,7 +494,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * (`shareFile.web.ts`).
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the act it starts is what
-   * turns the ring in the pill (#153), and a press while any act is in flight is ignored rather
+   * turns the ring in the pill (#153), for as long as a first download takes (#141), and a press while any act is in flight is ignored rather
    * than queued — an export is idempotent and re-pressing it buys nothing but a second copy.
    */
   const runExport = (kind: ExportKind) => {
@@ -504,10 +505,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     setExportError(null);
     void (async () => {
       try {
-        // Asked once, here, rather than subscribed to — see `cloud/currentUser.ts` for why. The
-        // page reads the session live for its own sections (above); this answer decides which
-        // community sites and centres are this diver's, and nothing else.
-        const source = await readExportSource(db, await currentUserId());
+        const source = await readWholeLogbook(db, syncEngine, session !== null);
         const file = EXPORT_KINDS[kind].build(source, units);
         const outcome = await shareTextFile(file.name, file.text);
         if (outcome === 'unavailable') setExportError(t('settings.exportUnavailable'));

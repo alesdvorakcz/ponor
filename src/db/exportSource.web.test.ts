@@ -3,6 +3,7 @@ import { createCertification } from './certifications';
 import { readExportSource } from './exportSource';
 import { roomBeingMade } from './makeRoom';
 import { diveCenters, dives, diveSamples, diveSites } from './schema';
+import { recordLogbookOwner, recordPull } from './syncState';
 import { createTestDb, type TestDb } from './testDb';
 
 /**
@@ -69,13 +70,15 @@ describe('past what one read can return', () => {
       }
     });
     await createCertification(db, { agency: 'SSI', course: 'Open Water' });
+    await recordLogbookOwner(db, { id: 'diver', email: null });
+    await recordPull(db, stamp);
     // Without this the test proves nothing about a table one read could have returned.
     for (const table of [dives, diveSamples, diveSites, diveCenters]) {
       expect(JSON.stringify(db.select().from(table).all()).length).toBeGreaterThan(CEILING);
     }
     putCeilingOn(db);
 
-    const source = await readExportSource(db, 'diver');
+    const source = await readExportSource(db, true);
 
     const everyDive = Array.from({ length: DIVES }, (_, i) => id(i));
     const json = JSON.parse(jsonExport(source).text) as Record<'dives' | 'diveSites' | 'diveCenters' | 'certifications', { id: string }[]> & {
@@ -94,23 +97,31 @@ describe('past what one read can return', () => {
 
 /**
  * While the worker takes room for a pull or an import (`makeRoom.web.ts`), a synchronous read would
- * leave Safari frozen for 15 s and the export failed. Every read is held, the short ones as well, so
- * this also catches a table read some other way whose rows a test could never make long enough.
+ * leave Safari frozen for 15 s and the export failed. `readAll.web.test.ts` has the wait; this has that
+ * **every** read of the export asks first, in the same go as it reads. So it also catches a table read
+ * some other way whose rows a test could never make long enough.
  */
-it('reads nothing while room is being made', async () => {
+it('asks whether room is being made before every read', async () => {
+  let asked = false;
   const read: string[] = [];
-  const db = createTestDb({ onStatement: (sql) => void read.push(sql) });
-  read.length = 0;
-  let made: () => void = () => {};
-  const making = new Promise<void>((resolve) => (made = resolve));
-  mockRoomBeingMade.mockReturnValue(making);
+  const unasked: string[] = [];
+  const db = createTestDb({
+    onStatement: (sql) => {
+      (asked ? read : unasked).push(sql);
+      asked = false;
+    },
+  });
+  await recordLogbookOwner(db, { id: 'diver', email: null });
+  await recordPull(db, stamp);
+  unasked.length = 0;
+  mockRoomBeingMade.mockImplementation(() => {
+    asked = true;
+    return null;
+  });
 
-  const reading = readExportSource(db, null);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(read).toEqual([]);
+  await readExportSource(db, true);
 
-  mockRoomBeingMade.mockReturnValue(null);
-  made();
-  await expect(reading).resolves.toMatchObject({ dives: [] });
-  expect(read).not.toEqual([]);
+  expect(unasked).toEqual([]);
+  // The nine lists, whose logbook it is, and whether all of it is here.
+  expect(read.length).toBeGreaterThanOrEqual(11);
 });
