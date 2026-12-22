@@ -6,7 +6,7 @@ import { listDiveSamples } from './diveSamples';
 import { listDives } from './dives';
 import { listGearItems } from './gearItems';
 import { listHeldVersions } from './placeVersions';
-import { divesBeforeQuery, readDivesBefore } from './settings';
+import { divesBeforeQuery, profileNamesQuery, readDivesBefore, readProfileNames } from './settings';
 import type { Db } from './types';
 
 /**
@@ -57,7 +57,7 @@ import type { Db } from './types';
  * (`softDeleteDive` tombstones both), so this needs no extra join to keep the two in step.
  */
 export async function readExportSource(db: Db, ownerId: string | null): Promise<ExportSource> {
-  const [dives, diveSamples, certifications, gearItems, diveSites, diveCenters, placeVersions, divesBeforeRows] =
+  const [dives, diveSamples, certifications, gearItems, diveSites, diveCenters, placeVersions, divesBeforeRows, nameRows] =
     await Promise.all([
       listDives(db),
       listDiveSamples(db),
@@ -69,7 +69,10 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
       // The diver's own versions of public places, live ones, as held (#55).
       listHeldVersions(db),
       divesBeforeQuery(db),
+      // Who the diver is to others, as the last sync said (#147).
+      profileNamesQuery(db),
     ]);
+  const names = readProfileNames(nameRows);
   return {
     dives,
     diveSamples,
@@ -79,6 +82,8 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
     diveCenters: diveCenters.filter((center) => isOwnCatalogueRow(center, ownerId)),
     placeVersions,
     divesBefore: readDivesBefore(divesBeforeRows),
+    username: names.username,
+    name: names.name,
     exportedAt: new Date().toISOString(),
     exportedOn: todayCalendarDate(),
   };

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Text, View, useColorScheme } from 'react-native';
+import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { router } from 'expo-router';
 
 import { AccountOfferCard } from '../components/AccountOfferCard';
 import { BackControl } from '../components/BackControl';
 import { NewPasswordForm } from '../components/NewPasswordForm';
 import { OutlinePill, PillRow } from '../components/OutlinePill';
+import { RowMark } from '../components/RowMark';
 import { SettingsPage } from '../components/SettingsPage';
 import {
   deleteAccount,
@@ -28,6 +29,7 @@ import { readExportSource } from '../db/exportSource';
 import { importFiles } from '../db/importDives';
 import { dismissImportNotice, importSaid, leaveImportNotice, logbookChanges, type ImportReport } from '../db/importNotice';
 import { beginLogbookAct, useLogbookAct, type LogbookAct } from '../db/logbookAct';
+import { useProfileNames } from '../db/useProfileNames';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../domain/dataExport';
 import { importerLabels } from '../domain/import/registry';
@@ -36,6 +38,7 @@ import { t, useT, type TranslationKey } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pickImportFiles } from '../platform/pickImportFiles';
 import { shareTextFile } from '../platform/shareFile';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 
@@ -227,6 +230,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
   const units = useUnitSystem();
+  const names = useProfileNames();
   /**
    * **Which act on the logbook is running, wherever it was started** (`db/logbookAct.ts`; review 2 of
    * PR #201): one value for the whole app rather than a flag per act on this mount, because one act at
@@ -696,6 +700,31 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
             </View>
           )}
 
+          {/* **Who the diver is to others** (#147): the name, or *Not set*, and the username in mono with
+              its @, as the address above it, since both are identifiers. Each opens a page of its own,
+              because saving a username can be refused. The username's row waits for the first sync that
+              brings it: a row with nothing in it would offer a page with nothing to change. */}
+          <NameRow
+            label={t('names.name')}
+            value={names.name}
+            mono={false}
+            announce={t('names.openName')}
+            onPress={() => router.push('/name')}
+            styles={styles}
+            scheme={scheme}
+          />
+          {names.username !== null && (
+            <NameRow
+              label={t('names.username')}
+              value={`@${names.username}`}
+              mono
+              announce={t('names.openUsername')}
+              onPress={() => router.push('/username')}
+              styles={styles}
+              scheme={scheme}
+            />
+          )}
+
           {/* What the account does, then what a mail link just did and §7.4's adoption message:
               statements about what already happened, in the app's own register, with nothing to
               dismiss and nothing blocked behind them. */}
@@ -886,5 +915,54 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
         </View>
       )}
     </SettingsPage>
+  );
+}
+
+/**
+ * One of the two rows of who the diver is to others (#147): the label, the value — or *Not set*, muted —
+ * and the page mark, in the form's row geometry as every row on this page is; the value beside the
+ * label while both fit, under it when they do not (`settingsValueRow`).
+ */
+function NameRow({
+  label,
+  value,
+  mono,
+  announce,
+  onPress,
+  styles,
+  scheme,
+}: {
+  label: string;
+  value: string | null;
+  mono: boolean;
+  announce: string;
+  onPress: () => void;
+  styles: ReturnType<typeof makeStyles>;
+  scheme: ReturnType<typeof resolveScheme>;
+}) {
+  return (
+    <Pressable
+      style={pressedStyle(styles, 'row', styles.formField)}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${value ?? t('form.notSet')}`}
+      accessibilityHint={announce}
+    >
+      <View style={[styles.formFieldRow, styles.settingsValueRow]}>
+        <Text style={styles.formFieldLabel}>{label}</Text>
+        <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
+          <Text
+            numberOfLines={1}
+            style={[
+              value === null ? styles.settingsLocationStatusUnread : mono ? styles.settingsHelpAddress : styles.settingsLocationStatus,
+              styles.settingsValueText,
+            ]}
+          >
+            {value ?? t('form.notSet')}
+          </Text>
+          <RowMark kind="page" scheme={scheme} />
+        </View>
+      </View>
+    </Pressable>
   );
 }

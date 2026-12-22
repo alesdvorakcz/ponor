@@ -10,6 +10,7 @@ import { useIsAdmin } from '../hooks/useIsAdmin';
 import { useCertifications } from '../db/useCertifications';
 import { useGearItems } from '../db/useGearItems';
 import { useLanguagePreferenceRead } from '../db/useLanguage';
+import { useProfileNames } from '../db/useProfileNames';
 import { useUnitSystemRead } from '../db/useUnitSystem';
 import { offeredGear } from '../domain/gear';
 import { formatUnitSystem } from '../format/display';
@@ -83,6 +84,7 @@ export default function SettingsScreen() {
    * is the one owner of the answer (§4.1 is about a second *implementation*, not a second caller).
    */
   const authSession = useAuthSession();
+  const names = useProfileNames();
   const { session, resolved: sessionResolved } = authSession;
   // Issue #24: a guest's Settings opens with the offer card. Asked of the one read above, never of
   // a second subscription (§4.1, the review of PR #52): two reads could disagree for a moment and
@@ -128,7 +130,8 @@ export default function SettingsScreen() {
             who is not the admin has nothing to find. **Words in sans, figures in mono**: a count
             or an address is a figure, a summary or *Not signed in* is words. */}
 
-        {/* Account & data: the address signed in, or *Not signed in*. **Nothing while the session
+        {/* Account & data: the diver's name once they have given one (#147), else the address signed in,
+            in mono; or *Not signed in*. **Nothing while the session
             read has not answered**: a screen must not say "not signed in" before anything has
             looked (M1f). Signing in is the card above, for a guest, and the account screen's. */}
         <View>
@@ -136,12 +139,12 @@ export default function SettingsScreen() {
             label={t('settings.accountData')}
             value={
               session !== null
-                ? (session.user.email ?? undefined)
+                ? (names.name ?? session.user.email ?? undefined)
                 : sessionResolved
                   ? t('settings.notSignedIn')
                   : undefined
             }
-            mono={session !== null}
+            mono={session !== null && names.name === null}
             announce={t('settings.openAccountData')}
             onPress={() => router.push('/account-data')}
             scheme={scheme}

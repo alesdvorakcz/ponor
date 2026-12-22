@@ -107,6 +107,23 @@ revoke all on table public.reports from anon, authenticated;
 alter table public.flagged_words enable row level security;
 revoke all on table public.flagged_words from anon, authenticated;
 
+-- **Whether a word from the list is in a diver's name or username** (#147): one row per account a stamp
+-- was ever written for, by file 15's `profiles_flag` as its owner. A stamp is set when the words are saved
+-- with a listed word in them, cleared when they are saved again without one or the admin keeps them, and
+-- lists the account in `review_queue` meanwhile. Not on `profiles`, which a diver reads: a stamp there
+-- would tell them which of the words they try is on the list. Closed like the two above, and gone with
+-- the account. *Applying #147* creates it ahead of file 15 too, which writes it.
+create table if not exists public.name_flags (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  name_flagged_at timestamptz,
+  username_flagged_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.name_flags enable row level security;
+revoke all on table public.name_flags from anon, authenticated;
+
 
 -- ─── The schema ──────────────────────────────────────────────────────────────────────────
 --
@@ -355,7 +372,11 @@ $$;
 --               `sync_site` renders them (a position as its pair);
 --   report      an open report (#57), oldest first: `place_id` is what it points at (after a merge,
 --               the survivor), `edit_id` the report's own id, `name` the place's (null once the
---               place is gone), `diver` who reported, and `reason` and `note` as sent.
+--               place is gone), `diver` who reported, and `reason` and `note` as sent;
+--   name        a name or a username with a word from the list (#147, file 15), oldest first: `kind`
+--               says which (`name` or `username`), `edit_id` and `diver` are the account, `name` the
+--               words as saved, `created_at` when they were saved. It is there until the admin keeps
+--               or replaces them, and its `flagged` is always true.
 -- `reason` and `flagged` come last, because a view can only grow at its end. `reason` is a
 -- report's alone. `flagged` is the word filter's verdict: of a place in review, of the row; of a
 -- suggestion, of its fields or its note; of a report, of its note.
@@ -431,6 +452,20 @@ select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.re
       from public.reports as r
       left join public.dive_centers as c on c.id = r.target_id
      where r.status = 'open' and r.kind = 'centre'
+    union all
+    select 'name', 'name', null, p.id, p.display_name, p.id, null, null, null, null,
+           null, null, null, null, f.name_flagged_at,
+           null, true
+      from public.name_flags as f
+      join public.profiles as p on p.id = f.user_id
+     where f.name_flagged_at is not null and p.display_name is not null
+    union all
+    select 'name', 'username', null, p.id, p.username, p.id, null, null, null, null,
+           null, null, null, null, f.username_flagged_at,
+           null, true
+      from public.name_flags as f
+      join public.profiles as p on p.id = f.user_id
+     where f.username_flagged_at is not null and p.username is not null
   ) as q
  order by q.item, q.created_at, q.kind, q.place_id;
 
@@ -799,6 +834,7 @@ declare
   v_places_flagged integer;
   v_suggestions integer;
   v_suggestions_flagged integer;
+  v_names integer;
   v_oldest_item text;
   v_oldest_at timestamptz;
   v_hours integer;
@@ -827,10 +863,11 @@ begin
          count(*) filter (where q.item = 'place'),
          count(*) filter (where q.item = 'place' and q.flagged),
          count(*) filter (where q.item = 'suggestion'),
-         count(*) filter (where q.item = 'suggestion' and q.flagged)
-    into v_reports, v_reports_flagged, v_places, v_places_flagged, v_suggestions, v_suggestions_flagged
+         count(*) filter (where q.item = 'suggestion' and q.flagged),
+         count(*) filter (where q.item = 'name')
+    into v_reports, v_reports_flagged, v_places, v_places_flagged, v_suggestions, v_suggestions_flagged, v_names
     from public.review_queue as q;
-  if v_reports + v_places + v_suggestions = 0 then
+  if v_reports + v_places + v_suggestions + v_names = 0 then
     if v_held and v_sent >= ceil(v_limit * 0.6) then
       return jsonb_build_object(
         'subject', format('Ponor: %s of %s mails sent yesterday', v_sent, v_limit),
@@ -853,7 +890,7 @@ begin
   end;
 
   return jsonb_build_object(
-    'subject', format('Ponor: %s waiting for review%s', v_reports + v_places + v_suggestions,
+    'subject', format('Ponor: %s waiting for review%s', v_reports + v_places + v_suggestions + v_names,
                       case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
                            then format(', %s flagged', v_reports_flagged + v_places_flagged + v_suggestions_flagged)
                            else '' end),
@@ -866,9 +903,13 @@ begin
            || case when v_places_flagged > 0 then format(', %s flagged', v_places_flagged) else '' end,
       '- ' || case v_suggestions when 0 then 'no open suggestions' when 1 then '1 open suggestion' else v_suggestions || ' open suggestions' end
            || case when v_suggestions_flagged > 0 then format(', %s flagged', v_suggestions_flagged) else '' end,
+      -- A name is there only because of a word from the list, so it has a line only when one waits (#147).
+      case v_names when 0 then null when 1 then '- 1 name with a word from your list'
+                   else '- ' || v_names || ' names with a word from your list' end,
       '',
       format('The oldest, %s, has waited %s.',
-             case v_oldest_item when 'report' then 'a report' when 'place' then 'a place in review' else 'a suggestion' end,
+             case v_oldest_item when 'report' then 'a report' when 'place' then 'a place in review'
+                                when 'name' then 'a name' else 'a suggestion' end,
              v_wait),
       -- concat_ws skips a null: the line is there only when something is flagged.
       case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0

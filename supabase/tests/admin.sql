@@ -656,8 +656,10 @@ do $$ declare a jsonb; begin
   assert (select array_agg(value ->> 'name' order by value ->> 'name') from jsonb_array_elements(a) as e(value))
          = array['Hidden stonc', 'Merged stonc', 'Stonc dive centre', 'Stončica'], format('found %s', (select jsonb_agg(value ->> 'name') from jsonb_array_elements(a) as e(value)));
   assert not exists (select 1 from jsonb_array_elements(a) as e(value) where value ->> 'name' in ('Secret stonc', 'Deleted stonc')), 'a private or deleted place is found';
-  assert (select value = jsonb_build_object('kind', 'site', 'id', 'c5600000-0000-0000-0000-000000000002', 'name', 'Stončica', 'status', 'active', 'country', 'ZZ',
+  -- Since #147 a hit names its creator by username too, made up for the account, so it is read apart.
+  assert (select value - 'creator_username' = jsonb_build_object('kind', 'site', 'id', 'c5600000-0000-0000-0000-000000000002', 'name', 'Stončica', 'status', 'active', 'country', 'ZZ',
                     'latitude', 40.0, 'longitude', 10.001, 'dives', 2, 'creator_email', 'bob@example.net', 'created_at', '2026-01-01T00:00:00.000Z', 'merged_into_name', null)
+                 and value ->> 'creator_username' ~ '^diver[0-9]{5}$'
             from jsonb_array_elements(a) as e(value) where value ->> 'name' = 'Stončica'), 'the hit''s shape';
   assert (select value ->> 'merged_into_name' = 'Stončica' from jsonb_array_elements(a) as e(value) where value ->> 'name' = 'Merged stonc'), 'a merged hit does not name its survivor';
   perform test.as_user('00000000-0000-0000-0000-000000005603');

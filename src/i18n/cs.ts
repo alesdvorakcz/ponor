@@ -978,6 +978,28 @@ export const cs = {
       profile: 'Hloubkový profil',
     },
 
+    /**
+     * Kdo je potápěč pro ostatní (#147): uživatelské jméno, které má každý účet, a jméno, které si
+     * potápěč může dát. Dva řádky v *Účet a data* a dvě stránky za nimi.
+     */
+    names: {
+      name: 'Jméno',
+      username: 'Uživatelské jméno',
+      saveName: 'Uložit jméno',
+      saveUsername: 'Uložit uživatelské jméno',
+      nameCaption: 'Ostatní potápěči ho uvidí vedle vašeho uživatelského jména. Nemusí to být vaše skutečné jméno.',
+      usernameCaption:
+        'Uživatelské jméno vidí ostatní potápěči, vaši e-mailovou adresu nikdy. Písmena a–z, číslice, tečky a podtržítka, 3 až 20 znaků.',
+      taken: 'Tohle uživatelské jméno už má jiný potápěč. Zvolte jiné.',
+      invalid: 'Jen písmena a–z, číslice, tečky a podtržítka.',
+      short: 'Uživatelské jméno potřebuje aspoň 3 znaky.',
+      dots: 'Tečka ani podtržítko nesmí být na začátku, na konci ani dvakrát za sebou.',
+      nameInvalid: 'Jméno potřebuje písmeno nebo číslici a nesmí v něm být @.',
+      saveFailed: 'Nepodařilo se uložit. Zkuste to znovu.',
+      openName: 'Změnit jméno',
+      openUsername: 'Změnit uživatelské jméno',
+    },
+
     /** M3m. *Zahodit* rather than *Smazat*: nothing is being removed from the logbook — what is
      * half-written was never in it — and the delete dialogs say *Smazat* about rows that really are.
      * The cancel slot says *Pokračovat v úpravách* rather than *Zrušit*, for the reason the English
@@ -990,6 +1012,8 @@ export const cs = {
         gear: 'Zahodit tento kus výbavy?',
         certification: 'Zahodit tuto certifikaci?',
         report: 'Zahodit toto hlášení?',
+        name: 'Zahodit toto jméno?',
+        username: 'Zahodit toto uživatelské jméno?',
       },
       body: 'Co jste vyplnili, se neuloží.',
       editTitle: 'Zahodit změny?',
@@ -1000,6 +1024,8 @@ export const cs = {
         gear: 'Kus výbavy zůstane tak, jak byl.',
         certification: 'Certifikace zůstane tak, jak byla.',
         report: 'Hlášení zůstane tak, jak bylo.',
+        name: 'Jméno zůstane tak, jak bylo.',
+        username: 'Uživatelské jméno zůstane tak, jak bylo.',
       },
       confirm: 'Zahodit',
       keep: 'Pokračovat v úpravách',
@@ -1530,6 +1556,7 @@ export const cs = {
         chipPlaces: 'Nová místa',
         chipSuggestions: 'Návrhy',
         chipReports: 'Nahlášení',
+        chipNames: 'Jména',
         chipSpoken: '{{label}}, {{count, figure}}',
         filter: 'Zúžit seznam',
         rowSpoken: '{{kicker}}, {{name}}',
@@ -1906,9 +1933,27 @@ export const cs = {
           reports_other: 'Jeho {{count, figure}} otevřených nahlášení se uzavře jako vyřízené.',
         },
       },
+      names: {
+        heldName: 'Ve jméně je slovo z vašeho seznamu — které, to server neříká. Platí tak, jak ho potápěč uložil, a nic mu to neřekne.',
+        heldUsername:
+          'V uživatelském jméně je slovo z vašeho seznamu — které, to server neříká. Platí tak, jak ho potápěč uložil, a nic mu to neřekne.',
+        keepName: 'Ponechat jméno',
+        keepUsername: 'Ponechat uživatelské jméno',
+        removeNameDots: 'Odebrat jméno…',
+        newUsernameDots: 'Nové uživatelské jméno…',
+        removeTitle: 'Odebrat jméno {{name}}?',
+        removeText: 'Účet pak žádné jméno nemá a potápěč si může zvolit jiné. Proč, to mu Ponor neřekne.',
+        remove: 'Odebrat',
+        newTitle: 'Dát {{username}} nové uživatelské jméno?',
+        newText: 'Dostane vymyšlené, jako nový účet, a může si zvolit jiné. Proč, to mu Ponor neřekne.',
+        newConfirm: 'Dát nové',
+        kept: 'Ponecháno.',
+        removed: 'Jméno je odebrané.',
+        replaced: 'Uživatelské jméno je teď {{username}}.',
+      },
       divers: {
         title: 'Potápěči',
-        search: 'Najít potápěče podle adresy',
+        search: 'Najít potápěče podle jména, uživatelského jména nebo adresy',
         accounts_one: '{{count, figure}} účet',
         accounts_few: '{{count, figure}} účty',
         accounts_many: '{{count, figure}} účtu',

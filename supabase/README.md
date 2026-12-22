@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Fourteen files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Fifteen files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -59,6 +59,9 @@ second stands under one more template:
 a `push_changes` in file 4 that lets a date win over it; what to paste is
 [Applying #144](#applying-144-to-a-project-that-already-has-files-114). **Paste it before the merge**: the
 web app goes out at the merge, and its pull refuses a card without the column.
+\#147 gives every account a username and lets a diver give a name: file 15, `profiles.username`, the closed
+`name_flags` in file 12, and changes to files 10, 12 and 13 that read them; what to paste is
+[Applying #147](#applying-147-to-a-project-that-already-has-files-114).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -84,8 +87,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 12 | `migrations/20260902091100_moderation.sql` | #57's moderation: `reports` and `flagged_words`, the `moderation` schema (the word filter and the suspension check the trigger calls), `report_place`, `review_queue` (moved here from file 10), the admin's six new functions (hide, unhide and clean a place, close a report, suspend and reinstate a diver), and the daily summary with its schedule |
 | 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search — newest first when nothing is typed — and divers, with a diver's own places and suggestions), and two indexes on `dives` |
 | 14 | `migrations/20260902091300_mail.sql` | #14's daily limit of mails: `mail_settings` and `mail_days`, the trigger on `auth.users` that counts each auth mail as it goes, `mail_limit_reached`, the one question a guest asks, and the admin's warning with its schedule |
+| 15 | `migrations/20260902091400_names.sql` | #147's username and name: `username_fold` and the unique index over it, the made-up username, the guard that keeps a username from every write but `set_username`, `profiles_flag`, which writes file 12's `name_flags`, the trigger on `auth.users` that gives a new account its profile and the call that gives one to every account without it, `set_username` and `set_name`, and the admin's three acts on a listed name |
 
-Order matters thirteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters fourteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -101,9 +105,12 @@ File 12's `review_queue` view names file 5's two tables and calls `sync_site` (f
 File 13's wrappers call file 10's and file 12's functions, its reads name their tables, and its indexes name
 `dives`, so it comes after them. File 14's trigger is on Supabase's own `auth.users`, its warning calls file
 12's `send_admin_mail`, and file 12's `admin_summary` reads file 14's `mail_days`, each only when it runs.
+File 15 indexes `profiles.username` (file 2), puts two triggers on `profiles` and one on `auth.users`, adds a
+function to file 12's `moderation` schema, and its last statement writes a profile for every account, which
+runs file 12's filter and writes its `name_flags`: so it comes after file 12.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
-**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11 and 12: the backward arrows here.**
+**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12 and 15: the backward arrows here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
 `site_duplicate_suspicions`. A `create or replace function` does not resolve those names, so file 4
 still applies on its own — but a push before file 7 exists would find the table missing,
@@ -113,7 +120,8 @@ failed sync. Since #54 it also calls `suggestible_fields` (file 6) and `sync_hid
 10's `erase_place`. Since #55 files 4, 6 and 10 also call file 11's `place_value_equal` and helpers,
 so file 11 is pasted first. Since #57 files 6 and 10 call file 12's `moderation` functions, and file
 10's `apply_place_edit` writes through its `edit_place` and `merge_place` and `erase_place` answer its
-`reports`, so file 10 without file 12 fails every push, at the trigger. On a fresh project the numbered
+`reports`, so file 10 without file 12 fails every push, at the trigger. Since #147 file 10's `my_standing`
+gives an account without a profile one, through file 15's guard. On a fresh project the numbered
 order handles it; on the owner's, see below.
 
 **File 4 in this repository is always the newest one**, today #194's, which adds `start_over`; #55's
@@ -1998,6 +2006,86 @@ select to_regprocedure('public.start_over()') is not null as created,
 
 **false**, with nothing in the other two, means file 4 did not go up: paste the block again, whole.
 
+### Applying #147 to a project that already has files 1–14
+
+\#147 gives every account a username and lets a diver give a name. File 2 declares `username` on
+`profiles` and two checks on the shapes of it and the name; file 12 a table, `name_flags`, closed to every
+client, which says a word from the admin's list is in a name or a username — the paste creates it first,
+because file 15 writes it; file 15 is new: the fold and its unique index, the made-up
+username, the guard that keeps a username from every write but `set_username`, the trigger that gives
+a new account its row, and the diver's and the admin's functions; it ends by giving every account that
+has none a username. File 10's `my_standing` hands the two to the phone, file 12's `review_queue` and
+morning summary list a listed word in either, and file 13's admin reads name the diver by them. One
+paste:
+
+```sql
+begin;
+alter table public.profiles
+  add column if not exists username text;
+create table if not exists public.name_flags (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  name_flagged_at timestamptz,
+  username_flagged_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.name_flags enable row level security;
+revoke all on table public.name_flags from anon, authenticated;
+-- No build has ever written a name; one a direct call left is tidied, or emptied if it breaks the rule.
+update public.profiles
+   set display_name = nullif(btrim(regexp_replace(display_name, '\s+', ' ', 'g')), '')
+ where display_name is distinct from nullif(btrim(regexp_replace(display_name, '\s+', ' ', 'g')), '');
+update public.profiles
+   set display_name = null
+ where char_length(display_name) > 30 or strpos(display_name, '@') > 0;
+alter table public.profiles drop constraint if exists profiles_display_name_shape;
+alter table public.profiles add constraint profiles_display_name_shape check (
+  display_name is null
+  or (char_length(display_name) between 1 and 30 and strpos(display_name, '@') = 0 and display_name = btrim(display_name)));
+alter table public.profiles drop constraint if exists profiles_username_shape;
+alter table public.profiles add constraint profiles_username_shape check (
+  username is null or (char_length(username) between 3 and 20 and username ~ '^[a-z0-9]+([._][a-z0-9]+)*$'));
+-- the whole of migrations/20260902091400_names.sql (file 15), pasted here
+-- the whole of migrations/20260902090900_review.sql (file 10), pasted here
+-- the whole of migrations/20260902091100_moderation.sql (file 12), pasted here
+-- the whole of migrations/20260902091200_admin.sql (file 13), pasted here
+commit;
+```
+
+**Paste it before the merge.** ponor.app goes out from `main` at the merge, and the admin area there
+acts on a listed name through file 15's functions; a phone build with #147 saves a username through
+`set_username` and sends a name through `set_name`. Until the paste those calls fail: the username page
+says the account could not be reached, and a name the diver gave waits on the phone for the next sync.
+A build from before #147 keeps syncing after the paste: it never pushes `profiles`, and it ignores the
+two new keys `my_standing` answers.
+
+File 15 first, because file 10's `my_standing` makes a missing row through file 15's guard. The two
+`update`s touch a name only where it would break the rule, and a second paste finds none; the checks are
+dropped and added again, which changes nothing; `create table if not exists`, the RLS statements,
+`create or replace`, `create … if not exists`, the
+revokes and grants and `give_every_account_a_profile()`, which touches only an account without a
+username, can all be pasted again: a second paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select (select count(*) from auth.users as u left join public.profiles as p on p.id = u.id
+         where p.username is null) as without_username,
+       pg_get_functiondef('public.my_standing()'::regprocedure) like '%username%' as standing,
+       pg_get_viewdef('public.review_queue'::regclass) like '%username_flagged_at%' as queue,
+       pg_get_functiondef('public.admin_divers(text, text, integer, integer)'::regprocedure) like '%username%' as divers,
+       has_function_privilege('authenticated', 'public.set_username(text)'::regprocedure, 'execute') as diver,
+       has_function_privilege('anon', 'public.set_username(text)'::regprocedure, 'execute') as guest,
+       to_regprocedure('public.admin_remove_name(uuid, text)') is not null
+         and to_regprocedure('public.admin_remove_name(uuid)') is null as acts;
+-- expected: 0, true, true, true, true, false, true
+```
+
+A **false** in `standing`, `queue` or `divers` means a file after file 15 did not go up: paste the block
+again, whole. An error on `set_username` means file 15 did not. **false** in `acts` means file 15 is an
+earlier version of this section's, whose *Remove name…* and *New username…* do not take the words the admin
+saw: paste file 15 again, in a `begin … commit` of its own.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -2047,9 +2135,9 @@ The filenames are already in the CLI's `<timestamp>_name.sql` form and sort into
 
 Every statement is `create … if not exists`, `enable row level security` (idempotent), a
 `drop policy if exists` immediately followed by its `create policy`, a `create or replace
-function`, a `create or replace trigger` (files 8 and 10), a `create or replace view` (file 12), the
+function`, a `create or replace trigger` (files 8, 10, 14 and 15 among them), a `create or replace view` (file 12), the
 schedule of file 12's summary — `cron.schedule` under a name it has given before updates that job —
-or, twice in file 6 and twice in file 4, a `drop function if exists` of a signature that no longer
+or, twice each in files 4, 6 and 15, a `drop function if exists` of a signature that no longer
 exists after the first paste. **Pasting any file a second time is a no-op and cannot half-apply.**
 
 The one thing `create or replace function` cannot do is change a **signature**: it refuses a
@@ -2664,3 +2752,12 @@ branch. The check answered as the section says: **boolean, NO, false, 0**.
 **The twenty-second run, 2026-12-18 (#194).** [Applying #194](#applying-194-to-a-project-that-already-has-files-114),
 pasted by the owner before its PR merged: file 4 in one transaction, built from the PR's branch. The check
 answered as the section says: **true, true, false**.
+
+**The twenty-third run, 2026-12-22 (#147).** [Applying #147](#applying-147-to-a-project-that-already-has-files-114),
+pasted by the owner before its PR merged: the `alter`s, `name_flags` and files 15, 10, 12 and 13 in one
+transaction, built from the PR's branch. The check answered as the section then said: **0, true, true, true,
+true, false**.
+
+**The twenty-fourth run, 2026-12-22 (#147).** File 15 alone, in a transaction of its own, pasted by the owner
+before the PR merged: its second review gave two of the admin's functions the words he was shown. The check, by
+then with its seventh answer, said as the section says: **0, true, true, true, true, false, true**.

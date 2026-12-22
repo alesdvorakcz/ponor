@@ -8,7 +8,7 @@ import { adoptDives, wipeDives } from '../db/dives';
 import { adoptGearItems, wipeGearItems } from '../db/gearItems';
 import { adoptPlaceVersions, wipePlaceVersions } from '../db/placeVersions';
 import { wipeDiveRegions } from '../db/regions';
-import { forgetDivesBefore, forgetSuspended, forgetTrusted } from '../db/settings';
+import { forgetDivesBefore, forgetProfileNames, forgetSuspended, forgetTrusted } from '../db/settings';
 import { certifications, diveSamples, dives, gearItems, placeVersions } from '../db/schema';
 import { wipeQueuedReports } from '../db/reportQueue';
 import { wipeQueuedSuggestions } from '../db/suggestionQueue';
@@ -129,8 +129,12 @@ export type ClaimOutcome =
  * sign-out, a start over, a deletion, the way out of #115, and a claim that replaces another account's
  * logbook, whose sign-in notice then says the logbook was removed — and none can forget to. Said as
  * the erase begins: a logbook half erased is no longer the one the notice counted.
+ *
+ * **The username and the name go too** (#147), one still waiting to be sent included: who the diver is to
+ * others is the account's, and left behind it would be exported by a guest and sent for whoever signs in
+ * next. `keepNames` is a start over's alone, whose account goes on and keeps both.
  */
-export async function eraseLocalLogbook(db: Db): Promise<void> {
+export async function eraseLocalLogbook(db: Db, { keepNames = false }: { keepNames?: boolean } = {}): Promise<void> {
   logbookChanged();
   await wipeDives(db);
   await wipeCertifications(db);
@@ -144,6 +148,7 @@ export async function eraseLocalLogbook(db: Db): Promise<void> {
   await forgetDivesBefore(db);
   await forgetTrusted(db);
   await forgetSuspended(db);
+  if (!keepNames) await forgetProfileNames(db);
   // Empty by now for the gated acts (the gate sends it first); the ungated ones take it as it is.
   await wipeQueuedSuggestions(db);
   await wipeQueuedReports(db);

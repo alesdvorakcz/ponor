@@ -103,6 +103,10 @@ export const UNSYNCED_TABLES: Record<string, string> = {
     '#14: how many auth mails went out on each day, counted by the trigger on `auth.users` and read by ' +
     "the same question and the admin's mails. Server-only, with no address and no account in it. No " +
     '`deleted_at`: a day is never taken back.',
+  name_flags:
+    "#147: whether a word from the admin's list is in a diver's name or username, written by file 15's " +
+    "trigger as its owner and read by the admin's functions. Server-only, so a diver cannot learn the list " +
+    'by reading their own stamp. No `deleted_at`: it goes with the account.',
 };
 
 /**
@@ -263,6 +267,13 @@ const IGNORED_STATEMENT_HEADS = [
   'do ',
 ];
 
+/**
+ * The only statements that call a function rather than declare something (#147): file 15 ends by giving
+ * every account without one a username. Named whole, so any other call is still a statement this parser
+ * has not been taught.
+ */
+const ALLOWED_CALLS = ['select public.give_every_account_a_profile()'];
+
 /** The only `alter table` forms that are not a column-set change. */
 const ALLOWED_ALTER_TABLE = /^alter table \S+ (enable|disable|force|no force) row level security$/;
 
@@ -414,6 +425,7 @@ export function parseMigrationSql(sql: string): ParsedSql {
       throw new Error(`alter table form the parity parser has not been taught: ${statement}`);
     }
     if (IGNORED_STATEMENT_HEADS.some((head) => lower.startsWith(head))) continue;
+    if (ALLOWED_CALLS.includes(lower)) continue;
 
     throw new Error(`Statement the parity parser has not been taught: ${statement.slice(0, 120)}`);
   }

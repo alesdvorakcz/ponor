@@ -10,6 +10,7 @@ import {
   type ImportReport,
 } from '../db/importNotice';
 import { dives, syncState } from '../db/schema';
+import { keepServerNames, profileNamesQuery, readProfileNames } from '../db/settings';
 import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
@@ -158,7 +159,10 @@ describe('another account, with everything sent (the issue’s second row)', () 
     await janasSyncedLogbook();
     signedInAs(PETR);
 
+    await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
     expect(await claimLogbook(db, PETR, 'signIn')).toEqual({ kind: 'replaced', previous: JANA });
+    // #147: who Jana is to others is not Petr's.
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
     expect(await listDives(db)).toEqual([]);
     expect(await getLastPulledAt(db)).toBeNull();
     expect(await getLogbookOwner(db)).toEqual(PETR);
@@ -228,6 +232,15 @@ describe('the erase', () => {
     await eraseLocalLogbook(db);
     expect(await getLogbookOwner(db)).toBeNull();
     expect(await getLastPulledAt(db)).toBeNull();
+  });
+  /** #147: who the diver is to others is the account's, so every erase takes it but start over's, whose
+   * account goes on. */
+  it('forgets the username and the name, unless it is told the account goes on', async () => {
+    await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
+    await eraseLocalLogbook(db, { keepNames: true });
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: 'jana.d', name: 'Jana', namePending: false });
+    await eraseLocalLogbook(db);
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
   });
 });
 

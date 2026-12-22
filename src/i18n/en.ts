@@ -1182,6 +1182,29 @@ export const en = {
     },
 
     /**
+     * Who a diver is to others (#147): the username every account has and the name a diver may give,
+     * on *Account & data*'s two rows and the two pages behind them. The rules the errors name are
+     * `domain/username.ts` and `domain/displayName.ts`; `taken` is the server's alone.
+     */
+    names: {
+      name: 'Name',
+      username: 'Username',
+      saveName: 'Save name',
+      saveUsername: 'Save username',
+      nameCaption: 'Other divers will see it beside your username. It doesn’t have to be your real name.',
+      usernameCaption:
+        'Other divers can see your username, never your email address. Letters a–z, numbers, dots and underscores, 3 to 20 of them.',
+      taken: 'Another diver has this username. Choose a different one.',
+      invalid: 'Only letters a–z, numbers, dots and underscores.',
+      short: 'A username needs at least 3 characters.',
+      dots: 'A dot or underscore can’t come first, last or twice in a row.',
+      nameInvalid: 'A name needs a letter or a number, and can’t contain @.',
+      saveFailed: "Couldn't save. Try again.",
+      openName: 'Change your name',
+      openUsername: 'Change your username',
+    },
+
+    /**
      * Leaving something half-written (`useDiscardGuard`: M3m on the dive form, every form since #143),
      * in the shape every other destructive dialog in this app uses (`detail.deleteTitle`/`deleteBody`,
      * `certification.*`): the question in the title, what is about to happen underneath.
@@ -1203,6 +1226,8 @@ export const en = {
         gear: 'Discard this item?',
         certification: 'Discard this certification?',
         report: 'Discard this report?',
+        name: 'Discard this name?',
+        username: 'Discard this username?',
       },
       body: "What you've filled in won't be saved.",
       editTitle: 'Discard your changes?',
@@ -1214,6 +1239,8 @@ export const en = {
         certification: 'This certification will stay as it was.',
         /** Never drawn: a report is sent or it is not, and none is ever edited. */
         report: 'Your report will stay as it was.',
+        name: 'Your name will stay as it was.',
+        username: 'Your username will stay as it was.',
       },
       confirm: 'Discard',
       keep: 'Keep editing',
@@ -1855,6 +1882,7 @@ export const en = {
         chipPlaces: 'New places',
         chipSuggestions: 'Suggestions',
         chipReports: 'Reports',
+        chipNames: 'Names',
         chipSpoken: '{{label}}, {{count, figure}}',
         filter: 'Narrow the list',
         rowSpoken: '{{kicker}}, {{name}}',
@@ -2192,9 +2220,31 @@ export const en = {
           reports_other: 'Its {{count, figure}} open reports close as done.',
         },
       },
+      /**
+       * A name or a username with a word from the list (#147): an item in *Waiting* that opens the
+       * diver's page, where the admin keeps the words or replaces them. Nothing tells the diver.
+       */
+      names: {
+        heldName: 'Their name holds a word from your list — which word, the server does not say. It stands as they saved it, and nothing tells them.',
+        heldUsername:
+          'Their username holds a word from your list — which word, the server does not say. It stands as they saved it, and nothing tells them.',
+        keepName: 'Keep name',
+        keepUsername: 'Keep username',
+        removeNameDots: 'Remove name…',
+        newUsernameDots: 'New username…',
+        removeTitle: 'Remove the name {{name}}?',
+        removeText: 'Their account has no name then, and they can choose another. Ponor doesn’t tell them why.',
+        remove: 'Remove',
+        newTitle: 'Give {{username}} a new username?',
+        newText: 'They get a made-up one, as a new account does, and can choose another. Ponor doesn’t tell them why.',
+        newConfirm: 'Give a new one',
+        kept: 'Kept.',
+        removed: 'The name is removed.',
+        replaced: 'Their username is now {{username}}.',
+      },
       divers: {
         title: 'Divers',
-        search: 'Find a diver by address',
+        search: 'Find a diver by name, username or address',
         accounts_one: '{{count, figure}} account',
         accounts_other: '{{count, figure}} accounts',
         trustedCount: '{{count, figure}} trusted',

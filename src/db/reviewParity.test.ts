@@ -118,7 +118,12 @@ describe('file 10 keeps the review on the server (#54)', () => {
     expect(fn('public.caller_is_trusted').body).toBe('select public.is_trusted(auth.uid());');
     expect(fn('public.my_standing').attributes).toContain('security invoker');
     expect(fn('public.my_standing').body).toBe(
-      "begin return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended()); end;",
+      'declare v_uid uuid := (select auth.uid()); v_username text; v_name text; begin ' +
+        'if v_uid is not null and not exists (select 1 from public.profiles as p where p.id = v_uid) then ' +
+        'insert into public.profiles (id) values (v_uid) on conflict (id) do nothing; end if; ' +
+        'select p.username, p.display_name into v_username, v_name from public.profiles as p where p.id = v_uid; ' +
+        "return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended(), " +
+        "'username', v_username, 'name', v_name); end;",
     );
   });
 

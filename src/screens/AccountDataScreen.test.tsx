@@ -90,6 +90,7 @@ jest.mock('../platform/shareFile', () => ({ shareTextFile: jest.fn() }));
  */
 jest.mock('../platform/pickImportFiles', () => ({ pickImportFiles: jest.fn() }));
 jest.mock('../db/importDives', () => ({ importFiles: jest.fn() }));
+jest.mock('../db/useProfileNames', () => ({ useProfileNames: jest.fn(() => ({ username: null, name: null, namePending: false })) }));
 /**
  * §7.4's three destructive acts: the two Settings had (M3j), and since #163 sign-out, which came
  * from the account screen.
@@ -2286,3 +2287,39 @@ describe('the acts as pills (#5)', () => {
   });
 });
 
+
+/** #147: who the diver is to others, two rows under the address. */
+describe('the name and the username', () => {
+  const mockNames = jest.requireMock('../db/useProfileNames').useProfileNames as jest.Mock;
+  afterEach(() => mockNames.mockImplementation(() => ({ username: null, name: null, namePending: false })));
+
+  it('draws the name, Not set, and no username before the first sync brings one', async () => {
+    stubUnits();
+    stubSession();
+    const t = await render(<AccountDataScreen />);
+    expect(t.queryByLabelText('Name, Not set')).not.toBeNull();
+    expect(t.queryByLabelText(/^Username, /)).toBeNull();
+  });
+
+  it('draws both, the username in mono with its @, and each opens its page', async () => {
+    mockNames.mockImplementation(() => ({ username: 'jana.pod.vodou', name: 'Jana Nováková', namePending: false }));
+    stubUnits();
+    stubSession();
+    const t = await render(<AccountDataScreen />);
+    const [handle] = t.root ? t.root.queryAll((n) => n.type === 'Text' && n.children.includes('@jana.pod.vodou')) : [];
+    expect([handle?.props.style].flat(5)).toContain(makeStyles('light').settingsHelpAddress);
+    await act(async () => fireEvent.press(t.getByLabelText('Name, Jana Nováková')));
+    expect(mockPush).toHaveBeenCalledWith('/name');
+    await act(async () => fireEvent.press(t.getByLabelText('Username, @jana.pod.vodou')));
+    expect(mockPush).toHaveBeenCalledWith('/username');
+  });
+
+  it('draws neither for a guest', async () => {
+    mockNames.mockImplementation(() => ({ username: 'jana.pod.vodou', name: 'Jana', namePending: false }));
+    stubUnits();
+    stubSession({ session: null });
+    const t = await render(<AccountDataScreen />);
+    expect(t.queryByLabelText('Name, Jana')).toBeNull();
+    expect(t.queryByLabelText(/^Username, /)).toBeNull();
+  });
+});

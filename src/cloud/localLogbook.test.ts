@@ -32,11 +32,15 @@ import { queuedReports, queueReport } from '../db/reportQueue';
 import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
   divesBeforeQuery,
+  keepServerNames,
+  openFormGroupsQuery,
+  profileNamesQuery,
   readDivesBefore,
   readOpenFormGroups,
+  readProfileNames,
   readTrusted,
   readUnitSystem,
-  openFormGroupsQuery,
+  saveNameHere,
   setDivesBefore,
   setOpenFormGroups,
   setTrusted,
@@ -49,6 +53,7 @@ import { fakeRequest, fakeSupabaseClient, FakeSyncServer, type ProtocolClient } 
 import { accountChanged, deleteAccount, deleteAccountFailed, startOver } from './auth';
 import { createLocalLogbook, localLogbook, type LocalLogbook } from './localLogbook';
 import { countUnsyncedRows, fromWireRow, pullChanges, pushPendingRows, syncNow } from './sync';
+import { sendQueuedName } from './profileNames';
 
 /** The first page of a push set, big enough for any test here that reads one directly. */
 const FIRST_PAGE: PushPage = { after: null, size: 100 };
@@ -417,6 +422,13 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     expect(await listDives(db)).toEqual([]);
   });
 
+  /** #147: the username and the name are the account's, so a sign-out takes them with the standing. */
+  it('forgets the username and the name', async () => {
+    await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
+  });
+
   /** #54: a suggestion waiting on the phone is something the server has not got, so it counts as owed. */
   it('sends a waiting suggestion before it counts, and erases once it is filed', async () => {
     server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
@@ -454,6 +466,18 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     expect(await wired(seam()).wipe()).toEqual({ done: true });
 
     expect(server.calls.map((call) => call.rpc)).toContain('report_place');
+  });
+
+  /** #147: a name given here is tried like a report, and like one holds nothing up. */
+  it('sign-out sends a waiting name first, and is not held by one that cannot go', async () => {
+    await saveNameHere(db, 'Jana N.');
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+    expect(server.calls.find((call) => call.rpc === 'set_name')?.args).toEqual({ p_name: 'Jana N.' });
+
+    await saveNameHere(db, 'Jana N.');
+    server.refusal = { message: 'fetch failed' };
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
   });
 
   it('a queued report is not counted as unsynced', async () => {
@@ -966,6 +990,24 @@ describe('erase — the ungated one, for §8’s account deletion (M3j)', () => 
       );
     }
   });
+
+  /**
+   * #147, found in the PR's review: a deleted account's name stayed on the phone, and one still waiting
+   * was sent to whoever signed in next. `erase()` is *Remove the kept logbook*'s, `erase(id)` a deletion's.
+   */
+  it.each([['with no account named', undefined], ['for the deleted account', 'jana']] as const)(
+    'forgets the username and a name still waiting, %s',
+    async (_name, accountId) => {
+      await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
+      await saveNameHere(db, 'Jana N.');
+
+      await wired(seam()).erase(accountId);
+
+      expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
+      await sendQueuedName(db, client);
+      expect(server.calls.map((call) => call.rpc)).not.toContain('set_name');
+    },
+  );
 
   /** The same erase §7.4 describes, so the same things stay: units and the form-group memory
    * are this diver's, and `dives_before` goes because it is a fact about the person. */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 
-import { fetchQueue, type QueueItem } from '../../cloud/admin';
+import { diverWord, fetchQueue, type QueueItem } from '../../cloud/admin';
 import type { AdminItemRef } from '../../domain/adminRoute';
 import type { PlaceKind } from '../../domain/placePicker';
 import { ageText } from '../../format/adminFormat';
@@ -16,19 +16,17 @@ import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminPill } from './AdminRows';
 
-export type WaitingFilter = 'all' | 'places' | 'suggestions' | 'reports';
+export type WaitingFilter = 'all' | 'places' | 'suggestions' | 'reports' | 'names';
 
 const FILTER_OF: Record<QueueItem['item'], Exclude<WaitingFilter, 'all'>> = {
   place: 'places',
   suggestion: 'suggestions',
   report: 'reports',
+  name: 'names',
 };
 
-export interface QueueRef {
-  kind: QueueItem['item'];
-  placeKind: PlaceKind;
-  id: string;
-}
+/** Where a queue row opens: its own pane, or for a name (#147) the diver's page. */
+export type QueueRef = { kind: Exclude<QueueItem['item'], 'name'>; placeKind: PlaceKind; id: string } | { kind: 'diver'; id: string };
 
 /**
  * **The address of a queue row.** A new place is its own id; a suggestion and a report are their
@@ -36,6 +34,7 @@ export interface QueueRef {
  * always carries it — a row without one falls back to the place, which still opens that place's pane).
  */
 export function queueRef(item: QueueItem): QueueRef {
+  if (item.item === 'name') return { kind: 'diver', id: item.diver ?? item.placeId };
   return { kind: item.item, placeKind: item.kind, id: item.item === 'place' ? item.placeId : (item.editId ?? item.placeId) };
 }
 
@@ -55,6 +54,7 @@ export function oldestFirst(items: readonly QueueItem[]): QueueItem[] {
 }
 
 function kickerOf(item: QueueItem): string {
+  if (item.item === 'name') return t(item.which === 'username' ? 'names.username' : 'names.name');
   const centre = item.kind === 'center';
   const key =
     item.item === 'place'
@@ -109,7 +109,7 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
   useT();
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const sorted = useMemo(() => oldestFirst(items), [items]);
-  const counts: Record<WaitingFilter, number> = { all: items.length, places: 0, suggestions: 0, reports: 0 };
+  const counts: Record<WaitingFilter, number> = { all: items.length, places: 0, suggestions: 0, reports: 0, names: 0 };
   for (const item of items) counts[FILTER_OF[item.item]] += 1;
   const shown = filter === 'all' ? sorted : sorted.filter((item) => FILTER_OF[item.item] === filter);
   const oldest = ageText(sorted[0]?.createdAt ?? null) ?? '—';
@@ -119,6 +119,9 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
     { key: 'places', label: t('admin.waiting.chipPlaces') },
     { key: 'suggestions', label: t('admin.waiting.chipSuggestions') },
     { key: 'reports', label: t('admin.waiting.chipReports') },
+    // A name waits only because of a word from the list (#147), so its chip is there while one waits, or
+    // while it is the chip chosen.
+    ...(counts.names > 0 || filter === 'names' ? [{ key: 'names' as const, label: t('admin.waiting.chipNames') }] : []),
   ];
 
   return (
@@ -159,13 +162,25 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
           shown.map((item) => {
             const ref = queueRef(item);
             const on = sameRef(selected, ref);
-            const name = item.name ?? (item.kind === 'center' ? unnamedCenter() : unnamedSite());
+            const name =
+              item.item === 'name'
+                ? item.which === 'username'
+                  ? `@${item.name ?? ''}`
+                  : (item.name ?? '')
+                : (item.name ?? (item.kind === 'center' ? unnamedCenter() : unnamedSite()));
+            // Who it is from, in one word (#147); a username item names the diver by their name, if any,
+            // since its own words are the username.
+            const from =
+              item.item === 'name' && item.which === 'username'
+                ? item.diverName
+                : (diverWord(item.diverUsername, item.diverEmail) ?? t(item.origin === 'import' ? 'admin.waiting.osm' : 'admin.place.fromUnknown'));
             const age = ageText(item.createdAt);
             const kicker = age === null ? kickerOf(item) : [kickerOf(item), age].join(METADATA_SEPARATOR);
             const marks = marksOf(item);
             return (
               <Pressable
-                key={`${item.item}:${item.editId ?? item.placeId}`}
+                // A diver's name and username can both wait (#147), and both carry the account as their id.
+                key={`${item.item}:${item.which ?? ''}:${item.editId ?? item.placeId}`}
                 style={pressedStyle(styles, 'row', [styles.adminRow, on && styles.adminRowSelected])}
                 onPress={() => onSelect(ref)}
                 accessibilityRole="button"
@@ -174,7 +189,7 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
               >
                 <Text style={styles.adminRowKicker}>{kicker}</Text>
                 <Text style={styles.adminRowName}>{name}</Text>
-                <Text style={styles.adminRowSub}>{item.diverEmail ?? t(item.origin === 'import' ? 'admin.waiting.osm' : 'admin.place.fromUnknown')}</Text>
+                {from !== null && <Text style={styles.adminRowSub}>{from}</Text>}
                 {marks.length > 0 && (
                   <View style={styles.adminRowPills}>
                     {marks.map((mark) => (

@@ -197,12 +197,14 @@ $$;
 
 -- ─── my_standing — what the phone learns ─────────────────────────────────────────────────
 --
--- `{ "trusted": true | false, "suspended": true | false }` and nothing more: not the count, not
--- the admin's note, not why. The phone asks on each sync and keeps the last answer, so a trusted
--- diver is told their place goes public at once, and a suspended one (#57) that sharing is off for
--- their account. A build from before #57 reads `trusted` alone and ignores the rest; a suspended
--- diver is never trusted, so it offers them no public-at-once either. `volatile`, as every
--- function a client calls in files 4 and 6: supabase-js posts. `plpgsql` because it names file 12.
+-- `{ "trusted": true | false, "suspended": true | false, "username": text, "name": text | null }`
+-- and nothing more: not the count, not the admin's note, not why. The phone asks on each sync and
+-- keeps the last answer, so a trusted diver is told their place goes public at once, a suspended one
+-- (#57) that sharing is off for their account, and every diver reads their username and name (#147).
+-- A build from before #57 reads `trusted` alone and ignores the rest; a suspended diver is never
+-- trusted, so it offers them no public-at-once either. An account that still has no profile row gets
+-- one here, with file 15's made-up username. `volatile`, as every function a client calls in files 4
+-- and 6: supabase-js posts. `plpgsql` because it names files 12 and 15.
 create or replace function public.my_standing()
   returns jsonb
   language plpgsql
@@ -210,8 +212,17 @@ create or replace function public.my_standing()
   security invoker
   set search_path = ''
 as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_username text;
+  v_name text;
 begin
-  return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended());
+  if v_uid is not null and not exists (select 1 from public.profiles as p where p.id = v_uid) then
+    insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
+  end if;
+  select p.username, p.display_name into v_username, v_name from public.profiles as p where p.id = v_uid;
+  return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended(),
+                            'username', v_username, 'name', v_name);
 end;
 $$;
 

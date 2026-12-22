@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: supabase/tests/run.sh fresh|upgrade <test.sql>
 #
-# SECTION (default 194, the newest section) names the issue whose *Applying #<SECTION>* the upgrade
+# SECTION (default 147, the newest section) names the issue whose *Applying #<SECTION>* the upgrade
 # pastes; the databases are ponor<SECTION>_fresh and ponor<SECTION>_upgrade, in the throwaway
 # container named by PONOR_PG_CONTAINER (default ponor-pg14, the one supabase/tests/README.md's
 # Setup starts).
@@ -37,7 +37,7 @@ if [ -z "$mode" ] || [ -z "$test" ]; then echo "usage: $0 fresh|upgrade <test.sq
 case "$test" in /*) ;; *) test="$PWD/$test" ;; esac
 [ -f "$test" ] || { echo "no such test file: $test" >&2; exit 2; }
 case "$mode" in fresh|upgrade) ;; *) echo "unknown mode: $mode" >&2; exit 2 ;; esac
-section="${SECTION:-194}"
+section="${SECTION:-147}"
 container="${PONOR_PG_CONTAINER:-ponor-pg14}"
 db="ponor${section}_$mode"
 statedir="${PONOR_STATE_DIR:-${TMPDIR:-/tmp}}"; statedir="${statedir%/}"

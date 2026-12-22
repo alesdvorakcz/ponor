@@ -337,13 +337,25 @@ create table if not exists public.dive_samples (
 --
 -- `dives_before` is the offset §2.5's numbering starts from; the local `settings` table
 -- holds the device's copy and syncs it here.
+--
+-- **Who the diver is to others** (#147): `username`, which every account has — file 15 makes one
+-- up when the account is made, and only file 15's `set_username` changes it — and `display_name`,
+-- a name the diver may give. The two checks hold the shapes §6 states; the username's uniqueness is
+-- file 15's index, since it compares a fold. Whether a word on the admin's list is in either is not
+-- here but in file 12's `name_flags`, which no client reads.
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text,
   dives_before integer,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  username text,
+  constraint profiles_display_name_shape check (
+    display_name is null
+    or (char_length(display_name) between 1 and 30 and strpos(display_name, '@') = 0 and display_name = btrim(display_name))),
+  constraint profiles_username_shape check (
+    username is null or (char_length(username) between 3 and 20 and username ~ '^[a-z0-9]+([._][a-z0-9]+)*$'))
 );
 
 -- ─────────────────────────────────────────────────────────────────────────────────────

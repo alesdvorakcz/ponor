@@ -316,7 +316,6 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/screens/PlacePickerMapScreen.tsx': 'the picker’s map page (#161): a mark’s card’s *See its page ›* is `MapPickCard`’s row and marked there, and a pin’s *Create a site here* is the card’s primary button',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
       'src/components/place/PlaceStateSection.tsx': 'a sheet row: the confirm sheet’s Make an account',
-      'src/screens/AccountDataScreen.tsx': 'the guest’s account offer (#24): its button is a control on the card, and the page’s other presses are acts',
       'src/screens/SettingsScreen.tsx': 'the hub (#163): its rows are `SettingsHubRow`s, which draw the › themselves (pinned in its own suite); the account card’s button is a control on the card',
       'src/screens/AdminScreen.tsx': 'the gate’s buttons, Sign in and Back to your logbook: controls on a page of their own, not rows',
       'src/screens/AddProfileScreen.tsx': 'an alert’s Show dive #n replaces the page: the platform’s button, not a row',
@@ -446,6 +445,8 @@ const MARK_HOSTS: readonly {
   { file: 'src/screens/PreferencesScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   // *Contact us* (#57), on About since #163: the address and its ↗ in the same trailing group as *Location access*.
   { file: 'src/screens/AboutScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
+  // #147: *Name* and *Username* under *Signed in as*, one `NameRow` drawn twice, each opening its page.
+  { file: 'src/screens/AccountDataScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
   { file: 'src/screens/MapScreen.tsx', row: 'mapDirectoryActionPill', size: 'line', after: 6 },
   { file: 'src/components/MapCard.tsx', row: 'detailMapCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },

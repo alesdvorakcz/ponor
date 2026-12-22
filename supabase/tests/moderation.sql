@@ -344,16 +344,16 @@ do $$ declare answer jsonb; begin
   perform test.as_user('00000000-0000-0000-0000-0000000057d1');
   answer := public.my_standing();
   perform test.as_owner();
-  assert answer = '{"trusted": false, "suspended": true}', format('a suspended diver with trust always is told %s', answer);
+  assert answer - 'username' - 'name' = '{"trusted": false, "suspended": true}', format('a suspended diver with trust always is told %s', answer);
   assert not public.is_trusted('00000000-0000-0000-0000-0000000057d1'), 'is_trusted answers true for a suspended diver';
   perform test.as_user('00000000-0000-0000-0000-0000000057d2');
   answer := public.my_standing();
   perform test.as_owner();
-  assert answer = '{"trusted": true, "suspended": false}', format('a trusted diver is told %s', answer);
+  assert answer - 'username' - 'name' = '{"trusted": true, "suspended": false}', format('a trusted diver is told %s', answer);
   perform test.as_user('00000000-0000-0000-0000-0000000057d3');
   answer := public.my_standing();
   perform test.as_owner();
-  assert answer = '{"trusted": false, "suspended": false}', format('a diver the admin has no word on is told %s', answer);
+  assert answer - 'username' - 'name' = '{"trusted": false, "suspended": false}', format('a diver the admin has no word on is told %s', answer);
 end $$;
 
 \echo case: a trusted share with a listed word is pending, and without one is active
@@ -1004,7 +1004,7 @@ do $$ declare d2 uuid := '00000000-0000-0000-0000-0000000057d2';
   perform test.as_user(d4);
   answer := public.my_standing();
   perform test.as_owner();
-  assert answer = '{"trusted": false, "suspended": true}', format('the suspended diver is told %s', answer);
+  assert answer - 'username' - 'name' = '{"trusted": false, "suspended": true}', format('the suspended diver is told %s', answer);
 
   -- A diver the admin had a word on keeps it: the trust and the note stay when none is given.
   insert into public.contributors (user_id, trust, note) values (d5, 'never', 'Asked about twice');
@@ -1045,7 +1045,7 @@ do $$ declare d4 uuid := '00000000-0000-0000-0574-0000000000d4'; d5 uuid := '000
   perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
     test.place(waiting, 'pending', 46.8, 15.8) || seen, test.place(fresh, 'pending', 46.8, 15.8), test.place(shared, 'pending', 46.8, 15.8))));
   perform test.as_owner();
-  assert answer = '{"trusted": false, "suspended": false}', format('the reinstated diver is told %s', answer);
+  assert answer - 'username' - 'name' = '{"trusted": false, "suspended": false}', format('the reinstated diver is told %s', answer);
   assert (select count(*) from public.dive_sites where id in (waiting, fresh, shared) and status = 'pending' and approved_at is null) = 3,
     format('the reinstated diver''s shares did not go to review: %s',
            (select jsonb_object_agg(name, status) from public.dive_sites where id in (waiting, fresh, shared)));

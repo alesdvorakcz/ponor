@@ -141,7 +141,9 @@ type SyncedTable = (typeof SYNCED_TABLES)[number];
 const LOCAL_ONLY_TABLES: Record<string, string> = DEVICE_ONLY_TABLES;
 
 const POSTGRES_ONLY_TABLES: Record<string, string> = {
-  profiles: '§6: display_name + dives_before. A device has one diver, so nothing local mirrors it.',
+  profiles:
+    '§6: display_name + dives_before, and since #147 username. A device has one diver, so it keeps what ' +
+    'my_standing hands it in settings rather than mirroring the row.',
   site_edits:
     "§5's review queue — \"everyone else taps *suggest a correction*, which lands in a review " +
     'queue" — created by M2c, which also found that §6\'s table list never mentioned it. ' +
@@ -173,6 +175,7 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   admins: '#56: who the admin is, one row per admin account. See UNSYNCED_TABLES.',
   mail_settings: '#14: how many mails a day the provider sends, the owner\'s one row. See UNSYNCED_TABLES.',
   mail_days: '#14: how many auth mails went out each day. See UNSYNCED_TABLES.',
+  name_flags: "#147: whether a word from the admin's list is in a diver's name or username. See CLOSED_TABLES.",
 };
 
 /**
@@ -192,6 +195,7 @@ const CLOSED_TABLES: Record<string, string> = {
   admins: '#56: who the admin is, one row per admin account, written in Studio by the owner; read only by `require_admin` and `caller_is_admin` as their owner.',
   mail_settings: '#14: the owner\'s, written in Studio; `mail_day_limit` (file 14) reads it as its owner, and no client learns the number.',
   mail_days: '#14: written by the trigger on `auth.users` as its owner; a client learns yes or no through `mail_limit_reached` (file 14) alone.',
+  name_flags: "#147: written by file 15's `profiles_flag` as its owner and read by the admin's functions; a diver who read their own stamp would learn the list by trying words.",
 };
 
 /**
@@ -242,6 +246,7 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
   'dives.user_id': { action: 'cascade', why: "A diver's dives are theirs alone (§5) and go with the account." },
   'certifications.user_id': { action: 'cascade', why: 'Private, as dives — the §6 wallet is one person\'s cards.' },
   'gear_items.user_id': { action: 'cascade', why: 'Private, as dives — one diver\'s own gear (#58).' },
+  'name_flags.user_id': { action: 'cascade', why: "#147: whether a word from the list is in one diver's name or username, so it goes with them and frees nothing else." },
   'dive_samples.user_id': {
     action: 'cascade',
     why: 'Private, as dives — a depth profile has no life apart from the dive it belongs to, ' +
@@ -579,7 +584,11 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // ids and timestamps, which stay the client's and push_changes'; the BEFORE trigger assigns only
     // `fields`, `waiting` and, for a version left with nothing, `deleted_at` (below). #14's one is on
     // Supabase's own `auth.users`: it counts a sent mail in `mail_days` and changes nothing else
-    // (mailParity.test.ts). Any other trigger is refused here by name.
+    // (mailParity.test.ts). #147's three: `profiles_guard`, a BEFORE trigger on `profiles` that tidies the name
+    // and keeps the username from a client's write, `profiles_flag`, an AFTER trigger that writes
+    // `name_flags` as its owner, and `give_new_account_a_profile` on
+    // `auth.users`, which writes a new account's profile row with a made-up username; neither assigns an
+    // id or a timestamp (supabase/tests/names.sql). Any other trigger is refused here by name.
     expect(
       postgres.statements
         .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
@@ -595,6 +604,9 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'dive_centers_fold_versions',
       'place_versions_fold_at_write',
       'count_auth_mail',
+      'profiles_guard',
+      'profiles_flag',
+      'give_new_account_a_profile',
     ]);
     const atWrite = postgres.statements.find((statement) =>
       statement.startsWith('create or replace function public.fold_version_at_write('),

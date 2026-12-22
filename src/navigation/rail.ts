@@ -35,6 +35,8 @@ const FAMILY: Readonly<Record<string, TabName>> = {
   certifications: 'settings',
   account: 'settings',
   'account-data': 'settings',
+  name: 'settings',
+  username: 'settings',
   gear: 'settings',
   preferences: 'settings',
   certification: 'settings',
@@ -67,6 +69,8 @@ const TASKS: readonly RegExp[] = [
   // The same rule leaves *New dive* beside *Save password* while `/account-data` asks for a new
   // password still to be set, a rare state the route cannot see.
   /^account$/,
+  // #147's two pages, each one field and *Save name* or *Save username*.
+  /^(name|username)$/,
 ];
 
 /**

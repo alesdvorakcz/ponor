@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View, useColorScheme } from 'react-native';
 
 import {
+  diverWord,
   AdminCallError,
   closeReport,
   editPlace,
@@ -158,7 +159,9 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
   const base = t(item.placeKind === 'center' ? 'admin.waiting.kicker.reportCentre' : 'admin.waiting.kicker.reportSite');
   const ago = agoText(row.createdAt);
   const from = [
-    row.diverEmail !== null ? t('admin.place.from', { who: row.diverEmail }) : t('admin.place.fromUnknown'),
+    diverWord(row.diverUsername, row.diverEmail) !== null
+      ? t('admin.place.from', { who: diverWord(row.diverUsername, row.diverEmail) ?? '' })
+      : t('admin.place.fromUnknown'),
     ...(ago === null ? [] : [ago]),
   ].join(METADATA_SEPARATOR);
   const noteText = row.note !== null && row.note.trim() !== '' ? row.note : null;

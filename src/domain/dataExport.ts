@@ -150,6 +150,9 @@ export interface ExportSource {
    * of theirs that are in `diveSites` / `diveCenters`, and not laid over them. */
   readonly placeVersions: readonly ExportedPlaceVersion[];
   readonly divesBefore: unknown;
+  /** Who the diver is to others (#147), as the phone last heard them; absent or null when it knows none. */
+  readonly username?: string | null;
+  readonly name?: string | null;
   /** The instant the export was taken, in `stampLocalWrite`'s own spelling. */
   readonly exportedAt: string;
   /** The diver's local calendar date (`todayCalendarDate`), which names the files. */
@@ -475,8 +478,9 @@ const EXPORT_FORMAT = 'ponor-logbook-export';
  * 3: the `gearItems` collection arrives, and a dive's `equipment` words become `gear` ids (#58).
  * 4: the `placeVersions` collection arrives — the diver's own versions of public places (#55).
  * 5: a card's `neverExpires` arrives (#144); in 4 and lower an empty `expiresOn` was either a card
- *    that does not expire or a date nobody entered. */
-const EXPORT_VERSION = 5;
+ *    that does not expire or a date nobody entered.
+ * 6: `username` and `name` arrive (#147): who the diver is to others, null when the phone knows none. */
+const EXPORT_VERSION = 6;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**
@@ -503,6 +507,8 @@ export function jsonExport(source: ExportSource): ExportFile {
     exportedAt: source.exportedAt,
     units: 'si',
     divesBefore: isDiveCount(source.divesBefore) ? source.divesBefore : null,
+    username: source.username ?? null,
+    name: source.name ?? null,
     dives: orderedDives(source.dives).map(withStableStatus),
     diveSamples: source.diveSamples.map(withoutDirtyFlag),
     certifications: source.certifications.map(withoutDirtyFlag),
