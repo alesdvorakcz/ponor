@@ -75,9 +75,9 @@ const SYNC_STATE_ROW = 'sync_state';
 const GUEST_CATALOGUE_ROW = 'guest_catalogue';
 /**
  * Whose logbook the phone keeps (#115) — a row of its own rather than two more columns read off the
- * account's watermark row, because `forgetPull` empties that row whenever the server refuses a
- * position, and an owner forgotten there would make the next sign-in read a kept logbook as a
- * guest's.
+ * account's watermark row. `forgetPull` deleted that row then, and an owner forgotten there would have
+ * made the next sign-in read a kept logbook as a guest's. Since #141 it empties the row, and that the
+ * row is there at all says a download has begun (`accountDownload`), which an owner in it would blur.
  */
 const ACCOUNT_ROW = 'account';
 
@@ -190,7 +190,7 @@ export async function recordPullBegun(db: Db): Promise<void> {
 export type AccountDownload =
   /** Nothing yet: whatever is here was made here. A guest's device is this one. */
   | 'none'
-  /** A first download has begun and not ended, so there are dives this device does not know of. */
+  /** A first download has begun and not ended, so there may be dives this device does not know of. */
   | 'part'
   /** A download has ended. One part way since then changes nothing: the logbook is as old as that one. */
   | 'whole';
@@ -287,7 +287,8 @@ export async function recordGuestCataloguePosition(db: Db, position: string): Pr
 
 /**
  * `forgetPull` for a guest's catalogue download — its own row, and deleted: what a guest has of the
- * catalogue is no part of a logbook, so nothing asks how much of it is here.
+ * catalogue is no part of a logbook, and whether all of it has come down is read off the watermark alone
+ * (`readDownloadFinished`), so an empty row would say nothing more.
  */
 export async function forgetGuestCataloguePull(db: Db): Promise<void> {
   await db.delete(syncState).where(eq(syncState.id, GUEST_CATALOGUE_ROW));

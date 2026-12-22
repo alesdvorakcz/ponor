@@ -27,7 +27,14 @@ import {
   placeVersions,
   settings,
 } from '../db/schema';
-import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
+import {
+  forgetLastPulledAt,
+  forgetPull,
+  getLastPulledAt,
+  getLogbookOwner,
+  recordLogbookOwner,
+  recordPull,
+} from '../db/syncState';
 import { queuedReports, queueReport } from '../db/reportQueue';
 import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
@@ -151,10 +158,11 @@ async function aSyncedLogbook() {
 
 /**
  * §7.4's adoption as a guest's first sign-in reaches it since #115: the claim, on a logbook that no
- * account has named or downloaded — so the account's watermark a fixture recorded goes first.
+ * account has named or downloaded — so the account's watermark a fixture recorded goes first, and its
+ * row with it: an empty one says that a download has begun (#141).
  */
 async function adopt(): Promise<number> {
-  await forgetPull(db);
+  await forgetLastPulledAt(db);
   const outcome = await wired(seam()).claim({ id: 'user-a', email: 'jana@example.com' });
   if (outcome.kind !== 'adopted') throw new Error(`expected an adoption, got ${outcome.kind}`);
   return outcome.dives;
@@ -170,7 +178,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
    * Since #115 the claim adopts only a guest's logbook, and a guest's personal rows are flagged from
    * the moment they are written — so a clean one is a row the server has seen, and a logbook that
    * holds one came through an account, whether or not its watermark is still there (`forgetPull`
-   * deletes it when the server refuses a stored position, #76). Adopting it would mark rows the
+   * forgets it when the server refuses a stored position, #76). Adopting it would mark rows the
    * account has already, and push them over newer edits (review of PR #128).
    */
   it('takes a logbook whose rows went through an account for that account’s, watermark or none (#115)', async () => {
