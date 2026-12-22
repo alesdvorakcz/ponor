@@ -357,8 +357,9 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
       </ScrollView>
       {!gone && (
         <View style={styles.adminActionBar}>
-          {/* #147: *Keep* for each of the two that waits, and *Remove name…* and *New username…* on every
-              diver's page, for what the list misses (the issue's decision). */}
+          {/* #147: with nothing waiting, *Remove name…* and *New username…*, for what the list misses. While
+              one of the two waits the bar is about that one, *Keep* and its replacement, and the other's
+              button is back once it is settled (the owner's pick B); with both waiting, both are here. */}
           {heldName && diver.name !== null && (
             <ActionButton
               kind="primary"
@@ -377,7 +378,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
               running={act.running === 'keepUsername'}
             />
           )}
-          {diver.name !== null && (
+          {diver.name !== null && (heldName || !heldUsername) && (
             <ActionButton
               kind="secondary"
               label={t('admin.names.removeNameDots')}
@@ -386,7 +387,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
               running={act.running === 'removeName'}
             />
           )}
-          {diver.username !== null && (
+          {diver.username !== null && (heldUsername || !heldName) && (
             <ActionButton
               kind="secondary"
               label={t('admin.names.newUsernameDots')}

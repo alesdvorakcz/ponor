@@ -558,9 +558,9 @@ describe('the name and the username', () => {
     const ctx = await openNamed({ nameFlaggedAt: '2026-12-19T09:00:00Z' });
     expect(screen.getByText(/Their name holds a word from your list/u)).toBeTruthy();
     expect(screen.getByText('Listed word')).toBeTruthy();
-    // *Remove name…* and *New username…* stand on every diver's page (the issue's decision).
+    // While a name waits the bar is about the name: *New username…* is back once it is settled (the owner's pick B).
     expect(screen.getByLabelText('Remove name…')).toBeTruthy();
-    expect(screen.getByLabelText('New username…')).toBeTruthy();
+    expect(screen.queryByLabelText('New username…')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Keep name'));
     await waitFor(() => expect(keepName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'name', 'Ana Marín'));
     await waitFor(() => expect(ctx.changed).toHaveBeenCalled());
@@ -570,16 +570,19 @@ describe('the name and the username', () => {
     await openNamed({ usernameFlaggedAt: '2026-12-19T09:00:00Z' });
     expect(screen.getByText(/Their username holds a word from your list/u)).toBeTruthy();
     expect(screen.queryByLabelText('Keep name')).toBeNull();
+    expect(screen.queryByLabelText('Remove name…')).toBeNull();
+    expect(screen.getByLabelText('New username…')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Keep username'));
     await waitFor(() => expect(keepName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'username', 'ana.marin'));
   });
 
-  it('offers to keep each when both wait', async () => {
+  it('offers to keep or replace each when both wait', async () => {
     await openNamed({ nameFlaggedAt: '2026-12-19T09:00:00Z', usernameFlaggedAt: '2026-12-19T09:00:00Z' });
     expect(screen.getByText(/Their name holds/u)).toBeTruthy();
     expect(screen.getByText(/Their username holds/u)).toBeTruthy();
-    expect(screen.getByLabelText('Keep name')).toBeTruthy();
-    expect(screen.getByLabelText('Keep username')).toBeTruthy();
+    for (const label of ['Keep name', 'Keep username', 'Remove name…', 'New username…']) {
+      expect(screen.getByLabelText(label)).toBeTruthy();
+    }
   });
 
   it('says so, and looks again, when the words changed since the page was read', async () => {
