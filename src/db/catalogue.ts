@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, ne, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { newId } from '../domain/ids';
@@ -573,13 +573,16 @@ export function wipeDiveCenters(db: Db): void {
  * catalogue that may not outlive the logbook, so the erase takes it in the logbook's own transaction
  * (#214, `cloud/claim.ts`) and the two wipes above take what is left.
  *
- * **By `status`, not by `createdBy`.** The creator is the server's to name, so a place whose push went
+ * **By `status`, not by `createdBy` alone.** The creator is the server's to name, so a place whose push went
  * through and whose answer this phone failed to write has neither a flag nor a creator, and it may be
- * private (review of PR #215). A sent place is public exactly when it is `active` (§5). Reading the status
- * also leaves every diver's public places to the wipes above, so this stays small however many there are.
+ * private (review of PR #215). It keeps the `pending` or `private` it was made with, but builds before #54
+ * made every place `active`: hence the last condition, a place nobody is named for, neither a diver nor an
+ * import (`source`). Public places whose creator deleted the account go with it, which costs nothing. Every
+ * other public place is left to the wipes above, so this stays small however many there are.
  */
 export function wipeUnsharedPlaces(db: Db): void {
   for (const table of [diveSites, diveCenters]) {
-    db.delete(table).where(or(eq(table.dirty, true), ne(table.status, ACTIVE_CATALOGUE_STATUS))).run();
+    const nobodyNamed = and(isNull(table.createdBy), isNull(table.source));
+    db.delete(table).where(or(eq(table.dirty, true), ne(table.status, ACTIVE_CATALOGUE_STATUS), nobodyNamed)).run();
   }
 }

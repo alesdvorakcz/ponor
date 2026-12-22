@@ -301,13 +301,15 @@ describe('an erase that stops part way', () => {
     await createGearItem(phone, { name: 'Wing' });
     for (const table of [diveSites, diveCenters]) {
       await phone.insert(table).values([
-        { id: 'imported', name: 'Blue Hole', ...PULLED },
+        { id: 'imported', name: 'Blue Hole', source: 'osm', ...PULLED },
         { id: 'petrs', name: 'Shark Point', createdBy: PETR.id, ...PULLED },
-        { id: 'janas', name: 'My secret reef', status: 'private', createdBy: JANA.id, ...PULLED },
-        // Sent, its flag cleared, and the server's answer, which names its creator, not written.
+        { id: 'kept', name: 'My secret reef', status: 'private', createdBy: JANA.id, ...PULLED },
+        { id: 'in-review', name: 'New wreck', status: 'pending', createdBy: JANA.id, ...PULLED },
+        { id: 'not-sent', name: 'Made on the boat', source: 'osm', ...PULLED, dirty: true },
+        // Sent, its flag cleared, and the server's answer, which names its creator, not written. A build
+        // before #54 made its places `active`, so that one still reads as public.
         { id: 'answer-lost', name: 'My other reef', status: 'private', ...PULLED },
-        // An older build's (#54): active before anybody had seen it.
-        { id: 'not-sent', name: 'Made on the boat', ...PULLED, dirty: true },
+        { id: 'answer-lost-old', name: 'My first reef', ...PULLED },
       ]);
     }
     await phone.insert(diveRegions).values({ id: 'region', name: 'Red Sea', countries: ['EG'], createdAt: STAMP, updatedAt: STAMP });
