@@ -74,7 +74,7 @@ describe('shareTextFile in a browser (#141)', () => {
     expect(pressed).toEqual([]);
   });
 
-  // iOS 13's Safari lost a file whose address was taken back at once (WebKit bug 211234, since fixed),
+  // iOS 13's Safari lost a file whose address was taken back at once (WebKit bug 211234, fixed as 212279),
   // and one never taken back keeps the whole file for as long as the page is open.
   it('leaves the file its address while the browser saves it, and takes it back afterwards', async () => {
     await shareTextFile('dives.csv', 'a\r\n');

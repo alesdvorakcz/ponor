@@ -31,9 +31,9 @@ export async function shareTextFile(name: string, text: string): Promise<ShareOu
 
 /**
  * How long the file keeps its address: a caution, not a known need. Safari on iOS 13 lost the file
- * when the address was taken back in the moment of the press (WebKit bug 211234), which was fixed in
- * May 2020, before the oldest Safari the app runs in. Waiting costs nothing, so no browser is asked
- * to get it right. Taken back in the end, because until then the browser keeps the whole file.
+ * when the address was taken back in the moment of the press (WebKit bug 211234, fixed as 212279 in
+ * May 2020), long before the oldest Safari the app runs in. Waiting costs nothing, so no browser is
+ * asked to get it right. Taken back in the end, because until then the browser keeps the whole file.
  */
 const KEPT_MS = 60_000;
 

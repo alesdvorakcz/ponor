@@ -489,7 +489,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    *
    * **Sharing being unavailable is not a failure**, and it gets its own sentence: a pill that
    * silently did nothing is the dead-control shape §0.6 has recorded three times over. Only a
-   * phone can answer so; a browser always has its downloads.
+   * phone can answer so; a browser is never told whether it kept the file (`shareFile.web.ts`).
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the act it starts is what
    * turns the ring in the pill (#153), and a press while any act is in flight is ignored rather
@@ -776,8 +776,9 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
           **A section of two pills and one caption** (#5: an act is a pill, §0.6). Two because
           §8 names two files with two different jobs and `shareTextFile` hands over one at a
           time; a single *Export* would have to open two share sheets in a row on a phone, which
-          reads as the first one having failed, and start two downloads in a browser. One caption for the pair rather than one under each,
-          because two captions between two adjacent pills read as two sections.
+          reads as the first one having failed, and start two downloads in a browser. One
+          caption for the pair rather than one under each, because two captions between two
+          adjacent pills read as two sections.
 
           The pills announce what pressing them does, as every other control on this screen
           does. */}
