@@ -489,7 +489,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    *
    * **Sharing being unavailable is not a failure**, and it gets its own sentence: a pill that
    * silently did nothing is the dead-control shape §0.6 has recorded three times over. Only a
-   * phone can answer so; a browser is never told whether it kept the file (`shareFile.web.ts`).
+   * phone can answer so; in a browser the page is never told whether the file was kept
+   * (`shareFile.web.ts`).
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the act it starts is what
    * turns the ring in the pill (#153), and a press while any act is in flight is ignored rather
