@@ -257,6 +257,6 @@ export async function adoptGearItems(db: Db): Promise<void> {
  * "everything that came from an account goes, everything the diver set on this device stays".
  * `wipeCertifications` carries why this is a hard delete and `db/wipe.ts` why the WHERE is there.
  */
-export async function wipeGearItems(db: Db): Promise<void> {
-  await db.delete(gearItems).where(EVERY_ROW);
+export function wipeGearItems(db: Db): void {
+  db.delete(gearItems).where(EVERY_ROW).run();
 }

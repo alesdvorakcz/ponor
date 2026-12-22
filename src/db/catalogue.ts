@@ -559,11 +559,24 @@ export async function countPendingDiveCenters(db: Db): Promise<number> {
  * statement is SQLite's truncate optimisation, which deletes the rows without telling anything
  * on screen that it did.
  */
-export async function wipeDiveSites(db: Db): Promise<void> {
-  await db.delete(diveSites).where(EVERY_ROW);
+export function wipeDiveSites(db: Db): void {
+  db.delete(diveSites).where(EVERY_ROW).run();
 }
 
 /** The same erase for centres, and the same `EVERY_ROW` for the same reason (db/wipe.ts). */
-export async function wipeDiveCenters(db: Db): Promise<void> {
-  await db.delete(diveCenters).where(EVERY_ROW);
+export function wipeDiveCenters(db: Db): void {
+  db.delete(diveCenters).where(EVERY_ROW).run();
+}
+
+/**
+ * The places a diver added, this one's among them: made here and not sent, or with a creator the server
+ * named. It is the part of the catalogue that may not outlive the logbook, since some of it nobody else may
+ * see, so the erase takes it in the logbook's own transaction (#214, `cloud/claim.ts`) and the two wipes
+ * above take what is left. **Other divers' public places go too**: whose a place is needs the account's id,
+ * which a phone an older build kept does not have, and taking them early costs nothing.
+ */
+export function wipeAddedPlaces(db: Db): void {
+  for (const table of [diveSites, diveCenters]) {
+    db.delete(table).where(or(eq(table.dirty, true), isNotNull(table.createdBy))).run();
+  }
 }

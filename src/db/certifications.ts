@@ -382,6 +382,6 @@ export async function adoptCertifications(db: Db): Promise<void> {
  * `softDeleteCertification` is a tombstone, and `db/wipe.ts` carries why the WHERE that looks
  * like a no-op is the difference between the rows going and the screen being told they went.
  */
-export async function wipeCertifications(db: Db): Promise<void> {
-  await db.delete(certifications).where(EVERY_ROW);
+export function wipeCertifications(db: Db): void {
+  db.delete(certifications).where(EVERY_ROW).run();
 }

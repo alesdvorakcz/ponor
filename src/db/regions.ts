@@ -64,6 +64,6 @@ export function liveRegionsQuery(db: Db) {
  * an account's first pull — brings it back whole. **`EVERY_ROW` is not decoration** — db/wipe.ts
  * has why: without a WHERE, SQLite truncates without telling anything on screen.
  */
-export async function wipeDiveRegions(db: Db): Promise<void> {
-  await db.delete(diveRegions).where(EVERY_ROW);
+export function wipeDiveRegions(db: Db): void {
+  db.delete(diveRegions).where(EVERY_ROW).run();
 }

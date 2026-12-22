@@ -91,6 +91,6 @@ export async function dropQueuedReport(db: Db, id: string): Promise<void> {
 }
 
 /** Empties the queue. `EVERY_ROW` for the reason `db/wipe.ts` gives. */
-export async function wipeQueuedReports(db: Db): Promise<void> {
-  await db.delete(queue).where(EVERY_ROW);
+export function wipeQueuedReports(db: Db): void {
+  db.delete(queue).where(EVERY_ROW).run();
 }

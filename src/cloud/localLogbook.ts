@@ -355,7 +355,7 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
             return refused();
           }
 
-          await forgetDivesBefore(deps.db);
+          forgetDivesBefore(deps.db);
           if ((await countUnsyncedRows(deps.db)) > 0 && (await pushThenCount(async () => own)) > 0) return 'deviceKept';
           // The account goes on, and keeps its username and name (#147).
           await eraseLocalLogbook(deps.db, { keepNames: true });

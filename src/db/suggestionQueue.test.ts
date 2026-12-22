@@ -95,7 +95,7 @@ describe('the queue', () => {
   it('wipes every row', async () => {
     await queueSuggestion(db, suggestion);
     await queueSuggestion(db, suggestion);
-    await wipeQueuedSuggestions(db);
+    wipeQueuedSuggestions(db);
     expect(await countQueuedSuggestions(db)).toBe(0);
   });
 });

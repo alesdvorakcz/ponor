@@ -1776,8 +1776,8 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
     });
 
     // The second phone: nothing local, everything from a pull.
-    await wipeDiveSites(db);
-    await wipeDiveCenters(db);
+    wipeDiveSites(db);
+    wipeDiveCenters(db);
     expect(await getDiveSite(db, site.id)).toBeNull();
     await pullChanges(db, client);
 

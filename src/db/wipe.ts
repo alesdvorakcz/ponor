@@ -71,5 +71,9 @@ import { sql, type SQL } from 'drizzle-orm';
  * be shortened into a lie. It is `db/tombstone.ts`'s shape exactly: a condition owned in one
  * place and applied by each table's own repository, so `db/dives.ts` stays the only writer to
  * dives (§4.1) and `dirty.test.ts`'s sweep of who may write at all stays true as written.
+ *
+ * **Each of them runs there and then, and returns nothing to wait for** (`.run()`, #214): the erase
+ * calls them inside one transaction (`eraseLocalLogbook`, cloud/claim.ts), and a statement that waited
+ * for a promise would run after its commit.
  */
 export const EVERY_ROW: SQL = sql`1 = 1`;

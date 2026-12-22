@@ -156,7 +156,7 @@ describe("the guest catalogue's watermark (#28)", () => {
     await recordPull(db, '2026-09-02T11:00:00.000Z');
     await recordGuestCataloguePull(db, '2026-09-02T10:00:00.000Z');
 
-    await forgetLastPulledAt(db);
+    forgetLastPulledAt(db);
 
     expect(await getLastPulledAt(db)).toBeNull();
     expect(await getGuestCatalogueWatermark(db)).toBeNull();
@@ -250,7 +250,7 @@ describe('the position of an unfinished download (#76)', () => {
   it('goes at sign-out, because it belongs to the account that left', async () => {
     await recordPullPosition(db, POSITION);
     await recordGuestCataloguePosition(db, POSITION);
-    await forgetLastPulledAt(db);
+    forgetLastPulledAt(db);
     expect(await getPullPosition(db)).toBeNull();
     expect(await getGuestCataloguePosition(db)).toBeNull();
   });
@@ -298,7 +298,7 @@ describe('whose logbook this phone keeps (#115)', () => {
 
   it('goes with every erase, so a signed-out phone is nobody’s', async () => {
     await recordLogbookOwner(db, { id: 'user-a', email: 'jana@example.com' });
-    await forgetLastPulledAt(db);
+    forgetLastPulledAt(db);
     expect(await getLogbookOwner(db)).toBeNull();
   });
 
@@ -340,7 +340,7 @@ describe('whether the account ever downloaded here (#115)', () => {
 
   it('is no again after an erase', async () => {
     await recordPull(db, '2026-09-02T08:59:00.000Z');
-    await forgetLastPulledAt(db);
+    forgetLastPulledAt(db);
     expect(await hasAccountDownload(db)).toBe(false);
   });
 });
@@ -359,7 +359,7 @@ describe('a finished download', () => {
   it('is a guest’s or an account’s', async () => {
     await recordGuestCataloguePull(db, '2026-09-02T09:00:00.000Z');
     expect(await finished()).toBe(true);
-    await forgetLastPulledAt(db);
+    forgetLastPulledAt(db);
     expect(await finished()).toBe(false);
     await recordPull(db, '2026-09-02T09:00:00.000Z');
     expect(await finished()).toBe(true);

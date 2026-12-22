@@ -732,6 +732,6 @@ export async function adoptDives(db: Db): Promise<number> {
  * fires no update hook, and therefore tells `useLiveQuery` nothing — so the dives were erased
  * and the list went on drawing them until the app restarted.
  */
-export async function wipeDives(db: Db): Promise<void> {
-  await db.delete(dives).where(EVERY_ROW);
+export function wipeDives(db: Db): void {
+  db.delete(dives).where(EVERY_ROW).run();
 }
