@@ -598,7 +598,17 @@ describe('the name and the username', () => {
     expect(screen.getByText('Remove the name Ana Marín?')).toBeTruthy();
     expect(screen.getByText('Their account has no name then, and they can choose another. Ponor doesn’t tell them why.')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Remove'));
-    await waitFor(() => expect(removeName).toHaveBeenCalledWith(expect.anything(), DIVER_ID));
+    await waitFor(() => expect(removeName).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'Ana Marín'));
+  });
+
+  /** Found in the PR's second review: the question named one name and the act took whatever was there. */
+  it('looks again when the name in the question is no longer the diver’s', async () => {
+    (removeName as jest.Mock).mockRejectedValueOnce(refused('55000'));
+    await openNamed({});
+    await fireEvent.press(screen.getByLabelText('Remove name…'));
+    await fireEvent.press(screen.getByLabelText('Remove'));
+    await waitFor(() => expect(fetchDiver).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('The name is removed.')).toBeNull();
   });
 
   it('gives a new username after asking, and says which', async () => {
@@ -606,7 +616,7 @@ describe('the name and the username', () => {
     await fireEvent.press(screen.getByLabelText('New username…'));
     expect(screen.getByText('Give @ana.marin a new username?')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Give a new one'));
-    await waitFor(() => expect(newUsername).toHaveBeenCalledWith(expect.anything(), DIVER_ID));
+    await waitFor(() => expect(newUsername).toHaveBeenCalledWith(expect.anything(), DIVER_ID, 'ana.marin'));
     await waitFor(() => expect(screen.getByText('Their username is now @diver20577.')).toBeTruthy());
   });
 });

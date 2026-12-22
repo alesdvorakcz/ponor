@@ -738,12 +738,12 @@ export async function keepName(client: SupabaseClient, userId: string, which: Na
   await call(client, ADMIN_RPC.keepName, { p_user: userId, p_which: which, p_words: words });
 }
 
-/** The account has no name then (#147). */
-export async function removeName(client: SupabaseClient, userId: string): Promise<void> {
-  await call(client, ADMIN_RPC.removeName, { p_user: userId });
+/** The account has no name then (#147). `words` are the name the admin was asked about, as `keepName`'s. */
+export async function removeName(client: SupabaseClient, userId: string, words: string): Promise<void> {
+  await call(client, ADMIN_RPC.removeName, { p_user: userId, p_words: words });
 }
 
-/** A made-up username in place of theirs (#147); answers it. */
-export async function newUsername(client: SupabaseClient, userId: string): Promise<string | null> {
-  return str(await call(client, ADMIN_RPC.newUsername, { p_user: userId }));
+/** A made-up username in place of `words`, the one the admin was asked about (#147); answers it. */
+export async function newUsername(client: SupabaseClient, userId: string, words: string): Promise<string | null> {
+  return str(await call(client, ADMIN_RPC.newUsername, { p_user: userId, p_words: words }));
 }

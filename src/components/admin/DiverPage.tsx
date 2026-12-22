@@ -178,8 +178,8 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   const [suspendNote, setSuspendNote] = useState('');
   const [result, setResult] = useState<SuspendResult | null>(null);
   const [noteState, setNoteState] = useState<NoteState>('idle');
-  /** Which question about their words is open (#147): removing the name, or a new username. */
-  const [asking, setAsking] = useState<'removeName' | 'newUsername' | null>(null);
+  /** Which question about their words is open (#147), and the words it was opened on, which the act is for. */
+  const [asking, setAsking] = useState<{ act: 'removeName' | 'newUsername'; words: string } | null>(null);
 
   useEffect(() => {
     if (query.refusal === 'gone') ctxRef.current.changed();
@@ -257,18 +257,18 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
     else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
   }
 
-  async function dropName() {
+  async function dropName(words: string) {
     setLine(null);
     setAsking(null);
-    const outcome = await attempt(act, (client) => removeName(client, item.id), 'removeName');
+    const outcome = await attempt(act, (client) => removeName(client, item.id, words), 'removeName');
     if (outcome.kind === 'done') done(t('admin.names.removed'));
     else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
   }
 
-  async function replaceUsername() {
+  async function replaceUsername(words: string) {
     setLine(null);
     setAsking(null);
-    const outcome = await attempt(act, (client) => newUsername(client, item.id), 'newUsername');
+    const outcome = await attempt(act, (client) => newUsername(client, item.id, words), 'newUsername');
     if (outcome.kind === 'done') done(t('admin.names.replaced', { username: `@${outcome.value ?? ''}` }));
     else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
   }
@@ -382,7 +382,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
             <ActionButton
               kind="secondary"
               label={t('admin.names.removeNameDots')}
-              onPress={() => setAsking('removeName')}
+              onPress={() => setAsking({ act: 'removeName', words: diver.name as string })}
               busy={act.busy}
               running={act.running === 'removeName'}
             />
@@ -391,7 +391,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
             <ActionButton
               kind="secondary"
               label={t('admin.names.newUsernameDots')}
-              onPress={() => setAsking('newUsername')}
+              onPress={() => setAsking({ act: 'newUsername', words: diver.username as string })}
               busy={act.busy}
               running={act.running === 'newUsername'}
             />
@@ -421,22 +421,22 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
           )}
         </View>
       )}
-      {asking === 'removeName' && !gone && diver.name !== null && (
+      {asking?.act === 'removeName' && !gone && (
         <AdminDialog
-          title={t('admin.names.removeTitle', { name: diver.name })}
+          title={t('admin.names.removeTitle', { name: asking.words })}
           text={t('admin.names.removeText')}
           confirm={t('admin.names.remove')}
-          onConfirm={() => void dropName()}
+          onConfirm={() => void dropName(asking.words)}
           onCancel={() => setAsking(null)}
           busy={act.busy}
         />
       )}
-      {asking === 'newUsername' && !gone && handle !== null && (
+      {asking?.act === 'newUsername' && !gone && (
         <AdminDialog
-          title={t('admin.names.newTitle', { username: handle })}
+          title={t('admin.names.newTitle', { username: `@${asking.words}` })}
           text={t('admin.names.newText')}
           confirm={t('admin.names.newConfirm')}
-          onConfirm={() => void replaceUsername()}
+          onConfirm={() => void replaceUsername(asking.words)}
           onCancel={() => setAsking(null)}
           busy={act.busy}
         />

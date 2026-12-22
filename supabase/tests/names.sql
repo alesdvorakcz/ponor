@@ -301,7 +301,7 @@ begin
   exception when others then get stacked diagnostics state = returned_sqlstate; end;
   assert state = '42501', format('a diver kept a name (%s)', state);
   state := null;
-  begin perform public.admin_new_username('14700000-0000-0000-0000-0000000000e5');
+  begin perform public.admin_new_username('14700000-0000-0000-0000-0000000000e5', 'x');
   exception when others then get stacked diagnostics state = returned_sqlstate; end;
   assert state = '42501', format('a diver replaced a username (%s)', state);
   perform test.as_owner();
@@ -341,8 +341,12 @@ do $$
 declare state text;
 begin
   perform test.as_user('14700000-0000-0000-0000-0000000000d4');
-  perform public.admin_remove_name('14700000-0000-0000-0000-0000000000e5');
-  begin perform public.admin_remove_name('14700000-0000-0000-0000-0000000000e5');
+  begin perform public.admin_remove_name('14700000-0000-0000-0000-0000000000e5', 'Captain Hook');
+  exception when others then get stacked diagnostics state = returned_sqlstate; end;
+  assert state = '55000', format('removing a name the admin did not see answered %s', state);
+  state := null;
+  perform public.admin_remove_name('14700000-0000-0000-0000-0000000000e5', 'Hook Ota');
+  begin perform public.admin_remove_name('14700000-0000-0000-0000-0000000000e5', 'Hook Ota');
   exception when others then get stacked diagnostics state = returned_sqlstate; end;
   assert state = '55000', format('removing no name answered %s', state);
   perform test.as_owner();
@@ -351,10 +355,13 @@ end $$;
 
 \echo case: a new username is made up and waits for nobody
 do $$
-declare v text;
+declare v text; state text;
 begin
   perform test.as_user('14700000-0000-0000-0000-0000000000d4');
-  v := public.admin_new_username('14700000-0000-0000-0000-0000000000a1');
+  begin perform public.admin_new_username('14700000-0000-0000-0000-0000000000a1', 'jana.pod.vodou');
+  exception when others then get stacked diagnostics state = returned_sqlstate; end;
+  assert state = '55000', format('replacing a username the admin did not see answered %s', state);
+  v := public.admin_new_username('14700000-0000-0000-0000-0000000000a1', 'kapitan.hook');
   perform test.as_owner();
   assert v ~ '^diver[0-9]{5}$', format('the new username is %s', v);
   assert (select p.username = v and f.username_flagged_at is null from public.profiles as p

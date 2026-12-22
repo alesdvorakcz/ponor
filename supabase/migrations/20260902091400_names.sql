@@ -15,7 +15,7 @@
 --                          the same for every account that has none, called once at the end here
 --   set_username(text)     the diver's one way to change a username (online: it answers `taken`)
 --   set_name(text)         the diver's way to give, change or clear the name
---   admin_keep_name(uuid, text, text), admin_remove_name(uuid), admin_new_username(uuid)
+--   admin_keep_name(uuid, text, text), admin_remove_name(uuid, text), admin_new_username(uuid, text)
 --                          what the admin does with a listed word (#56's area)
 --
 -- Files 10, 12 and 13 read these: `my_standing` hands the two to the phone, the queue lists a listed
@@ -45,7 +45,8 @@
 -- WHY `moderation`. The guard runs as the pushing diver, so the helper it calls needs EXECUTE for
 -- `authenticated`, and in `public` it would be on the API (file 12 says the same of the filter).
 --
--- RE-RUNNING: `create or replace function`, `create unique index if not exists`, `create or replace
+-- RE-RUNNING: `create or replace function`, two `drop function if exists` of signatures that are gone
+-- after the first paste, `create unique index if not exists`, `create or replace
 -- trigger`, the revokes and grants, and `give_every_account_a_profile()`, which touches only an account
 -- without a username. Pasting this file twice changes nothing.
 -- ─────────────────────────────────────────────────────────────────────────────────────────
@@ -286,7 +287,8 @@ end;
 $$;
 
 -- `{result: 'ok', name}` (null once cleared), or `{result}`: `invalid` for more than thirty characters
--- or an @, `suspended`. Runs as the caller, so the guard tidies and stamps it as it does any write.
+-- or an @, `suspended`. Runs as the caller, so the guard tidies it as it does any write, and
+-- `profiles_flag` stamps it.
 create or replace function public.set_name(p_name text)
   returns jsonb
   language plpgsql
@@ -358,8 +360,12 @@ begin
 end;
 $$;
 
--- The account has no name then; the diver may give another.
-create or replace function public.admin_remove_name(p_user uuid)
+-- The account has no name then; the diver may give another. **`p_words` are the words the admin was asked
+-- about**, here and below, as in `admin_keep_name`: a name the diver has saved since is not the one he
+-- decided on, and answers 55000 (found in the PR's second review). The two signatures without them were on
+-- the project for a day, so each is dropped first.
+drop function if exists public.admin_remove_name(uuid);
+create or replace function public.admin_remove_name(p_user uuid, p_words text)
   returns void
   language plpgsql
   volatile
@@ -371,15 +377,16 @@ begin
   if not exists (select 1 from public.profiles as p where p.id = p_user) then
     raise exception 'admin_remove_name: no profile %', p_user using errcode = 'P0002';
   end if;
-  update public.profiles set display_name = null, updated_at = now() where id = p_user and display_name is not null;
+  update public.profiles set display_name = null, updated_at = now() where id = p_user and display_name = p_words;
   if not found then
-    raise exception 'admin_remove_name: % has no name', p_user using errcode = '55000';
+    raise exception 'admin_remove_name: that is not the name of %', p_user using errcode = '55000';
   end if;
 end;
 $$;
 
 -- A made-up username in place of theirs, as a new account gets; answers it.
-create or replace function public.admin_new_username(p_user uuid)
+drop function if exists public.admin_new_username(uuid);
+create or replace function public.admin_new_username(p_user uuid, p_words text)
   returns text
   language plpgsql
   volatile
@@ -396,7 +403,10 @@ begin
   for v_try in 1..5 loop
     begin
       update public.profiles set username = moderation.made_up_username(), updated_at = now()
-       where id = p_user returning username into v_name;
+       where id = p_user and username = p_words returning username into v_name;
+      if not found then
+        raise exception 'admin_new_username: that is not the username of %', p_user using errcode = '55000';
+      end if;
       return v_name;
     exception when unique_violation then
       null;
@@ -424,16 +434,16 @@ revoke all on function public.give_every_account_a_profile() from public, anon, 
 revoke all on function public.set_username(text) from public, anon, authenticated;
 revoke all on function public.set_name(text) from public, anon, authenticated;
 revoke all on function public.admin_keep_name(uuid, text, text) from public, anon, authenticated;
-revoke all on function public.admin_remove_name(uuid) from public, anon, authenticated;
-revoke all on function public.admin_new_username(uuid) from public, anon, authenticated;
+revoke all on function public.admin_remove_name(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_new_username(uuid, text) from public, anon, authenticated;
 
 grant execute on function public.username_fold(text) to authenticated;
 grant execute on function moderation.made_up_username() to authenticated;
 grant execute on function public.set_username(text) to authenticated;
 grant execute on function public.set_name(text) to authenticated;
 grant execute on function public.admin_keep_name(uuid, text, text) to authenticated;
-grant execute on function public.admin_remove_name(uuid) to authenticated;
-grant execute on function public.admin_new_username(uuid) to authenticated;
+grant execute on function public.admin_remove_name(uuid, text) to authenticated;
+grant execute on function public.admin_new_username(uuid, text) to authenticated;
 
 
 -- ─── Every account, once ─────────────────────────────────────────────────────────────────

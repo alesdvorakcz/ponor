@@ -427,8 +427,8 @@ describe('every call, by server name and exact arguments', () => {
     ['unmarkResearch', (c) => unmarkResearch(c, ID), 'admin_unmark_research', { p_site: ID }],
     ['keepName name', (c) => keepName(c, ID, 'name', 'Ana'), 'admin_keep_name', { p_user: ID, p_which: 'name', p_words: 'Ana' }],
     ['keepName username', (c) => keepName(c, ID, 'username', 'ana.m'), 'admin_keep_name', { p_user: ID, p_which: 'username', p_words: 'ana.m' }],
-    ['removeName', (c) => removeName(c, ID), 'admin_remove_name', { p_user: ID }],
-    ['newUsername', (c) => newUsername(c, ID), 'admin_new_username', { p_user: ID }],
+    ['removeName', (c) => removeName(c, ID, 'Ana'), 'admin_remove_name', { p_user: ID, p_words: 'Ana' }],
+    ['newUsername', (c) => newUsername(c, ID, 'ana.m'), 'admin_new_username', { p_user: ID, p_words: 'ana.m' }],
   ];
 
   it.each(table)('%s sends the right function and arguments', async (_name, run, rpc, args) => {
