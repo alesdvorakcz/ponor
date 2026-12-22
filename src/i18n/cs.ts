@@ -570,6 +570,27 @@ export const cs = {
         'CSV má jeden řádek na ponor, ve vašich jednotkách, pro tabulkový editor. JSON obsahuje všechno přesně tak, jak je to uložené.',
       exportFailed: 'Export se nepodařilo připravit, takže se nic nezapsalo. Zkuste to znovu.',
       exportUnavailable: 'Toto zařízení neumí sdílet soubor, takže není kam ho poslat.',
+      exportWaiting:
+        'Deník se ještě stahuje z vašeho účtu. Soubor se připraví, až bude celý tady. Stránku můžete mezitím opustit.',
+      exportReady: 'Export do {{format}} je připravený.',
+      exportShare: 'Sdílet soubor',
+      exportPart_one:
+        'V tomto telefonu je jen část deníku: {{count, figure}} ponor. Zbytek se teď nepodařilo stáhnout z vašeho účtu, takže se nic nezapsalo. Zkuste to znovu.',
+      exportPart_few:
+        'V tomto telefonu je jen část deníku: {{count, figure}} ponory. Zbytek se teď nepodařilo stáhnout z vašeho účtu, takže se nic nezapsalo. Zkuste to znovu.',
+      exportPart_many:
+        'V tomto telefonu je jen část deníku: {{count, figure}} ponoru. Zbytek se teď nepodařilo stáhnout z vašeho účtu, takže se nic nezapsalo. Zkuste to znovu.',
+      exportPart_other:
+        'V tomto telefonu je jen část deníku: {{count, figure}} ponorů. Zbytek se teď nepodařilo stáhnout z vašeho účtu, takže se nic nezapsalo. Zkuste to znovu.',
+      exportPartSignedOut_one:
+        'V tomto telefonu je jen část deníku: {{count, figure}} ponor. Zbytek je ve vašem účtu, takže se nic nezapsalo. Stáhne se, když se přihlásíte.',
+      exportPartSignedOut_few:
+        'V tomto telefonu je jen část deníku: {{count, figure}} ponory. Zbytek je ve vašem účtu, takže se nic nezapsalo. Stáhne se, když se přihlásíte.',
+      exportPartSignedOut_many:
+        'V tomto telefonu je jen část deníku: {{count, figure}} ponoru. Zbytek je ve vašem účtu, takže se nic nezapsalo. Stáhne se, když se přihlásíte.',
+      exportPartSignedOut_other:
+        'V tomto telefonu je jen část deníku: {{count, figure}} ponorů. Zbytek je ve vašem účtu, takže se nic nezapsalo. Stáhne se, když se přihlásíte.',
+      exportJustThisPart: 'Exportovat jen tuto část',
 
       importSection: 'Import dat',
       importLabel: 'Importovat ponory',

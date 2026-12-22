@@ -1530,7 +1530,7 @@ describe('the app content column', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
       const column = sheet.diveRow?.paddingHorizontal;
-      for (const name of ['reorderNotice', 'settingsNotice', 'syncNotice', 'formSaveError', 'certificationNotice', 'detailDeleteError', 'profileNotice', 'accountSignOutNotice']) {
+      for (const name of ['reorderNotice', 'settingsNotice', 'syncNotice', 'syncNoticeWithAct', 'formSaveError', 'certificationNotice', 'detailDeleteError', 'profileNotice', 'accountSignOutNotice']) {
         expect([name, sheet[name]?.marginHorizontal]).toEqual([name, column]);
       }
     }

@@ -5,7 +5,7 @@ import { applyPulledDiveCenters, applyPulledDiveSites, createDiveCenter, createD
 import { createCertification } from './certifications';
 import { putDiveSamples } from './diveSamples';
 import { createDive, softDeleteDive } from './dives';
-import { readExportSource } from './exportSource';
+import { PartOfLogbook, readExportSource } from './exportSource';
 import { createGearItem, softDeleteGearItem } from './gearItems';
 import { saveOwnChanges } from './placeVersions';
 import { keepServerNames, setDivesBefore } from './settings';
@@ -291,6 +291,34 @@ describe('readExportSource', () => {
       expect((await readExportSource(db)).dives).toHaveLength(1);
     });
 
+    // What the page says of it (#216): how many dives this device holds, a deleted one not counted.
+    it('is refused with how many dives are here', async () => {
+      const gone = await createDive(db, { date: '2026-08-17' });
+      await softDeleteDive(db, gone.id);
+      await createDive(db, { date: '2026-08-18' });
+      await recordPullPosition(db, 'page-2');
+      const refusal = await readExportSource(db).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(refusal).toBeInstanceOf(PartOfLogbook);
+      expect((refusal as PartOfLogbook).dives).toBe(2);
+    });
+
+    // #216: a diver who has read that it is a part may have it, and the source says which it was.
+    it('is given to a caller who asks for a part, and marked as one', async () => {
+      await recordPullPosition(db, 'page-2');
+      const source = await readExportSource(db, { part: true });
+      expect(source.dives).toHaveLength(1);
+      expect(source.part).toBe(true);
+    });
+
+    it('is not what a caller who asks for a part gets once the rest is here', async () => {
+      await recordPull(db, STAMP);
+      expect((await readExportSource(db, { part: true })).part).toBe(false);
+      expect((await readExportSource(db)).part).toBe(false);
+    });
+
     it('is not a logbook of which nothing has come: all that is here was made here', async () => {
       await recordLogbookOwner(db, { id: 'me', email: null });
       expect((await readExportSource(db)).dives).toHaveLength(1);
@@ -302,10 +330,12 @@ describe('readExportSource', () => {
       expect((await readExportSource(db)).dives).toHaveLength(1);
     });
 
-    it.each([
-      ['begins', recordPullBegun],
-      ['begins and ends', (on: TestDb) => recordPull(on, STAMP)],
-    ])('is refused when a first download %s while the logbook is being read', async (_when, meanwhile) => {
+    it.each<[string, (on: TestDb) => Promise<void>, (on: TestDb) => Promise<void>, { part: boolean }, string]>([
+      ['a first download begins', async () => {}, recordPullBegun, { part: false }, 'only part'],
+      ['a first download begins and ends', async () => {}, (on) => recordPull(on, STAMP), { part: false }, 'changed while'],
+      // Read half before the last page and half after it, it is neither the part nor the whole.
+      ['the rest of it arrives', recordPullBegun, (on) => recordPull(on, STAMP), { part: true }, 'changed while'],
+    ])('is refused when %s while the logbook is being read', async (_when, before, meanwhile, options, why) => {
       let reading = false;
       const watched: TestDb = createTestDb({
         onStatement: (text) => {
@@ -314,7 +344,8 @@ describe('readExportSource', () => {
           void meanwhile(watched);
         },
       });
-      await expect(readExportSource(watched)).rejects.toThrow('changed while');
+      await before(watched);
+      await expect(readExportSource(watched, options)).rejects.toThrow(why);
       expect(reading).toBe(true);
     });
   });

@@ -12,6 +12,21 @@ import { accountDownload, logbookOwnerQuery, readLogbookOwner } from './syncStat
 import type { Db } from './types';
 
 /**
+ * **Only part of this account's logbook is on this device** (#141): its first download has begun and not
+ * ended. An error of its own since #216, because the page says it in its own words, with how many dives
+ * are here, and offers them as a part.
+ */
+export class PartOfLogbook extends Error {
+  /** Dives this device holds, made here or come down so far. */
+  readonly dives: number;
+  constructor(dives: number) {
+    super('readExportSource: only part of this account’s logbook is here');
+    this.name = 'PartOfLogbook';
+    this.dives = dives;
+  }
+}
+
+/**
  * **Everything §8's export is made of, read once** — the read half of M3i, where
  * `domain/dataExport.ts` is the deciding half.
  *
@@ -39,6 +54,10 @@ import type { Db } from './types';
  * in, the rows below are some of a logbook with nothing to say so. Asked before the reads and again after,
  * so a download that begins, or an erase that ends, while they run is caught too. The caller brings the
  * rest down first (`cloud/wholeLogbook.ts`).
+ *
+ * **Unless a part is what was asked for** (`part`, #216): a diver who has read that it is one may still
+ * want it, and for some no more will ever come. The source is then marked, and both files say so. A
+ * logbook that has come down whole in the meantime is given whole.
  *
  * **An account of which nothing has come is not refused.** What is here was made here, and it may be
  * nowhere else: the push goes first, so a row the server never accepts means no download ever starts, and
@@ -69,9 +88,9 @@ import type { Db } from './types';
  * tombstone rule as everything else here: a dive the diver deleted took its profile with it
  * (`softDeleteDive` tombstones both), so this needs no extra join to keep the two in step.
  */
-export async function readExportSource(db: Db): Promise<ExportSource> {
+export async function readExportSource(db: Db, { part = false }: { part?: boolean } = {}): Promise<ExportSource> {
   const download = await accountDownload(db);
-  if (download === 'part') throw new Error('readExportSource: only part of this account’s logbook is here');
+  if (download === 'part' && !part) throw new PartOfLogbook((await listDives(db)).length);
 
   const [ownerRows, dives, diveSamples, certifications, gearItems, diveSites, diveCenters, placeVersions, divesBeforeRows, nameRows] =
     await Promise.all([
@@ -91,7 +110,9 @@ export async function readExportSource(db: Db): Promise<ExportSource> {
       // Who the diver is to others, as the last sync said (#147).
       readAll(profileNamesQuery(db)),
     ]);
-  if ((await accountDownload(db)) !== download) {
+  const after = await accountDownload(db);
+  if (after !== download) {
+    if (after === 'part' && !part) throw new PartOfLogbook(dives.length);
     throw new Error('readExportSource: the logbook changed while it was being read');
   }
 
@@ -110,5 +131,6 @@ export async function readExportSource(db: Db): Promise<ExportSource> {
     name: names.name,
     exportedAt: new Date().toISOString(),
     exportedOn: todayCalendarDate(),
+    part: download === 'part',
   };
 }

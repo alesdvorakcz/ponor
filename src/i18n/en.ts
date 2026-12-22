@@ -633,6 +633,26 @@ export const en = {
         'CSV is one row per dive for a spreadsheet, in your units. JSON is everything, exactly as stored.',
       exportFailed: 'Couldn’t prepare that export, so nothing was written. Try again.',
       exportUnavailable: 'This device can’t share a file, so there’s nowhere to send it.',
+      /**
+       * #216. `exportWaiting` stands under the pills only while an account's first download is what the
+       * export waits for. `exportReady` is the Dives list's, once the page has been left.
+       *
+       * The two parts differ in what brings the rest: another try, or signing in. Both say how many
+       * dives are here first, because *Export just this part* under them takes exactly those.
+       */
+      exportWaiting:
+        'Your logbook is still downloading from your account. The file is made once all of it is here. You can leave this page meanwhile.',
+      exportReady: 'Your {{format}} export is ready.',
+      exportShare: 'Share the file',
+      exportPart_one:
+        'Only part of your logbook is on this phone: {{count, figure}} dive. The rest couldn’t be downloaded from your account just now, so nothing was written. Try again.',
+      exportPart_other:
+        'Only part of your logbook is on this phone: {{count, figure}} dives. The rest couldn’t be downloaded from your account just now, so nothing was written. Try again.',
+      exportPartSignedOut_one:
+        'Only part of your logbook is on this phone: {{count, figure}} dive. The rest is in your account, so nothing was written. Sign in to download it.',
+      exportPartSignedOut_other:
+        'Only part of your logbook is on this phone: {{count, figure}} dives. The rest is in your account, so nothing was written. Sign in to download it.',
+      exportJustThisPart: 'Export just this part',
 
       /**
        * §9's import (M3o — Task 7), in the place §3 lists it: after data export, so the section

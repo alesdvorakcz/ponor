@@ -157,7 +157,15 @@ export interface ExportSource {
   readonly exportedAt: string;
   /** The diver's local calendar date (`todayCalendarDate`), which names the files. */
   readonly exportedOn: string;
+  /**
+   * Whether these rows are only part of an account's logbook (#216), the rest of which has not come
+   * down to this device. Both files then say so: in the name, and in the JSON inside it too.
+   */
+  readonly part?: boolean;
 }
+
+/** Which of the two files. */
+export type ExportKind = 'csv' | 'json';
 
 /** One file, ready to be handed over (`platform/shareFile`). */
 export interface ExportFile {
@@ -414,10 +422,18 @@ function orderedDives(dives: readonly Dive[]): Dive[] {
   return [...dives].sort(compareDiveOrder);
 }
 
-/** What the two files are called. The diver's own calendar date, so a folder of exports sorts
- * by when they were taken. */
+/** What the two files are called. */
 const CSV_NAME = 'ponor-dives';
 const JSON_NAME = 'ponor-logbook';
+
+/**
+ * A file's name: the diver's own calendar date in it, so a folder of exports sorts by when they were
+ * taken, and before that `part` when it is one (#216). For the sheet the name is the only place to say
+ * it: a line inside would break what reads it.
+ */
+function fileName(base: string, source: ExportSource, extension: ExportKind): string {
+  return `${base}${source.part === true ? '-part' : ''}-${source.exportedOn}.${extension}`;
+}
 
 /**
  * **The spreadsheet file: one row per dive, headers in the diver's own units.**
@@ -434,7 +450,7 @@ export function csvExport(source: ExportSource, system: UnitSystem): ExportFile 
     columns.map((column) => column.header),
     ...dives.map((dive) => columns.map((column) => column.cell(dive))),
   ];
-  return { name: `${CSV_NAME}-${source.exportedOn}.csv`, text: csvDocument(records) };
+  return { name: fileName(CSV_NAME, source, 'csv'), text: csvDocument(records) };
 }
 
 /**
@@ -479,8 +495,11 @@ const EXPORT_FORMAT = 'ponor-logbook-export';
  * 4: the `placeVersions` collection arrives — the diver's own versions of public places (#55).
  * 5: a card's `neverExpires` arrives (#144); in 4 and lower an empty `expiresOn` was either a card
  *    that does not expire or a date nobody entered.
- * 6: `username` and `name` arrive (#147): who the diver is to others, null when the phone knows none. */
-const EXPORT_VERSION = 6;
+ * 6: `username` and `name` arrive (#147): who the diver is to others, null when the phone knows none.
+ * 7: a file that is only part of an account's logbook says `complete: false` (#216). Any other has no
+ *    such key rather than a `true`: a device whose first download never began holds what was made on
+ *    it, and cannot tell whether the account has more. */
+const EXPORT_VERSION = 7;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**
@@ -504,6 +523,7 @@ export function jsonExport(source: ExportSource): ExportFile {
   const payload = {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
+    ...(source.part === true ? { complete: false } : {}),
     exportedAt: source.exportedAt,
     units: 'si',
     divesBefore: isDiveCount(source.divesBefore) ? source.divesBefore : null,
@@ -518,7 +538,7 @@ export function jsonExport(source: ExportSource): ExportFile {
     placeVersions: source.placeVersions.map(withoutDirtyFlag),
   };
   return {
-    name: `${JSON_NAME}-${source.exportedOn}.json`,
+    name: fileName(JSON_NAME, source, 'json'),
     text: `${JSON.stringify(payload, null, 2)}\n`,
   };
 }

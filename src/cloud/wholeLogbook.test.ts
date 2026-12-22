@@ -75,6 +75,38 @@ it('waits for the account’s first download, and carries all of it', async () =
   expect((await reading).dives).toHaveLength(DIVES);
 });
 
+/** What *Account & data* says while the ring turns (#216): true only while the network is what it waits for. */
+it('says when it starts to wait for the download, and when it no longer does', async () => {
+  const { engine, reached, goOn } = stoppingAt(2);
+  void engine.request();
+  await reached;
+  const said: boolean[] = [];
+
+  const reading = readWholeLogbook(db, engine, true, (waiting) => said.push(waiting));
+  await Promise.resolve();
+  goOn();
+  await reading;
+
+  expect(said).toEqual([true, false]);
+});
+
+it('says it no longer waits when the sync throws, too', async () => {
+  const said: boolean[] = [];
+  const broken = { request: () => Promise.reject(new Error('never happens')) };
+  await expect(readWholeLogbook(db, broken, true, (waiting) => said.push(waiting))).rejects.toThrow('never happens');
+  expect(said).toEqual([true, false]);
+});
+
+it.each([
+  ['a logbook that is here', true, () => recordPull(db, STAMP)],
+  ['a guest’s', false, async () => {}],
+])('says nothing of waiting over %s', async (_whose, signedIn, before) => {
+  await before();
+  const said: boolean[] = [];
+  await readWholeLogbook(db, engineThatMustNotRun, signedIn, (waiting) => said.push(waiting));
+  expect(said).toEqual([]);
+});
+
 it('brings the rest down itself when the download had stopped part way', async () => {
   const { engine, loseSignal } = stoppingAt(2);
   loseSignal();

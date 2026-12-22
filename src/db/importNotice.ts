@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { t, type TranslationKey } from '../i18n';
+import { dismissExportNotice } from './exportNotice';
 import type { ImportOutcome } from './importDives';
 
 /**
@@ -83,7 +84,7 @@ export function importSaid(report: ImportReport): string {
 
 let current: ImportReport | null = null;
 const listeners = new Set<() => void>();
-/** How many times this phone's logbook has stopped being the one an import was writing into. */
+/** How many times this phone's logbook has stopped being the one an act was started on. */
 let changes = 0;
 
 function set(next: ImportReport | null): void {
@@ -110,16 +111,18 @@ export function dismissImportNotice(): void {
 }
 
 /**
- * **This phone's logbook is no longer the one an import's notice is about**: the account on the phone
- * changed (`AuthLinks.tsx`), or the logbook is being erased (`eraseLocalLogbook`, cloud/claim.ts). The
- * notice standing goes, and an import still on its way leaves none (`leaveImportNotice`'s `since`).
+ * **This phone's logbook is no longer the one an import's or an export's notice is about**: the account
+ * on the phone changed (`AuthLinks.tsx`), or the logbook is being erased (`eraseLocalLogbook`,
+ * cloud/claim.ts). The notices standing go, and an import or an export still on its way leaves none
+ * (`leaveImportNotice`'s `since`; `cloud/logbookExport.ts`, #216).
  */
 export function logbookChanged(): void {
   changes += 1;
   dismissImportNotice();
+  dismissExportNotice();
 }
 
-/** Taken as an import starts, for `leaveImportNotice` to tell whether the logbook changed meanwhile. */
+/** Taken as an import or an export starts, to tell whether the logbook changed meanwhile. */
 export function logbookChanges(): number {
   return changes;
 }

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 
 import { AccountOfferCard } from '../components/AccountOfferCard';
 import { BackControl } from '../components/BackControl';
+import { ExportSection } from '../components/ExportSection';
 import { NewPasswordForm } from '../components/NewPasswordForm';
 import { OutlinePill, PillRow } from '../components/OutlinePill';
 import { RowMark } from '../components/RowMark';
@@ -20,24 +21,19 @@ import { sessionAccount, type SessionAccount } from '../cloud/claim';
 import { localLogbook } from '../cloud/localLogbook';
 import { adoptionSentence, replacedSentence } from '../cloud/signInNotice';
 import { cloud } from '../cloud/supabase';
-import { syncEngine } from '../cloud/syncEngine';
 import { offersAccount } from '../cloud/accountOffer';
 import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
 import { useNewPassword } from '../cloud/useNewPassword';
-import { readWholeLogbook } from '../cloud/wholeLogbook';
 import { db } from '../db/client';
 import { importFiles } from '../db/importDives';
 import { dismissImportNotice, importSaid, leaveImportNotice, logbookChanges, type ImportReport } from '../db/importNotice';
 import { beginLogbookAct, useLogbookAct, type LogbookAct } from '../db/logbookAct';
 import { useProfileNames } from '../db/useProfileNames';
 import { useUnitSystem } from '../db/useUnitSystem';
-import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../domain/dataExport';
 import { importerLabels } from '../domain/import/registry';
-import { type UnitSystem } from '../format/units';
-import { t, useT, type TranslationKey } from '../i18n';
+import { t, useT } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pickImportFiles } from '../platform/pickImportFiles';
-import { shareTextFile } from '../platform/shareFile';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
@@ -147,34 +143,6 @@ export function noBackendMessage(): string {
 type DestructiveAct = Extract<LogbookAct, 'startOver' | 'deleteAccount'>;
 
 /**
- * **Which of §8's two files a press asks for**, and everything that differs between them.
- *
- * A `Record` keyed by the union rather than a pair of handlers or an `if`, on
- * `LOCATION_ROW_KEYS`' own reasoning (`PreferencesScreen`, which keys its five permission states the same way): a third file added to
- * `domain/dataExport.ts` cannot arrive here without a row label, because TypeScript requires
- * every member. §4.1's "derive, or tie at compile time".
- *
- * The screen decides *which unit system* and hands it over — it never asks a formatter to look
- * one up (`format/display.ts`'s own rule, kept here for the same reason). What it does not
- * decide is anything about the files themselves: what goes in them, what the columns are called
- * and which of the two carries the diver's units all belong to `domain/dataExport.ts`.
- */
-type ExportKind = 'csv' | 'json';
-
-const EXPORT_KINDS: Record<
-  ExportKind,
-  {
-    readonly label: TranslationKey;
-    readonly build: (source: ExportSource, system: UnitSystem) => ExportFile;
-    /** The act it is while it runs (`db/logbookAct.ts`). */
-    readonly act: LogbookAct;
-  }
-> = {
-  csv: { label: 'settings.exportCsv', build: csvExport, act: 'exportCsv' },
-  json: { label: 'settings.exportJson', build: (source) => jsonExport(source), act: 'exportJson' },
-};
-
-/**
  * Account & data (#163): the page Settings' export, import and the two acts that delete moved to,
  * and the account screen's signed-in half with them. Settings is a hub of rows that open pages, and
  * this is the one whose rows are acts — *Data export*, *Data import*, and for a diver with an
@@ -240,14 +208,6 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * every handler starts through `beginLogbookAct`, which refuses while anything runs.
    */
   const running = useLogbookAct();
-  /**
-   * §3's **data export** (M3i). Which file is being prepared, or `null` for none — one value
-   * rather than a boolean per pill, because two exports at once is not a state this screen has:
-   * they read the same tables and would race each other's file names.
-   */
-  const exporting = (Object.keys(EXPORT_KINDS) as ExportKind[]).find((kind) => EXPORT_KINDS[kind].act === running) ?? null;
-  const [exportError, setExportError] = useState<string | null>(null);
-
   /**
    * §7.4's other two destructive acts (M3j), and **the whole block is gated on there being an
    * account** — see the JSX below for why "nothing" is the answer for a guest.
@@ -475,55 +435,11 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   };
 
   /**
-   * **Reads the logbook, builds one file, and hands it over**: to the share sheet on a phone, to
-   * the browser's downloads on the web (`platform/shareFile`, #141).
-   *
-   * Three things about it are rules rather than plumbing.
-   *
-   * **Nothing is caught in the middle.** `readWholeLogbook` waits for an account's first download
-   * and fails rather than give part of it (`cloud/wholeLogbook.ts`), the build cannot half-succeed,
-   * and `shareTextFile` hands over nothing it could not write whole — so every failure lands in the
-   * one `catch` below and the diver is told nothing was written. **A partial export that looks
-   * complete is the worst outcome available here**, because a diver keeps it and discards the
-   * original, and the way to not produce one is to have no path that reports success over part of
-   * a logbook.
-   *
-   * **Sharing being unavailable is not a failure**, and it gets its own sentence: a pill that
-   * silently did nothing is the dead-control shape §0.6 has recorded three times over. Only a
-   * phone can answer so; in a browser the page is never told whether the file was kept
-   * (`shareFile.web.ts`).
-   *
-   * **It never blocks the screen** (§1). The reads are asynchronous, the act it starts is what
-   * turns the ring in the pill (#153), for as long as a first download takes (#141), and a press
-   * while any act is in flight is ignored rather than queued — an export is idempotent and
-   * re-pressing it buys nothing but a second copy.
-   */
-  const runExport = (kind: ExportKind) => {
-    const end = beginLogbookAct(EXPORT_KINDS[kind].act);
-    if (end === null) return;
-    // Cleared at the start of the attempt, never on a timer, so the sentence stands for as long
-    // as it is still true and no longer.
-    setExportError(null);
-    void (async () => {
-      try {
-        const source = await readWholeLogbook(db, syncEngine, session !== null);
-        const file = EXPORT_KINDS[kind].build(source, units);
-        const outcome = await shareTextFile(file.name, file.text);
-        if (outcome === 'unavailable') setExportError(t('settings.exportUnavailable'));
-      } catch {
-        setExportError(t('settings.exportFailed'));
-      } finally {
-        end();
-      }
-    })();
-  };
-
-  /**
    * §9's import (M3o — Task 7). Which file is being prepared has no equivalent here — a diver
    * hands over a whole folder at once, not one of two named files — so `importing` is a plain
    * flag, read off the act running (`running`, above), and `importReport` is what came of the last
-   * attempt this mount started, on `exportError`'s own shape one section above. The outcome rather
-   * than its sentence (`db/importNotice.ts`), so a change of language says it in the new one.
+   * attempt this mount started. The outcome rather than its sentence (`db/importNotice.ts`), so a
+   * change of language says it in the new one.
    */
   const importing = running === 'import';
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
@@ -568,9 +484,9 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * reject on its own account (`db/importDives.ts`'s own docblock: every failure it meets, file
    * by file and dive by dive, becomes an `ImportOutcome` entry instead), so in practice this
    * `catch` exists for the picker's read failure alone — but it is written around both calls
-   * for the same reason `runExport`'s is around its own several awaits: the diver does not
-   * care which line threw, only that nothing was written and that trying again is the answer,
-   * which is exactly what `settings.importUnexpected` says and no more.
+   * for the same reason `runExport`'s (cloud/logbookExport.ts) is around its own several awaits: the
+   * diver does not care which line threw, only that nothing was written and that trying again is the
+   * answer, which is exactly what `settings.importUnexpected` says and no more.
    *
    * **What it says goes to the page, or to the Dives list if the page has gone** (`sayImport`,
    * above; #163, the owner's call of 15 Dec). The sentences are made in one place for both
@@ -595,8 +511,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     } catch {
       // Before this `catch` existed, a rejection here (see above) left `importing` released by
       // the `finally` below — the pill looked pressable again — and the diver was told nothing at
-      // all. `runExport`'s own `catch { setExportError(t('settings.exportFailed')); }`,
-      // the handler immediately above this one, is this one's exact shape.
+      // all. `runExport`'s own `catch` (cloud/logbookExport.ts) is this one's exact shape.
       sayImport({ kind: 'unexpected' }, since);
     } finally {
       // Released on both paths, for the reason every busy flag in this app is: a control that
@@ -767,46 +682,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
         </View>
       )}
 
-      {/* §3's **data export**, in the place §3 lists it: after account & sync, and before
-          the two destructive acts below (M3j).
-
-          **It lands before account deletion deliberately** — an app must never be able to
-          destroy a diver's data before it can hand them a copy.
-
-          **A section of two pills and one caption** (#5: an act is a pill, §0.6). Two because
-          §8 names two files with two different jobs and `shareTextFile` hands over one at a
-          time; a single *Export* would have to open two share sheets in a row on a phone, which
-          reads as the first one having failed, and start two downloads in a browser. One
-          caption for the pair rather than one under each, because two captions between two
-          adjacent pills read as two sections.
-
-          The pills announce what pressing them does, as every other control on this screen
-          does. */}
-      <View>
-        <Text style={styles.settingsSectionTitle}>{t('settings.exportSection')}</Text>
-        <PillRow scheme={scheme} turning={exporting !== null}>
-          {/* Disabled while any act runs: `runExport` refuses a second press, and this is that
-              refusal said to the screen reader as well as to the thumb. Only the pill that was
-              pressed turns the ring (#153): one on both would claim the app is doing two things. */}
-          {(Object.keys(EXPORT_KINDS) as ExportKind[]).map((kind) => (
-            <OutlinePill
-              key={kind}
-              label={t(EXPORT_KINDS[kind].label)}
-              onPress={() => runExport(kind)}
-              scheme={scheme}
-              disabled={acting}
-              running={exporting === kind}
-            />
-          ))}
-        </PillRow>
-        <View style={styles.settingsCaption}>
-          <Text style={styles.settingsCaptionText}>{t('settings.exportContents')}</Text>
-          <Text style={styles.settingsCaptionText}>{t('settings.exportFiles')}</Text>
-          {exportError !== null && (
-            <Text style={styles.settingsCaptionText}>{exportError}</Text>
-          )}
-        </View>
-      </View>
+      {/* §3's data export (M3i), whose reasons are its own component's. */}
+      <ExportSection scheme={scheme} signedIn={session !== null} units={units} />
 
       {/* §9's import (M3o — Task 7), below data export: the diver takes a copy out before
           this app ever brings one in, and the section name leaves room for UDDF and the rest
@@ -814,7 +691,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
 
           **The caption's format list is generated, not typed out** — `importerLabels()` reads
           `domain/import/registry.ts`, so a format added there without a label cannot leave
-          this sentence quietly out of date, `EXPORT_KINDS`' own reasoning one section up.
+          this sentence quietly out of date, `EXPORT_LABELS`' own reasoning (ExportSection.tsx).
 
           **One pill, not two** — unlike export's CSV/JSON pair, a diver hands over a folder of
           files in one picker press, and `db/importDives.ts` works out what each one is. A pill
