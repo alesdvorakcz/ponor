@@ -2755,5 +2755,9 @@ answered as the section says: **true, true, false**.
 
 **The twenty-third run, 2026-12-22 (#147).** [Applying #147](#applying-147-to-a-project-that-already-has-files-114),
 pasted by the owner before its PR merged: the `alter`s, `name_flags` and files 15, 10, 12 and 13 in one
-transaction, built from the PR's branch. The check answered as the section says: **0, true, true, true, true,
-false**.
+transaction, built from the PR's branch. The check answered as the section then said: **0, true, true, true,
+true, false**.
+
+**The twenty-fourth run, 2026-12-22 (#147).** File 15 alone, in a transaction of its own, pasted by the owner
+before the PR merged: its second review gave two of the admin's functions the words he was shown. The check, by
+then with its seventh answer, said as the section says: **0, true, true, true, true, false, true**.
