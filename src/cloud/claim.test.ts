@@ -233,11 +233,14 @@ describe('the erase', () => {
     expect(await getLogbookOwner(db)).toBeNull();
     expect(await getLastPulledAt(db)).toBeNull();
   });
-  /** #147: the erase is start over's too, and the account keeps both, so this phone does. */
-  it('keeps the username and the name', async () => {
+  /** #147: who the diver is to others is the account's, so every erase takes it but start over's, whose
+   * account goes on. */
+  it('forgets the username and the name, unless it is told the account goes on', async () => {
     await keepServerNames(db, { username: 'jana.d', name: 'Jana' });
-    await eraseLocalLogbook(db);
+    await eraseLocalLogbook(db, { keepNames: true });
     expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: 'jana.d', name: 'Jana', namePending: false });
+    await eraseLocalLogbook(db);
+    expect(readProfileNames(await profileNamesQuery(db))).toEqual({ username: null, name: null, namePending: false });
   });
 });
 

@@ -142,7 +142,7 @@ const LOCAL_ONLY_TABLES: Record<string, string> = DEVICE_ONLY_TABLES;
 
 const POSTGRES_ONLY_TABLES: Record<string, string> = {
   profiles:
-    '§6: display_name + dives_before, and since #147 username and its stamps. A device has one diver, so it keeps what ' +
+    '§6: display_name + dives_before, and since #147 username. A device has one diver, so it keeps what ' +
     'my_standing hands it in settings rather than mirroring the row.',
   site_edits:
     "§5's review queue — \"everyone else taps *suggest a correction*, which lands in a review " +
@@ -584,7 +584,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // ids and timestamps, which stay the client's and push_changes'; the BEFORE trigger assigns only
     // `fields`, `waiting` and, for a version left with nothing, `deleted_at` (below). #14's one is on
     // Supabase's own `auth.users`: it counts a sent mail in `mail_days` and changes nothing else
-    // (mailParity.test.ts). #147's two: `profiles_guard`, a BEFORE trigger on `profiles` that tidies the name
+    // (mailParity.test.ts). #147's three: `profiles_guard`, a BEFORE trigger on `profiles` that tidies the name
     // and keeps the username from a client's write, `profiles_flag`, an AFTER trigger that writes
     // `name_flags` as its owner, and `give_new_account_a_profile` on
     // `auth.users`, which writes a new account's profile row with a made-up username; neither assigns an

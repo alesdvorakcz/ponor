@@ -85,6 +85,23 @@ describe('the name page', () => {
     expect(mockBack).not.toHaveBeenCalled();
   });
 
+  it('says so and stays when the phone could not keep the name', async () => {
+    mockSave.mockRejectedValueOnce(new Error('disk full'));
+    const screen = await render(<NameScreen />);
+    await act(async () => fireEvent.changeText(field(screen), 'Jana'));
+    await press(screen, 'Save name');
+    expect(screen.getByText("Couldn't save. Try again.")).toBeTruthy();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('is nobody’s page only once the session read has answered', async () => {
+    (useAuthSession as jest.Mock).mockImplementation(() => ({ session: null, resolved: false }));
+    const screen = await render(<NameScreen />);
+    expect(screen.getByText('Save name')).toBeTruthy();
+    expect(field(screen).props.editable).toBe(true);
+  });
+
   it('goes back without writing when nothing changed', async () => {
     mockNames.mockImplementation(() => ({ username: 'jana.d', name: 'Jana', namePending: false }));
     const screen = await render(<NameScreen />);

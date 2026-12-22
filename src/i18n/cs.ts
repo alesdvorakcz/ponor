@@ -978,10 +978,6 @@ export const cs = {
       profile: 'Hloubkový profil',
     },
 
-    /** M3m. *Zahodit* rather than *Smazat*: nothing is being removed from the logbook — what is
-     * half-written was never in it — and the delete dialogs say *Smazat* about rows that really are.
-     * The cancel slot says *Pokračovat v úpravách* rather than *Zrušit*, for the reason the English
-     * pair records: this dialog is reached by pressing something already called *Zrušit*. */
     /**
      * Kdo je potápěč pro ostatní (#147): uživatelské jméno, které má každý účet, a jméno, které si
      * potápěč může dát. Dva řádky v *Účet a data* a dvě stránky za nimi.
@@ -999,10 +995,15 @@ export const cs = {
       short: 'Uživatelské jméno potřebuje aspoň 3 znaky.',
       dots: 'Tečka ani podtržítko nesmí být na začátku, na konci ani dvakrát za sebou.',
       nameInvalid: 'Jméno potřebuje písmeno nebo číslici a nesmí v něm být @.',
+      saveFailed: 'Nepodařilo se uložit. Zkuste to znovu.',
       openName: 'Změnit jméno',
       openUsername: 'Změnit uživatelské jméno',
     },
 
+    /** M3m. *Zahodit* rather than *Smazat*: nothing is being removed from the logbook — what is
+     * half-written was never in it — and the delete dialogs say *Smazat* about rows that really are.
+     * The cancel slot says *Pokračovat v úpravách* rather than *Zrušit*, for the reason the English
+     * pair records: this dialog is reached by pressing something already called *Zrušit*. */
     discard: {
       title: {
         dive: 'Zahodit tento ponor?',

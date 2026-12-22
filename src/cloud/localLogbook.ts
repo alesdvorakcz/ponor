@@ -2,11 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from '../db/client';
 import { announceLocalWrite } from '../db/dirty';
-import { forgetDivesBefore, forgetProfileNames } from '../db/settings';
+import { forgetDivesBefore } from '../db/settings';
 import { getLogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
 import { accountClient, type AccountClient } from './accountClient';
 import { claimLogbook, claimToStartOver, eraseLocalLogbook, type ClaimOutcome, type SessionAccount } from './claim';
+import { sendQueuedName } from './profileNames';
 import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
 import { countUnsyncedRows, pushPendingRows, startOverInAccount } from './sync';
@@ -259,6 +260,8 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
         await sendQueuedSuggestions(deps.db, client);
         // Its outcome is not counted: a report waiting never holds a sign-out (#57), and it never throws.
         await sendQueuedReports(deps.db, client);
+        // Nor is a name's given here (#147): tried once more before the erase takes it, and no more.
+        await sendQueuedName(deps.db, client);
       }
     } catch {
       // Deliberately not reported: the count below is what decides, and it is unaffected
@@ -296,10 +299,6 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
         });
         if (pending > 0) return { done: false, pending };
         await eraseEverything();
-        // The username and the name are the account's (#147): a sign-out takes them, as it takes the
-        // standing. A name given here and not yet sent goes too, as a queued report does. *Start over*
-        // keeps them: the account keeps them, so this phone shows them still.
-        await forgetProfileNames(deps.db);
         return { done: true };
       }),
 
@@ -358,7 +357,8 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
 
           await forgetDivesBefore(deps.db);
           if ((await countUnsyncedRows(deps.db)) > 0 && (await pushThenCount(async () => own)) > 0) return 'deviceKept';
-          await eraseEverything();
+          // The account goes on, and keeps its username and name (#147).
+          await eraseLocalLogbook(deps.db, { keepNames: true });
           return 'done';
         } finally {
           announceLocalWrite();

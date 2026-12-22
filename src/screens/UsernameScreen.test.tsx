@@ -4,11 +4,11 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
-import { saveUsername, type UsernameAnswer } from '../cloud/profileNames';
+import { keepTakenUsername, saveUsername, type UsernameAnswer } from '../cloud/profileNames';
 import { useAuthSession } from '../cloud/useAuthSession';
-import { keepUsername } from '../db/settings';
 import { useProfileNames } from '../db/useProfileNames';
 import { useSuspended } from '../db/useSuspended';
+import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { setActiveLanguage } from '../i18n';
 import UsernameScreen from './UsernameScreen';
 
@@ -20,28 +20,34 @@ import UsernameScreen from './UsernameScreen';
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 const mockLeaveFreely = jest.fn();
+let mockFocused = true;
 jest.mock('../hooks/useDiscardGuard', () => ({ useDiscardGuard: jest.fn(() => mockLeaveFreely) }));
 jest.mock('../db/useProfileNames', () => ({ useProfileNames: jest.fn() }));
 jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
-jest.mock('../db/settings', () => ({ ...jest.requireActual('../db/settings'), keepUsername: jest.fn(async () => undefined) }));
-jest.mock('../cloud/profileNames', () => ({ ...jest.requireActual('../cloud/profileNames'), saveUsername: jest.fn() }));
+jest.mock('../cloud/profileNames', () => ({
+  ...jest.requireActual('../cloud/profileNames'),
+  saveUsername: jest.fn(),
+  keepTakenUsername: jest.fn(async () => undefined),
+}));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: true, client: { itIsTheFakeClient: true } } }));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), push: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({})),
+  useNavigation: () => ({ isFocused: () => mockFocused }),
 }));
 
 const mockNames = useProfileNames as jest.Mock;
 const mockSuspended = useSuspended as jest.Mock;
 const mockSaveUsername = saveUsername as jest.Mock;
-const mockKeep = keepUsername as jest.Mock;
+const mockKeep = keepTakenUsername as jest.Mock;
 const mockSession = useAuthSession as jest.Mock;
 const mockBack = router.back as jest.Mock;
 
 beforeAll(() => setActiveLanguage('en'));
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocused = true;
   mockNames.mockImplementation(() => ({ username: 'diver48213', name: null, namePending: false }));
   mockSuspended.mockImplementation(() => false);
   mockSession.mockImplementation(() => ({ session: { user: { id: 'u1', email: 'jana@example.com' } }, resolved: true }));
@@ -74,7 +80,7 @@ describe('the username page', () => {
     await type(screen, 'jana.pod.vodou');
     await save(screen);
     expect(mockSaveUsername).toHaveBeenCalledWith(expect.anything(), 'jana.pod.vodou');
-    expect(mockKeep).toHaveBeenCalledWith(expect.anything(), 'jana.pod.vodou');
+    expect(mockKeep).toHaveBeenCalledWith(expect.anything(), 'u1', 'jana.pod.vodou');
     expect(mockLeaveFreely).toHaveBeenCalled();
     expect(mockBack).toHaveBeenCalled();
   });
@@ -103,6 +109,64 @@ describe('the username page', () => {
     expect(field(screen).props.value).toBe('jana');
     expect(mockKeep).not.toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  /** Found in the PR's review: the answer pulled the diver off whatever page they had gone on to. */
+  describe('an answer after the page was left', () => {
+    const held = () => {
+      let answer: (value: UsernameAnswer) => void = () => {};
+      mockSaveUsername.mockImplementation(() => new Promise<UsernameAnswer>((resolve) => (answer = resolve)));
+      return async (value: UsernameAnswer) => act(async () => answer(value));
+    };
+
+    it('asks nothing about a username on its way: leaving takes nothing back', async () => {
+      const answer = held();
+      const screen = await render(<UsernameScreen />);
+      const dirty = () => (useDiscardGuard as jest.Mock).mock.lastCall?.[0].dirty as boolean;
+      await type(screen, 'jana');
+      expect(dirty()).toBe(true);
+      await save(screen);
+      expect(dirty()).toBe(false);
+      await answer({ kind: 'taken' });
+      expect(dirty()).toBe(true);
+    });
+
+    it('keeps the username and goes nowhere once the page is gone', async () => {
+      const answer = held();
+      const screen = await render(<UsernameScreen />);
+      await type(screen, 'jana');
+      await save(screen);
+      await screen.unmount();
+      await answer({ kind: 'ok', username: 'jana' });
+      expect(mockKeep).toHaveBeenCalledWith(expect.anything(), 'u1', 'jana');
+      expect(mockBack).not.toHaveBeenCalled();
+    });
+
+    it('goes nowhere while another page lies over it', async () => {
+      const answer = held();
+      const screen = await render(<UsernameScreen />);
+      await type(screen, 'jana');
+      await save(screen);
+      mockFocused = false;
+      await answer({ kind: 'ok', username: 'jana' });
+      expect(mockBack).not.toHaveBeenCalled();
+    });
+  });
+
+  it('goes back all the same when the phone could not keep what the server took', async () => {
+    mockKeep.mockRejectedValueOnce(new Error('disk full'));
+    const screen = await render(<UsernameScreen />);
+    await type(screen, 'jana');
+    await save(screen);
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('is nobody’s page only once the session read has answered', async () => {
+    mockSession.mockImplementation(() => ({ session: null, resolved: false }));
+    const screen = await render(<UsernameScreen />);
+    expect(screen.getByText('Save username')).toBeTruthy();
+    expect(field(screen).props.editable).toBe(true);
+    expect(screen.getByText('‹ Cancel')).toBeTruthy();
   });
 
   it('goes back without asking when nothing changed', async () => {

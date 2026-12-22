@@ -9,7 +9,8 @@ import {
 } from '../db/settings';
 import { createTestDb, type TestDb } from '../db/testDb';
 import type { ProtocolClient } from '../testing/fakeSyncServer';
-import { NAME_RPC, saveUsername, sendQueuedName, USERNAME_RPC } from './profileNames';
+import { recordLogbookOwner } from '../db/syncState';
+import { keepTakenUsername, NAME_RPC, saveUsername, sendQueuedName, USERNAME_RPC } from './profileNames';
 
 /**
  * **A username and a name on the phone (#147).** The database is real; the client is a stub that answers
@@ -92,6 +93,22 @@ describe('what the phone keeps', () => {
     await saveNameHere(db, 'Jana');
     await forgetProfileNames(db);
     expect(await names()).toEqual({ username: null, name: null, namePending: false });
+  });
+});
+
+describe('keepTakenUsername', () => {
+  it('keeps it while the phone holds that account’s logbook', async () => {
+    await recordLogbookOwner(db, { id: 'jana', email: null });
+    await keepTakenUsername(db, 'jana', 'jana.d');
+    expect((await names()).username).toBe('jana.d');
+  });
+
+  /** Found in the PR's review: an answer after a sign-out wrote the old account's username back. */
+  it('keeps nothing once the phone is nobody’s, or another account’s', async () => {
+    await keepTakenUsername(db, 'jana', 'jana.d');
+    await recordLogbookOwner(db, { id: 'petr', email: null });
+    await keepTakenUsername(db, 'jana', 'jana.d');
+    expect((await names()).username).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
-import { clearNamePending, profileNamesQuery, readProfileNames } from '../db/settings';
+import { clearNamePending, keepUsername, profileNamesQuery, readProfileNames } from '../db/settings';
+import { getLogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
 import type { UsernameProblem } from '../domain/username';
 import type { AccountClient } from './accountClient';
@@ -40,6 +41,15 @@ export async function saveUsername(client: RpcClient, username: string): Promise
   } catch {
     return { kind: 'unreachable' };
   }
+}
+
+/**
+ * Keeps a username the server took for `accountId`, **only while this phone holds that account's
+ * logbook**: the answer can land after a sign-out has erased it, and would leave the old account's
+ * username on a phone that is nobody's. Left out, the next standing brings it.
+ */
+export async function keepTakenUsername(db: Db, accountId: string, username: string): Promise<void> {
+  if ((await getLogbookOwner(db))?.id === accountId) await keepUsername(db, username);
 }
 
 /**

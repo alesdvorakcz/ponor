@@ -33,9 +33,10 @@ export default function NameScreen() {
   const styles = makeStyles(scheme);
   const here = useProfileNames();
   const suspended = useSuspended();
-  const { session } = useAuthSession();
-  // Nothing to save to: suspended, or nobody signed in.
-  const readOnly = suspended || session === null;
+  const { session, resolved } = useAuthSession();
+  // Nothing to save to: suspended, or nobody signed in — known only once the session read has answered,
+  // since each opening of the page starts without a session (M1f).
+  const readOnly = suspended || (resolved && session === null);
   // `undefined` until the diver types: the field shows the kept name, which a live read may bring a frame late.
   const [typed, setTyped] = useState<string | undefined>(undefined);
   const value = typed ?? here.name ?? '';
@@ -63,6 +64,8 @@ export default function NameScreen() {
       }
       leaveFreely();
       backToAccountData();
+    } catch {
+      setNote(t('names.saveFailed'));
     } finally {
       busyRef.current = false;
     }

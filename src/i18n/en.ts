@@ -1182,20 +1182,6 @@ export const en = {
     },
 
     /**
-     * Leaving something half-written (`useDiscardGuard`: M3m on the dive form, every form since #143),
-     * in the shape every other destructive dialog in this app uses (`detail.deleteTitle`/`deleteBody`,
-     * `certification.*`): the question in the title, what is about to happen underneath.
-     *
-     * **Two pairs, because the true sentence is not the same one.** Leaving a new thing loses
-     * something that has never existed anywhere; leaving an edit loses the changes and the thing stays
-     * as it was. One pair covering both would have to be vague enough to be true of each, and a diver
-     * deciding whether to lose work is exactly who cannot afford a vague sentence.
-     *
-     * *Keep editing* rather than *Cancel* for the cancel slot: this dialog is itself reached by
-     * pressing something called Cancel, and two Cancels in one gesture is a question a diver has to
-     * re-read to answer.
-     */
-    /**
      * Who a diver is to others (#147): the username every account has and the name a diver may give,
      * on *Account & data*'s two rows and the two pages behind them. The rules the errors name are
      * `domain/username.ts` and `domain/displayName.ts`; `taken` is the server's alone.
@@ -1213,10 +1199,25 @@ export const en = {
       short: 'A username needs at least 3 characters.',
       dots: 'A dot or underscore can’t come first, last or twice in a row.',
       nameInvalid: 'A name needs a letter or a number, and can’t contain @.',
+      saveFailed: "Couldn't save. Try again.",
       openName: 'Change your name',
       openUsername: 'Change your username',
     },
 
+    /**
+     * Leaving something half-written (`useDiscardGuard`: M3m on the dive form, every form since #143),
+     * in the shape every other destructive dialog in this app uses (`detail.deleteTitle`/`deleteBody`,
+     * `certification.*`): the question in the title, what is about to happen underneath.
+     *
+     * **Two pairs, because the true sentence is not the same one.** Leaving a new thing loses
+     * something that has never existed anywhere; leaving an edit loses the changes and the thing stays
+     * as it was. One pair covering both would have to be vague enough to be true of each, and a diver
+     * deciding whether to lose work is exactly who cannot afford a vague sentence.
+     *
+     * *Keep editing* rather than *Cancel* for the cancel slot: this dialog is itself reached by
+     * pressing something called Cancel, and two Cancels in one gesture is a question a diver has to
+     * re-read to answer.
+     */
     discard: {
       title: {
         dive: 'Discard this dive?',

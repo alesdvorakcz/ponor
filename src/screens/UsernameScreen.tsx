@@ -1,15 +1,15 @@
-import { useRef, useState } from 'react';
+import { useNavigation } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View, useColorScheme } from 'react-native';
 import { ActionButton } from '../components/ActionButton';
 import { FieldNote } from '../components/FieldNote';
 import { FormPage } from '../components/FormPage';
 import { WalkField } from '../components/WalkField';
 import { accountClient } from '../cloud/accountClient';
-import { saveUsername } from '../cloud/profileNames';
+import { keepTakenUsername, saveUsername } from '../cloud/profileNames';
 import { cloud } from '../cloud/supabase';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { db } from '../db/client';
-import { keepUsername } from '../db/settings';
 import { useProfileNames } from '../db/useProfileNames';
 import { useSuspended } from '../db/useSuspended';
 import { SUPPORT_EMAIL } from '../domain/support';
@@ -28,6 +28,11 @@ import { BackControl } from './NameScreen';
  * whether the username is taken only the server knows, so saving needs a connection (§1's one bend,
  * as *Start over* since #194) and the button turns while it asks. A suspended diver reads what is set,
  * the share sheet's sentence, and no *Save*; so does a guest who reached the page by its address.
+ *
+ * **Leaving while the server is asked is allowed, and nothing is asked about it** (found in the PR's
+ * review): the username is on its way and cannot be taken back, so *Your username will stay as it was*
+ * would be untrue. The answer is kept wherever the diver is by then, and moves nobody: only this page, on
+ * top, goes back by itself.
  */
 export default function UsernameScreen() {
   useT();
@@ -35,16 +40,25 @@ export default function UsernameScreen() {
   const styles = makeStyles(scheme);
   const here = useProfileNames();
   const suspended = useSuspended();
-  const { session } = useAuthSession();
-  const readOnly = suspended || session === null;
+  const { session, resolved } = useAuthSession();
+  // A guest only once the session read has answered: each opening of the page starts without one (M1f).
+  const readOnly = suspended || (resolved && session === null);
   const [typed, setTyped] = useState<string | undefined>(undefined);
   const value = typed ?? here.username ?? '';
   const [note, setNote] = useState<string | undefined>(undefined);
   const [running, setRunning] = useState(false);
   const runningRef = useRef(false);
+  const navigation = useNavigation();
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const leaveFreely = useDiscardGuard({
-    dirty: !readOnly && typed !== undefined && typed !== (here.username ?? ''),
+    dirty: !readOnly && !running && typed !== undefined && typed !== (here.username ?? ''),
     subject: 'username',
     editing: true,
   });
@@ -73,10 +87,12 @@ export default function UsernameScreen() {
     setRunning(true);
     setNote(undefined);
     try {
-      const answer = await saveUsername(accountClient(cloud.client, session.user.id), value);
+      const accountId = session.user.id;
+      const answer = await saveUsername(accountClient(cloud.client, accountId), value);
       if (answer.kind === 'ok') {
-        await keepUsername(db, answer.username);
-        leave();
+        // The account has it whatever the phone does: one it could not write comes with the next sync.
+        await keepTakenUsername(db, accountId, answer.username).catch(() => {});
+        if (alive.current && navigation.isFocused()) leave();
       } else if (answer.kind === 'unreachable') {
         setNote(t('auth.serverUnreachable'));
       } else if (answer.kind === 'suspended') {
