@@ -126,6 +126,50 @@ it('gives nothing when the download died while its first page was being written'
   engine.stop();
 });
 
+/** The server no longer knows where the download got to, so it goes back to the start (#76), and the
+ * signal goes before the first page comes again. What landed the first time is still here. */
+it('gives nothing when the download was sent back to the start and stopped there', async () => {
+  const { engine, loseSignal } = stoppingAt(2);
+  loseSignal();
+  expect((await engine.request()).kind).toBe('failed');
+  engine.stop();
+  const backend = {
+    rpc: (rpc: string, args: Record<string, unknown>) =>
+      fakeRequest(async () => {
+        if (rpc !== 'pull_changes') return server.call(rpc, args);
+        if (args.page_after === null) throw new Error('no signal');
+        return { data: null, error: { message: 'not a position', code: '22023' } };
+      }),
+    auth: { getSession: async () => ({ data: { session: fakeSession(server) }, error: null }) },
+  } as unknown as SupabaseClient;
+  const back = createSyncEngine({ db, client: () => backend });
+
+  await expect(readWholeLogbook(db, back, true)).rejects.toThrow('only part');
+  expect(await getPullPosition(db)).toBeNull();
+  expect(await listDives(db)).toHaveLength(PULL_PAGE_SIZE);
+  back.stop();
+});
+
+/** A page this build cannot read is refused whole, before any of it is written. */
+it('gives a diver the dives made here when nothing of the first page could be read', async () => {
+  await createDive(db, { date: '2026-08-17' });
+  const backend = {
+    rpc: (rpc: string, args: Record<string, unknown>) =>
+      fakeRequest(async () => {
+        const answer = await server.call(rpc, args);
+        if (rpc !== 'pull_changes') return answer;
+        const { changes, ...rest } = answer.data as { changes: { dives: Record<string, unknown>[] } };
+        const dives = changes.dives.map(({ notes: _notes, ...row }) => row);
+        return { data: { ...rest, changes: { ...changes, dives } }, error: null };
+      }),
+    auth: { getSession: async () => ({ data: { session: fakeSession(server) }, error: null }) },
+  } as unknown as SupabaseClient;
+  const engine = createSyncEngine({ db, client: () => backend });
+
+  expect((await readWholeLogbook(db, engine, true)).dives).toHaveLength(1);
+  engine.stop();
+});
+
 /** A session that lapsed leaves the logbook here and nobody signed in (#115), and a guest's sync
  * brings the catalogue, never the rest of it. */
 it('refuses part of an account’s logbook at once with nobody signed in', async () => {

@@ -200,7 +200,7 @@ describe('a phone an older build kept for an account it did not name', () => {
   });
 
   /**
-   * Review of PR #128: `forgetPull` deletes the watermark when the server refuses a stored position
+   * Review of PR #128: `forgetPull` forgets the watermark when the server refuses a stored position
    * (#76), and a session that lapsed on an older build before the next pull finished leaves an
    * account's rows with no watermark and no owner. The rows the server has seen still say whose
    * kind of logbook it is: adopting it would mark all of them.

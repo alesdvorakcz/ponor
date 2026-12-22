@@ -812,7 +812,8 @@ interface PagedPull {
  * The server carries it from page to page. A row that changes while the pages come down is newer
  * than it, so the next pull brings the row — even when the rest of the download waited a week. A
  * download that never finishes moves no watermark, so nothing is ever taken as delivered that
- * was not.
+ * was not. An account's first download says so before its first row is written (`begun`, #141): from
+ * there until the watermark, what is on the device is part of a logbook, and an export refuses it.
  *
  * ── A download of more than one page asks again when it ends ──────────────────────────────
  *
@@ -880,8 +881,10 @@ async function pullPages(
       throw new Error(`${pull.rpc}: the server sent the same page again`);
     }
 
+    // Read whole before anything is said or written, so a page this build cannot read leaves no trace.
+    const changes = pull.changes(envelope.changes);
     if (since === null && after === null) await pull.begun?.(db);
-    written += await applyChanges(db, pull.changes(envelope.changes));
+    written += await applyChanges(db, changes);
     landed();
 
     if (next !== null) {

@@ -55,6 +55,12 @@ import { EVERY_ROW } from './wipe';
  * opaque here as the watermark is. While it is there, the next pull carries on from it. Recording
  * the watermark clears it in the same statement, so the two can never both be current: a position
  * left behind would send the next pull back to a place the watermark has already passed.
+ *
+ * ── A row with neither (#141) ─────────────────────────────────────────────────────────────
+ *
+ * The account's row is written before the first row of its first download is, so on this table **no row
+ * and an empty row are two facts**: nothing of the account has come down, or some of it may have. Only
+ * `accountDownload` asks which. Every other reader takes both for *never pulled*, which they are.
  */
 
 /**
@@ -69,7 +75,7 @@ const SYNC_STATE_ROW = 'sync_state';
 const GUEST_CATALOGUE_ROW = 'guest_catalogue';
 /**
  * Whose logbook the phone keeps (#115) — a row of its own rather than two more columns read off the
- * account's watermark row, because `forgetPull` deletes that row whenever the server refuses a
+ * account's watermark row, because `forgetPull` empties that row whenever the server refuses a
  * position, and an owner forgotten there would make the next sign-in read a kept logbook as a
  * guest's.
  */
@@ -205,9 +211,12 @@ export async function accountDownload(db: Db): Promise<AccountDownload> {
  * Forgets the account's watermark and position together, so that the next pull is a full one. For a
  * position the server refused (#76, `cloud/sync.ts`): it may be another account's, and then so is
  * the watermark beside it.
+ *
+ * Empties the row and leaves it (#141): what had landed is still here, so until a download ends this
+ * device holds a part. Deleted, the row said nothing had come, and an export took the part for a whole.
  */
 export async function forgetPull(db: Db): Promise<void> {
-  await db.delete(syncState).where(eq(syncState.id, SYNC_STATE_ROW));
+  await db.update(syncState).set({ lastPulledAt: null, position: null }).where(eq(syncState.id, SYNC_STATE_ROW));
 }
 
 /**
@@ -276,7 +285,10 @@ export async function recordGuestCataloguePosition(db: Db, position: string): Pr
   await writePosition(db, GUEST_CATALOGUE_ROW, position);
 }
 
-/** `forgetPull` for a guest's catalogue download — its own row. */
+/**
+ * `forgetPull` for a guest's catalogue download — its own row, and deleted: what a guest has of the
+ * catalogue is no part of a logbook, so nothing asks how much of it is here.
+ */
 export async function forgetGuestCataloguePull(db: Db): Promise<void> {
   await db.delete(syncState).where(eq(syncState.id, GUEST_CATALOGUE_ROW));
 }
@@ -313,9 +325,8 @@ async function writeWatermark(db: Db, key: string, caller: string, serverTimesta
  * costs the logbook." There is a sign-out path in the repository now (`cloud/localLogbook.ts`),
  * so it is a function.
  *
- * Deletes the row rather than writing an empty string into it, for `recordPull`'s reason: an
- * empty value and no row are the same fact, and storing the first would be a second way to say
- * the second.
+ * Deletes the rows rather than emptying them (#141): an empty row says that some of an account's
+ * logbook may be here, and after an erase none of it is.
  *
  * **`EVERY_ROW` looks pointless on a table that holds one row and is not** — `db/wipe.ts` has
  * the reason, and it is the same reason on one row as on a hundred: a `delete` with no WHERE
