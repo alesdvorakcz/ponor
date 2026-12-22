@@ -8,7 +8,7 @@ import { listGearItems } from './gearItems';
 import { listHeldVersions } from './placeVersions';
 import { readAll } from './readAll';
 import { divesBeforeQuery, profileNamesQuery, readDivesBefore, readProfileNames } from './settings';
-import { awaitingFirstDownload, logbookOwnerQuery, readLogbookOwner } from './syncState';
+import { accountDownload, logbookOwnerQuery, readLogbookOwner } from './syncState';
 import type { Db } from './types';
 
 /**
@@ -35,10 +35,14 @@ import type { Db } from './types';
  * because they keep it and throw away the original. §1's "never block" binds on the *logging*
  * path; an export that cannot be complete must say so instead.
  *
- * **And a logbook that is not all here is refused** (#141): an account's first download arrives in
- * pages, and until the last one is in the rows below are part of a logbook with nothing to say so.
- * Asked before anything is read, so a page landing meanwhile cannot make a yes of it. The caller brings
- * the rest down first (`cloud/wholeLogbook.ts`).
+ * **And part of an account's download is refused** (#141): it arrives in pages, and until the last one is
+ * in, the rows below are some of a logbook with nothing to say so. Asked before the reads and again after,
+ * so a download that begins, or an erase that ends, while they run is caught too. The caller brings the
+ * rest down first (`cloud/wholeLogbook.ts`).
+ *
+ * **An account of which nothing has come is not refused.** What is here was made here, and it may be
+ * nowhere else: the push goes first, so a row the server never accepts means no download ever starts, and
+ * this file is then the only way out for those dives.
  *
  * ── The three things this decides ─────────────────────────────────────────────────────────
  *
@@ -65,10 +69,9 @@ import type { Db } from './types';
  * tombstone rule as everything else here: a dive the diver deleted took its profile with it
  * (`softDeleteDive` tombstones both), so this needs no extra join to keep the two in step.
  */
-export async function readExportSource(db: Db, signedIn: boolean): Promise<ExportSource> {
-  if (await awaitingFirstDownload(db, signedIn)) {
-    throw new Error('readExportSource: this account’s logbook has not all come down yet');
-  }
+export async function readExportSource(db: Db): Promise<ExportSource> {
+  const download = await accountDownload(db);
+  if (download === 'part') throw new Error('readExportSource: only part of this account’s logbook is here');
 
   const [ownerRows, dives, diveSamples, certifications, gearItems, diveSites, diveCenters, placeVersions, divesBeforeRows, nameRows] =
     await Promise.all([
@@ -88,6 +91,10 @@ export async function readExportSource(db: Db, signedIn: boolean): Promise<Expor
       // Who the diver is to others, as the last sync said (#147).
       readAll(profileNamesQuery(db)),
     ]);
+  if ((await accountDownload(db)) !== download) {
+    throw new Error('readExportSource: the logbook changed while it was being read');
+  }
+
   const ownerId = readLogbookOwner(ownerRows)?.id ?? null;
   const names = readProfileNames(nameRows);
   return {

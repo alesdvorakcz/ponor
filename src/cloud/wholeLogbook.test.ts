@@ -1,15 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { sql } from 'drizzle-orm';
 
 import { createDive, listDives } from '../db/dives';
-import { getPullPosition, recordLogbookOwner, recordPull } from '../db/syncState';
+import { getPullPosition, recordLogbookOwner, recordPull, recordPullPosition } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeRequest, fakeSession, fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
-import { PULL_PAGE_SIZE } from './sync';
+import { PULL_PAGE_SIZE, PUSH_RPC } from './sync';
 import { createSyncEngine, type SyncEngine } from './syncEngine';
 import { readWholeLogbook } from './wholeLogbook';
 
 /**
- * **An export is never part of a logbook** (#141, found in the review of PR #213): one asked for while
+ * **An export is never part of a download** (#141, found in the review of PR #213): one asked for while
  * an account's first download was under way carried the dives that had landed by then, 500 of 1,200, and
  * nothing said so. A real database and a real engine, over `testing/fakeSyncServer.ts`.
  */
@@ -88,22 +89,49 @@ it('brings the rest down itself when the download had stopped part way', async (
 it('gives nothing rather than part of it when the rest cannot come down', async () => {
   const { engine, loseSignal } = stoppingAt(2);
   loseSignal();
-  await expect(readWholeLogbook(db, engine, true)).rejects.toThrow('has not all come down');
+  await expect(readWholeLogbook(db, engine, true)).rejects.toThrow('only part');
   engine.stop();
 });
 
-/** Signed in a moment ago: the device does not say yet whose logbook it keeps (`cloud/claim.ts`). */
-it('gives nothing to a diver just signed in whose sync never got as far as naming the account', async () => {
+/**
+ * The way out of a sync that never gets through (review 3 of PR #213): the push goes before the pull, so
+ * one row the server always refuses means no download ever starts, and these dives are nowhere else.
+ */
+it('gives a diver the dives made here while the server refuses every push', async () => {
   await createDive(db, { date: '2026-08-17' });
-  const failing: Pick<SyncEngine, 'request'> = { request: async () => ({ kind: 'failed' }) };
-  await expect(readWholeLogbook(db, failing, true)).rejects.toThrow('has not all come down');
+  const backend = {
+    rpc: (rpc: string, args: Record<string, unknown>) =>
+      fakeRequest(async () =>
+        rpc === PUSH_RPC ? { data: null, error: { message: 'violates a check', code: '23514' } } : server.call(rpc, args),
+      ),
+    auth: { getSession: async () => ({ data: { session: fakeSession(server) }, error: null }) },
+  } as unknown as SupabaseClient;
+  const engine = createSyncEngine({ db, client: () => backend });
+
+  expect((await readWholeLogbook(db, engine, true)).dives).toHaveLength(1);
+  engine.stop();
 });
 
-/** A session that lapsed or cannot be read leaves the logbook here and nobody signed in (#115). */
-it('gives nothing of an account’s part-downloaded logbook with nobody signed in', async () => {
+it('gives nothing when the download died while its first page was being written', async () => {
+  // All of it in one page, the dives written before the card that fails.
+  server = new FakeSyncServer();
+  server.seed('dives', { id: 'd-1', date: '2026-08-16', updated_at: STAMP });
+  server.seed('certifications', { id: 'c-1', agency: 'SSI', course: 'Open Water', updated_at: STAMP });
+  db.run(sql`create trigger full before insert on certifications begin select raise(abort, 'disk full'); end`);
+  const engine = createSyncEngine({ db, client: () => fakeSupabaseClient(server) as unknown as SupabaseClient });
+
+  await expect(readWholeLogbook(db, engine, true)).rejects.toThrow('only part');
+  expect(await listDives(db)).toHaveLength(1);
+  expect(await getPullPosition(db)).toBeNull();
+  engine.stop();
+});
+
+/** A session that lapsed leaves the logbook here and nobody signed in (#115), and a guest's sync
+ * brings the catalogue, never the rest of it. */
+it('refuses part of an account’s logbook at once with nobody signed in', async () => {
   await recordLogbookOwner(db, { id: server.uid, email: null });
-  const asGuest: Pick<SyncEngine, 'request'> = { request: async () => ({ kind: 'downloaded', pulled: 0 }) };
-  await expect(readWholeLogbook(db, asGuest, false)).rejects.toThrow('has not all come down');
+  await recordPullPosition(db, 'page-2');
+  await expect(readWholeLogbook(db, engineThatMustNotRun, false)).rejects.toThrow('only part');
 });
 
 it.each([true, false])('asks nothing of the network once the logbook has been whole (signed in: %s)', async (signedIn) => {

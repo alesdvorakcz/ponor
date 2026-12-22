@@ -65,6 +65,7 @@ import {
   recordGuestCataloguePosition,
   recordGuestCataloguePull,
   recordPull,
+  recordPullBegun,
   recordPullPosition,
 } from '../db/syncState';
 import type { Db } from '../db/types';
@@ -784,6 +785,9 @@ interface PagedPull {
   readonly recordWatermark: (db: Db, watermark: string) => Promise<void>;
   readonly position: (db: Db) => Promise<string | null>;
   readonly recordPosition: (db: Db, position: string) => Promise<void>;
+  /** Told before the first page of a full download is written. The account's alone (#141): what a guest
+   * downloads is the catalogue, and no part of it is part of a logbook. */
+  readonly begun?: (db: Db) => Promise<void>;
   /** Forgets both, so that the next pull is a full one. */
   readonly forget: (db: Db) => Promise<void>;
   /** The rows of a page this pull may write. */
@@ -876,6 +880,7 @@ async function pullPages(
       throw new Error(`${pull.rpc}: the server sent the same page again`);
     }
 
+    if (since === null && after === null) await pull.begun?.(db);
     written += await applyChanges(db, pull.changes(envelope.changes));
     landed();
 
@@ -964,6 +969,7 @@ export async function pullChanges(
     recordWatermark: recordPull,
     position: getPullPosition,
     recordPosition: recordPullPosition,
+    begun: recordPullBegun,
     forget: forgetPull,
     changes: readChangeSet,
     repair: async (on) => {

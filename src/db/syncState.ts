@@ -171,6 +171,37 @@ export async function recordPullPosition(db: Db, position: string): Promise<void
 }
 
 /**
+ * Records that the account's first download has begun (#141), before the first of its rows is written: the
+ * row with neither a watermark nor a position. The two say where a download got to, and nothing did until
+ * the end of its first page, so an app closed while that page was being written left dives of the account
+ * behind and no sign that they were not all. Leaves a row that is there as it is.
+ */
+export async function recordPullBegun(db: Db): Promise<void> {
+  await db.insert(syncState).values({ id: SYNC_STATE_ROW }).onConflictDoNothing();
+}
+
+/** How much of an account's logbook has come down to this device (#141). */
+export type AccountDownload =
+  /** Nothing yet: whatever is here was made here. A guest's device is this one. */
+  | 'none'
+  /** A first download has begun and not ended, so there are dives this device does not know of. */
+  | 'part'
+  /** A download has ended. One part way since then changes nothing: the logbook is as old as that one. */
+  | 'whole';
+
+/**
+ * What an export asks before it reads, and again after (`db/exportSource.ts`). Through `readAll`, since in
+ * a browser it is asked exactly while pages are being written. A download that `forgetPull` sent back to
+ * the start is `part` until it ends, though the logbook was whole: the device cannot tell it from the
+ * other account's that `forgetPull` allows for.
+ */
+export async function accountDownload(db: Db): Promise<AccountDownload> {
+  const rows = await readAll(lastPulledAtQuery(db));
+  if (readLastPulledAt(rows) !== null) return 'whole';
+  return rows.length > 0 ? 'part' : 'none';
+}
+
+/**
  * Forgets the account's watermark and position together, so that the next pull is a full one. For a
  * position the server refused (#76, `cloud/sync.ts`): it may be another account's, and then so is
  * the watermark beside it.
@@ -217,25 +248,6 @@ export function readLogbookOwner(rows: unknown[]): LogbookOwner | null {
 /** The awaited form of the read above. */
 export async function getLogbookOwner(db: Db): Promise<LogbookOwner | null> {
   return readLogbookOwner(await logbookOwnerQuery(db));
-}
-
-/**
- * **Whether this device keeps an account's logbook and has never had the whole of it** (#141): claimed,
- * and no download of the account's has finished yet, so there may be dives it does not know of. What
- * the export asks before it reads (`cloud/wholeLogbook.ts`, `db/exportSource.ts`).
- *
- * **`signedIn` is for the moment before the claim**: a diver who has just signed in, on a device that
- * does not say yet whose logbook it keeps. An owner answers for a device with nobody signed in, whose
- * session lapsed part way (#115).
- *
- * The watermark says so because it is written once a download's last page is in, and never before. A
- * later download part way is not this: the logbook was whole, and is only as old as its last sync. Nor
- * is a guest's download, which is the catalogue. Read through `readAll`, since in a browser this is
- * asked exactly while pages are being written.
- */
-export async function awaitingFirstDownload(db: Db, signedIn: boolean): Promise<boolean> {
-  const [owner, pulled] = await Promise.all([readAll(logbookOwnerQuery(db)), readAll(lastPulledAtQuery(db))]);
-  return (signedIn || readLogbookOwner(owner) !== null) && readLastPulledAt(pulled) === null;
 }
 
 /**

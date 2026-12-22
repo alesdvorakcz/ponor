@@ -78,7 +78,7 @@ describe('past what one read can return', () => {
     }
     putCeilingOn(db);
 
-    const source = await readExportSource(db, true);
+    const source = await readExportSource(db);
 
     const everyDive = Array.from({ length: DIVES }, (_, i) => id(i));
     const json = JSON.parse(jsonExport(source).text) as Record<'dives' | 'diveSites' | 'diveCenters' | 'certifications', { id: string }[]> & {
@@ -119,9 +119,9 @@ it('asks whether room is being made before every read', async () => {
     return null;
   });
 
-  await readExportSource(db, true);
+  await readExportSource(db);
 
   expect(unasked).toEqual([]);
-  // The nine lists, whose logbook it is, and whether all of it is here.
-  expect(read.length).toBeGreaterThanOrEqual(11);
+  // Seven lists, two settings, whose logbook it is, and how much of it is here, before and after.
+  expect(read).toHaveLength(12);
 });
