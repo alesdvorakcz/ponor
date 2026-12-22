@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 
-import { wipeAddedPlaces, wipeDiveCenters, wipeDiveSites } from '../db/catalogue';
+import { wipeDiveCenters, wipeDiveSites, wipeUnsharedPlaces } from '../db/catalogue';
 import { adoptCertifications, wipeCertifications } from '../db/certifications';
 import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
 import { hasSyncedRow, type PushableTable } from '../db/dirty';
@@ -136,8 +136,12 @@ export type ClaimOutcome =
  * transaction: today's went through, and five times as many places stood still for 30 s and failed, the
  * rollback too. A table at a time, the same rows took 0.2 s. If this part fails, the erase has still
  * happened: what is left is what every device downloads, and with both watermarks gone the next download
- * writes all of it again. The places divers added do not wait for it (`wipeAddedPlaces`), since one of
- * them may be private.
+ * writes all of it again. A place that is not public does not wait for it (`wipeUnsharedPlaces`).
+ *
+ * **One failure is not undone until the app is loaded again**: a browser's delete that runs out of time
+ * takes the rollback with it, and the transaction stays open. Seen in WebKit with 17,250 dives of 1,000
+ * characters of notes each (review of PR #215); 4,000 of them, each with a profile, took 0.1 s. After a
+ * reload the whole logbook is back, without anything logged in between.
  *
  * **And what an import or an export left on the Dives list goes with it** (`logbookChanged`,
  * db/importNotice.ts; #163, review of PR #201; #216): it was about this logbook, and one still on its way
@@ -157,7 +161,7 @@ export async function eraseLocalLogbook(db: Db, { keepNames = false }: { keepNam
     wipeGearItems(tx);
     wipePlaceVersions(tx);
     wipeDiveSamples(tx);
-    wipeAddedPlaces(tx);
+    wipeUnsharedPlaces(tx);
     forgetLastPulledAt(tx);
     forgetDivesBefore(tx);
     forgetTrusted(tx);

@@ -773,11 +773,11 @@ const CATALOGUE: Record<keyof typeof catalogueModule, WritePath> = {
     seed: aCenter,
     erase: (database) => wipeDiveCenters(database),
   },
-  wipeAddedPlaces: {
-    erases: 'The erase\u2019s own transaction (#214): a place made here goes with the logbook, flagged or not.',
+  wipeUnsharedPlaces: {
+    erases: 'The erase\u2019s own transaction (#214): a place not everybody has goes with the logbook, flagged or not.',
     table: diveSites,
     seed: aSite,
-    erase: (database) => catalogueModule.wipeAddedPlaces(database),
+    erase: (database) => catalogueModule.wipeUnsharedPlaces(database),
   },
   clearDiveSiteDirtyFlags: {
     leaves: 'clean',
@@ -894,7 +894,7 @@ describe('every write path is classified, and the classification is exhaustive (
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one
     // person's logbook after they have gone.
-    // dives · cards · gear · place versions (#55) · series · sites · centres · the places divers added (#214)
+    // dives · cards · gear · place versions (#55) · series · sites · centres · the places not everybody has (#214)
     expect(erasePaths.length).toBe(8);
 
     // And a read is classified with a reason, not with an empty string.

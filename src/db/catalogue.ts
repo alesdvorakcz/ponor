@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, ne, or, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { newId } from '../domain/ids';
@@ -569,14 +569,17 @@ export function wipeDiveCenters(db: Db): void {
 }
 
 /**
- * The places a diver added, this one's among them: made here and not sent, or with a creator the server
- * named. It is the part of the catalogue that may not outlive the logbook, since some of it nobody else may
- * see, so the erase takes it in the logbook's own transaction (#214, `cloud/claim.ts`) and the two wipes
- * above take what is left. **Other divers' public places go too**: whose a place is needs the account's id,
- * which a phone an older build kept does not have, and taking them early costs nothing.
+ * The places not everybody has: made or changed here and not sent, or not public. It is the part of the
+ * catalogue that may not outlive the logbook, so the erase takes it in the logbook's own transaction
+ * (#214, `cloud/claim.ts`) and the two wipes above take what is left.
+ *
+ * **By `status`, not by `createdBy`.** The creator is the server's to name, so a place whose push went
+ * through and whose answer this phone failed to write has neither a flag nor a creator, and it may be
+ * private (review of PR #215). A sent place is public exactly when it is `active` (§5). Reading the status
+ * also leaves every diver's public places to the wipes above, so this stays small however many there are.
  */
-export function wipeAddedPlaces(db: Db): void {
+export function wipeUnsharedPlaces(db: Db): void {
   for (const table of [diveSites, diveCenters]) {
-    db.delete(table).where(or(eq(table.dirty, true), isNotNull(table.createdBy))).run();
+    db.delete(table).where(or(eq(table.dirty, true), ne(table.status, ACTIVE_CATALOGUE_STATUS))).run();
   }
 }

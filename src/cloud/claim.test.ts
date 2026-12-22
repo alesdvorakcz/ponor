@@ -302,8 +302,12 @@ describe('an erase that stops part way', () => {
     for (const table of [diveSites, diveCenters]) {
       await phone.insert(table).values([
         { id: 'imported', name: 'Blue Hole', ...PULLED },
+        { id: 'petrs', name: 'Shark Point', createdBy: PETR.id, ...PULLED },
         { id: 'janas', name: 'My secret reef', status: 'private', createdBy: JANA.id, ...PULLED },
-        { id: 'not-sent', name: 'Made on the boat', status: 'private', ...PULLED, dirty: true },
+        // Sent, its flag cleared, and the server's answer, which names its creator, not written.
+        { id: 'answer-lost', name: 'My other reef', status: 'private', ...PULLED },
+        // An older build's (#54): active before anybody had seen it.
+        { id: 'not-sent', name: 'Made on the boat', ...PULLED, dirty: true },
       ]);
     }
     await phone.insert(diveRegions).values({ id: 'region', name: 'Red Sea', countries: ['EG'], createdAt: STAMP, updatedAt: STAMP });
@@ -347,6 +351,9 @@ describe('an erase that stops part way', () => {
     }
   }
 
+  /** The places everybody has: all that may be left when the erase stops after the logbook has gone. */
+  const PUBLIC = ['imported', 'petrs'];
+
   /** What a phone keeps through an erase: what the diver set on it. */
   const KEPT = { settings: [{ key: 'units', value: 'imperial' }] };
 
@@ -369,8 +376,12 @@ describe('an erase that stops part way', () => {
       } else {
         const { dive_sites: sites = [], dive_centers: centres = [], dive_regions: regions = [], ...rest } = left;
         expect({ statement, rest }).toEqual({ statement, rest: KEPT });
-        expect([...sites, ...centres].filter((place) => (place as { id: string }).id !== 'imported')).toEqual([]);
-        expect(sites.length + centres.length + regions.length).toBeGreaterThan(0);
+        const ids = (places: unknown[]) => places.map((place) => (place as { id: string }).id);
+        // Sites, centres and regions go in that order after the logbook: what the failed one and those after it kept.
+        const after = statements - statement;
+        expect({ statement, sites: ids(sites) }).toEqual({ statement, sites: after === 2 ? PUBLIC : [] });
+        expect({ statement, centres: ids(centres) }).toEqual({ statement, centres: after >= 1 ? PUBLIC : [] });
+        expect(regions).toHaveLength(1);
       }
 
       // And asked again, it empties the phone.
