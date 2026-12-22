@@ -2602,6 +2602,17 @@ describe('what an export said after its page was left (#216)', () => {
     expect(textIn(t)).not.toContain(SAID);
   });
 
+  // Review of PR #217: with no answer of its own to it, a VoiceOver double tap lands on the middle of the
+  // card, where large text can put the button.
+  it('is put away by a screen reader’s own press on it, wherever its button stands', async () => {
+    aLogbook();
+    sayExport(READY);
+    const t = await render(<DivesScreen />);
+    await act(async () => notice(t).props.onAccessibilityTap());
+    expect(exportReport()).toBeNull();
+    expect(mockRunExport).not.toHaveBeenCalled();
+  });
+
   // A control inside a control is one element to a screen reader, and the button would be lost to it.
   it('has its button beside the words, not inside them', async () => {
     aLogbook();

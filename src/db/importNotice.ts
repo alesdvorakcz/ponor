@@ -21,11 +21,11 @@ import type { ImportOutcome } from './importDives';
  * sign-in and its session; this is about the local logbook's import, which `importDives.ts` owns — the
  * outcome reported and the sentence for each reason a file failed. It is module state for the sign-in
  * notice's reason: the writer is a page that is gone by the time the reader draws. It lives for the
- * app's run and no longer, and it is about this phone's logbook, so it ends when the account on the
- * phone changes — signed out (which erases the logbook), or another account in its place
- * (`AuthLinks.tsx`, beside the sign-in's) — and whenever that logbook is erased (`eraseLocalLogbook`,
- * cloud/claim.ts): a start over, a deletion, and a sign-in that replaces another account's logbook
- * among them. `logbookChanged`, below, which also keeps an import still on its way from leaving a
+ * app's run and no longer, and it is about this phone's logbook, so it ends when another account's
+ * session takes the place of the one here (`AuthLinks.tsx`, beside the sign-in's) and whenever that
+ * logbook is erased (`eraseLocalLogbook`, cloud/claim.ts): a sign-out, a start over, a deletion, and a
+ * sign-in that replaces another account's logbook among them. Not when a session ends by itself, which
+ * leaves the logbook here. `logbookChanged`, below, which also keeps an import still on its way from leaving a
  * notice about the logbook it started in.
  *
  * **What is kept is the outcome, not its sentences**, which are made at the draw: a change of language
@@ -111,8 +111,8 @@ export function dismissImportNotice(): void {
 }
 
 /**
- * **This phone's logbook is no longer the one an import's or an export's notice is about**: the account
- * on the phone changed (`AuthLinks.tsx`), or the logbook is being erased (`eraseLocalLogbook`,
+ * **This phone's logbook is no longer the one an import's or an export's notice is about**: another
+ * account's session took the place of the one here (`AuthLinks.tsx`), or the logbook is being erased (`eraseLocalLogbook`,
  * cloud/claim.ts). The notices standing go, and an import or an export still on its way leaves none
  * (`leaveImportNotice`'s `since`; `cloud/logbookExport.ts`, #216).
  */

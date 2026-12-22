@@ -31,6 +31,21 @@ export function exportAct(file: ExportKind, part: boolean): LogbookAct {
 }
 
 /**
+ * The logbook for *Share the file*, or null when only part of it is here. **That press waits for nothing it
+ * can do without** (review of PR #217): the wait was the first press's, and its notice says the file is
+ * ready. A device whose download never began, because the server refuses what it sends, would otherwise
+ * wait, fail, and be told the same again at every press, with no way out for the dives made on it.
+ */
+async function whatIsHere(): Promise<ExportSource | null> {
+  try {
+    return await readExportSource(db);
+  } catch (error) {
+    if (error instanceof PartOfLogbook) return null;
+    throw error;
+  }
+}
+
+/**
  * **Reads the logbook, builds one file and hands it over**: to the share sheet on a phone, to the
  * browser's downloads on the web (`platform/shareFile`, #141). Outside the page since #216, because an
  * export outlives it and can be asked for on the Dives list too.
@@ -46,7 +61,7 @@ export function exportAct(file: ExportKind, part: boolean): LogbookAct {
  * back here and makes it again.
  *
  * **An answer about a logbook that has gone is given to nobody but the diver still looking at the page**
- * (`logbookChanges`): signed out, erased or another account's by now, and pinned on the list it would
+ * (`logbookChanges`): erased by a sign-out, say, or another account's by now, and pinned on the list it would
  * greet whoever is there next.
  *
  * It never blocks (§1). A press while any act runs is ignored rather than queued: an export is idempotent,
@@ -69,10 +84,11 @@ export function runExport({ file, part = false, from, signedIn, units }: ExportR
     try {
       const source = part
         ? await readExportSource(db, { part: true })
-        : await readWholeLogbook(db, syncEngine, signedIn, (waiting) => {
+        : ((from === 'list' ? await whatIsHere() : null) ??
+          (await readWholeLogbook(db, syncEngine, signedIn, (waiting) => {
             waited = true;
             setExportWaits(waiting);
-          });
+          })));
       const made = BUILD[file](source, units);
       const looking = exportsToThePage() || (from === 'list' && !waited) || !SHARING_COVERS_THE_SCREEN;
       if (!looking || logbookChanges() !== since) {

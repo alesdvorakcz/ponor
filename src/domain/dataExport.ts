@@ -444,7 +444,9 @@ function fileName(base: string, source: ExportSource, extension: ExportKind): st
  */
 export function csvExport(source: ExportSource, system: UnitSystem): ExportFile {
   const dives = orderedDives(source.dives);
-  const numbers = assignDiveNumbers(dives, source.divesBefore);
+  // A part numbers nothing (review of PR #217): the server sends the dives by when they last changed, so earlier
+  // ones may be missing, and a number counted without them would be wrong for good in a file that is kept.
+  const numbers = source.part === true ? new Map<string, number>() : assignDiveNumbers(dives, source.divesBefore);
   const columns = diveColumns(dives, numbers, system, source.gearItems);
   const records = [
     columns.map((column) => column.header),

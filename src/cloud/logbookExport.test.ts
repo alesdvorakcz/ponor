@@ -274,6 +274,17 @@ describe('Share the file, on the Dives list', () => {
     expect(exportReport()).toEqual({ report: { kind: 'failed' }, onList: true });
   });
 
+  // Review of PR #217: a server that refuses this device's push never lets a download begin, so waiting for
+  // one ended in the same notice at every press, and the dives had no way out of the phone.
+  it('hands over what was made on this device when no download has ever begun', async () => {
+    sayExport(READY);
+    runExport(FROM_LIST);
+    await settled();
+    expect(shared()).toEqual(['ponor-dives-DAY.csv']);
+    expect(exportReport()).toBeNull();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
   // The server can send a download back to the start (#76), and the press then waits like any other.
   it('goes back to waiting for a press when the logbook had to be downloaded again', async () => {
     await recordPullPosition(mockDb, 'page-2');

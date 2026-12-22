@@ -21,7 +21,8 @@ import { t } from '../i18n';
  *
  * **What was said on the page goes with it; what was left for the list stays** until it is pressed away,
  * another export starts, or this phone's logbook is no longer the one it was about (`logbookChanged`,
- * importNotice.ts, which puts both notices away). Module state, for `importNotice.ts`'s reason, and like
+ * importNotice.ts, which puts both notices away). That only part of the logbook is here goes from both
+ * once the rest has come (`logbookArrived`). Module state, for `importNotice.ts`'s reason, and like
  * it for the app's run and no longer.
  */
 export type ExportReport =
@@ -107,6 +108,14 @@ export function exportsToThePage(): boolean {
 export function sayExport(report: ExportReport): void {
   said = { report, onList: !exportsToThePage() };
   changed();
+}
+
+/**
+ * A download of the account's logbook has ended, so all of it is here (`pullChanges`, cloud/sync.ts). That
+ * only part of it was is no longer true, wherever it is said; anything else an export said still is.
+ */
+export function logbookArrived(): void {
+  if (said?.report.kind === 'part') dismissExportNotice();
 }
 
 /** Pressed away on the list, handed over, or put away as the next export starts. */

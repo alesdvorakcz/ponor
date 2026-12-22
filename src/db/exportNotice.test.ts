@@ -6,6 +6,7 @@ import {
   exportReport,
   exportSaid,
   exportsToThePage,
+  logbookArrived,
   sayExport,
   type ExportReport,
 } from './exportNotice';
@@ -121,5 +122,20 @@ describe('what it says', () => {
   it('is said in the language of the moment, not of the export', () => {
     setActiveLanguage('cs');
     expect(said(READY)).toBe('Export do CSV je připravený.');
+  });
+});
+
+// Review of PR #217: a retry of the engine's can bring the rest while the sentence still stands.
+describe('once the whole logbook has come down', () => {
+  it('no longer says that only part of it is here', () => {
+    sayExport(PART);
+    logbookArrived();
+    expect(exportReport()).toBeNull();
+  });
+
+  it.each<ExportReport>([READY, { kind: 'failed' }, { kind: 'unavailable' }])('says the rest as before: %j', (report) => {
+    sayExport(report);
+    logbookArrived();
+    expect(exportReport()?.report).toEqual(report);
   });
 });

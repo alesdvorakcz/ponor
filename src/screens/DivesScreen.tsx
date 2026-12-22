@@ -1032,6 +1032,9 @@ function PinnedNotice({
         <Pressable
           style={pressedStyle(styles, 'card', styles.noticePress)}
           onPress={onPress}
+          // VoiceOver's double tap, answered here. Unanswered, iOS taps the middle of the card instead, where
+          // the act can stand once large text has widened it (review of PR #217).
+          onAccessibilityTap={onPress}
           accessibilityRole="button"
           accessibilityLabel={lines.join(' ')}
           accessibilityHint={t('dives.dismiss')}

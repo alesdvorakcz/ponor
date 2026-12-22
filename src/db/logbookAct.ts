@@ -16,9 +16,9 @@ import { useSyncExternalStore } from 'react';
  * which is why this was never needed.
  *
  * So the act is held here, for the app's run, and every mounted page reads it (`useLogbookAct`). Where
- * an act's **result** is said stays the page's: the mount that started it says it while it is on
- * screen, and an import or an export whose page has gone leaves it on the Dives list (`exportNotice.ts`,
- * #216).
+ * an act's **result** is said is not decided here: the mount that started it says it while it is on
+ * screen, and an import whose page has gone leaves it on the Dives list. An export's is said by whichever
+ * page is in front, and on the list when none is (`exportNotice.ts`, #216).
  *
  * **The guard is synchronous**: `beginLogbookAct` refuses at once while anything runs and hands back the
  * act's own way to end, called in its `finally`, so two presses in one frame — on one page or on two —

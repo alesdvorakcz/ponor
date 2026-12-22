@@ -623,8 +623,16 @@ describe('part of a logbook', () => {
     expect(csvExport(source({ part: false }), 'metric').name).toBe('ponor-dives-2026-09-06.csv');
   });
 
-  it('is the same sheet, dive for dive', () => {
-    expect(csvExport(part, 'metric').text).toBe(csvExport({ ...part, part: false }, 'metric').text);
+  // Review of PR #217: the dives come down by when they were last changed, so earlier ones can be missing, and
+  // a number counted without them is wrong for good in a file that is kept.
+  it('numbers no dive in the sheet, and is the same sheet otherwise', () => {
+    const rows = (of: ExportSource) => csvExport(of, 'metric').text.split('\r\n').map((line) => line.split(','));
+    const [header, first] = rows(part);
+    expect(header![0]).toContain('computed_dive_number');
+    expect(first![0]).toBe('');
+    const [sameHeader, same] = rows({ ...part, part: false });
+    expect(same![0]).toBe('1');
+    expect([header, first!.slice(1)]).toEqual([sameHeader, same!.slice(1)]);
   });
 });
 
