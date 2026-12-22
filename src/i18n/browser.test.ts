@@ -102,6 +102,7 @@ const STILL_TRUE: Record<string, string> = {
   'admin.field.phone': 'a telephone number',
   'newPlace.contactHint': 'a telephone number',
   'map.webUnavailable': 'names the phone app on purpose',
+  'settings.exportUnavailable': 'never shown there: a browser downloads the file (platform/shareFile.web.ts)',
 };
 
 const SAYS_PHONE = {

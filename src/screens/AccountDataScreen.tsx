@@ -475,7 +475,8 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   };
 
   /**
-   * **Reads the logbook, builds one file, and hands it to the share sheet.**
+   * **Reads the logbook, builds one file, and hands it over**: to the share sheet on a phone, to
+   * the browser's downloads on the web (`platform/shareFile`, #141).
    *
    * Three things about it are rules rather than plumbing.
    *
@@ -486,10 +487,9 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
    * here**, because a diver keeps it and discards the original, and the way to not produce one
    * is to have no path that reports success over less than everything.
    *
-   * **Sharing being unavailable is not a failure**, and it gets its own sentence. §9 keeps the
-   * browser a testing target and `expo-sharing` there is `navigator.share`, which most desktop
-   * browsers do not have — a pill that silently did nothing on that platform is the dead-control
-   * shape §0.6 has recorded three times over.
+   * **Sharing being unavailable is not a failure**, and it gets its own sentence: a pill that
+   * silently did nothing is the dead-control shape §0.6 has recorded three times over. Only a
+   * phone can answer so; a browser always has its downloads.
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the act it starts is what
    * turns the ring in the pill (#153), and a press while any act is in flight is ignored rather

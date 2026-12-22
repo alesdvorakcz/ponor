@@ -904,9 +904,8 @@ describe('data export', () => {
   });
 
   it('says so where the platform cannot share a file, rather than doing nothing visible', async () => {
-    // §9 keeps the browser a testing target and `expo-sharing` there is `navigator.share`,
-    // which most desktop browsers do not have. A row that silently did nothing is the
-    // dead-control shape §0.6 has recorded three times over.
+    // A row that silently did nothing is the dead-control shape §0.6 has recorded three times
+    // over.
     stubUnits();
     mockShareTextFile.mockImplementation(() => Promise.resolve('unavailable'));
     const t = await render(<AccountDataScreen />);

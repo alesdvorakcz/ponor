@@ -23,6 +23,7 @@ import type { en } from './en';
  *   `settings.locationUnreachable` needs no browser's version.
  *   A browser with no `navigator.geolocation` at all is the only way to reach the
  *   *services off* sentences, so they say the browser can't tell where you are.
+ * - **A file is downloaded**, never shared (#141), so `settings.exportUnavailable` needs none either.
  * - **A computer has no sky to look for.** Its position comes from the network, so a fix that took
  *   too long or came back too rough is not mended by *more sky*. The page those sentences are on
  *   is a map, and moving it to the place always works, so that is what they say.
@@ -144,7 +145,6 @@ export const enBrowser = {
     locationServicesOff: 'Not available',
     locationServicesOffNote: 'This browser can’t tell where you are. That’s the browser’s doing, not Ponor’s.',
     languageDevice: 'Browser',
-    exportUnavailable: 'This browser can’t share a file, so there’s nowhere to send it.',
     importUnavailable: 'No file picker is available in this browser.',
   },
   unreadable: {
@@ -267,7 +267,6 @@ export const csBrowser = {
     locationServicesOff: 'Nedostupná',
     locationServicesOffNote: 'Tento prohlížeč neumí zjistit, kde jste. To je věc prohlížeče, ne Ponoru.',
     languageDevice: 'Prohlížeč',
-    exportUnavailable: 'Tento prohlížeč neumí sdílet soubor, takže není kam ho poslat.',
     importUnavailable: 'V tomto prohlížeči není k dispozici výběr souborů.',
   },
   unreadable: {

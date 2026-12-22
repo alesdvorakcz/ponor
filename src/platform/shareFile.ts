@@ -1,6 +1,8 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
+import { fileTypeOf } from './fileTypes';
+
 /**
  * **Handing a file this app has just written to whatever the platform shares with** — the one
  * place that decides how, and what happens where it cannot (DESIGN.md §4.1, on
@@ -17,12 +19,11 @@ import * as Sharing from 'expo-sharing';
  * ── Where sharing is unavailable ──────────────────────────────────────────────────────────
  *
  * `isAvailableAsync()` is asked **first, before anything is written**, and a `false` answer
- * ends the attempt with `'unavailable'` rather than an error. This is not hypothetical: §9
- * keeps the browser a testing target, and there `expo-sharing` resolves to `navigator.share`,
- * which most desktop browsers do not have. Writing a file the platform has no way to hand over
- * would leave a diver looking at a control that did something invisible — the dead-control
- * shape §0.6 has recorded three times — so the caller is given a distinct outcome to say a
- * sentence about, and nothing is written at all.
+ * ends the attempt with `'unavailable'` rather than an error. Writing a file the platform has no
+ * way to hand over would leave a diver looking at a control that did something invisible — the
+ * dead-control shape §0.6 has recorded three times — so the caller is given a distinct outcome to
+ * say a sentence about, and nothing is written at all. A browser never gets here: it downloads the
+ * file instead (`shareFile.web.ts`, #141).
  *
  * ── A failed write leaves nothing behind ──────────────────────────────────────────────────
  *
@@ -41,25 +42,6 @@ import * as Sharing from 'expo-sharing';
 
 /** How an attempt ended. `'unavailable'` is an answer, not a failure — see the docblock. */
 export type ShareOutcome = 'shared' | 'unavailable';
-
-/**
- * What each file this app shares is, told to the platform in the two vocabularies it asks in:
- * a Uniform Type Identifier on iOS and a MIME type on Android.
- *
- * Keyed by extension and stated here rather than left to the platform to guess, because the
- * guess is what decides whether Mail offers to attach the file and whether Files gives it the
- * right icon — and an unrecognised `.csv` arriving as `public.data` is a file a diver cannot
- * open from the sheet they just used to send it.
- */
-const FILE_TYPES: Record<string, { readonly uti: string; readonly mimeType: string }> = {
-  '.csv': { uti: 'public.comma-separated-values-text', mimeType: 'text/csv' },
-  '.json': { uti: 'public.json', mimeType: 'application/json' },
-};
-
-/** The fallback for an extension nothing above names: plain text, which every platform can at
- * least carry. Not an error — refusing to share a file over its own suffix would be this
- * module deciding something it has no stake in. */
-const PLAIN_TEXT = { uti: 'public.plain-text', mimeType: 'text/plain' };
 
 /** Deletes a file, and never reports failing to. The only caller is the recovery path below,
  * where there is nothing further to do about it and the error worth raising is the one that
@@ -95,7 +77,7 @@ export async function shareTextFile(name: string, text: string): Promise<ShareOu
     throw error;
   }
 
-  const type = FILE_TYPES[file.extension.toLowerCase()] ?? PLAIN_TEXT;
+  const type = fileTypeOf(name);
   await Sharing.shareAsync(file.uri, {
     UTI: type.uti,
     mimeType: type.mimeType,
