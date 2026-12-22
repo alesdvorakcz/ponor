@@ -206,6 +206,23 @@ describe('WaitingList: names', () => {
     expect(screen.queryByLabelText(/^Names, /u)).toBeNull();
   });
 
+  /** Found in the PR's review: both items carry the account as their id, so one key stood for two rows and
+   * React left one of them behind when a chip changed the list. */
+  it('keeps a diver’s name and username apart as the chips change', async () => {
+    const items = [aQueueItem({ placeId: 'p', name: 'A place', createdAt: agoIso(20 * HOUR) }), handle, named];
+    const rows = () => names().filter((label) => label.includes(' · '));
+    const place = 'New site · 20 hours, A place';
+    const both = ['Username · 6 hours, @kapitan.hook', 'Name · 5 hours, Captain Hook'];
+    const view = await render(list({ items }).view);
+    expect(rows()).toEqual([place, ...both]);
+    await view.rerender(list({ items, filter: 'names' }).view);
+    expect(rows()).toEqual(both);
+    await view.rerender(list({ items, filter: 'places' }).view);
+    expect(rows()).toEqual([place]);
+    await view.rerender(list({ items }).view);
+    expect(rows()).toEqual([place, ...both]);
+  });
+
   it('opens the diver’s page', async () => {
     const { props, view } = list({ items: [named] });
     await render(view);

@@ -179,7 +179,8 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
             const marks = marksOf(item);
             return (
               <Pressable
-                key={`${item.item}:${item.editId ?? item.placeId}`}
+                // A diver's name and username can both wait (#147), and both carry the account as their id.
+                key={`${item.item}:${item.which ?? ''}:${item.editId ?? item.placeId}`}
                 style={pressedStyle(styles, 'row', [styles.adminRow, on && styles.adminRowSelected])}
                 onPress={() => onSelect(ref)}
                 accessibilityRole="button"
