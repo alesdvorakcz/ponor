@@ -30,10 +30,14 @@ function researchRepo() {
   return repo;
 }
 
+// With no HOME of the owner's: next.mjs would find the database settings there and connect with them (#148).
 const run = (root, script, args) => {
+  const env = { ...process.env, HOME: tmpdir() };
+  delete env.PONOR_DATABASE_URL;
   try {
     const stdout = execFileSync('node', [path.join(root, 'scripts', 'research', script), ...args], {
       cwd: root,
+      env,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });

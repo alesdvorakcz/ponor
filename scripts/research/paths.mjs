@@ -16,6 +16,12 @@ export function researchRepo({ argv, env, cwd }) {
   return path.join(path.dirname(path.dirname(common)), 'ponor-research');
 }
 
+/**
+ * A queue key, the only thing the scripts take a site by: it goes into file names and shell commands.
+ * An OpenStreetMap element, or our own id for a marked place that has none (#148).
+ */
+export const SITE_KEY = /^(osm:(node|way|relation)\/[0-9]+|site:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+
 // A key like 'osm:node/123' is not a safe file name; ':' and '/' become '_'.
 export function fileOf(key) {
   return key.replace(/[:/]/g, '_');
@@ -31,6 +37,7 @@ export function repoPaths(repo) {
     regions: path.join(repo, 'regions.json'),
     sites: path.join(repo, 'sites'),
     work: path.join(repo, 'work'),
+    marked: path.join(repo, 'work', 'marked.jsonl'),
     cache: path.join(repo, '.cache', 'pages'),
     state: path.join(repo, 'state'),
     failures: path.join(repo, 'state', 'failures.jsonl'),

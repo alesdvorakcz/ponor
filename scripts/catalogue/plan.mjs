@@ -21,10 +21,18 @@
 // once and lost. A corrected name (#118) is measured from the name OSM had when the site was
 // researched, so one OSM changed since is filed even at the first import; once a run has applied the
 // correction, from OSM's last value as well, which that filing advanced.
+//
+// A PLACE A DIVER ADDED has a result only when the admin marked it *Research first* (#148). The same
+// rule decides it, with nothing as what the last run wrote before the first: research fills in what the
+// place does not hold (fields.mjs `FOUND_FIELDS`) and keeps up what it filled in. A value somebody else
+// gave the place is its own, also where research says the same: no later pass moves it, and nothing is
+// remembered of research for it. Nothing is filed either — the queue calls what the import files
+// OpenStreetMap's — so a disagreement is only listed. A place still in review gets the research, for the
+// admin to read, and no change to its row, which is its creator's until it is public.
 import { capValues } from './caps.mjs';
-import { IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue, suggestibleOf } from './fields.mjs';
-import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
-import { builtFromOsm, correctedFrom, overlay } from './values.mjs';
+import { FOUND_FIELDS, IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue, suggestibleOf } from './fields.mjs';
+import { detailsDiffer, detailsRow, factRows, layersStale, noteRows, sameInstant } from './research.mjs';
+import { builtFromOsm, correctName, correctedFrom, overlay } from './values.mjs';
 
 /**
  * OSM's values for these are ours, not a mapper's claim about the place: `research` is our dive-links
@@ -96,6 +104,57 @@ const layersFor = (siteId, result, state, isNew, decided) => {
   return { siteId, details, facts: reload ? facts : null, notes: reload ? notes : null };
 };
 
+/** Why the research of a place a diver added cannot go to it, or null: only a public place or one in review takes it. */
+const notTaken = (place) => {
+  if (place === undefined) return 'not in the catalogue';
+  if (place.deleted_at !== null && place.deleted_at !== undefined) return 'deleted';
+  const { status } = place.values;
+  if (status === 'merged') return 'merged into another place';
+  if (place.approved ? ['active', 'hidden'].includes(status) : status === 'pending') return null;
+  return 'private';
+};
+
+/**
+ * What research found on a place a diver added, laid over what it holds. `last` is what research said
+ * at the last import, `{}` before the first. Returns the values to write, the fields where research says
+ * something else than the place does (`differs`), and what to remember of research for the next pass
+ * (`said`). A value the place has from somebody else is remembered as none of research's, also where
+ * research says the same: no pass wrote it, so no later one may change it.
+ */
+const fillIn = (held, found, last) => {
+  const values = { ...held };
+  const differs = [];
+  const said = { ...found };
+  // What research wrote stays research's while the place holds it, and once somebody has taken it out.
+  const keep = (f) => {
+    said[f] = isEmpty(held[f]) || sameValue(held[f], last[f]) ? (last[f] ?? null) : null;
+  };
+  const differ = (f) => {
+    differs.push(f);
+    keep(f);
+  };
+  for (const f of FOUND_FIELDS) {
+    if (sameValue(held[f], found[f])) {
+      keep(f);
+      continue;
+    }
+    const untouched = isEmpty(held[f]) ? isEmpty(last[f]) : sameValue(held[f], last[f]);
+    if (untouched) values[f] = found[f];
+    else if (!isEmpty(found[f])) differ(f);
+  }
+  // One end of the depth may be the diver's and the other research's: a range that ends above where it
+  // starts is neither's.
+  const { min_depth_m: min, max_depth_m: max } = values;
+  if (!isEmpty(min) && !isEmpty(max) && min > max) {
+    for (const f of ['max_depth_m', 'min_depth_m']) {
+      if (sameValue(values[f], held[f])) continue;
+      values[f] = held[f];
+      differ(f);
+    }
+  }
+  return { values, differs, said };
+};
+
 /** The fields in the order a place's are decided: its position first, for what follows from it. */
 const inOrder = (table) => {
   const first = ['location', 'country'];
@@ -103,20 +162,24 @@ const inOrder = (table) => {
 };
 
 /**
- * @param desired [{ table, sourceId, kind, osm, research, result }] — every named, positioned OSM
- *   place, with its research values and result when there is one
+ * @param desired [{ table, sourceId, kind, osm, research, result, gone? }] — every named, positioned OSM
+ *   place, with its research values and result when there is one; `gone` for a marked site OSM no longer
+ *   has, whose `osm` are its last values
  * @param state the catalogue as db.mjs `readState` reads it
  * @param newId a UUIDv7 maker
  * @param lookUp { countryAt(location), regionAt(location, country) }, for a place whose position was
  *   corrected: its country and region follow from where it is now, not from where OSM has it
+ * @param own [{ id, research, result }] — the results of places divers added, by our own id (#148)
  */
-export const planImport = (desired, state, newId, lookUp) => {
+export const planImport = (desired, state, newId, lookUp, own = []) => {
   const plan = {
     inserts: [],
     updates: [],
     provenance: [],
     layers: [],
     suggestions: [],
+    // The admin's *Research first* notes this run's results answer (#148).
+    marks: [],
     listed: {
       keptCorrections: [],
       bothChanged: [],
@@ -132,9 +195,13 @@ export const planImport = (desired, state, newId, lookUp) => {
       likelyRekeyed: [],
       regionByResearch: [],
       renamedByResearch: [],
+      diverDiffers: [],
+      diverNo: [],
+      diverSkipped: [],
     },
     counts: {
       noRegion: 0,
+      divers: { filled: 0, unchanged: 0, inReview: 0 },
       dive_sites: { inserted: 0, updated: 0, unchanged: 0 },
       dive_centers: { inserted: 0, updated: 0, unchanged: 0 },
     },
@@ -163,6 +230,16 @@ export const planImport = (desired, state, newId, lookUp) => {
   const fileFor = (place, proposed) => {
     if (Object.keys(proposed).length === 0) return;
     plan.suggestions.push({ table: place.table, placeId: place.id, sourceKey: place.sourceId, fields: asSuggested(proposed) });
+  };
+
+  /**
+   * One site's research layers, and with a pass the catalogue does not hold yet the admin's mark on it.
+   * A mark set after the stored pass asks for the next one, so it stays.
+   */
+  const load = (siteId, result, decided) => {
+    const layers = layersFor(siteId, result, state, false, decided);
+    if (layers !== null) plan.layers.push(layers);
+    if (!sameInstant(state.details.get(siteId)?.researched_at, result.researched_at)) plan.marks.push(...(state.marks.get(siteId) ?? []));
   };
 
   for (const want of desired) {
@@ -237,6 +314,8 @@ export const planImport = (desired, state, newId, lookUp) => {
     const expected = capValues(table, overlay(osmLast, resLast));
     const target = capValues(table, overlay(osm, resInEffect));
 
+    // The OSM name a corrected one is measured from; the last one where the result does not know it.
+    const nameBefore = nameSeen === null ? osmLast.name : nameSeen;
     const derived = [...OWN_MARKERS, ...builtFromOsm(result)];
     // Until #93 the overlay kept OSM's dive-links `unclear` under research's `no`, which gives no word,
     // so a place imported then holds OSM's mark where the rule now expects none. That is what the last
@@ -280,9 +359,9 @@ export const planImport = (desired, state, newId, lookUp) => {
       // the correction (research's last values give it) — OSM's last name too, which a filing advanced.
       // A corrected name is under research even where this run files it as both changed: OSM's change
       // is then held, and the next run files it, as for any other field.
-      const correctsName = f === 'name' && nameSeen !== undefined;
+      const correctsName = f === 'name' && nameBefore !== undefined;
       const osmEarlier = correctsName
-        ? [nameSeen, ...(sameValue(resLast?.name, resInEffect?.name) ? [osmLast.name] : [])]
+        ? [nameBefore, ...(sameValue(resLast?.name, resInEffect?.name) ? [osmLast.name] : [])]
         : [osmLast[f]];
       const underResearch = correctsName || (researchWins(f, resLast) && researchWins(f, resInEffect));
       if (!derived.includes(f) && underResearch && differsFromAll(osmNew[f], [...osmEarlier, target[f], final[f]])) {
@@ -304,7 +383,7 @@ export const planImport = (desired, state, newId, lookUp) => {
     }
 
     // A corrected name held rather than filed is held at the name research saw, which it is measured from.
-    const osmBefore = heldOsm.has('name') && nameSeen !== undefined ? { ...osmLast, name: nameSeen } : osmLast;
+    const osmBefore = heldOsm.has('name') && nameBefore !== undefined ? { ...osmLast, name: nameBefore } : osmLast;
     const osmNext = holding(osmNew, osmBefore, new Set([...held, ...heldOsm]));
     if (!sameRecord(osmNext, osmLast)) {
       plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmNext });
@@ -316,12 +395,41 @@ export const planImport = (desired, state, newId, lookUp) => {
       }
     }
     if (result !== null && result !== undefined) {
-      const layers = layersFor(id, result, state, false, decidedBy(resInEffect, target, final));
-      if (layers !== null) plan.layers.push(layers);
+      load(id, result, decidedBy(resInEffect, target, final));
     }
   }
 
-  const wanted = new Set(desired.map((want) => want.sourceId));
+  for (const { id, research, result } of own) {
+    const place = state.places.get(id);
+    const why = notTaken(place);
+    if (why !== null) {
+      plan.listed.diverSkipped.push({ id, why });
+      continue;
+    }
+    if (result.verdict === 'no' && result.notice !== 'prohibited' && place.values.status !== 'hidden') plan.listed.diverNo.push({ id });
+    if (!place.approved) {
+      load(id, result, () => false);
+      plan.counts.divers.inReview += 1;
+      continue;
+    }
+    const found = capValues('dive_sites', research);
+    const last = state.provenance.get(`research:${id}`)?.last_values ?? null;
+    const { values, differs, said } = fillIn(place.values, found, last ?? {});
+    if (correctName(result, place.values.name) !== null) plan.listed.diverDiffers.push({ id, field: 'name' });
+    plan.listed.diverDiffers.push(...differs.map((field) => ({ id, field })));
+    if (FOUND_FIELDS.some((f) => !sameValue(values[f], place.values[f]))) {
+      plan.updates.push({ table: 'dive_sites', id, values, readAt: place.readAt });
+      plan.counts.divers.filled += 1;
+    } else {
+      plan.counts.divers.unchanged += 1;
+    }
+    if (last === null || !sameRecord(said, last)) {
+      plan.provenance.push({ source: 'research', source_id: id, place_table: 'dive_sites', place_id: id, last_values: said });
+    }
+    load(id, result, decidedBy(found, found, values));
+  }
+
+  const wanted = new Set(desired.filter((want) => !want.gone).map((want) => want.sourceId));
   for (const row of state.provenance.values()) {
     if (row.source === 'osm' && !wanted.has(row.source_id)) {
       plan.listed.vanished.push({ id: row.place_id, sourceId: row.source_id });

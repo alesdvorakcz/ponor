@@ -11,7 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { closedDomain, isListed, loadDomainLists } from './domains.mjs';
-import { readsFile, repoPaths, researchRepo } from './paths.mjs';
+import { SITE_KEY, readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { pdfToText } from './pdf.mjs';
 import { parseRobots, robotsVerdict } from './robots.mjs';
 import { htmlToText, normalise } from './text.mjs';
@@ -412,9 +412,6 @@ function capped(value) {
   // Never end on half of a surrogate pair.
   return s.slice(0, MAX_HEADER_VALUE - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
 }
-
-// A queue key, the only thing --site may name: it becomes a file name in work/.
-const SITE_KEY = /^osm:(node|way|relation)\/\d+$/;
 
 /** Appends one unreadable attempt to the site's reads file, which the finish keeps in the result (#129). */
 export function logUnreadable(workDir, key, { url, reason }) {

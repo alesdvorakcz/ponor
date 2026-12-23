@@ -1,5 +1,5 @@
 // A batch agent reports a real failure for one site. After MAX_FAILURES the site is skipped until
-// the owner deletes its line from state/failures.jsonl. A checkout whose scripts cannot start, or a
+// the owner deletes its line from state/failures.jsonl or marks it *Research first*. A checkout whose scripts cannot start, or a
 // region list they cannot read, is not the site's failure, so nothing is logged then, and the claim
 // runs out on its own.
 import { pathToFileURL } from 'node:url';

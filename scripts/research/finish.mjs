@@ -10,7 +10,7 @@ import { checkDraft, validateDraft } from './check.mjs';
 import { loadDomainLists } from './domains.mjs';
 import { cachedPage } from './page.mjs';
 import { fileOf, readsFile, repoPaths, researchRepo } from './paths.mjs';
-import { uncommittedSites } from './state.mjs';
+import { findEntry, uncommittedSites } from './state.mjs';
 import { normalise, spelling, wordRuns } from './text.mjs';
 
 export const RESEARCH_VERSION = 1;
@@ -203,7 +203,8 @@ export function assemble(checked, texts, { researchedAt, version, unreadable = [
   return {
     key: checked.key,
     osm: {
-      id: checked.key.replace(/^osm:/, ''),
+      // Null for a place a diver added, which has no element there (#148).
+      id: checked.key.startsWith('osm:') ? checked.key.slice('osm:'.length) : null,
       name: checked.entry.name ?? null,
       lat: checked.entry.lat,
       lon: checked.entry.lon,
@@ -214,7 +215,7 @@ export function assemble(checked, texts, { researchedAt, version, unreadable = [
     verdict: checked.verdict,
     notice: checked.notice,
     compact: {
-      // The name research corrected OpenStreetMap's to; null when that one stands.
+      // The name research corrected the place's to; null when that one stands.
       name: v.name ?? null,
       description: text(texts.description),
       alt_names: texts.alt_names ?? [],
@@ -313,24 +314,13 @@ async function main(argv) {
     return 1;
   };
 
-  let queueText;
+  let entry;
   try {
-    queueText = readFileSync(paths.queue, 'utf8');
-  } catch {
-    return fail([`file not found: ${paths.queue}`]);
+    entry = findEntry(repo, key);
+  } catch (error) {
+    return fail([error.message]);
   }
-  let entry = null;
-  for (const line of queueText.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      const e = JSON.parse(line);
-      if (e.key === key) {
-        entry = e;
-        break;
-      }
-    } catch { /* a damaged line is skipped */ }
-  }
-  if (!entry) return fail([`${key} is not in ${paths.queue}`]);
+  if (!entry) return fail([`${key} is not in the queue of ${repo}`]);
 
   const draft = readJson(path.join(paths.work, `${file}.draft.json`));
   if (draft.error) return fail([draft.error]);

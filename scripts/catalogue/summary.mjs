@@ -16,6 +16,7 @@ const itemText = (item) =>
         // Quoted as JSON, so a name from the web cannot put control codes on the terminal.
         item.from === undefined ? undefined : `${JSON.stringify(item.from)} → ${JSON.stringify(item.to)}`,
         item.held ? '— held' : undefined,
+        item.why === undefined ? undefined : `— ${item.why}`,
       ]
         .filter((part) => part !== undefined)
         .join(' ');
@@ -41,6 +42,9 @@ const LISTS = [
   ['merged', 'merged into another place since the last import — left as they are'],
   ['kindChanged', 'retagged between site and centre in OpenStreetMap — left as they are'],
   ['missingPlace', 'provenance without its place — left as they are'],
+  ['diverDiffers', 'research says something else of a place a diver added — the place’s value kept'],
+  ['diverNo', 'research found no dive site where a diver added one — left as it is, for the admin'],
+  ['diverSkipped', 'research of a place a diver added that cannot take it — left out'],
   ['skippedNo', 'not imported — research found no dive site here'],
   ['skippedWreck', 'charted wrecks not imported — research has not verified them'],
 ];
@@ -53,6 +57,7 @@ const counts = (table, c) => `${table}: ${c.inserted} new, ${c.updated} updated,
 export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf, write }) => {
   const sites = built.desired.filter((want) => want.table === 'dive_sites').length;
   const centres = built.desired.length - sites;
+  const { divers } = plan.counts;
   const lines = [
     `OpenStreetMap${osmAsOf ? ` (data as of ${osmAsOf})` : ''}: ${sites} sites and wreck candidates, ${centres} centres; left out ${built.skipped.unnamed} unnamed, ${built.skipped.noPosition} without a position`,
     `Places without a country: ${built.noCountry} (in open water, or no border near)`,
@@ -60,7 +65,11 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
     `Research results read: ${researchFiles}${built.researchWithoutSite.length ? ` (${built.researchWithoutSite.length} with no OSM site to go to)` : ''}`,
     counts('dive_sites', plan.counts.dive_sites),
     counts('dive_centers', plan.counts.dive_centers),
+    ...(divers.filled + divers.unchanged + divers.inReview > 0
+      ? [`Researched places divers added: ${divers.filled} filled in, ${divers.unchanged} unchanged, ${divers.inReview} in review`]
+      : []),
     `Research layers to write: ${plan.layers.length} sites · provenance rows: ${plan.provenance.length}`,
+    ...(plan.marks.length > 0 ? [`Research first marks answered: ${plan.marks.length}`] : []),
     `Suggestions to file in the review queue: ${plan.suggestions.length}`,
     `Regions: ${regionPlan.upserts.length} to add or change, ${regionPlan.retire.length} to retire${
       regionPlan.stillReferenced.length ? `, ${regionPlan.stillReferenced.length} gone from the file but still used` : ''

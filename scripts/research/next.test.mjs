@@ -169,7 +169,8 @@ test('uncommittedSites counts changed lines under sites, null outside git', () =
 const run = (script, args, repo) => {
   try {
     const stdout = execFileSync('node', [path.join(import.meta.dirname, script), ...args], {
-      env: { ...process.env, PONOR_RESEARCH_DIR: repo },
+      // HOME too: next.mjs would find the owner's database settings there and connect with them (#148).
+      env: { ...process.env, HOME: repo, PONOR_RESEARCH_DIR: repo },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -315,7 +316,7 @@ test('next.mjs prints the research repo as an absolute path, even when --repo is
     const stdout = execFileSync(
       'node',
       [path.join(import.meta.dirname, 'next.mjs'), '--count', '1', '--repo', path.basename(repo)],
-      { cwd: path.dirname(repo), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: path.dirname(repo), env: { ...process.env, HOME: repo }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
     const out = JSON.parse(stdout);
     assert.equal(path.isAbsolute(out.repo), true);

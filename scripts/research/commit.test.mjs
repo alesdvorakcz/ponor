@@ -22,6 +22,10 @@ test('commitMessage counts sites per tier, ascending', () => {
 
 const result = (key, name, countries) => ({ key, region: { id: null, proposal: { name, countries } } });
 
+test('commitMessage names marked sites as such, before the tiers (#148)', () => {
+  assert.equal(commitMessage([{ tier: 2 }, { tier: 0 }, { tier: 0 }]), 'Research: 3 sites (marked: 2, tier 2: 1)');
+});
+
 test('proposals fold spellings together, merge countries and rank by sites', () => {
   const list = proposals([
     result('osm:node/1', 'Red Sea', ['EG']),
@@ -114,6 +118,12 @@ test('commit.mjs commits and reports removed site files', () => {
   rmSync(path.join(repo, 'sites', 'osm_node_1.json'));
   const both = run(repo);
   assert.match(both.stdout, /Research: 1 site \(tier \?: 1\); 1 removed/);
+});
+
+test('commit.mjs counts a result under our own id as marked, though its mark is closed by now (#148)', () => {
+  const { repo } = makeRepo();
+  writeFileSync(path.join(repo, 'sites', 'site_019ad000-0000-7000-8000-000000000001.json'), '{}');
+  assert.match(run(repo).stdout, /Research: 1 site \(marked: 1\)/);
 });
 
 test('commit.mjs commits a state-only change as an update', () => {

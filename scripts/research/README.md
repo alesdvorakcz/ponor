@@ -28,6 +28,9 @@ hand-written fixtures.
    It writes `queue.jsonl` in tier order: sites with a Wikipedia or Wikidata link, well-tagged dive
    spots, the rest, then named charted wrecks with no diving tag. Running it again later keeps
    finished work and adds new OSM places to their tier.
+4. The import's env file, `~/.config/ponor/catalogue.env` (see
+   [the catalogue's README](../catalogue/README.md)), lets a batch read the sites the admin marked
+   *Research first*. Without it a batch goes by the list read last, if there is one, and says so.
 
 ## Running a batch
 
@@ -54,6 +57,31 @@ them — at the writing step when a checked draft is waiting.
 The workflow returns a table — per site its verdict, how many facts were found and published, how
 many pages were unreadable, and any failure — and how many finished sites wait to be committed.
 
+## Sites marked *Research first*
+
+The admin area's *Research first* puts a site before the whole queue (#148). Every batch starts by
+reading the open marks from the app's database, the oldest first, and takes those sites before tier 1.
+It reads one list (id, name, position, and the OpenStreetMap element if there is one) and writes
+nothing there.
+
+- A place that came from OpenStreetMap keeps its key, so its tags are read and a new result replaces
+  the old one. A place a diver added is keyed by its id in the app (`site:…`) and has a name and a pin,
+  and no tags. Its result is `sites/site_<id>.json`.
+- The list is kept in `work/marked.jsonl` and written anew by each batch, so *Unmark* takes a site out,
+  though not from under a batch already at work on it, which has the site's entry in its claim. When the
+  database cannot be read, the last list stands and the batch goes on.
+- **The mark closes when the import loads the result**, not when the research is finished: until then
+  the site waits and no batch takes it again. A mark on a site whose result is loaded already asks for
+  new research.
+- Failures from before the mark do not count: marking a site gives it two new tries.
+- A site with no name or no position cannot be researched and is only counted.
+- **The result of a diver's place holds its name and pin**, and is committed to the private repository like
+  any other. When the admin erases such a place in the app, its file stays there, and in the repository's
+  history, until the owner deletes it.
+
+The summary says all of this in one line, `marked`: *Marked Research first: 4 (1 waits for the import,
+1 failed twice and is skipped, 1 has no name or no position).*
+
 ## Committing
 
 The workflow commits nothing. When you are done for the session:
@@ -70,7 +98,8 @@ research a finished site again, delete its file in `sites/`; the next commit rec
 ## Failures
 
 A site whose agent gives up gets a line in `state/failures.jsonl` (`{ key, at, reason }`). After two
-failures a batch skips it. To let batches try it again, delete its lines.
+failures a batch skips it. To let batches try it again, delete its lines, or mark the site *Research
+first* in the admin area.
 
 A refused web search is not a site's failure either. The researcher stops, `release.mjs` puts the
 site back in the queue at once with its draft, and nothing is logged; the summary says *back in the
@@ -205,6 +234,7 @@ means that page said nothing (a missing page, a timeout). Change the list by han
 | `page.mjs` | the page reader the researcher must use: robots.txt, refusals, HTML and PDF to text, a 30-day cache, `--part`, `--find`; with `--site <key>` it appends each page it cannot read, and why, to `work/<file>.reads.jsonl` (#129) |
 | `queue.mjs` | builds `queue.jsonl` from Overpass and `scripts/osm/classify.mjs`, in tier order |
 | `next.mjs` | picks and claims the next sites for a batch, each with the stage it resumes at; claims nothing when the agents' scripts cannot start |
+| `marked.mjs` | reads the sites the admin marked *Research first* from the app's database into `work/marked.jsonl`; `next.mjs` runs it (#148) |
 | `preflight.mjs` | loads the scripts the agents run, so a checkout missing a package (`npm install` not run after a pull) stops the batch before it claims a site |
 | `check.mjs` | checks a draft's quotes on their pages, applies the publishing rules, derives values and the verdict; a `name` fact must give its `reason`, may not be a translation of a right name, and keeps the part an entry names after its last comma (#129) |
 | `finish.mjs` | validates the writer's texts (caps, sources, copy guard, schema) and writes `sites/<file>.json`, with the site's unreadable pages in `effort.unreadable` (one per URL); removes the work files, the reads log included |

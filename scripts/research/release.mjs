@@ -3,29 +3,28 @@
 // stays for the next batch to continue. The line it prints is what the agent returns.
 import { pathToFileURL } from 'node:url';
 
-import { researchRepo } from './paths.mjs';
-import { readQueue, releaseSite } from './state.mjs';
+import { SITE_KEY, researchRepo } from './paths.mjs';
+import { findEntry, releaseSite } from './state.mjs';
 
 const USAGE = 'usage: node scripts/research/release.mjs <key> [--repo DIR]';
-const KEY = /^osm:(node|way|relation)\/[0-9]+$/;
 
 function main(argv) {
   const repoAt = argv.indexOf('--repo');
   const key = argv.find((arg, i) => !arg.startsWith('--') && (repoAt < 0 || i !== repoAt + 1));
-  if (!key || !KEY.test(key)) {
+  if (!key || !SITE_KEY.test(key)) {
     console.error(USAGE);
     return 2;
   }
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
   // With the wrong folder nothing would be freed while the summary says the site is back in the queue.
-  let queue;
+  let entry;
   try {
-    queue = readQueue(repo);
+    entry = findEntry(repo, key);
   } catch (error) {
     console.error(`${error.message}. Nothing was released.`);
     return 1;
   }
-  if (!queue.some((entry) => entry.key === key)) {
+  if (entry === null) {
     console.error(`${key} is not in the queue of ${repo}. Nothing was released.`);
     return 1;
   }

@@ -5,7 +5,7 @@
 /** A research result with every key scripts/research/schema.json requires; `over` replaces parts. */
 export const result = (over = {}) => ({
   key: 'osm:node/1',
-  osm: { id: 'node/1', name: 'Site', lat: 35.9, lon: 14.5, tags: {} },
+  osm: { id: 'node/1', name: 'Site', lat: 35.9, lon: 14.5, tags: { sport: 'scuba_diving' } },
   research_version: 1,
   researched_at: '2026-12-01T12:00:00.000Z',
   verdict: 'verified',
@@ -73,6 +73,7 @@ export const emptyState = () => ({
   regions: new Map(),
   regionRefs: new Set(),
   foreignRegionRefs: new Set(),
+  marks: new Map(),
 });
 
 /**
@@ -88,6 +89,7 @@ export const stateAfter = (plan, before = emptyState()) => {
     regions: new Map(before.regions),
     regionRefs: new Set(before.regionRefs),
     foreignRegionRefs: new Set(before.foreignRegionRefs),
+    marks: new Map([...before.marks].filter(([, notes]) => !notes.some((id) => plan.marks.includes(id)))),
   };
   for (const { table, id, values } of plan.inserts) {
     state.places.set(id, { table, values: structuredClone(values), merged_into: null, deleted_at: null });

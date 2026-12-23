@@ -719,12 +719,12 @@ test('a doubt about which place the sources describe leaves its name alone', asy
   assert.equal((await run(other, { 'https://a.example/': REEF })).values.name, 'Cannon Reef');
 });
 
-test('validateDraft: a name is one name, the site’s own, and not the one OpenStreetMap has', () => {
+test('validateDraft: a name is one name, the site’s own, and not the one the place has', () => {
   const errorsOf = (facts) => validateDraft(draftWith(facts, [src(1, 'https://a.example/'), src(2, 'https://b.example/')]), entry);
   assert.deepEqual(errorsOf([named('Cannon Reef', 1), named('Cannon Reef', 2)]), []);
   const refused = [
     [[named('Cannon Reef', 1), named('The Cannons', 2)], /2 different names.*alt_name/],
-    [[named(entry.name)], /facts\[0\]\.value for name is the name OpenStreetMap has/],
+    [[named(entry.name)], /facts\[0\]\.value for name is the name the place has/],
     [[{ ...named('Cannon Reef'), scope: 'area' }], /facts\[0\]\.scope for name must be site/],
     [[named('')], /facts\[0\]\.value for name must be a non-empty string/],
     [[named(7)], /facts\[0\]\.value for name must be a non-empty string/],
@@ -763,7 +763,7 @@ test('CLI: the check reads an older queue entry by the name the place goes by no
   writeFileSync(path.join(repo, 'queue.jsonl'), JSON.stringify(older) + '\n');
   const r = cli(repo);
   assert.equal(r.status, 1);
-  assert.ok(JSON.parse(r.stdout).errors.some((e) => e.includes('is the name OpenStreetMap has')), r.stdout);
+  assert.ok(JSON.parse(r.stdout).errors.some((e) => e.includes('is the name the place has')), r.stdout);
 });
 
 // ---- #129: a corrected name says why, and keeps the part of a place -----------------------------

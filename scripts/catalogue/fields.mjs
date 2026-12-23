@@ -79,6 +79,25 @@ export const CENTRE_SUGGESTIBLE = [
   'description',
 ];
 
+/**
+ * What research may fill in on a place a diver added (#148): never its name, position, country or
+ * status, which are the diver's and the admin's, nor what only the import writes (`source`).
+ */
+export const FOUND_FIELDS = [
+  'description',
+  'alt_names',
+  'max_depth_m',
+  'min_depth_m',
+  'entry',
+  'site_types',
+  'suitable_for',
+  'water_body',
+  'wreck_sunk_year',
+  'research',
+  'notice',
+  'region_id',
+];
+
 /** @param {'dive_sites' | 'dive_centers'} table */
 export const suggestibleOf = (table) => (table === 'dive_sites' ? SITE_SUGGESTIBLE : CENTRE_SUGGESTIBLE);
 

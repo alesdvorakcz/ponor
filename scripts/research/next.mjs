@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { markedNote, refreshMarks } from './marked.mjs';
 import { researchRepo } from './paths.mjs';
 import { preflight, regionListProblem } from './preflight.mjs';
 import { claimNext, readState, uncommittedSites } from './state.mjs';
@@ -33,17 +34,19 @@ async function main(argv) {
     console.error(`${badList} Nothing was claimed.`);
     return 1;
   }
+  const now = new Date();
   let state;
+  let marks;
   try {
+    marks = await refreshMarks({ repo });
     state = readState(repo);
   } catch (error) {
     console.error(error.message);
     return 1;
   }
-  const now = new Date();
   const sites = claimNext(repo, state, { count, now });
   // Absolute, because the workflow hands it to agents that may run from another folder.
-  console.log(JSON.stringify({ repo: path.resolve(repo), sites, uncommitted: uncommittedSites(repo) }, null, 2));
+  console.log(JSON.stringify({ repo: path.resolve(repo), sites, uncommitted: uncommittedSites(repo), marked: markedNote(state, marks) }, null, 2));
   return 0;
 }
 

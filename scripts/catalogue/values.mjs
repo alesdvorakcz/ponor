@@ -14,6 +14,7 @@ import {
   altNames,
   emailOf,
   entryOf,
+  inLatinLetters,
   maxDepthM,
   nameOf,
   openingHoursOf,
@@ -27,7 +28,7 @@ import {
 import { position } from '../osm/overpass.mjs';
 import { spelling } from '../research/text.mjs';
 import { countryAt } from './country.mjs';
-import { IDENTITY_FIELDS } from './fields.mjs';
+import { FOUND_FIELDS, IDENTITY_FIELDS } from './fields.mjs';
 
 const trimmed = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 
@@ -102,6 +103,21 @@ export const osmValues = (element, kind) => {
   };
 };
 
+/**
+ * A result of a site the queue did not hold, read as what it is. The admin marks such a site when OSM has
+ * it no longer, or has had it only since the queue was built (#148): it is then researched by the name the
+ * place goes by here, and its result has no tags. So the name in it is not OSM's, and saying nothing about
+ * it takes nothing back: `given`, the name research gave the place before (or none), still stands.
+ */
+export const restated = (result, given) =>
+  Object.keys(result.osm.tags ?? {}).length > 0
+    ? result
+    : { ...result, osm: { ...result.osm, name: null }, compact: { ...result.compact, name: result.compact.name ?? given ?? null } };
+
+/** OSM's own name in another script, where only its last values are left: one of the other names of a place that went by its English one (#120). */
+export const ownNameIn = ({ name, alt_names: others }) =>
+  name && inLatinLetters(name) ? ((others ?? []).find((other) => !inLatinLetters(other)) ?? null) : null;
+
 /** The name the place went by when it was researched: its OSM tags then, read as `osmValues` reads them now. */
 const nameSeen = (result) => trimmed(nameOf(result.osm.tags ?? {})) ?? trimmed(result.osm.name);
 
@@ -148,7 +164,7 @@ export const builtFromOsm = (result) => {
   return othersFromOsm || (own !== null && own !== nameSeen(result)) ? ['wreck_name', 'alt_names'] : ['wreck_name'];
 };
 
-/** The OSM name a result corrects, as the import stores a name; undefined when it corrects none. */
+/** The OSM name a result corrects, as the import stores a name; undefined when it corrects none, null when it does not know it (`restated`). */
 export const correctedFrom = (result) => (correction(result) === null ? undefined : nameSeen(result));
 
 /**
@@ -184,6 +200,25 @@ export const researchValues = (result, regionIds, osm, ownName = null) => {
       status: result.verdict === 'no' && result.notice !== 'prohibited' ? 'hidden' : 'active',
     },
   };
+};
+
+/**
+ * What one research result says about a place a diver added (#148), whose name is `name`: the fields
+ * research may fill in there. The place keeps its name, so another one is `correctName`'s to tell.
+ */
+export const foundValues = (result, regionIds, name) => {
+  const place = { name, alt_names: [], wreck_name: null };
+  const { values } = researchValues(result, regionIds, place);
+  return {
+    ...Object.fromEntries(FOUND_FIELDS.map((f) => [f, values[f]])),
+    alt_names: otherNames(result.compact, null, place, null),
+  };
+};
+
+/** The name research says a place has, where that is not `name`; null when it says nothing else. */
+export const correctName = (result, name) => {
+  const right = correction(result);
+  return right === null || spelling(right) === spelling(name ?? '') ? null : right;
 };
 
 const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);

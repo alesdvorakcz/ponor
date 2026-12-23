@@ -176,9 +176,11 @@ const chunks = (rows) => {
 
 /**
  * What the import and the reset decide from: provenance, every imported place, the research stamps and
- * details of imported sites, the regions and which of them places point at.
+ * details of imported sites, the regions and which of them places point at, and the admin's open
+ * *Research first* marks. `ownIds` are places divers added that research has a result for (#148): the
+ * first time, no provenance row names them.
  */
-export const readState = async (client) => {
+export const readState = async (client, ownIds = []) => {
   const provenance = new Map(
     (await client.query('select source, source_id, place_table, place_id, last_values from public.catalogue_provenance')).rows.map(
       (row) => [`${row.source}:${row.source_id}`, row],
@@ -193,17 +195,19 @@ export const readState = async (client) => {
               extensions.st_y(location::extensions.geometry) as lat,
               extensions.st_x(location::extensions.geometry) as lon,
               merged_into, deleted_at, updated_at::text as read_at,
+              approved_at is not null as approved,
               (approved_at is null or approved_via is null or rejected_at is not null or rejection_note is not null) as unreviewed
          from public.${table}
-        where id in (select place_id from public.catalogue_provenance where place_table = $1)`,
-      [table],
+        where id in (select place_id from public.catalogue_provenance where place_table = $1) or id = any($2::uuid[])`,
+      [table, table === 'dive_sites' ? ownIds : []],
     );
     for (const row of rows) {
       const values = Object.fromEntries(fieldsOf(table).filter((f) => f !== 'location').map((f) => [f, row[f]]));
       values.location = row.lat === null ? null : { latitude: row.lat, longitude: row.lon };
       // `readAt` is `updated_at` as Postgres spells it, microseconds and all, so a write can check the
       // row is still the one this run read (a JS Date would drop the microseconds).
-      places.set(row.id, { table, values, merged_into: row.merged_into, deleted_at: row.deleted_at, unreviewed: row.unreviewed, readAt: row.read_at });
+      const { merged_into, deleted_at, approved, unreviewed, read_at: readAt } = row;
+      places.set(row.id, { table, values, merged_into, deleted_at, approved, unreviewed, readAt });
     }
   }
 
@@ -252,7 +256,15 @@ export const readState = async (client) => {
     ).rows.map((row) => row.region_id),
   );
 
-  return { provenance, places, layersMeta, details, regions, regionRefs, foreignRegionRefs };
+  // By their own ids, so the write closes the marks this run read and not one set since. A mark is the
+  // admin's note, so it has no research stamp (file 13).
+  const marks = new Map();
+  const { rows: open } = await client.query(
+    "select id, site_id from public.dive_site_review_notes where kind = 'research' and status = 'open' and research_version is null",
+  );
+  for (const { id, site_id: siteId } of open) marks.set(siteId, [...(marks.get(siteId) ?? []), id]);
+
+  return { provenance, places, layersMeta, details, regions, regionRefs, foreignRegionRefs, marks };
 };
 
 /** Whether the project says it is a test project (supabase/README.md, *Marking a project as a test project*). */
@@ -380,7 +392,7 @@ export const applyImport = async (client, plan, regionPlan) => {
   const nothing =
     plan.inserts.length + plan.updates.length + plan.provenance.length + plan.layers.length + plan.suggestions.length === 0 &&
     regionPlan.upserts.length + regionPlan.retire.length === 0;
-  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, ms: 0 };
+  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, marks: 0, ms: 0 };
 
   return inTransaction(client, async (run, stamp) => {
     // Regions first: a site may point at a region this run brings.
@@ -474,6 +486,15 @@ export const applyImport = async (client, plan, regionPlan) => {
       }
     }
 
+    // With the layers that answer them: a run refused whole leaves the marks open.
+    if (plan.marks.length > 0) {
+      await run(
+        `update public.dive_site_review_notes set status = 'resolved', updated_at = clock_timestamp()
+          where status = 'open' and id in (select value::uuid from jsonb_array_elements_text($1::jsonb))`,
+        JSON.stringify(plan.marks),
+      );
+    }
+
     // Last: the stamps phones pull by (see the header).
     await stamp('dive_regions', [...regionPlan.upserts.map((region) => region.id), ...regionPlan.retire]);
     for (const table of ['dive_sites', 'dive_centers']) {
@@ -489,6 +510,7 @@ export const applyImport = async (client, plan, regionPlan) => {
       layers: plan.layers.length,
       suggestions: plan.suggestions.length,
       regions: regionPlan.upserts.length + regionPlan.retire.length,
+      marks: plan.marks.length,
     };
   });
 };

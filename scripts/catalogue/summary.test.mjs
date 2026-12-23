@@ -10,6 +10,7 @@ const emptyPlan = () => ({
   provenance: [],
   layers: [],
   suggestions: [],
+  marks: [],
   listed: {
     keptCorrections: [],
     bothChanged: [],
@@ -21,7 +22,7 @@ const emptyPlan = () => ({
     skippedWreck: [],
     hiddenByResearch: [],
   },
-  counts: { noRegion: 7, dive_sites: { inserted: 2, updated: 1, unchanged: 3 }, dive_centers: { inserted: 0, updated: 0, unchanged: 4 } },
+  counts: { noRegion: 7, divers: { filled: 0, unchanged: 0, inReview: 0 }, dive_sites: { inserted: 2, updated: 1, unchanged: 3 }, dive_centers: { inserted: 0, updated: 0, unchanged: 4 } },
 });
 
 const built = { desired: [], skipped: { unnamed: 1, noPosition: 0 }, researchWithoutSite: [], noCountry: 2 };

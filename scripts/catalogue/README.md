@@ -129,7 +129,8 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 
 ### Research results
 
-- They apply to sites. A result whose OSM element is gone, or is now a centre, is listed.
+- They apply to sites. A result whose OSM element is gone, or is now a centre, is listed. One for a
+  site the admin marked goes in all the same (*Marked sites*, below).
 - **Verdict `no`**: a place not yet imported is left out; an imported one is hidden. Dives keep their
   name snapshot (§5). **Unless diving there is banned** (notice `prohibited`): §10 shows a ban rather
   than hiding the place, so it goes in, or stays, `active`, with the notice and no research word
@@ -164,6 +165,40 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 - A research batch may run while the import runs. The import reads the finished results in `sites/`,
   and the next import picks up the rest.
 
+### Marked sites
+
+The admin area's *Research first* (#148, `scripts/research/README.md`) is an open note on the site. The
+import closes it in the same transaction that loads a new research pass for that site, so the admin
+finds the facts and the notes beside the place. A mark set after the stored pass asks for the next one
+and stays open, and a run closes only the marks it read.
+
+- **A place from OpenStreetMap** is decided as above. If its element is gone meanwhile, or is a centre
+  now, the result goes in with OpenStreetMap's last values, and the place is still listed as gone or
+  retagged. A site the queue does not hold is researched by the name it goes by here, so where the new
+  result says nothing about the name, the one research gave before still stands. A name research never
+  gave stays OpenStreetMap's or the admin's. The one it gave is then kept in the catalogue only, no
+  longer in the result: an import into an empty catalogue takes OpenStreetMap's.
+- **A place a diver added** has no OpenStreetMap element, so its result is keyed by our own id
+  (`site:…`), and so is its provenance row (source `research`).
+  - **In review**, it gets the details, the facts and the notes, and its row is not touched: until the
+    admin decides, it is its creator's. The next import after the approval fills the row.
+  - **Public**, research fills in what the place does not hold: the description, other names, depths,
+    entry, types, *suitable for*, the water, the year a wreck sank, research's word, the notice and
+    the region (research's, else the one its position lies in, with or without a country on the
+    place). What it filled in follows later passes by the rule above; a value the admin changed since
+    stays, and a field the admin emptied of research's value stays empty. Emptying any other value
+    lets research fill it in.
+  - **What the place already says stays**, and stays the place's own when research says the same: a
+    later pass that says something else does not move it. Where research says something else, the
+    field is listed, on every run, and no suggestion is filed: the review queue shows the import's
+    suggestions as OpenStreetMap's. Research's sources are not credited with such a value
+    (`field_sources`). Where one end of the depth is the place's own and research's other end does not
+    fit it (a shallowest below the deepest), research's is left out and listed too.
+  - **Its name, position, country and status are never changed.** Another name research gives is
+    listed. With a verdict `no` the place is listed for the admin, not hidden, and gets no research
+    word.
+  - A place deleted, merged or made private since is left alone and listed, with its mark.
+
 ### What it lists
 
 Before the lists it counts the suggestions it files. Places are listed by our id and their source key
@@ -176,13 +211,15 @@ Before the lists it counts the suggestions it files. Places are listed by our id
 - names corrected by research in this run, with the old and the new name;
 - imported sites whose region comes from research, not from their position;
 - hidden by research;
+- on places divers added: what research says otherwise, a verdict of `no`, and results that cannot go in
+  because the place is gone, merged or private;
 - gone from OpenStreetMap (left as they are; the admin decides);
 - likely the same place under a new OSM key: a mapper redrew a node as a way, so the new key was
   added as a new place next to the old one (same name or one of its other names, within 200 m). The
   admin merges them;
 - merged into another place, or deleted, since the last import (left as they are: only the reset
   brings a place back);
-- retagged between site and centre (left as they are);
+- retagged between site and centre (left as they are, but for a marked site's result);
 - left out (verdict `no`, unverified charted wrecks);
 - research results with no OSM site;
 - regions gone from the file but still used.
@@ -215,8 +252,8 @@ and it asks again inside its transaction. On a marked project it:
   `dive_site_review_notes` row, the admin's too, so #56's queue can be tested more than once per
   research batch.
 
-It never touches places divers created (no provenance row), dives, `dive_site_details` or
-`dive_regions`. **Run the import next**: it reloads research's facts and notes, and it gives a place
+It never touches places divers created (none has a provenance row of OpenStreetMap's, though a
+researched one has research's), dives, `dive_site_details` or `dive_regions`. **Run the import next**: it reloads research's facts and notes, and it gives a place
 that had been moved the country and region of OpenStreetMap's position again. Until then it keeps those
 of where it was moved to.
 
@@ -257,7 +294,7 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 |---|---|
 | `import.mjs` | the import command: inputs → plan → summary → write |
 | `reset.mjs` | the reset command and its plan |
-| `plan.mjs` | the import's decisions: new places, the per-field rule, what it lists |
+| `plan.mjs` | the import's decisions: new places, the per-field rule, marked sites, what it lists |
 | `values.mjs` | what OpenStreetMap and research each say about a place, and how they overlay |
 | `research.mjs` | research results as rows of the research tables, and when they are stale |
 | `regions.mjs` | the region list, the region a position lies in, and what loading the list changes |
