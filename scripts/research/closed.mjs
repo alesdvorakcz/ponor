@@ -6,14 +6,15 @@
 // MIN_ANSWERS pages for a fixed reason, across at least MIN_SITES sites, and on whose pages no fact
 // was ever found. And for each domain already listed, one fresh read of a page a researcher wanted
 // from it, which shows whether it has opened again. The owner changes the list by hand.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { FIXED_REASONS, closedDomain, hostOf, isListed, loadDomainLists } from './domains.mjs';
 import { readPage } from './page.mjs';
-import { repoPaths, researchRepo } from './paths.mjs';
+import { researchRepo } from './paths.mjs';
+import { readResults } from './state.mjs';
 
 export const MIN_ANSWERS = 20;
 export const MIN_SITES = 10;
@@ -128,20 +129,6 @@ export async function probe(domain, url, { lists = loadDomainLists(), ...readOpt
 
 // --- CLI ------------------------------------------------------------------------------------
 
-function readResults(dir) {
-  if (!existsSync(dir)) return [];
-  const results = [];
-  for (const file of readdirSync(dir).sort()) {
-    if (!file.endsWith('.json')) continue;
-    try {
-      results.push(JSON.parse(readFileSync(path.join(dir, file), 'utf8')));
-    } catch {
-      // An unreadable result is the validator's problem, not this list's.
-    }
-  }
-  return results;
-}
-
 function table(rows) {
   const widths = rows[0].map((_, i) => Math.max(...rows.map((r) => r[i].length)));
   return rows.map((row) => '  ' + row.map((cell, i) => cell.padEnd(widths[i])).join('   ').trimEnd());
@@ -157,7 +144,7 @@ const SAYS = {
 async function main(argv) {
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
   const lists = loadDomainLists();
-  const results = readResults(repoPaths(repo).sites);
+  const results = readResults(repo);
   const withLists = results.filter((r) => Array.isArray(r.effort?.unreadable)).length;
   const out = [`${results.length} results, ${withLists} with their unreadable pages.`, ''];
 
