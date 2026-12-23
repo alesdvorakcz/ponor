@@ -160,10 +160,12 @@ The distance of a position note is read out of its sentences: one so far "of the
 longest in a sentence about the pin, then the longest of all. It sorts the notes and measures nothing.
 
 Names are compared without case, accents, a leading article and a part after a comma, with every other
-name OpenStreetMap or research gives. Numbers and sides of the compass count as the same however they
-are written (*Exit 8* and *Exit VIII*, *Nord* and *North*). Two numbers or two sides keep two places
-apart (*Exit 8* and *Exit 9*), and so does a number only one of them has (*Reef* and *Reef 2*). A side
-only one of them has does not, as *Reef North* may be a part of *Reef*.
+name OpenStreetMap or research gives. A number is the same in digits and as a Roman numeral up to XV
+(*Exit 8* and *Exit VIII*), a side of the compass as a word in English, German, French, Spanish and
+Italian (*Nord* and *North*). Other ways to write them are words like any other: *N*, *NW*, *Noord*,
+*eight*. Two numbers or two sides keep two places apart (*Exit 8* and *Exit 9*), and so does a number
+only one of them has (*Reef* and *Reef 2*). A side only one of them has does not, as *Reef North* may
+be a part of *Reef*.
 
 ## Domain lists
 

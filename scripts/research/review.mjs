@@ -70,12 +70,14 @@ const named = (name) => (name === null ? '(no name)' : clean(name));
 const ARTICLES = new Set(['le', 'la', 'les', 'l', 'el', 'los', 'las', 'the', 'il', 'lo', 'gli', 'der', 'die', 'das']);
 
 // Case, accents, punctuation and a leading article aside. Accents go from Latin and Greek letters only:
-// elsewhere a mark can make another letter, as it does ババ from ハハ.
+// elsewhere a mark can make another letter, as it does ババ from ハハ. Initials are one word, so the V of
+// "M.V. Dania" or "M/V Dania" is not a five.
 function fold(name) {
   const words = name
     .normalize('NFKD')
     .replace(/([\p{Script=Latin}\p{Script=Greek}])\p{M}+/gu, '$1')
     .normalize('NFC')
+    .replace(/(?<![\p{L}\p{N}])(\p{L})[./]\s?(?=\p{L}(?![\p{L}\p{N}]))/gu, '$1')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
     .trim()
@@ -85,7 +87,10 @@ function fold(name) {
 }
 
 // What tells one of several places of a name from the next is a number or a side of the compass, and both
-// are written in many ways: Exit 8 and Exit VIII, Nord and North, Nordost and North-East.
+// are written in many ways: Exit 8 and Exit VIII, Nord and North, Nordost and North-East. Read here: digits,
+// Roman numerals to XV, and the sides as words in English, German, French, Spanish and Italian. A letter
+// alone (N, S) is no side. A lone I is a one, as in "Post I Jetty", so the "i" some languages have for "and"
+// reads as one too, and such a name is not matched with the same one without it.
 const SIDES = Object.entries({ north: 'north nord norte', south: 'south sud sur', east: 'east est este ost', west: 'west ouest oeste ovest' })
   .map(([side, words]) => [side, words.split(' ')]);
 const SIDE_OF = new Map(SIDES.flatMap(([side, words]) => words.map((word) => [word, side])));
@@ -121,7 +126,8 @@ function foldedNames(result) {
   const fromOsm = [osm.name ?? '', ...altNames(osm.tags)].flatMap((name) => name.split(';'));
   const research = [...published(result, 'name').map((f) => f.value), ...compact.alt_names];
   const names = [shownName(result) ?? '', ...fromOsm, ...research].map(folded).filter(({ full }) => full !== '');
-  return [...new Map(names.map((name) => [name.full, name])).values()];
+  // By the base too: "Quairolle, Sud" and "Quairolle Sud" fold alike, and only the first names a part.
+  return [...new Map(names.map((name) => [`${name.full}|${name.base}`, name])).values()];
 }
 
 function editDistance(a, b) {
@@ -235,7 +241,8 @@ function neighbours(results) {
 
 // ---- positions ------------------------------------------------------------------------------
 
-const DISTANCE = String.raw`(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:to|-|–)\s*(\d+(?:,\d{3})*(?:\.\d+)?))?\s*(km|kilomet(?:re|er)s?|m|met(?:re|er)s?|nautical miles?|nmi|NM|miles?|mi)(?![\p{L}\p{N}])`;
+// Of a range, "3 to 5 km", this reads the far end, the one that has the unit.
+const DISTANCE = String.raw`(\d+(?:,\d{3})*(?:\.\d+)?)\s*(km|kilomet(?:re|er)s?|m|met(?:re|er)s?|nautical miles?|nmi|NM|miles?|mi)(?![\p{L}\p{N}])`;
 const OF_PIN = String.raw`(?:\s+[\p{L}-]+){0,6}?\s+of\s+(?:(?:the|this)\s+(?:(?:OSM|OpenStreetMap)\s+)?|(?:OSM|OpenStreetMap)[’']s\s+)pin\b`;
 
 const unitKm = (unit) => {
@@ -246,7 +253,7 @@ const unitKm = (unit) => {
 
 const longestKm = (text, pattern) => {
   const all = [...text.matchAll(new RegExp(pattern, 'gu'))].map(
-    ([, low, high, unit]) => Number((high ?? low).replaceAll(',', '')) * unitKm(unit),
+    ([, figure, unit]) => Number(figure.replaceAll(',', '')) * unitKm(unit),
   );
   return all.length === 0 ? null : Math.round(Math.max(...all) * 100) / 100;
 };
@@ -262,6 +269,10 @@ export function noteDistanceKm(note) {
   const aboutPin = sentences(note).filter((sentence) => /\bpin\b/.test(sentence)).join('\n');
   return longestKm(note, DISTANCE + OF_PIN) ?? longestKm(aboutPin, DISTANCE) ?? longestKm(note, DISTANCE);
 }
+
+// A sentence that reads the pin's own digits some other way: the sum minutesPin makes. One that says how a
+// source gives its position ("to the minute", "in decimal minutes") is not that.
+const SUM = /\bdigits?\b|\bdecimals (?:are|as|look|read|taken)\b|\bas (?:decimal degrees|degrees|minutes)\b/i;
 
 // Degrees, then minutes and seconds if any, with or without their signs: 52 20 31, 52° 20' 30.6", 52.34.
 const SIGN = String.raw`(?:\s*(?:°|º|deg|min|sec|''|['′’"″”])\s*|\s+)`;
@@ -307,15 +318,15 @@ function readAsMinutes({ latitude, longitude }) {
 
 /**
  * Where the pin lies read as minutes, when that is another place and a position has it there, nearer than
- * the pin itself: one in the sources' quotes, else one a review note gives. A note's sentence about the
- * pin's digits holds the same sum this makes, so it is no proof of it.
+ * the pin itself: one in the sources' quotes, else one a review note gives. A note's sentence that does the
+ * same sum (SUM) is no proof of it.
  */
 function minutesPin(result) {
   const pin = at(result);
   const read = readAsMinutes(pin);
   if (read === null || kmBetween(pin, read) <= MINUTES_KM) return null;
   const quotes = result.facts.filter((f) => f.evidence_check === 'found').map((f) => f.evidence);
-  const notes = result.review_notes.flatMap(({ note }) => sentences(note)).filter((text) => !/\b(?:digits?|decimals?|minutes?)\b/i.test(text));
+  const notes = result.review_notes.flatMap(({ note }) => sentences(note)).filter((text) => !SUM.test(text));
   for (const [from, texts] of [['the sources give', quotes], ['a review note gives', notes]]) {
     const near = texts
       .flatMap(positionsIn)

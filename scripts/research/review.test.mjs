@@ -1,5 +1,5 @@
 // Run with `node --test 'scripts/research/*.test.mjs'`. Every page, quote, note and
-// position here is made up. Some of the names are OpenStreetMap's, out of the tables in issue #109.
+// position here is made up. Some of the names are OpenStreetMap's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -206,7 +206,7 @@ test('a pair is a possible duplicate or two places of one name, never both', () 
 });
 
 test("a place's neighbours come with the nearest first", () => {
-  const [a, b, c] = [result({ name: 'Wall' }), result({ name: 'Wall', lat: north(10, 9000) }), result({ name: 'Wall', lat: north(10, -999.7) })];
+  const [a, b, c] = [result({ name: 'Wall' }), result({ name: 'Wall', lat: north(10, -9000) }), result({ name: 'Wall', lat: north(10, 999.7) })];
   const block = report(review([b, a, c])).split(/\n(?=\S)/).find((text) => text.includes(` · ${a.key} · verified · 10,`));
   assert.deepEqual([...block.matchAll(/same name: .* · (osm:\S+) · verified · (.*)$/gm)].map((m) => [m[1], m[2]]), [[c.key, '1.0 km'], [b.key, '9.0 km']]);
 });
@@ -223,6 +223,9 @@ test('near-equal names close together are possible duplicates', () => {
   assert.ok(pair('Brisés', 'Les Brisés', 27), 'an article');
   assert.ok(pair("L'Enfer de Taillat", 'enfer de taillat', 11), 'an elided article and case');
   assert.ok(pair('Quairolle, Sud', 'Les Quairolles', 111), 'a part after a comma, and one letter');
+  assert.ok(pair('Les Quairolles', 'Quairolle, Sud', 111), 'the same with the part on the other side');
+  // The name without its comma is another way to write it, and must not put the part out of sight.
+  assert.ok(pair('Quairolle, Sud', 'Les Quairolles', 100, { a: { altNames: ['Quairolle Sud'] } }));
   assert.ok(pair('Gota Abu Galaua', 'Jotao Abu Galawa', 40), 'a small edit distance');
   assert.ok(pair('Levanzo Wreck', 'Levanzo', 11), 'every word of one in the other');
   assert.ok(pair('Brisés', 'Les Brisés', 195));
@@ -244,11 +247,24 @@ test('names that differ in a number, a side of the compass or a part are differe
   assert.ok(!pair('Tepekong North', 'Tepekong Nordost', 30));
   assert.ok(!pair('Rubis, Sud', 'Rubis, Nord', 60));
   assert.ok(!pair('ハハ', 'ババ', 10), 'marks that make another letter');
+  // A part's base is compared with a name that has no part of its own, whichever of the two has it.
+  assert.ok(!pair('Rubis, Arche', 'Rubis Tek, Cathédrale', 20));
+  assert.ok(!pair('Rubis Tek, Cathédrale', 'Rubis, Arche', 20));
+});
+
+test("a ship's prefix is one word however it is written, not a Roman numeral", () => {
+  for (const [a, b] of [['M.V. Bardini Reefer', 'Bardini Reefer'], ['M.V. Bardini Reefer', 'MV Bardini Reefer'], ['M/V Dania', 'Dania'], ['S.V. Stephen Whitney', 'Stephen Whitney'], ['M. I. Wilcox', 'Wilcox'], ['U.S.S. Yorktown', 'USS Yorktown']]) {
+    assert.ok(pair(a, b, 44), `${a} / ${b}`);
+  }
+  assert.ok(!pair('M.V. Dania 1', 'M.V. Dania 2', 44), 'the numbers after it still count');
+  assert.ok(pair('Quai No. V', 'Quai No 5', 44), 'a word with a full stop is no initial');
 });
 
 test('a number or a side is the same however it is written', () => {
   assert.ok(pair('Gili Nord', 'Gili North', 20));
   assert.ok(pair('Gili Sud', 'Gili South', 20), 'more letters apart than a slip is');
+  for (const [a, b] of [['Norte', 'North'], ['Sur', 'South'], ['Este', 'East'], ['Oeste', 'West'], ['Ovest', 'West']]) assert.ok(pair(`Gili ${a}`, `Gili ${b}`, 20), a);
+  assert.ok(pair('Tank 1 und 2', 'Tank 2 und 1', 20), 'the same numbers in another order');
   assert.ok(pair('Exit 8', 'Exit VIII', 20));
   assert.ok(pair('Wreck 07', 'Wreck 7', 20));
   assert.ok(pair('Plattform 6m', 'Plattform 6 m', 20));
@@ -311,12 +327,14 @@ test("a position note's distance is the one so far of the pin", () => {
   assert.equal(km('The barge is 640 m east of the pin. The pin is 1.2 km from the pier.'), 0.64);
   assert.equal(km('She went down 9 nautical miles off the cape, some 21 km north of the pin.'), 21);
   assert.equal(km('The pin is 80 km from the port, so the reef is 3 to 5 km south or south-east of the pin.'), 5);
+  for (const range of ['3-5', '3–5', '3 - 5']) assert.equal(km(`The reef is ${range} km south of the pin.`), 5, range);
   assert.equal(km('The bay is 40 km south of this pin. The town is 90 km from the pin.'), 40);
   assert.equal(km("The bay is 40 km south of OSM's pin. The town is 90 km from the pin."), 40);
   assert.equal(km('The bay is 40 km south of the OpenStreetMap pin. The town is 90 km from the pin.'), 40);
   // With none, the longest in the sentences about the pin, whatever it is measured from.
   assert.equal(km('The town is 90 km away. The pin is 2 km inland, 4 km from the bay.'), 4);
   assert.equal(km('The pin is on the next reef, 200 m from the pin of the wall and 1.1 km from the bay.'), 1.1);
+  assert.equal(km('The pin is 20 m from the ramp, 40 minutes by boat.'), 0.02, 'minutes are no metres');
   // Then the longest of all.
   assert.equal(km('The club puts it 1.6 km to the east, 300 m off the shore.'), 1.6);
   assert.equal(km('The pier is about 3 nautical miles east of the pin.'), 5.56);
@@ -378,6 +396,11 @@ test('a position only a review note gives is called that, and the sum in a note 
   const sum = 'Its digits read like 52 20.51 N, 5 15.78 W typed as decimal degrees.';
   assert.equal(pinLine(noted(`${said} The pin is 17 km south-east of it. ${sum}`)), 'pin: its decimals read as minutes give 52.3418, -5.2630, 196 m from a position a review note gives');
   for (const text of [sum, 'Read as minutes the pin would be at 52 20.51 N, 5 15.78 W, which no source has.']) assert.equal(pinLine(noted(text)), undefined, text);
+  // A sentence that says how exactly a source gives its position is no sum, nor is one about its format.
+  for (const text of ['The list puts it at 52°21′N 5°16′W, given to the minute, some 18 km north-west of the pin.', 'It is 40 minutes by boat, at 52.3436, -5.2630.', 'The club has 52 20.6 N, 5 15.8 W, read as decimal minutes.', 'The page gives it to two decimals, 52.34, -5.26.']) {
+    assert.match(pinLine(noted(text)) ?? '', / from a position a review note gives$/, text);
+  }
+  for (const text of ['Its digits hold 52 20.51 N, 5 15.78 W.', 'Its decimals are minutes: 52 20.51 N, 5 15.78 W.', 'A guess: taken as degrees and minutes it is 52 20 31 N, 5 15 47 W.']) assert.equal(pinLine(noted(text)), undefined, text);
   // A quote comes before a note.
   assert.match(pinLine(result({ ...typed, ...gives('At 52.3427, -5.2630.'), ...elsewhere(said) })), /, 96 m from a position the sources give$/);
 });
@@ -501,6 +524,7 @@ test('--only takes reasons separated by commas and refuses one that does not exi
   const some = run(repo, '--only', 'unclear,prohibited').stdout;
   assert.ok(some.includes(unclear.key) && some.includes(banned.key) && !some.includes('Depths differ.'));
   assert.equal(run(repo, '--only=unclear,prohibited').stdout, some);
+  assert.equal(run(repo, '--only', 'unclear, prohibited').stdout, some, 'a space after the comma');
   assert.deepEqual(keys(some), [unclear.key, banned.key], 'in the order they are named');
   for (const bad of [['--only', 'unclear,nonsense'], ['--only', '']]) {
     const refused = run(repo, ...bad);
