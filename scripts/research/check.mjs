@@ -157,7 +157,7 @@ export function validateDraft(draft, entry) {
   if (!isObject(draft)) return ['the draft is not a JSON object'];
   const errors = [];
   if (draft.key !== entry.key) errors.push(`key "${draft.key}" does not match the queue entry "${entry.key}"`);
-  if (typeof draft.identity_note !== 'string') errors.push('identity_note must be a string');
+  if (typeof draft.identity_note !== 'string' || draft.identity_note.trim() === '') errors.push('identity_note must be a non-empty string');
 
   if (!Array.isArray(draft.review_notes)) errors.push('review_notes must be an array');
   else {

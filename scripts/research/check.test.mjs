@@ -17,7 +17,7 @@ const src = (n, url, kind = 'article') => ({ n, url, title: `T${n}`, publisher: 
 const fact = (id, field, value, source, evidence, scope = 'site') => ({ id, field, value, scope, source, evidence });
 const draftWith = (facts, sources = [src(1, 'https://a.example/')], extra = {}) => ({
   key: entry.key,
-  identity_note: '',
+  identity_note: 'same place',
   review_notes: [],
   sources,
   facts,
@@ -242,6 +242,8 @@ test('validateDraft names every broken rule', () => {
     assert.ok(errors.some((e) => e.includes(part)), `no error mentioning ${part}:\n${errors.join('\n')}`);
   }
   assert.deepEqual(validateDraft(null, entry), ['the draft is not a JSON object']);
+  // finish.mjs puts the account first among the notes, so a blank one would leave a doubt in its place.
+  for (const identity_note of ['', '  ']) assert.deepEqual(validateDraft({ ...draftWith([]), identity_note }, entry), ['identity_note must be a non-empty string']);
 });
 
 // ---- the CLI --------------------------------------------------------------------------------

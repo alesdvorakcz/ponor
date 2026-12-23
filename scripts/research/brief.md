@@ -395,8 +395,8 @@ Write `<repo>/work/<file>.draft.json` with the Write tool. Its shape, with an in
 }
 ```
 
-- `key` is your queue key. `identity_note` is a string, `review_notes` a list (empty when all is
-  well).
+- `key` is your queue key. `identity_note` is a non-empty string, `review_notes` a list (empty
+  when all is well).
 - Each source: `n` (a whole number ≥ 1, unique), `kind`, `url` (http or https, as you passed it to
   the reader), `title` and `publisher` (strings, as the page names them).
 - Each fact: `id` (unique, never starting with `osm`; `f1`, `f2` … is fine), `field`, `value` as

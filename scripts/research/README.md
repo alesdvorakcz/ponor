@@ -122,6 +122,54 @@ A result keeps the proposal it was given. Once the list covers its site, set the
 file. The import reads a result's notes again only when the site is researched anew, so taking one out
 changes nothing on the server, where the note stays until the admin closes it.
 
+## What to look at before an import
+
+```bash
+node scripts/research/review.mjs                          # everything
+node scripts/research/review.mjs --only position,renamed  # some reasons
+```
+
+It reads every result in `sites/` and lists the places a person should look at (#109). It decides
+nothing and changes no result. Run it before a catalogue import, or after some batches, to settle a
+group of places at once. The output quotes other people's pages, so keep it out of this repo; redirect
+it to a file to read it, as the whole list is thousands of lines. `--only` prints the blocks of the
+reasons you name, in that order.
+
+Where a decision goes depends on what is wrong. Something research says: edit the result, or research
+the place anew. A wrong pin: OpenStreetMap, or the admin, as the import never takes a position from
+research. Two places that are one: the admin merges them. A `fixme`: OpenStreetMap.
+
+First come the counts, a line per reason, and the unclear places counted by 1° of latitude and
+longitude, as few results have a region and a cluster is often one mapper's private names. Then one
+block per place, with every reason it is listed for:
+
+| Reason | What it lists |
+|---|---|
+| `prohibited`, `sensitive` | the notice with its sentence and quotes; bans come sorted by verdict, side by side. A place that shows a ban shows no other notice, so a grave published beside one is listed as `sensitive` too |
+| `position` | a position note, the farthest first, and a pin whose decimals may be minutes (52.2051 for 52° 20.51'), as a source or a review note has a position where that puts it |
+| `name`, `identity`, `conflict` | review notes of that kind. The first `identity` note of a result is the researcher's account of the place, not a doubt: it is printed as `account` |
+| `disputed` | published facts that say both that it is a dive site and that it is not |
+| `no`, `unclear`, `empty` | the verdict with what stands behind it; a result with no published fact |
+| `renamed` | research's name where it differs from the one the catalogue would show (#118, #120), with the old name, the reason and the quote. A published name that a doubt about the place holds back is no rename, but its block shows it |
+| `duplicate` | places that may be one: the same Wikipedia or Wikidata tag, or near-equal names within 200 m (1 km when one is an area, whose position is its middle) |
+| `same-name` | places farther apart than that, up to 25 km, that show the same name |
+| `one-publisher` | one publisher alone says whether it is a dive site (OpenStreetMap is not counted) |
+| `osm-note` | OpenStreetMap's own `fixme` and `note` tags |
+
+The distance of a position note is read out of its sentences: one so far "of the pin" first, then the
+longest in a sentence about the pin, then the longest of all. It sorts the notes and measures nothing.
+A review note may itself read the pin's decimals as minutes, which proves nothing. So the `pin:` line
+gives the distance of every position within 1 km of the converted pin. Any of them may be that same
+sum, 0 m away or more when the note rounds it: read the note.
+
+Names are compared without case, accents, a leading article and a part after a comma, with every other
+name OpenStreetMap or research gives. A number is the same in digits and as a Roman numeral up to XV
+(*Exit 8* and *Exit VIII*), a side of the compass as a word in English, German, French, Spanish and
+Italian (*Nord* and *North*). Other ways to write them are words like any other: *N*, *NW*, *Noord*,
+*eight*. Two numbers or two sides keep two places apart (*Exit 8* and *Exit 9*), and so does a number
+only one of them has (*Reef* and *Reef 2*). A side only one of them has does not, as *Reef North* may
+be a part of *Reef*.
+
 ## Domain lists
 
 [`domains.json`](domains.json) holds domain names only (a domain covers its subdomains):
@@ -164,11 +212,12 @@ means that page said nothing (a missing page, a timeout). Change the list by han
 | `release.mjs` | hands a site whose web search was refused back to the queue, with no failure logged |
 | `commit.mjs` | commits and pushes the waiting results in `ponor-research` |
 | `regions.mjs` | lists the region proposals across all results; `--at` says which region a position lies in |
+| `review.mjs` | lists the places a person should look at before an import, each with its reasons (#109) |
 | `closed.mjs` | prints the domains that look closed and reads each closed domain once again, to keep `closed` in `domains.json` current (#133) |
 | `brief.md` | the rules both agents follow, and the shapes of the draft and the texts |
 | `schema.json` | the JSON Schema of a result |
 | `domains.json` | the directory, blocked and closed domains |
-| `paths.mjs`, `state.mjs` | where the research repo and its files are; claims, drafts, failures |
+| `paths.mjs`, `state.mjs` | where the research repo and its files are; claims, drafts, failures, finished results |
 | `text.mjs`, `robots.mjs`, `pdf.mjs`, `domains.mjs`, `values.mjs` | the reader's and the check's parts |
 
 The workflow is `.claude/workflows/research-sites.js`, and its two agents are

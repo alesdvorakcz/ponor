@@ -93,7 +93,8 @@ export const readRegions = (file) => {
 
 const EARTH_KM = 6371;
 
-const distanceKm = (a, latitude, longitude) => {
+/** Kilometres from a position to a latitude and longitude (haversine). */
+export const distanceKm = (a, latitude, longitude) => {
   const rad = Math.PI / 180;
   const h =
     Math.sin(((latitude - a.latitude) * rad) / 2) ** 2 +

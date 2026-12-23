@@ -38,6 +38,22 @@ export function readQueue(repo) {
   return readJsonLines(queue).map((line) => queueEntry(JSON.parse(line)));
 }
 
+/** Every finished result, in the order of its file name; none when there is no `sites/` yet. */
+export function readResults(repo) {
+  const { sites } = repoPaths(repo);
+  if (!existsSync(sites)) return [];
+  const results = [];
+  for (const file of readdirSync(sites).sort()) {
+    if (!file.endsWith('.json')) continue;
+    try {
+      results.push(JSON.parse(readFileSync(path.join(sites, file), 'utf8')));
+    } catch {
+      // An unreadable result is the validator's problem, not that of a script that lists them.
+    }
+  }
+  return results;
+}
+
 export function readState(repo) {
   const paths = repoPaths(repo);
   const queue = readQueue(repo);
