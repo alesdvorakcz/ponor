@@ -16,9 +16,20 @@
   X-Content-Type-Options: nosniff
   Permissions-Policy: geolocation=(self), camera=(), microphone=()
 
-# Everything Expo puts here carries its content hash in its name, so it never changes in place.
+# Everything Expo puts here carries its content hash in its name, so it never changes in place. A name
+# that is not here is a 404 that Pages lets nothing store, thanks to the folder's own 404.html.
 /_expo/static/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The map's worker keeps to the policy it was answered with, not the page's. The service worker asks the
+# network for it first (`public/sw.js`), so a change of the policy above reaches it.
+
+# What opens the app without a network (#142): the service worker and the list of files it needs. Both
+# are always asked for anew, so neither the browser nor Cloudflare may answer with an earlier build's.
+/sw.js
+  Cache-Control: no-cache
+/app-files.json
+  Cache-Control: no-cache
 
 # The picture and the fonts of the two auth mails (#14, supabase/mail/). A mail program that loads
 # fonts asks for them from its own origin, and a browser engine uses one from elsewhere only with this.

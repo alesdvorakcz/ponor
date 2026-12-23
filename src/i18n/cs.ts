@@ -405,6 +405,7 @@ export const cs = {
       certifications: 'Certifikace se nepodařilo načíst. Zkuste to znovu.',
       gear: 'Výbavu se nepodařilo načíst. Zkuste to znovu.',
       openElsewhere: 'Ponor je otevřený v jiné záložce. Zavřete ji a deník se otevře tady.',
+      newerVersion: 'Tento deník už otevřela novější verze Ponoru. Zkuste stránku načíst znovu za pár minut.',
     },
 
     linkPage: {

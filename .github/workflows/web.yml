@@ -42,7 +42,8 @@ jobs:
       # The Supabase address and anon key go into the bundle, as they do into the phone app; they
       # are public by design, and kept out of the repository by the same rule as everything else.
       # `web:export` also moves the export's assets/node_modules to assets/npm: wrangler never
-      # uploads a folder of that name (scripts/web/moveNodeModulesAssets.mjs).
+      # uploads a folder of that name (scripts/web/moveNodeModulesAssets.mjs). Then it lists the app's
+      # files, for a browser to keep and open the app without a network (scripts/web/writeAppFiles.mjs).
       - name: Build the web app
         run: npm run web:export
         env:
@@ -60,6 +61,11 @@ jobs:
           test -f dist/maplibre-gl-worker.mjs
           test ! -e dist/assets/node_modules
           ls dist/assets/npm/expo-sqlite/web/wa-sqlite/*.wasm
+          test -f dist/sw.js
+          test -f dist/app-files.json
+          test -f dist/_expo/static/404.html
+          test -f dist/assets/404.html
+          test ! -e dist/404.html
 
       # `main` is the Pages project's production branch; a pull request's branch name makes a preview.
       - name: Publish
@@ -79,31 +85,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
 
-      # Pages answers a file it does not have with the app's index.html and a 200, so an upload that
-      # left a file out looks published. The first preview did exactly that: wrangler skipped
-      # assets/node_modules, and the database engine came back as HTML. So the files the app cannot
-      # open without — the database's wasm, the fonts, MapLibre's worker — are asked for here, and
-      # one that comes back as HTML fails the run.
+      # An upload that left a file out looks published. The first preview did exactly that: wrangler
+      # skipped assets/node_modules, and the database engine came back as HTML. So every file of the app
+      # is asked for here and compared with the one that was built, and a file nobody has must be a 404
+      # (scripts/web/checkPublished.mjs).
       #
       # Asked of the deployment's own address, never the branch's alias: for some seconds after a
       # deploy the alias still answers from the previous deployment on part of Cloudflare's edge, so
       # a check of it failed on two fonts that were there. A file is asked up to three times.
       - name: Check the published files are the files
         if: env.PUBLISH == 'true'
-        run: |
-          failed=0
-          for file in $(cd dist && find . -name '*.wasm' -o -name '*.ttf' -o -name 'maplibre-gl-worker.mjs' | sed 's|^\./||'); do
-            for attempt in 1 2 3; do
-              type=$(curl -sI "$URL/$file" | tr -d '\r' | awk -F': ' 'tolower($1) == "content-type" { print $2 }')
-              case "$type" in
-                text/html* | "") sleep 5 ;;
-                *) break ;;
-              esac
-            done
-            case "$type" in
-              text/html* | "") echo "::error::$file came back as '${type:-nothing}'"; failed=1 ;;
-            esac
-          done
-          exit $failed
+        run: node scripts/web/checkPublished.mjs "$URL" dist
         env:
           URL: ${{ steps.publish.outputs.url }}

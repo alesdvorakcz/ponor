@@ -447,6 +447,9 @@ export const en = {
       gear: "Couldn't load your gear. Try again.",
       /** A second browser tab, while the first holds the logbook (`db/client.web.ts`, #26). */
       openElsewhere: 'Ponor is open in another tab. Close it, and your logbook opens here.',
+      /** An older page of the app over a logbook a newer one has had, when reloading by itself did not
+       * bring the newer one (`db/client.web.ts`, #142). */
+      newerVersion: 'A newer version of Ponor has already opened this logbook. Try reloading the page in a few minutes.',
     },
 
     /** What a browser tab opened by a mail's link says while another tab holds the logbook (#173):

@@ -1,5 +1,5 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Map as MapLibreMap, Marker as MapLibreMarker, setWorkerUrl } from 'maplibre-gl';
+import { getVersion, Map as MapLibreMap, Marker as MapLibreMarker, setWorkerUrl } from 'maplibre-gl';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Text, View } from 'react-native';
@@ -66,9 +66,13 @@ const BASEMAP: Record<ColorScheme, string> = {
  * So the worker file is copied into `public/` (`scripts/web/copyMapWorker.mjs`, run after every
  * install) and named here. Served from this origin, it needs no `blob:` in the page's
  * Content-Security-Policy, and it is the same version as the script, because the copy is made from
- * the same installed package.
+ * the same installed package. The version stands in the address because the file's name has no hash:
+ * a browser that keeps the app to open offline (#142) then keeps each version's worker under its own
+ * (`scripts/web/writeAppFiles.mjs` lists it under the same address). That tells them apart in what is
+ * kept, not on the server, which reads nothing after the `?`: a page older than the published app gets
+ * the published worker while there is a network.
  */
-setWorkerUrl('/maplibre-gl-worker.mjs');
+setWorkerUrl(`/maplibre-gl-worker.mjs?v=${getVersion()}`);
 
 /**
  * How long a press on the map waits for a second click, in milliseconds: a double click zooms, and

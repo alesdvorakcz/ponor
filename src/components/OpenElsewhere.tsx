@@ -1,7 +1,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { isAuthLink, openAuthLink } from '../cloud/auth';
 import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
@@ -14,9 +14,9 @@ import { dropLinkFromAddress, linkUsedHere, onLookedAt, turnedAwaySince, useTurn
 import { forgetNewPassword } from '../platform/newPasswordOwed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
-import { themeFor } from '../theme/resolve';
 import { MailLinkPage } from './MailLinkPage';
 import { NewPasswordForm } from './NewPasswordForm';
+import { SentencePage } from './SentencePage';
 
 /**
  * **What a second browser tab shows while another holds the logbook** (#26, `db/client.web.ts`).
@@ -174,9 +174,5 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
   if (confirmed) {
     return <MailLinkPage scheme={scheme} title={t('linkPage.confirmed')} sub={t('linkPage.signedIn')} email={email} elsewhere />;
   }
-  return (
-    <View style={[styles.centerFill, { backgroundColor: themeFor(scheme).bg }]}>
-      <Text style={styles.messageText}>{t('unreadable.openElsewhere')}</Text>
-    </View>
-  );
+  return <SentencePage scheme={scheme} sentence={t('unreadable.openElsewhere')} />;
 }
