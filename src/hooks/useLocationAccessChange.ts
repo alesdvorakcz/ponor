@@ -4,8 +4,8 @@ import { onLocationPermissionChange } from '../platform/locationPermissionChange
 
 /**
  * **Location access was changed while the app was in view** (#209), which only a browser can see: its
- * switch is in the address bar. The screens that show the permission read it again on this as well as on a
- * return to the app (`useForegroundReturn`).
+ * switch is in the address bar. What shows the permission reads it again on this as well as on a return to
+ * the app (`useForegroundReturn`): the row on Preferences, and through `useLook` the maps and the picker.
  *
  * Kept apart from that hook because sync and the sign-up check listen to it too, and a permission is no
  * reason to run either.

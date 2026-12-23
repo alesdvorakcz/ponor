@@ -360,7 +360,7 @@ export default function PreferencesScreen() {
   useLocationAccessChange(readPermission);
 
   /**
-   * The one thing the row does, and the only place the answer can change (§3).
+   * The one thing the row does, and on a phone the only place the answer can change (§3).
    *
    * `expo-linking`'s `openSettings` rather than `react-native`'s: on a device it *is* the same
    * call — expo delegates straight to `Linking.openSettings()` — and where the platform has no

@@ -2,10 +2,9 @@ import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { type MapPoint } from '../domain/mapSites';
-import { grantedPosition, roughPosition, type PositionOutcome } from '../platform/location';
-import { locationPermission, type LocationPermissionState } from '../platform/locationPermission';
+import { grantedPosition, roughPosition } from '../platform/location';
 import { useForegroundReturn } from './useForegroundReturn';
-import { useLocationAccessChange } from './useLocationAccessChange';
+import { aboutPermission, useLook } from './useLook';
 
 /** Why the row that asks is a refusal now: the three sentences it can say. */
 export type NearRefusal = 'denied' | 'servicesOff' | 'failed';
@@ -59,12 +58,13 @@ const switchedOff = (reason: 'denied' | 'servicesOff'): PickerLocation => ({ sta
  * again): the map page it pushed may have asked and been allowed, and in a browser that answer changes
  * no app state (review of PR #204). A browser that grants for one visit says nothing of it either.
  *
- * **A change made in a browser's address bar is heard as it happens** (`useLocationAccessChange`, #209), and
+ * **A change made in a browser's address bar is heard as it happens** (`useLook`, #209), and
  * there the row follows it both ways, because the diver has just moved the switch it speaks of: allowed,
  * the page takes a fix; blocked, the row is the refusal at the end; put back to asking, it asks again. A
  * fix already on is left alone here too: it says where the diver was found, and nothing more is read.
- * **A change heard while a read, a fix or a press is out is not lost** (`moved`, review of PR #222): the
- * row that one ends in goes by the switch as it stands then.
+ * **A change heard while a read, a fix or a press is out is not lost** (review of PR #222): the row that
+ * one ends in goes by the switch as it stands then. A press refused though access had just been allowed
+ * looks once more, still as the same press.
  *
  * **`openSettings` is never a dead control.** Where the platform has no settings page to open (a
  * browser: `Linking.openSettings` rejects there) it asks instead, which is a press and so allowed to.
@@ -93,26 +93,15 @@ export function usePickerLocation(active: boolean): {
   }, []);
   /** A fix or an answer is out. A second press, or a return, waits for it. */
   const busy = useRef(false);
-  /** The switch has been moved since the permission was last read here. */
-  const moved = useRef(false);
+  /** `recheck`, for a switch moved with the page in view. */
+  const onMoved = useRef(() => {});
+  const { look, readSwitch } = useLook(() => onMoved.current());
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
     };
-  }, []);
-
-  /** The permission as it stands, read again if the switch moves meanwhile, and whether it was moved. */
-  const readSwitch = useCallback(async () => {
-    let changed = false;
-    let permission: LocationPermissionState;
-    do {
-      changed ||= moved.current;
-      moved.current = false;
-      permission = await locationPermission();
-    } while (moved.current);
-    return { permission, changed };
   }, []);
 
   /** Granted: take the fix. Nothing here can raise a sheet. */
@@ -157,14 +146,7 @@ export function usePickerLocation(active: boolean): {
     busy.current = true;
     set({ state: 'asking', at: from.state === 'refused' ? from.at : 'slot' });
     void (async () => {
-      let outcome: PositionOutcome;
-      try {
-        outcome = await roughPosition();
-      } catch {
-        outcome = { found: false, reason: 'failed' };
-      }
-      // A browser put back to asking ends the press in *denied*, though it is not.
-      const now = !outcome.found && moved.current ? (await readSwitch()).permission : null;
+      const { outcome, now } = await look(roughPosition, () => alive.current);
       busy.current = false;
       if (!alive.current) return;
       if (outcome.found) {
@@ -172,13 +154,12 @@ export function usePickerLocation(active: boolean): {
         return;
       }
       const { reason } = outcome;
-      const aboutSwitch = reason === 'denied' || reason === 'servicesOff';
+      // A browser put back to asking ends the press in *denied*, though it is not.
       if (now === 'undetermined') set({ state: 'ask' });
       else if (now === 'denied') set(switchedOff(now));
-      else if (now === 'granted' && aboutSwitch) void locate();
-      else set({ state: 'refused', reason: aboutSwitch ? reason : 'failed', at: 'end' });
+      else set({ state: 'refused', reason: aboutPermission(reason) ? reason : 'failed', at: 'end' });
     })();
-  }, [locate, readSwitch, set]);
+  }, [look, set]);
 
   /**
    * Only from the row that asks or a refusal: a fix on, coming or being asked for is left alone.
@@ -204,10 +185,9 @@ export function usePickerLocation(active: boolean): {
   }, [active, locate, readSwitch, set]);
 
   useForegroundReturn(recheck);
-  useLocationAccessChange(() => {
-    moved.current = true;
-    recheck();
-  });
+  useEffect(() => {
+    onMoved.current = recheck;
+  }, [recheck]);
 
   const openSettings = useCallback(() => {
     // The rejection is the browser's, where there is no such page: ask instead of doing nothing.

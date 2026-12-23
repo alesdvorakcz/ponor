@@ -128,6 +128,25 @@ it('of two reads out at once, the later one counts, whichever answers first', as
   expect(status.listeners.size).toBe(0);
 });
 
+it('hears an event that comes before any read has been taken in', async () => {
+  const heard = jest.fn();
+  let first!: (status: Status) => void;
+  query.mockReturnValueOnce(new Promise<Status>((resolve) => (first = resolve)));
+  onLocationPermissionChange(heard);
+  let second!: (status: Status) => void;
+  query.mockReturnValueOnce(new Promise<Status>((resolve) => (second = resolve)));
+  await focus();
+  const status = new Status('prompt');
+  given.push(status);
+  first(status);
+  await settle();
+  changeAndSay('granted');
+  expect(heard).toHaveBeenCalledTimes(1);
+  second(new Status('granted'));
+  await settle();
+  expect(heard).toHaveBeenCalledTimes(1);
+});
+
 it('goes on hearing the event after a change found on focus', async () => {
   const { heard } = await listening();
   state = 'granted';

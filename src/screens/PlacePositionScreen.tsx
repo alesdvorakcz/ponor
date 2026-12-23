@@ -19,7 +19,7 @@ import { movedFrom, onYourPosition, pickerMapOpening, preciseEnough, zoomTowards
 import { NO_REGION_NAMES, pickerMapPlaces, type PickerPlace, type PlaceKind } from '../domain/placePicker';
 import { formatCoordinates, METADATA_SEPARATOR, NO_FIGURE, unnamedCenter, unnamedSite } from '../format/display';
 import { positionRefusalSentence, roughPositionRefusalSentence } from '../format/positionRefusal';
-import { standingRefusal, useLocate } from '../hooks/useLocate';
+import { useLocate } from '../hooks/useLocate';
 import { useMapCamera } from '../hooks/useMapCamera';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
@@ -224,7 +224,7 @@ function PlacingMap({
    * ***Show where I am*** (#162, `useLocate`): a precise fix, since what this page finds may be stored.
    * The fix counts as the diver's choice of a point, so *Use this position* is live on it.
    */
-  const { granted, asksAgain, fix, refusal, locating, locate } = useLocate({
+  const { granted, fix, refusal, openingRefusal, locating, locate } = useLocate({
     find: currentPosition,
     camera: () => stands.now() ?? opened,
     go: (found) => {
@@ -236,6 +236,7 @@ function PlacingMap({
       toCamera(to);
       map.current?.moveTo(to);
     },
+    openingRefusal: opening.state === 'open' ? opening.refusal : null,
   });
 
   const shown = camera ?? opened;
@@ -272,9 +273,9 @@ function PlacingMap({
     );
   }
   // **The newest word about the phone** (#162): a locate's refusal replaces the opening's, which
-  // was about a rough fix, and a found fix takes either away (`standingRefusal`).
-  const openings = standingRefusal(opening.refusal, { fix, granted, asksAgain });
-  const note = refusal !== null ? positionRefusalSentence(refusal) : openings !== null ? roughPositionRefusalSentence(openings) : null;
+  // was about a rough fix, and a found fix takes either away.
+  const note =
+    refusal !== null ? positionRefusalSentence(refusal) : openingRefusal !== null ? roughPositionRefusalSentence(openingRefusal) : null;
   return (
     <>
       {/* **At the level of *‹ Cancel*, at the end of the page's column** (the board): a layer as wide

@@ -27,7 +27,7 @@ import {
 } from '../domain/placePicker';
 import { type PickerWording } from '../format/display';
 import { roughPositionRefusalSentence } from '../format/positionRefusal';
-import { standingRefusal, useLocate } from '../hooks/useLocate';
+import { useLocate } from '../hooks/useLocate';
 import { useMapCamera } from '../hooks/useMapCamera';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
@@ -280,13 +280,14 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
     },
     [stands],
   );
-  const { granted, asksAgain, fix, here, refusal, locating, locate, touched } = useLocate({
+  const { granted, here, refusal, openingRefusal, locating, locate, touched } = useLocate({
     find: freshRoughPosition,
     camera: stands.now,
     // A nudge is not going elsewhere, and neither is a browser's window being resized.
     moved: (from, to) => !centredOn(to, from),
     go: (found) => pickerMap.current?.goTo(zoomTowards(found)),
     opened: opening.state === 'open' ? opening.around : null,
+    openingRefusal: opening.state === 'open' ? opening.refusal : null,
   });
   const onDiver = granted && here !== null && camera !== null && centredOn(camera, here);
 
@@ -329,7 +330,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
   // newest word only: a press's over the opening's, when the rule asked and the map opened zoomed out.
   const notes: string[] = [];
   if (catalogue.error !== undefined) notes.push(catalogueUnreadable());
-  const refused = refusal ?? standingRefusal(opening.state === 'open' ? opening.refusal : null, { fix, granted, asksAgain });
+  const refused = refusal ?? openingRefusal;
   if (refused !== null) notes.push(roughPositionRefusalSentence(refused));
 
   return (

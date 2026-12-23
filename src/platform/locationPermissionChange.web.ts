@@ -29,15 +29,16 @@ export function onLocationPermissionChange(listener: () => void): () => void {
   // with it.
   let status: PermissionStatus | null = null;
 
-  const hear = (state: PermissionState) => {
-    if (stopped || state === last) return;
-    const first = last === null;
+  /** `change` when the browser itself says so; else a read, whose first answer is no change. */
+  const hear = (state: PermissionState, change: boolean) => {
+    if (state === last) return;
+    const news = change || last !== null;
     last = state;
-    if (!first) listener();
+    if (news) listener();
   };
   const onChange = () => {
     words += 1;
-    if (status !== null) hear(status.state);
+    if (status !== null) hear(status.state, true);
   };
   const look = () => {
     words += 1;
@@ -49,7 +50,7 @@ export function onLocationPermissionChange(listener: () => void): () => void {
           status = now;
           status.addEventListener('change', onChange);
         }
-        if (asked === words) hear(now.state);
+        if (asked === words) hear(now.state, false);
       },
       // A browser that cannot say has said nothing.
       () => {},

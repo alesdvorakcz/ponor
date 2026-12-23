@@ -297,9 +297,9 @@ describe('usePickerLocation', () => {
     ['granted', { state: 'on', fix: FIX }],
   ] as const)('changed to %s while a press was being answered, the refusal it ends in goes by that', async (to, then) => {
     permission.mockResolvedValue('undetermined');
-    granted.mockResolvedValue(FIX);
     const answer = deferred<{ found: false; reason: 'denied' }>();
-    rough.mockReturnValue(answer.promise);
+    // Allowed, it looks once more, and finds the diver.
+    rough.mockReturnValueOnce(answer.promise).mockResolvedValue({ found: true, ...FIX });
     const { result } = await renderHook(() => usePickerLocation(true));
     await settle();
     await act(async () => result.current.ask());
@@ -309,6 +309,31 @@ describe('usePickerLocation', () => {
     await act(async () => answer.resolve({ found: false, reason: 'denied' }));
     await settle();
     expect(result.current.location).toEqual(then);
+  });
+
+  // A browser whose own access the system has switched off refuses whatever it allows the page.
+  it('allowed while a press was being answered and refused all the same, the row says so where a press leaves it', async () => {
+    permission.mockResolvedValue('denied');
+    openSettings.mockRejectedValue(new Error('no settings page'));
+    const first = deferred<{ found: false; reason: 'denied' }>();
+    rough.mockReturnValueOnce(first.promise).mockResolvedValue({ found: false, reason: 'denied' });
+    const seen: PickerLocation[] = [];
+    const { result } = await renderHook(() => {
+      const hook = usePickerLocation(true);
+      if (seen[seen.length - 1] !== hook.location) seen.push(hook.location);
+      return hook;
+    });
+    await settle();
+    seen.length = 0;
+    await act(async () => result.current.openSettings());
+    permission.mockResolvedValue('granted');
+    await act(async () => onChange());
+    await act(async () => first.resolve({ found: false, reason: 'denied' }));
+    await settle();
+    expect(rough).toHaveBeenCalledTimes(2);
+    expect(granted).not.toHaveBeenCalled();
+    // Pressed at the end it stays there, and never jumps to the slot and back.
+    expect(seen).toEqual([{ state: 'asking', at: 'end' }, DENIED]);
   });
 
   it.each([
