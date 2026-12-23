@@ -12,7 +12,7 @@
       "additionalProperties": false,
       "required": ["id", "name", "lat", "lon", "tags"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z]+/[0-9]+$" },
+        "id": { "type": ["string", "null"], "pattern": "^[a-z]+/[0-9]+$" },
         "name": { "type": ["string", "null"] },
         "lat": { "type": "number" },
         "lon": { "type": "number" },

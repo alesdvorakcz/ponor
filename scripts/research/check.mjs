@@ -9,7 +9,7 @@ import { inLatinLetters, osmFacts } from '../osm/map.mjs';
 import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
-import { queueEntry } from './queue.mjs';
+import { findEntry } from './state.mjs';
 import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
 import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
 
@@ -214,7 +214,7 @@ export function validateDraft(draft, entry) {
       else {
         const problem = valueError(f.field, f.value);
         if (problem) errors.push(`${at}.value for ${f.field} ${problem}`);
-        else if (f.field === 'name' && f.value === entry.name) errors.push(`${at}.value for name is the name OpenStreetMap has: record no name fact when it is right`);
+        else if (f.field === 'name' && f.value === entry.name) errors.push(`${at}.value for name is the name the place has: record no name fact when it is right`);
         // A place goes by a name in Latin letters wherever one is known (#120).
         else if (f.field === 'name' && !inLatinLetters(f.value) && inLatinLetters(entry.name ?? '')) {
           errors.push(`${at}.value for name is not in Latin letters, and ${JSON.stringify(entry.name)} is: record it as an alt_name`);
@@ -376,11 +376,11 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
   // describe another place: a doubt about where or what it is, is a doubt about what it is called.
   const doubted = draft.review_notes.some((n) => ['identity', 'position', 'name'].includes(n.kind));
   values.name = doubted ? null : (published.find((f) => f.field === 'name')?.value ?? null);
-  // A name nothing proves is for the admin to look at; OpenStreetMap's stands meanwhile.
+  // A name nothing proves is for the admin to look at; the one the place has stands meanwhile.
   const names = decided.filter((f) => f.field === 'name');
   if (names.length > 0 && !names.some((f) => f.published)) {
     const why = [...new Set(names.map((f) => f.unpublished_because))].join(', ');
-    review_notes.push({ kind: 'conflict', note: `Sources call this place "${names[0].value}", not "${entry.name}". That name is not published (${why}), so OpenStreetMap's stands.` });
+    review_notes.push({ kind: 'conflict', note: `Sources call this place "${names[0].value}", not "${entry.name}". That name is not published (${why}), so the one it has stands.` });
   }
 
   const notice = has('notice', 'prohibited') ? 'prohibited' : has('notice', 'sensitive') ? 'sensitive' : null;
@@ -439,24 +439,8 @@ async function checkSite(key, argv, fail) {
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
   const paths = repoPaths(repo);
 
-  let entry = null;
-  let queueText;
-  try {
-    queueText = readFileSync(paths.queue, 'utf8');
-  } catch {
-    return fail([`file not found: ${paths.queue}`]);
-  }
-  for (const line of queueText.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      const e = JSON.parse(line);
-      if (e.key === key) {
-        entry = queueEntry(e);
-        break;
-      }
-    } catch { /* a damaged line is skipped */ }
-  }
-  if (!entry) return fail([`${key} is not in ${paths.queue}`]);
+  const entry = findEntry(repo, key);
+  if (!entry) return fail([`${key} is not in the queue of ${repo}`]);
 
   const draftFile = path.join(paths.work, `${fileOf(key)}.draft.json`);
   const draft = readJson(draftFile);

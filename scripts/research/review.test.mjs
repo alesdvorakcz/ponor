@@ -521,6 +521,18 @@ test('the script prints the list and changes no result', () => {
   assert.deepEqual(readdirSync(repo), ['sites']);
 });
 
+test('a place a diver added has no OpenStreetMap element to link to, and is no area (#148)', () => {
+  const own = (n, over) => {
+    const r = result({ name: 'Diver’s Reef', ...over });
+    return { ...r, key: `site:019ad000-0000-7000-8000-00000000000${n}`, osm: { ...r.osm, id: null, tags: {} } };
+  };
+  const text = run(repoWith([own(1, { verdict: 'unclear' })])).stdout;
+  assert.match(text, /^Diver’s Reef · site:019ad000-0000-7000-8000-000000000001 · unclear/m);
+  assert.doesNotMatch(text, /openstreetmap\.org/);
+  // 500 m apart: near enough for two areas to be one place, not for two pins.
+  assert.ok(!(reasonsOf([own(1), own(2, { lat: north(10, 500) })])['site:019ad000-0000-7000-8000-000000000001'] ?? []).includes('duplicate'));
+});
+
 test('--only takes reasons separated by commas and refuses one that does not exist', () => {
   const unclear = result({ verdict: 'unclear' });
   const banned = result({ notice: 'prohibited', noticeText: 'No diving.', lat: 50 });

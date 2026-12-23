@@ -154,6 +154,35 @@ test('the command: a dry run writes nothing, --write loads, a second --write cha
 });
 
 
+test('the command: a marked site a diver added is loaded by its id, and its mark is closed (#148)', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const id = '019ad000-0000-7000-8000-000000000001';
+    await client.query(
+      `insert into public.dive_sites (id, name, country, location, status, approved_at, approved_via)
+       values ($1, 'Cove', 'MT', extensions.st_setsrid(extensions.st_makepoint(14.5, 35.9), 4326)::extensions.geography, 'active', now(), 'admin')`,
+      [id],
+    );
+    await client.query("insert into public.dive_site_review_notes (site_id, kind, note) values ($1, 'research', 'Research first')", [id]);
+    const repo = researchRepoWith([result({ key: `site:${id}`, osm: { id: null, name: 'Cove', lat: 35.9, lon: 14.5, tags: {} } })]);
+    const env = { ...process.env, PONOR_DATABASE_URL: DB };
+    const open = async () => (await client.query("select count(*)::int as n from public.dive_site_review_notes where kind = 'research' and status = 'open'")).rows[0].n;
+
+    const dry = command(['--repo', repo], env);
+    assert.match(dry.stdout, /Research first marks answered: 1/);
+    assert.equal(await open(), 1);
+    const run = command(['--repo', repo, '--write'], env);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /1 marks answered/);
+    assert.equal(await open(), 0);
+    const { rows } = await client.query('select name, description from public.dive_sites where id = $1', [id]);
+    assert.deepEqual(rows, [{ name: 'Cove', description: 'A wreck on sand.' }]);
+    assert.match(command(['--repo', repo, '--write'], env).stdout, /Nothing to write/);
+  } finally {
+    await client.end();
+  }
+});
+
 test('the command: a site moved in the catalogue gets the region and country of where it is now', integration, async () => {
   const client = await freshCatalogue();
   try {

@@ -13,6 +13,8 @@ import { queueEntry } from './queue.mjs';
 
 export const CLAIM_HOURS = 6;
 export const MAX_FAILURES = 2;
+/** Before the queue's own tiers: the sites the admin marked *Research first* (#148). */
+export const MARKED_TIER = 0;
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -29,14 +31,51 @@ const names = (dir) => {
   }
 };
 
-/** The queue alone: work/ changes under a running batch, and its files come and go between two reads. */
-export function readQueue(repo) {
-  const { queue } = repoPaths(repo);
-  if (!existsSync(queue)) {
+/** The marked sites as they were last read from the server (marked.mjs); none before the first time. */
+export function readMarked(repo) {
+  const { marked } = repoPaths(repo);
+  return existsSync(marked) ? readJsonLines(marked).map((line) => JSON.parse(line)) : [];
+}
+
+// A marked place that came from OpenStreetMap is read by its queue entry, whose tags are facts, at the
+// pin the place has now. One the queue does not hold, and one a diver added, has a name and a pin.
+const markedEntry = (entry, queued) => (queued === undefined ? entry : { ...queued, lat: entry.lat, lon: entry.lon, tier: entry.tier, marked_at: entry.marked_at, loaded_at: entry.loaded_at });
+
+/** Says so when this is no research repo with a queue in it, which is what a wrong folder looks like. */
+export function requireQueue(repo) {
+  if (!existsSync(repoPaths(repo).queue)) {
     throw new Error('queue.jsonl is missing: run `node scripts/research/queue.mjs` first');
   }
-  return readJsonLines(queue).map((line) => queueEntry(JSON.parse(line)));
 }
+
+/** The marked sites, then the queue without them. Reads no other file of work/, which changes under a running batch. */
+export function readQueue(repo) {
+  requireQueue(repo);
+  const entries = readJsonLines(repoPaths(repo).queue).map((line) => queueEntry(JSON.parse(line)));
+  const marked = readMarked(repo);
+  const keys = new Set(marked.map((entry) => entry.key));
+  const queued = new Map(entries.filter((entry) => keys.has(entry.key)).map((entry) => [entry.key, entry]));
+  return [...marked.map((entry) => markedEntry(entry, queued.get(entry.key))), ...entries.filter((entry) => !keys.has(entry.key))];
+}
+
+const claimFile = (repo, key) => path.join(repoPaths(repo).work, `${fileOf(key)}.claim.json`);
+
+/** The entry a batch was handed with its claim, or null. */
+function claimedEntry(repo, key) {
+  try {
+    const { entry } = JSON.parse(readFileSync(claimFile(repo, key), 'utf8'));
+    return entry?.key === key ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One site's entry, for the scripts an agent runs: the one its batch was handed, whatever another batch
+ * has made of the marked list since (a mark taken back takes the site out of it), else the lists'. Null
+ * when neither has it.
+ */
+export const findEntry = (repo, key) => claimedEntry(repo, key) ?? readQueue(repo).find((entry) => entry.key === key) ?? null;
 
 /** Every finished result, in the order of its file name; none when there is no `sites/` yet. */
 export function readResults(repo) {
@@ -54,6 +93,17 @@ export function readResults(repo) {
   return results;
 }
 
+// A marked site is researched even when it has a result. The result answers the mark only until the
+// import has loaded it and closed the mark: one open on a result the server holds was made after it.
+function answersMark(file, loadedAt) {
+  try {
+    const { researched_at: finishedAt } = JSON.parse(readFileSync(file, 'utf8'));
+    return loadedAt === null || new Date(finishedAt).getTime() !== new Date(loadedAt).getTime();
+  } catch {
+    return false;
+  }
+}
+
 export function readState(repo) {
   const paths = repoPaths(repo);
   const queue = readQueue(repo);
@@ -66,7 +116,9 @@ export function readState(repo) {
   const drafted = new Set();
   for (const entry of queue) {
     const file = fileOf(entry.key);
-    if (inSites.has(`${file}.json`)) done.add(entry.key);
+    if (inSites.has(`${file}.json`) && (entry.tier !== MARKED_TIER || answersMark(path.join(paths.sites, `${file}.json`), entry.loaded_at))) {
+      done.add(entry.key);
+    }
     if (inWork.has(`${file}.claim.json`)) {
       try {
         const claim = JSON.parse(readFileSync(path.join(paths.work, `${file}.claim.json`), 'utf8'));
@@ -88,10 +140,13 @@ export function readState(repo) {
   }
 
   const failures = new Map();
+  const markedAt = new Map(queue.filter((entry) => entry.tier === MARKED_TIER).map((entry) => [entry.key, entry.marked_at]));
   if (existsSync(paths.failures)) {
     for (const line of readJsonLines(paths.failures)) {
       try {
-        const { key } = JSON.parse(line);
+        const { key, at } = JSON.parse(line);
+        // The admin asks for a site again by marking it, so what failed before the mark is forgiven.
+        if (markedAt.has(key) && at < markedAt.get(key)) continue;
         if (typeof key === 'string') failures.set(key, (failures.get(key) ?? 0) + 1);
       } catch {
         // One bad line must not stop the whole research run.
@@ -129,8 +184,9 @@ export function pickNext(state, { count, now }) {
 // A claim's file is created only where none exists ('wx'), so of two batches started together only
 // one gets a site: reading the state first and writing afterwards would let both through.
 function claimOne(work, pick, now, expires, hooks) {
-  const file = path.join(work, `${pick.file}.claim.json`);
-  const body = JSON.stringify({ key: pick.key, claimed_at: now.toISOString(), expires_at: expires.toISOString() }, null, 2) + '\n';
+  const { file: stem, stage, ...entry } = pick;
+  const file = path.join(work, `${stem}.claim.json`);
+  const body = JSON.stringify({ key: pick.key, claimed_at: now.toISOString(), expires_at: expires.toISOString(), entry }, null, 2) + '\n';
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       writeFileSync(file, body, { flag: 'wx' });

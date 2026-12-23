@@ -194,7 +194,7 @@ function articles(tags) {
   return new Set(ids);
 }
 
-const isArea = (result) => !result.osm.id.startsWith('node/');
+const isArea = (result) => result.osm.id !== null && !result.osm.id.startsWith('node/');
 // The catalogue shows no `no`, unless it is a ban (DESIGN.md §10).
 const isHidden = (result) => result.verdict === 'no' && result.notice !== 'prohibited';
 
@@ -473,7 +473,7 @@ function block(entry) {
   const { result, says } = entry;
   const country = countryAt(result.osm.lat, result.osm.lon);
   const head = [entry.name, entry.key, result.verdict, `${result.osm.lat}, ${result.osm.lon}`, ...(country === null ? [] : [country])];
-  const lines = [entry.reasons.join(', '), `https://www.openstreetmap.org/${result.osm.id}`];
+  const lines = [entry.reasons.join(', '), ...(result.osm.id === null ? [] : [`https://www.openstreetmap.org/${result.osm.id}`])];
 
   for (const value of entry.notices) {
     const text = value === result.notice ? (result.details.notice_text?.text ?? 'no sentence') : `published too, but the place shows its ${result.notice} notice`;

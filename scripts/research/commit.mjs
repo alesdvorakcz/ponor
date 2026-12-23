@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 import { fileOf, researchRepo } from './paths.mjs';
-import { readState } from './state.mjs';
+import { MARKED_TIER, readState } from './state.mjs';
 
 const STAGED = ['sites', 'state', 'queue.jsonl', 'regions.json'];
 
@@ -14,7 +14,7 @@ export function commitMessage(entries, removed = 0) {
   for (const { tier } of entries) byTier.set(tier, (byTier.get(tier) ?? 0) + 1);
   // Numeric tiers first, ascending; the unknown tier last.
   const tiers = [...byTier.keys()].sort((a, b) => (a === '?') - (b === '?') || (a === '?' ? 0 : a - b));
-  const parts = tiers.map((tier) => `tier ${tier}: ${byTier.get(tier)}`);
+  const parts = tiers.map((tier) => `${tier === MARKED_TIER ? 'marked' : `tier ${tier}`}: ${byTier.get(tier)}`);
   const base = `Research: ${entries.length} ${entries.length === 1 ? 'site' : 'sites'} (${parts.join(', ')})`;
   return removed > 0 ? `${base}; ${removed} removed` : base;
 }
@@ -37,7 +37,7 @@ function stagedSites(repo, paths) {
     const m = /^sites\/(.+)\.json$/.exec(file ?? '');
     if (!m) continue;
     if (/^D/.test(status)) removed.push(m[1]);
-    else if (/^[AM]/.test(status)) entries.push({ tier: tiers.get(m[1]) ?? '?' });
+    else if (/^[AM]/.test(status)) entries.push({ tier: tiers.get(m[1]) ?? (m[1].startsWith('site_') ? MARKED_TIER : '?') });
   }
   return { entries, removed, anyStaged: out.trim() !== '' };
 }

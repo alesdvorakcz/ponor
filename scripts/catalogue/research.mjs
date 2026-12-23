@@ -113,7 +113,7 @@ export const detailsRow = (result, decided = () => true) => ({
 });
 
 /** One moment however it is spelled: a result's ISO string, the database's Date or its own string. */
-const sameInstant = (a, b) =>
+export const sameInstant = (a, b) =>
   (a === null || a === undefined || b === null || b === undefined)
     ? sameValue(a, b)
     : new Date(a).getTime() === new Date(b).getTime();
