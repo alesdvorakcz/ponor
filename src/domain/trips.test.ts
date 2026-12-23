@@ -99,8 +99,8 @@ describe('groupIntoTrips', () => {
       expect(range('2026-12-30', '2027-01-02')).toBe('30. 12. 2026 – 2. 1. 2027');
     });
 
-    // A row written before dates were stored in one spelling: it reads back as it is, so there is no
-    // month or year to leave out.
+    // A row the write boundary did not make, such as a hand-edited one: it reads back as it is, so there
+    // is no month or year to leave out.
     it('gives two dates it cannot take apart whole', () => {
       expect(range('2026-8-17', '2026-8-18')).toBe('2026-8-17 – 2026-8-18');
     });

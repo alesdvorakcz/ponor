@@ -65,7 +65,7 @@ it('lets the dates go under the name when the row has no room for both', () => {
 
   expect(tripHeader).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 });
   // Not the name's own width: a long name beside a short date wraps where it stands, as before.
-  expect(tripTitle).toMatchObject({ flexGrow: 1, flexShrink: 1, flexBasis: 124 });
+  expect(tripTitle).toMatchObject({ flexGrow: 1, flexShrink: 1, flexBasis: 130 });
   // At the trailing edge on a line of their own too, and wrapping when even that is too short.
   expect(tripDateRange).toMatchObject({ flexShrink: 1, marginLeft: 'auto', textAlign: 'right' });
 });
@@ -77,7 +77,7 @@ it('keeps more of the row for the name the larger the text is', async () => {
     const t = await render(<TripHeader title="Reef Divers" trailing="1 May 2026" scheme="dark" />);
     return flatStyle(nodeReading(t, 'Reef Divers')).reduce((acc: unknown, s) => s.flexBasis ?? acc, undefined);
   };
-  expect(await leastWidth()).toBe(124);
+  expect(await leastWidth()).toBe(130);
   atTextSize(3.571);
-  expect(await leastWidth()).toBeCloseTo(442.8);
+  expect(await leastWidth()).toBeCloseTo(464.23);
 });

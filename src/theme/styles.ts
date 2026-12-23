@@ -1888,8 +1888,9 @@ function build(scheme: ColorScheme) {
     //
     // **The dates go under the name when they would leave it too little of the row** (#98), as a Settings
     // row's value does (`settingsValueRow`). At the largest text size one date takes most of the row, and
-    // the name beside it broke letter by letter. The wrap decides on `tripTitle`'s basis, not on the
-    // name's own width, so a long name beside a short date still wraps where it stands.
+    // the name beside it broke letter by letter. On a phone the wrap decides on `tripTitle`'s basis, not
+    // on the name's own width, so a long name beside a short date still wraps where it stands. A browser
+    // also counts the name's longest word, and moves the dates sooner for a long one.
     tripHeader: {
       flexDirection: 'row',
       flexWrap: 'wrap',
@@ -1916,12 +1917,12 @@ function build(scheme: ColorScheme) {
     // that promise depends on tripTitle actually having a bounded box to wrap within.
     // The basis is the least a name gets beside its dates before they move to a line of their own. It
     // holds the longest word the app itself puts here (`Nepojmenovaná lokalita`), and TripHeader
-    // multiplies it by the text size. At the default size only dates of two years go under, on a 320 pt
-    // screen.
+    // multiplies it by the text size. At the default size a phone moves only dates of two years, and only
+    // on a 320 pt screen.
     tripTitle: {
       flexGrow: 1,
       flexShrink: 1,
-      flexBasis: 124,
+      flexBasis: 130,
       fontFamily: fonts['sans-semibold'],
       fontSize: 11.5,
       color: theme.fgMuted,
