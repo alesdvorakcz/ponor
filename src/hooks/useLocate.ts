@@ -5,6 +5,7 @@ import { movedFrom } from '../domain/pickerMap';
 import { ROUGH_POSITION_MAX_AGE_MS, type PositionOutcome, type PositionRefusal } from '../platform/location';
 import { locationPermission } from '../platform/locationPermission';
 import { useForegroundReturn } from './useForegroundReturn';
+import { useLocationAccessChange } from './useLocationAccessChange';
 import { type CameraNow } from './useMapCamera';
 
 export { type CameraNow };
@@ -28,12 +29,14 @@ const ABOUT_PERMISSION: readonly PositionRefusal[] = ['denied', 'servicesOff'];
  * while the phone looked. Each of those was found in a review, once.
  *
  * - **The dot** (`granted`) is drawn while location access is already granted: READ as the screen
- *   opens and again on a return to the app, because the switch is in the system's Settings, and set by
- *   a locate that succeeded. `granted` only, since `servicesOff` outranks a grant and `unknown` is a
- *   failed read, not a yes. Reading never asks: a map must not be what spends iOS's one sheet.
+ *   opens, on a return to the app, because the switch is in the system's Settings, and when a browser
+ *   says the switch in its address bar was changed (#209); and set by a locate that succeeded. `granted`
+ *   only, since `servicesOff` outranks a grant and `unknown` is a failed read, not a yes. Reading never
+ *   asks: a map must not be what spends iOS's one sheet.
  * - **`locate`** is the diver's own press, so `find` may ask. While it looks, `locating` draws the ring
  *   and a second press does nothing. Found, `go` takes the map there. Refused, `refusal` is the reason,
- *   until a later fix, or until a read finds access granted when it was about the permission.
+ *   until a later fix, or until a read finds access granted when it was about the permission. Put back to
+ *   asking in the address bar (`asksAgain`), it is not blocked either, and the reason goes too.
  * - **`opened`** is a position the map's own opening found. It stands in for the fix, so a map that
  *   opened on the diver knows it stands on them.
  * - **`here`** is the fix while it still says where the diver is: not once they come back to the app more
@@ -66,6 +69,8 @@ export function useLocate({
   moved?: (from: MapRegion, to: MapRegion) => boolean;
 }): {
   granted: boolean;
+  /** The diver has put the browser back to asking, so a refusal it gave before is no longer true. */
+  asksAgain: boolean;
   fix: LocatedFix | null;
   here: LocatedFix | null;
   refusal: PositionRefusal | null;
@@ -89,11 +94,12 @@ export function useLocate({
   }, []);
 
   const [granted, setGranted] = useState(false);
+  const [asksAgain, setAsksAgain] = useState(false);
   /** The reason the last locate was refused, until a later one succeeds (or the permission is granted). */
   const [refusal, setRefusal] = useState<PositionRefusal | null>(null);
   /** How many locates have answered: a read asked before the latest answer is older than it. */
   const answers = useRef(0);
-  const readPermission = useCallback(() => {
+  const readPermission = useCallback((changed = false) => {
     const asked = answers.current;
     void locationPermission().then((state) => {
       if (!alive.current) return;
@@ -104,11 +110,15 @@ export function useLocate({
       // **A read that failed says nothing** (`unknown`): the dot stays as it was.
       if (state === 'unknown') return;
       setGranted(state === 'granted');
+      // Only on word of a change: a browser that grants for one visit may answer *undetermined* all along.
+      // It stays so through the reads that find nothing new.
+      const reset = changed && state === 'undetermined';
+      setAsksAgain((now) => state === 'undetermined' && (now || changed));
       // **A grant outdates a sentence about the permission** (final review): the diver turned
       // location on in Settings and came back, and the dot is drawn, so a locate's *denied* or
       // *servicesOff* would contradict it. A refusal about the fix itself (too long, too rough,
       // failed) is no word on the permission and stands until the next locate.
-      if (state === 'granted') setRefusal((now) => (now !== null && ABOUT_PERMISSION.includes(now) ? null : now));
+      if (state === 'granted' || reset) setRefusal((now) => (now !== null && ABOUT_PERMISSION.includes(now) ? null : now));
     });
   }, []);
   // As the screen opens, and again when its opening finds the diver: an opening that asked has just
@@ -125,6 +135,7 @@ export function useLocate({
     if (foundAt.current !== null && Date.now() - foundAt.current > ROUGH_POSITION_MAX_AGE_MS) setOutdated(true);
     readPermission();
   });
+  useLocationAccessChange(() => readPermission(true));
 
   /** The phone's fix, kept once found, so that moving the map back onto it counts as being there again. */
   const [fix, setFix] = useState<LocatedFix | null>(null);
@@ -174,19 +185,19 @@ export function useLocate({
   const forgetRefusal = useCallback(() => setRefusal(null), []);
 
   const known = fix ?? opened;
-  return { granted, fix: known, here: outdated ? null : known, refusal, locating, locate, touched, forgetRefusal };
+  return { granted, asksAgain, fix: known, here: outdated ? null : known, refusal, locating, locate, touched, forgetRefusal };
 }
 
 /**
  * **What is left of the opening's own refusal** (#162, #30): an opening that had to ask keeps its answer
- * for good (`useMapOpening`), so it is the fix, or a grant when it was about the permission, that hides
- * it. A sentence saying location is off over the phone's dot would contradict it. A locate's refusal is
- * newer than either, and the screen says that one first.
+ * for good (`useMapOpening`), so it is the fix, or, when it was about the permission, a grant or a browser
+ * put back to asking, that hides it. A sentence saying location is off over the phone's dot would
+ * contradict it. A locate's refusal is newer than any of them, and the screen says that one first.
  */
 export function standingRefusal(
   opening: PositionRefusal | null,
-  { fix, granted }: { fix: LocatedFix | null; granted: boolean },
+  { fix, granted, asksAgain }: { fix: LocatedFix | null; granted: boolean; asksAgain: boolean },
 ): PositionRefusal | null {
   if (opening === null || fix !== null) return null;
-  return granted && ABOUT_PERMISSION.includes(opening) ? null : opening;
+  return (granted || asksAgain) && ABOUT_PERMISSION.includes(opening) ? null : opening;
 }

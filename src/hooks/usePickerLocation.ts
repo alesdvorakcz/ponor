@@ -5,6 +5,7 @@ import { type MapPoint } from '../domain/mapSites';
 import { grantedPosition, roughPosition, type PositionOutcome } from '../platform/location';
 import { locationPermission } from '../platform/locationPermission';
 import { useForegroundReturn } from './useForegroundReturn';
+import { useLocationAccessChange } from './useLocationAccessChange';
 
 /** Why the row that asks is a refusal now: the three sentences it can say. */
 export type NearRefusal = 'denied' | 'servicesOff' | 'failed';
@@ -16,6 +17,9 @@ export type PickerLocation =
   | { state: 'ask' } // undetermined or unknown: the row that asks, in the slot
   | { state: 'asking'; at: 'slot' | 'end' } // pressed, the phone answers (the ring, where the row stood)
   | { state: 'refused'; reason: NearRefusal; at: 'slot' | 'end' };
+
+/** Blocked, by the diver's own hand: a refusal about a switch stands at the end. */
+const BLOCKED: PickerLocation = { state: 'refused', reason: 'denied', at: 'end' };
 
 /**
  * **Where the diver is for the picker: read when Ponor may already know, asked only on a press**
@@ -53,6 +57,11 @@ export type PickerLocation =
  * is left alone. **So does coming back to the page** (`recheck`, which the page calls when it is focused
  * again): the map page it pushed may have asked and been allowed, and in a browser that answer changes
  * no app state, so only the page's own return can notice it (review of PR #204).
+ *
+ * **A change made in a browser's address bar is heard as it happens** (`useLocationAccessChange`, #209), and
+ * there the row follows it both ways, because the diver has just moved the switch it speaks of: allowed,
+ * the page takes a fix; blocked, the row is the refusal at the end; put back to asking, it asks again. A
+ * fix already on is left alone here too: it says where the diver was found, and nothing more is read.
  *
  * **`openSettings` is never a dead control.** Where the platform has no settings page to open (a
  * browser: `Linking.openSettings` rejects there) it asks instead, which is a press and so allowed to.
@@ -99,9 +108,13 @@ export function usePickerLocation(active: boolean): {
     } catch {
       fix = null;
     }
+    // Blocked while the fix was coming, which a browser's address bar allows (#209): then that is the
+    // reason there is none, and *try again* would be the wrong thing to say.
+    const blocked = fix === null && (await locationPermission()) === 'denied';
     busy.current = false;
     if (!alive.current) return;
-    set(fix ? { state: 'on', fix } : { state: 'refused', reason: 'failed', at: 'slot' });
+    if (fix) set({ state: 'on', fix });
+    else set(blocked ? BLOCKED : { state: 'refused', reason: 'failed', at: 'slot' });
   }, [set]);
 
   useEffect(() => {
@@ -147,8 +160,12 @@ export function usePickerLocation(active: boolean): {
     })();
   }, [set]);
 
-  /** Only from the row that asks or a refusal: a fix on, coming or being asked for is left alone. */
-  const recheck = useCallback(() => {
+  /**
+   * Only from the row that asks or a refusal: a fix on, coming or being asked for is left alone.
+   * `changed` is a browser's word that the diver has just moved the switch, and only then does the row
+   * follow an answer that is not a yes: a return finds the same refusal it left, or knows no more.
+   */
+  const reread = useCallback((changed: boolean) => {
     if (!active || busy.current) return;
     const { state } = current.current;
     if (state !== 'ask' && state !== 'refused') return;
@@ -159,11 +176,16 @@ export function usePickerLocation(active: boolean): {
       busy.current = false;
       if (!alive.current) return;
       const now = current.current.state;
-      if (permission === 'granted' && (now === 'ask' || now === 'refused')) void locate();
+      if (now !== 'ask' && now !== 'refused') return;
+      if (permission === 'granted') void locate();
+      else if (changed && permission === 'denied') set(BLOCKED);
+      else if (changed && permission === 'undetermined') set({ state: 'ask' });
     })();
-  }, [active, locate]);
+  }, [active, locate, set]);
+  const recheck = useCallback(() => reread(false), [reread]);
 
   useForegroundReturn(recheck);
+  useLocationAccessChange(() => reread(true));
 
   const openSettings = useCallback(() => {
     // The rejection is the browser's, where there is no such page: ask instead of doing nothing.

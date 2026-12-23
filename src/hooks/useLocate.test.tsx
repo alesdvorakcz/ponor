@@ -14,6 +14,13 @@ jest.mock('./useForegroundReturn', () => ({
   },
 }));
 
+let onChange: () => void;
+jest.mock('./useLocationAccessChange', () => ({
+  useLocationAccessChange: (changed: () => void) => {
+    onChange = changed;
+  },
+}));
+
 const permission = locationPermission as jest.MockedFunction<typeof locationPermission>;
 
 const DAHAB = { latitude: 28.4955, longitude: 34.5178 };
@@ -223,6 +230,40 @@ describe('a refusal', () => {
     await act(async () => onReturn());
     expect(hook.result.current).toMatchObject({ granted: true, refusal: left });
   });
+
+  it.each([
+    ['granted', 'denied', null],
+    ['undetermined', 'denied', null],
+    ['undetermined', 'servicesOff', null],
+    ['undetermined', 'timedOut', 'timedOut'],
+    ['denied', 'denied', 'denied'],
+  ] as const)('the address bar changed to %s: %s is %s', async (to, reason, left) => {
+    const hook = await locating({ find: async () => ({ found: false, reason }) });
+    await press(hook);
+    permission.mockResolvedValue(to);
+    await act(async () => onChange());
+    expect(hook.result.current).toMatchObject({ granted: to === 'granted', refusal: left });
+  });
+
+  // A browser that grants for one visit may answer *undetermined* all along: a plain return is no news.
+  it('a return that finds *undetermined* leaves it standing', async () => {
+    const hook = await locating({ find: async () => ({ found: false, reason: 'denied' }) });
+    await press(hook);
+    await act(async () => onReturn());
+    expect(hook.result.current).toMatchObject({ asksAgain: false, refusal: 'denied' });
+  });
+
+  it('put back to asking, it stays so through a return, until the diver answers', async () => {
+    const hook = await locating();
+    expect(hook.result.current.asksAgain).toBe(false);
+    await act(async () => onChange());
+    expect(hook.result.current.asksAgain).toBe(true);
+    await act(async () => onReturn());
+    expect(hook.result.current.asksAgain).toBe(true);
+    permission.mockResolvedValue('denied');
+    await act(async () => onChange());
+    expect(hook.result.current.asksAgain).toBe(false);
+  });
 });
 
 describe('the permission, read and never asked', () => {
@@ -245,6 +286,17 @@ describe('the permission, read and never asked', () => {
     expect(hook.result.current.granted).toBe(true);
     permission.mockResolvedValue('denied');
     await act(async () => onReturn());
+    expect(hook.result.current.granted).toBe(false);
+  });
+
+  // A browser's switch is in its address bar, so the page never leaves and there is no return (#209).
+  it('changed in the address bar, the dot follows it both ways', async () => {
+    const hook = await locating();
+    permission.mockResolvedValue('granted');
+    await act(async () => onChange());
+    expect(hook.result.current.granted).toBe(true);
+    permission.mockResolvedValue('denied');
+    await act(async () => onChange());
     expect(hook.result.current.granted).toBe(false);
   });
 
@@ -312,7 +364,7 @@ describe('a fix after a time away', () => {
 });
 
 describe('what is left of the opening’s refusal', () => {
-  const nothing = { fix: null, granted: false };
+  const nothing = { fix: null, granted: false, asksAgain: false };
 
   it('stands while nothing outdates it', () => {
     expect(standingRefusal('denied', nothing)).toBe('denied');
@@ -320,12 +372,17 @@ describe('what is left of the opening’s refusal', () => {
   });
 
   it('goes with a fix', () => {
-    expect(standingRefusal('timedOut', { fix: DAHAB, granted: true })).toBeNull();
+    expect(standingRefusal('timedOut', { ...nothing, fix: DAHAB, granted: true })).toBeNull();
   });
 
   it('goes with a grant when it was about the permission, and only then', () => {
-    expect(standingRefusal('denied', { fix: null, granted: true })).toBeNull();
-    expect(standingRefusal('servicesOff', { fix: null, granted: true })).toBeNull();
-    expect(standingRefusal('timedOut', { fix: null, granted: true })).toBe('timedOut');
+    expect(standingRefusal('denied', { ...nothing, granted: true })).toBeNull();
+    expect(standingRefusal('servicesOff', { ...nothing, granted: true })).toBeNull();
+    expect(standingRefusal('timedOut', { ...nothing, granted: true })).toBe('timedOut');
+  });
+
+  it('goes with a browser put back to asking when it was about the permission, and only then', () => {
+    expect(standingRefusal('denied', { ...nothing, asksAgain: true })).toBeNull();
+    expect(standingRefusal('timedOut', { ...nothing, asksAgain: true })).toBe('timedOut');
   });
 });

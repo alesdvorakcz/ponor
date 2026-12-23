@@ -58,6 +58,13 @@ jest.mock('../platform/locationPermission', () => ({
   locationPermission: jest.fn(),
   requestLocationPermission: jest.fn(),
 }));
+// A browser's word that the switch in its address bar was moved (#209), delivered by hand.
+let mockOnAccessChange: () => void;
+jest.mock('../hooks/useLocationAccessChange', () => ({
+  useLocationAccessChange: (changed: () => void) => {
+    mockOnAccessChange = changed;
+  },
+}));
 // The way out to the device's own Settings app. Faked because there is no Settings app here, and
 // because "it was asked for" is the whole of what this page can promise about it.
 jest.mock('expo-linking', () => ({ ...jest.requireActual('expo-linking'), openSettings: jest.fn() }));
@@ -726,6 +733,17 @@ it('re-reads the permission when the diver comes back from Settings', async () =
   // return is `hooks/useForegroundReturn.ts`'s rule and is tested there rather than restated
   // here.
   expect(mockLocationPermission).toHaveBeenCalledTimes(2);
+});
+
+// In a browser the switch is in the address bar and the page stays in view (#209), so no return comes.
+it('re-reads the permission when it is changed in the browser’s address bar', async () => {
+  stubSettings({ permission: 'granted' });
+  const t = await render(<PreferencesScreen />);
+  await waitFor(() => expect(locationStatus(t)).toBe('Allowed'));
+  stubSettings({ permission: 'denied' });
+  await act(async () => mockOnAccessChange());
+  expect(locationStatus(t)).toBe('Not allowed');
+  expect(mockRequestLocationPermission).not.toHaveBeenCalled();
 });
 
 /**

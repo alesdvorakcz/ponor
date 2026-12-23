@@ -224,7 +224,7 @@ function PlacingMap({
    * ***Show where I am*** (#162, `useLocate`): a precise fix, since what this page finds may be stored.
    * The fix counts as the diver's choice of a point, so *Use this position* is live on it.
    */
-  const { granted, fix, refusal, locating, locate } = useLocate({
+  const { granted, asksAgain, fix, refusal, locating, locate } = useLocate({
     find: currentPosition,
     camera: () => stands.now() ?? opened,
     go: (found) => {
@@ -273,7 +273,7 @@ function PlacingMap({
   }
   // **The newest word about the phone** (#162): a locate's refusal replaces the opening's, which
   // was about a rough fix, and a found fix takes either away (`standingRefusal`).
-  const openings = standingRefusal(opening.refusal, { fix, granted });
+  const openings = standingRefusal(opening.refusal, { fix, granted, asksAgain });
   const note = refusal !== null ? positionRefusalSentence(refusal) : openings !== null ? roughPositionRefusalSentence(openings) : null;
   return (
     <>

@@ -280,7 +280,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
     },
     [stands],
   );
-  const { granted, fix, here, refusal, locating, locate, touched } = useLocate({
+  const { granted, asksAgain, fix, here, refusal, locating, locate, touched } = useLocate({
     find: freshRoughPosition,
     camera: stands.now,
     // A nudge is not going elsewhere, and neither is a browser's window being resized.
@@ -329,7 +329,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
   // newest word only: a press's over the opening's, when the rule asked and the map opened zoomed out.
   const notes: string[] = [];
   if (catalogue.error !== undefined) notes.push(catalogueUnreadable());
-  const refused = refusal ?? standingRefusal(opening.state === 'open' ? opening.refusal : null, { fix, granted });
+  const refused = refusal ?? standingRefusal(opening.state === 'open' ? opening.refusal : null, { fix, granted, asksAgain });
   if (refused !== null) notes.push(roughPositionRefusalSentence(refused));
 
   return (

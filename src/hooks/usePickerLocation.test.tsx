@@ -17,6 +17,13 @@ jest.mock('./useForegroundReturn', () => ({
   },
 }));
 
+let onChange: () => void;
+jest.mock('./useLocationAccessChange', () => ({
+  useLocationAccessChange: (cb: () => void) => {
+    onChange = cb;
+  },
+}));
+
 const permission = locationPermission as jest.Mock;
 const granted = grantedPosition as jest.Mock;
 const rough = roughPosition as jest.Mock;
@@ -222,6 +229,56 @@ describe('usePickerLocation', () => {
     await settle();
     expect(result.current.location).toEqual({ state: 'refused', reason: 'denied', at: 'end' });
     expect(granted).not.toHaveBeenCalled();
+  });
+
+  // The switch is in the browser's address bar and the page stays in view (#209): the diver has just
+  // moved it, so the row follows it to a no as well.
+  const DENIED = { state: 'refused', reason: 'denied', at: 'end' };
+  const FAILED = { state: 'refused', reason: 'failed', at: 'slot' };
+  it.each([
+    ['the row that asks', 'undetermined', 'denied', DENIED],
+    ['a refusal', 'denied', 'undetermined', { state: 'ask' }],
+    ['a refusal', 'denied', 'granted', { state: 'on', fix: FIX }],
+    ['the row that asks', 'undetermined', 'granted', { state: 'on', fix: FIX }],
+    ['the row that asks', 'undetermined', 'unknown', { state: 'ask' }],
+    ['a fix that failed', 'granted', 'denied', DENIED],
+  ] as const)('changed in the address bar: %s (%s), now %s', async (_row, from, to, then) => {
+    permission.mockResolvedValue(from);
+    granted.mockResolvedValue(null);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    expect(result.current.location).toEqual(from === 'granted' ? FAILED : from === 'denied' ? DENIED : { state: 'ask' });
+    permission.mockResolvedValue(to);
+    granted.mockResolvedValue(FIX);
+    await act(async () => onChange());
+    await settle();
+    expect(result.current.location).toEqual(then);
+    expect(rough).not.toHaveBeenCalled();
+  });
+
+  it('blocked while the fix was coming, the row says blocked and not *try again*', async () => {
+    permission.mockResolvedValue('granted');
+    const fix = deferred<typeof FIX | null>();
+    granted.mockReturnValue(fix.promise);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    permission.mockResolvedValue('denied');
+    await act(async () => onChange());
+    expect(result.current.location).toEqual({ state: 'locating' });
+    await act(async () => fix.resolve(null));
+    await settle();
+    expect(result.current.location).toEqual(DENIED);
+  });
+
+  it('blocked with a fix on, the fix stays', async () => {
+    permission.mockResolvedValue('granted');
+    granted.mockResolvedValue(FIX);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    permission.mockResolvedValue('denied');
+    await act(async () => onChange());
+    await settle();
+    expect(result.current.location).toEqual({ state: 'on', fix: FIX });
   });
 
   it('coming back while a fix is already on leaves it alone', async () => {
