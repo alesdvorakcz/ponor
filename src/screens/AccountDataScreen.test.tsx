@@ -23,13 +23,13 @@ import {
   type StartOverOutcome,
 } from '../cloud/auth';
 import { authLinkState, setAuthLinkState } from '../cloud/authLinkState';
-import { currentUserId } from '../cloud/currentUser';
 import { localLogbook } from '../cloud/localLogbook';
 import { offersAccount } from '../cloud/accountOffer';
 import { adoptionSentence, replacedSentence } from '../cloud/signInNotice';
+import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
+import { readWholeLogbook } from '../cloud/wholeLogbook';
 import { db } from '../db/client';
-import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
 import {
   dismissImportNotice,
@@ -69,17 +69,15 @@ jest.mock('../cloud/accountOffer', () => ({ offersAccount: jest.fn(() => false) 
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), push: jest.fn() },
 }));
-// §8's data export (M3i). Three seams, and each is faked because each is something this screen
-// hands work to rather than does: the read across every repository, the one-shot session read
-// that decides which community rows are this diver's, and the file write plus share sheet.
+// §8's data export (M3i). Two seams, and each is faked because each is something this screen
+// hands work to rather than does: the read of the whole logbook, and handing the file over.
 //
 // `jest.requireActual` keeps `domain/dataExport.ts` REAL — this file asserts that the screen
 // hands the share sheet the file that module builds, and a stubbed builder would leave it
 // asserting against its own idea of what an export is. What the two native modules underneath
 // do is `platform/shareFile.test.ts`'s question, and what the files contain is
 // `domain/dataExport.test.ts`'s.
-jest.mock('../db/exportSource', () => ({ readExportSource: jest.fn() }));
-jest.mock('../cloud/currentUser', () => ({ currentUserId: jest.fn() }));
+jest.mock('../cloud/wholeLogbook', () => ({ readWholeLogbook: jest.fn() }));
 jest.mock('../platform/shareFile', () => ({ shareTextFile: jest.fn() }));
 /**
  * §9's import (M3o — Task 7). Two seams faked for `shareTextFile`'s own reason above: the
@@ -116,8 +114,7 @@ jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 
 const mockUseUnitSystem = useUnitSystem as jest.Mock;
 const mockPush = router.push as jest.Mock;
-const mockReadExportSource = readExportSource as jest.Mock;
-const mockCurrentUserId = currentUserId as jest.Mock;
+const mockReadWholeLogbook = readWholeLogbook as jest.Mock;
 const mockShareTextFile = shareTextFile as jest.Mock;
 const mockPick = pickImportFiles as jest.Mock;
 const mockImportFiles = importFiles as jest.Mock;
@@ -185,8 +182,7 @@ function stubUnits({ units = 'metric' }: { units?: string } = {}) {
 }
 
 beforeEach(() => {
-  mockCurrentUserId.mockImplementation(() => Promise.resolve(null));
-  mockReadExportSource.mockImplementation(() => Promise.resolve(exportSource()));
+  mockReadWholeLogbook.mockImplementation(() => Promise.resolve(exportSource()));
   mockShareTextFile.mockImplementation(() => Promise.resolve('shared'));
   // Defaults to backing out of the picker and to an import that did nothing — the state most
   // tests in this file are in, exactly as `mockShareTextFile`'s own default answers a question
@@ -216,8 +212,7 @@ afterEach(() => {
   mockPush.mockReset();
   mockOffersAccount.mockReset();
   mockOffersAccount.mockImplementation(() => false);
-  mockCurrentUserId.mockReset();
-  mockReadExportSource.mockReset();
+  mockReadWholeLogbook.mockReset();
   mockShareTextFile.mockReset();
   mockPick.mockReset();
   mockImportFiles.mockReset();
@@ -234,7 +229,7 @@ afterEach(() => {
 });
 
 /**
- * What `readExportSource` hands back, with only the fields a case cares about. The rows
+ * What `readWholeLogbook` hands back, with only the fields a case cares about. The rows
  * themselves are the real domain types, because the builder this screen calls is real
  * (`domain/dataExport.ts`) and it is what turns them into a file.
  */
@@ -843,7 +838,7 @@ describe('data export', () => {
 
   it('hands the share sheet the CSV the export module built', async () => {
     stubUnits();
-    mockReadExportSource.mockImplementation(() =>
+    mockReadWholeLogbook.mockImplementation(() =>
       Promise.resolve(exportSource({ dives: [dive({ date: '2026-08-16', maxDepthM: 24.6 })] })),
     );
     const t = await render(<AccountDataScreen />);
@@ -891,22 +886,25 @@ describe('data export', () => {
     expect(String(body)).not.toContain('max_depth_m,');
   });
 
-  it('tells the read who is signed in, so the diver’s own sites travel with it', async () => {
+  // The read brings down what is missing first, and has to know whether there is an account to ask (#141).
+  it.each([
+    ['nobody signed in', null, false],
+    ['a diver signed in', SESSION, true],
+  ])('reads the whole logbook through the app’s one sync engine, with %s', async (_who, session, signedIn) => {
     stubUnits();
-    mockCurrentUserId.mockImplementation(() => Promise.resolve('u1'));
+    stubSession({ session });
     const t = await render(<AccountDataScreen />);
 
     await act(async () => {
       fireEvent.press(findExportRow(t, 'Export as CSV'));
     });
 
-    expect(mockReadExportSource).toHaveBeenCalledWith(db, 'u1');
+    expect(mockReadWholeLogbook).toHaveBeenCalledWith(db, syncEngine, signedIn);
   });
 
   it('says so where the platform cannot share a file, rather than doing nothing visible', async () => {
-    // §9 keeps the browser a testing target and `expo-sharing` there is `navigator.share`,
-    // which most desktop browsers do not have. A row that silently did nothing is the
-    // dead-control shape §0.6 has recorded three times over.
+    // A row that silently did nothing is the dead-control shape §0.6 has recorded three times
+    // over.
     stubUnits();
     mockShareTextFile.mockImplementation(() => Promise.resolve('unavailable'));
     const t = await render(<AccountDataScreen />);
@@ -923,7 +921,7 @@ describe('data export', () => {
     // fails as a whole (db/exportSource.ts), and this is the screen end of that: no file, and
     // a sentence rather than a silence.
     stubUnits();
-    mockReadExportSource.mockImplementation(() => Promise.reject(new Error('disk')));
+    mockReadWholeLogbook.mockImplementation(() => Promise.reject(new Error('disk')));
     const t = await render(<AccountDataScreen />);
 
     await act(async () => {
@@ -2160,8 +2158,8 @@ describe('the acts as pills (#5)', () => {
         await press('account-data', first);
         await press('account', second);
 
-        // One start: an import asks the picker, an export asks who is signed in.
-        expect(mockPick.mock.calls.length + mockCurrentUserId.mock.calls.length).toBe(1);
+        // One start: an import asks the picker, an export reads the logbook.
+        expect(mockPick.mock.calls.length + mockReadWholeLogbook.mock.calls.length).toBe(1);
         expect(ringsIn(pillOn('account', first))).toBe(1);
         expect(pillOn('account', second).props.accessibilityState.disabled).toBe(true);
       });
@@ -2211,7 +2209,7 @@ describe('the acts as pills (#5)', () => {
       await act(async () => shared('shared'));
       await exporting.unmount();
       // The held export above made its read; what follows is about this page's.
-      mockReadExportSource.mockClear();
+      mockReadWholeLogbook.mockClear();
 
       mockEndSession.mockImplementation(never);
       const signingOut = await render(<AccountDataScreen />);
@@ -2220,13 +2218,13 @@ describe('the acts as pills (#5)', () => {
       expect(dimmed(signingOut, 'Export as CSV')).toEqual([{ disabled: true, busy: false }, true]);
       expect(dimmed(signingOut, 'Sign out')).toEqual([{ disabled: true, busy: true }, false]);
       await pressRow(signingOut, 'Export as CSV');
-      expect(mockReadExportSource).not.toHaveBeenCalled();
+      expect(mockReadWholeLogbook).not.toHaveBeenCalled();
     });
 
     it('takes the ring away when an act fails, and says why', async () => {
       stubUnits();
       stubSession();
-      mockReadExportSource.mockRejectedValue(new Error('unreadable'));
+      mockReadWholeLogbook.mockRejectedValue(new Error('unreadable'));
       mockStartOver.mockResolvedValue({ ok: false, message: 'Couldn’t start over.' } as StartOverOutcome);
       const t = await render(<AccountDataScreen />);
       await pressRow(t, 'Export as CSV');

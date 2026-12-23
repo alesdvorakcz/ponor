@@ -6,7 +6,9 @@ import { listDiveSamples } from './diveSamples';
 import { listDives } from './dives';
 import { listGearItems } from './gearItems';
 import { listHeldVersions } from './placeVersions';
+import { readAll } from './readAll';
 import { divesBeforeQuery, profileNamesQuery, readDivesBefore, readProfileNames } from './settings';
+import { accountDownload, logbookOwnerQuery, readLogbookOwner } from './syncState';
 import type { Db } from './types';
 
 /**
@@ -27,17 +29,28 @@ import type { Db } from './types';
  *
  * ── One rejection loses the whole export, deliberately ────────────────────────────────────
  *
- * The eight reads go out together and **a single failure rejects all of them**. There is no
+ * The reads go out together and **a single failure rejects all of them**. There is no
  * per-table `catch`, no "export what we could", and no partial result: a file that is missing
  * a diver's certifications but looks like a complete logbook is worse than no file at all,
  * because they keep it and throw away the original. §1's "never block" binds on the *logging*
  * path; an export that cannot be complete must say so instead.
  *
+ * **And part of an account's download is refused** (#141): it arrives in pages, and until the last one is
+ * in, the rows below are some of a logbook with nothing to say so. Asked before the reads and again after,
+ * so a download that begins, or an erase that ends, while they run is caught too. The caller brings the
+ * rest down first (`cloud/wholeLogbook.ts`).
+ *
+ * **An account of which nothing has come is not refused.** What is here was made here, and it may be
+ * nowhere else: the push goes first, so a row the server never accepts means no download ever starts, and
+ * this file is then the only way out for those dives.
+ *
  * ── The three things this decides ─────────────────────────────────────────────────────────
  *
  * · **Which community rows are the diver's** — `isOwnCatalogueRow` (domain/dataExport.ts) owns
- *   the rule and this applies it. Everything else in `dive_sites` and `dive_centers` is
- *   everybody's.
+ *   the rule and this applies it, for the account this device keeps the logbook for (`sync_state`,
+ *   #115). Not for whoever is signed in: with no signal an expired session cannot be read, and the
+ *   export then left out every place the diver had added, after 25 s of trying (#141). Everything
+ *   else in `dive_sites` and `dive_centers` is everybody's.
  * · **What an unreadable `dives_before` means.** `readDivesBefore` rather than
  *   `getDivesBefore`, because that one *throws* on a stored value it cannot read — correct for
  *   a screen that can offer the diver a way to fix it, and wrong for an export, where it would
@@ -56,9 +69,13 @@ import type { Db } from './types';
  * tombstone rule as everything else here: a dive the diver deleted took its profile with it
  * (`softDeleteDive` tombstones both), so this needs no extra join to keep the two in step.
  */
-export async function readExportSource(db: Db, ownerId: string | null): Promise<ExportSource> {
-  const [dives, diveSamples, certifications, gearItems, diveSites, diveCenters, placeVersions, divesBeforeRows, nameRows] =
+export async function readExportSource(db: Db): Promise<ExportSource> {
+  const download = await accountDownload(db);
+  if (download === 'part') throw new Error('readExportSource: only part of this account’s logbook is here');
+
+  const [ownerRows, dives, diveSamples, certifications, gearItems, diveSites, diveCenters, placeVersions, divesBeforeRows, nameRows] =
     await Promise.all([
+      readAll(logbookOwnerQuery(db)),
       listDives(db),
       listDiveSamples(db),
       listCertifications(db),
@@ -68,10 +85,17 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
       listHeldDiveCenters(db),
       // The diver's own versions of public places, live ones, as held (#55).
       listHeldVersions(db),
-      divesBeforeQuery(db),
+      // Short, as the owner's is, and through `readAll` for its other half: in a browser it holds a
+      // read while room is being made, when Safari could answer none (`readAll.web.ts`, #141).
+      readAll(divesBeforeQuery(db)),
       // Who the diver is to others, as the last sync said (#147).
-      profileNamesQuery(db),
+      readAll(profileNamesQuery(db)),
     ]);
+  if ((await accountDownload(db)) !== download) {
+    throw new Error('readExportSource: the logbook changed while it was being read');
+  }
+
+  const ownerId = readLogbookOwner(ownerRows)?.id ?? null;
   const names = readProfileNames(nameRows);
   return {
     dives,

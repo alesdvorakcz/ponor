@@ -78,7 +78,7 @@ export function sessionAccount(session: Pick<Session, 'user'>): SessionAccount {
  * guest's. A download says so (`hasAccountDownload`), and so does any personal row the server has
  * seen: a guest's dives, cards, gear, place versions (#55) and profiles are flagged from the moment they are written, so a
  * clean one was pulled, or pushed. The second still answers when the watermark is gone —
- * `forgetPull` deletes it when the server refuses a stored position (#76), and a session that lapsed
+ * `forgetPull` forgets it when the server refuses a stored position (#76), and a session that lapsed
  * on an older build before the next pull finished would leave exactly that: an account's rows, no
  * watermark and no owner. Adopting those would mark every one of them, and push an old copy over
  * a newer edit, or — for another account — a push the server refuses for good (review of PR #128).

@@ -17,15 +17,15 @@ import {
 } from '../cloud/auth';
 import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { sessionAccount, type SessionAccount } from '../cloud/claim';
-import { currentUserId } from '../cloud/currentUser';
 import { localLogbook } from '../cloud/localLogbook';
 import { adoptionSentence, replacedSentence } from '../cloud/signInNotice';
 import { cloud } from '../cloud/supabase';
+import { syncEngine } from '../cloud/syncEngine';
 import { offersAccount } from '../cloud/accountOffer';
 import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
 import { useNewPassword } from '../cloud/useNewPassword';
+import { readWholeLogbook } from '../cloud/wholeLogbook';
 import { db } from '../db/client';
-import { readExportSource } from '../db/exportSource';
 import { importFiles } from '../db/importDives';
 import { dismissImportNotice, importSaid, leaveImportNotice, logbookChanges, type ImportReport } from '../db/importNotice';
 import { beginLogbookAct, useLogbookAct, type LogbookAct } from '../db/logbookAct';
@@ -475,25 +475,28 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
   };
 
   /**
-   * **Reads the logbook, builds one file, and hands it to the share sheet.**
+   * **Reads the logbook, builds one file, and hands it over**: to the share sheet on a phone, to
+   * the browser's downloads on the web (`platform/shareFile`, #141).
    *
    * Three things about it are rules rather than plumbing.
    *
-   * **Nothing is caught in the middle.** `readExportSource` fails as a whole (its own docblock
-   * says why), the build cannot half-succeed, and `shareTextFile` deletes what it wrote if the
-   * write failed — so every failure lands in the one `catch` below and the diver is told
-   * nothing was written. **A partial export that looks complete is the worst outcome available
-   * here**, because a diver keeps it and discards the original, and the way to not produce one
-   * is to have no path that reports success over less than everything.
+   * **Nothing is caught in the middle.** `readWholeLogbook` waits for an account's first download
+   * and fails rather than give part of it (`cloud/wholeLogbook.ts`), the build cannot half-succeed,
+   * and `shareTextFile` hands over nothing it could not write whole — so every failure lands in the
+   * one `catch` below and the diver is told nothing was written. **A partial export that looks
+   * complete is the worst outcome available here**, because a diver keeps it and discards the
+   * original, and the way to not produce one is to have no path that reports success over part of
+   * a logbook.
    *
-   * **Sharing being unavailable is not a failure**, and it gets its own sentence. §9 keeps the
-   * browser a testing target and `expo-sharing` there is `navigator.share`, which most desktop
-   * browsers do not have — a pill that silently did nothing on that platform is the dead-control
-   * shape §0.6 has recorded three times over.
+   * **Sharing being unavailable is not a failure**, and it gets its own sentence: a pill that
+   * silently did nothing is the dead-control shape §0.6 has recorded three times over. Only a
+   * phone can answer so; in a browser the page is never told whether the file was kept
+   * (`shareFile.web.ts`).
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the act it starts is what
-   * turns the ring in the pill (#153), and a press while any act is in flight is ignored rather
-   * than queued — an export is idempotent and re-pressing it buys nothing but two share sheets.
+   * turns the ring in the pill (#153), for as long as a first download takes (#141), and a press
+   * while any act is in flight is ignored rather than queued — an export is idempotent and
+   * re-pressing it buys nothing but a second copy.
    */
   const runExport = (kind: ExportKind) => {
     const end = beginLogbookAct(EXPORT_KINDS[kind].act);
@@ -503,10 +506,7 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
     setExportError(null);
     void (async () => {
       try {
-        // Asked once, here, rather than subscribed to — see `cloud/currentUser.ts` for why. The
-        // page reads the session live for its own sections (above); this answer decides which
-        // community sites and centres are this diver's, and nothing else.
-        const source = await readExportSource(db, await currentUserId());
+        const source = await readWholeLogbook(db, syncEngine, session !== null);
         const file = EXPORT_KINDS[kind].build(source, units);
         const outcome = await shareTextFile(file.name, file.text);
         if (outcome === 'unavailable') setExportError(t('settings.exportUnavailable'));
@@ -774,10 +774,11 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
           destroy a diver's data before it can hand them a copy.
 
           **A section of two pills and one caption** (#5: an act is a pill, §0.6). Two because
-          §8 names two files with two different jobs and `expo-sharing` hands over one file
-          per sheet; a single *Export* would have to open two sheets in a row, which reads as
-          the first one having failed. One caption for the pair rather than one under each,
-          because two captions between two adjacent pills read as two sections.
+          §8 names two files with two different jobs and `shareTextFile` hands over one at a
+          time; a single *Export* would have to open two share sheets in a row on a phone, which
+          reads as the first one having failed, and start two downloads in a browser. One
+          caption for the pair rather than one under each, because two captions between two
+          adjacent pills read as two sections.
 
           The pills announce what pressing them does, as every other control on this screen
           does. */}

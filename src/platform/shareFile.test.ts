@@ -38,10 +38,6 @@ jest.mock('expo-file-system', () => {
     get uri(): string {
       return `file:///cache/${this.name}`;
     }
-    get extension(): string {
-      const dot = this.name.lastIndexOf('.');
-      return dot < 0 ? '' : this.name.slice(dot);
-    }
     create(): void {
       state.created.push(this.name);
     }
