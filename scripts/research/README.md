@@ -158,6 +158,8 @@ block per place, with every reason it is listed for:
 
 The distance of a position note is read out of its sentences: one so far "of the pin" first, then the
 longest in a sentence about the pin, then the longest of all. It sorts the notes and measures nothing.
+A review note may itself read the pin's decimals as minutes, which proves nothing. So the `pin:` line
+gives the distance of every position it finds, and one of 0 m may be that same sum: read the note.
 
 Names are compared without case, accents, a leading article and a part after a comma, with every other
 name OpenStreetMap or research gives. A number is the same in digits and as a Roman numeral up to XV

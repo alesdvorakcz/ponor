@@ -371,7 +371,7 @@ const pinLine = (r) => /^ {2}pin: .*$/m.exec(report(review([r])))?.[0].trim();
 test('a pin whose decimals are minutes is listed when a source has the place there', () => {
   const r = result({ ...typed, ...gives('The barge lies at 52.3436, -5.2630.') });
   assert.deepEqual(only(r), ['position']);
-  assert.equal(pinLine(r), 'pin: its decimals read as minutes give 52.3418, -5.2630, 196 m from a position the sources give');
+  assert.equal(pinLine(r), 'pin: its decimals read as minutes give 52.3418, -5.2630; positions in the sources are 196 m from there');
   // A quote that is not on its page is no source.
   assert.deepEqual(only(result({ ...typed, ...gives('The barge lies at 52.3436, -5.2630.', { published: false }) })), []);
   // The limit is 1 km.
@@ -390,19 +390,21 @@ test('a pin whose decimals cannot be minutes, or that fits the source better as 
   assert.deepEqual(only(result({ lat: 52.02, lon: -5, ...gives('At 52.0244, -5.0000.') })), []);
 });
 
-test('a position only a review note gives is called that, and the sum in a note proves nothing', () => {
+test('a position only a review note gives is called that, and every distance is given', () => {
   const noted = (note) => result({ ...typed, verdict: 'unclear', ...elsewhere(note) });
   const said = 'The club gives 52.3436, -5.2630.';
   const sum = 'Its digits read like 52 20.51 N, 5 15.78 W typed as decimal degrees.';
-  assert.equal(pinLine(noted(`${said} The pin is 17 km south-east of it. ${sum}`)), 'pin: its decimals read as minutes give 52.3418, -5.2630, 196 m from a position a review note gives');
-  for (const text of [sum, 'Read as minutes the pin would be at 52 20.51 N, 5 15.78 W, which no source has.']) assert.equal(pinLine(noted(text)), undefined, text);
-  // A sentence that says how exactly a source gives its position is no sum, nor is one about its format.
-  for (const text of ['The list puts it at 52°21′N 5°16′W, given to the minute, some 18 km north-west of the pin.', 'It is 40 minutes by boat, at 52.3436, -5.2630.', 'The club has 52 20.6 N, 5 15.8 W, read as decimal minutes.', 'The page gives it to two decimals, 52.34, -5.26.']) {
-    assert.match(pinLine(noted(text)) ?? '', / from a position a review note gives$/, text);
+  // The note may do this same sum: that is the 0 m, and the others are told beside it.
+  assert.equal(pinLine(noted(`${said} A guide has 52.3427, -5.2630. The pin is 17 km south-east of them. ${sum}`)), 'pin: its decimals read as minutes give 52.3418, -5.2630; positions in a review note are 0 m, 96 m, 196 m from there');
+  assert.match(pinLine(noted(sum)), /; positions in a review note are 0 m from there$/);
+  // One said twice is told once, and one over 1 km off is no such position.
+  assert.match(pinLine(noted(`${said} ${said} A guide has 52.3613, -5.2630.`)), /; positions in a review note are 196 m from there$/);
+  // However the sentence is worded.
+  for (const text of ['The list puts it at 52°21′N 5°16′W, given to the minute, some 18 km north-west of the pin.', 'It is 40 minutes by boat, at 52.3436, -5.2630.', 'The club has 52 20.6 N, 5 15.8 W, read as decimal minutes.', 'The page gives it to two decimals, 52.34, -5.26.', 'Wikipedia has 52 20.6 N, 5 15.8 W, the same digits as the pin.']) {
+    assert.match(pinLine(noted(text)) ?? '', /; positions in a review note are \d+ m from there$/, text);
   }
-  for (const text of ['Its digits hold 52 20.51 N, 5 15.78 W.', 'Its decimals are minutes: 52 20.51 N, 5 15.78 W.', 'A guess: taken as degrees and minutes it is 52 20 31 N, 5 15 47 W.']) assert.equal(pinLine(noted(text)), undefined, text);
   // A quote comes before a note.
-  assert.match(pinLine(result({ ...typed, ...gives('At 52.3427, -5.2630.'), ...elsewhere(said) })), /, 96 m from a position the sources give$/);
+  assert.match(pinLine(result({ ...typed, ...gives('At 52.3427, -5.2630.'), ...elsewhere(said) })), /; positions in the sources are 96 m from there$/);
 });
 
 test('counts come per reason, one site under each of its own', () => {

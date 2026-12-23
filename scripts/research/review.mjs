@@ -270,10 +270,6 @@ export function noteDistanceKm(note) {
   return longestKm(note, DISTANCE + OF_PIN) ?? longestKm(aboutPin, DISTANCE) ?? longestKm(note, DISTANCE);
 }
 
-// A sentence that reads the pin's own digits some other way: the sum minutesPin makes. One that says how a
-// source gives its position ("to the minute", "in decimal minutes") is not that.
-const SUM = /\bdigits?\b|\bdecimals (?:are|as|look|read|taken)\b|\bas (?:decimal degrees|degrees|minutes)\b/i;
-
 // Degrees, then minutes and seconds if any, with or without their signs: 52 20 31, 52° 20' 30.6", 52.34.
 const SIGN = String.raw`(?:\s*(?:°|º|deg|min|sec|''|['′’"″”])\s*|\s+)`;
 const PART = String.raw`(\d{1,2}(?:\.\d+)?)`;
@@ -317,23 +313,24 @@ function readAsMinutes({ latitude, longitude }) {
 }
 
 /**
- * Where the pin lies read as minutes, when that is another place and a position has it there, nearer than
- * the pin itself: one in the sources' quotes, else one a review note gives. A note's sentence that does the
- * same sum (SUM) is no proof of it.
+ * Where the pin lies read as minutes, when that is another place and positions have it there, nearer than
+ * the pin itself: those in the sources' quotes, else those a review note gives. A note may do this very sum,
+ * which proves nothing, and no word tells it from a source's position. So every distance is given: the
+ * sum's is 0 m, and a person reads the note beside it.
  */
 function minutesPin(result) {
   const pin = at(result);
   const read = readAsMinutes(pin);
   if (read === null || kmBetween(pin, read) <= MINUTES_KM) return null;
   const quotes = result.facts.filter((f) => f.evidence_check === 'found').map((f) => f.evidence);
-  const notes = result.review_notes.flatMap(({ note }) => sentences(note)).filter((text) => !SUM.test(text));
-  for (const [from, texts] of [['the sources give', quotes], ['a review note gives', notes]]) {
+  const notes = result.review_notes.map(({ note }) => note);
+  for (const [from, texts] of [['the sources', quotes], ['a review note', notes]]) {
     const near = texts
       .flatMap(positionsIn)
       .filter((position) => kmBetween(read, position) < kmBetween(pin, position))
-      .map((position) => kmBetween(read, position));
-    const km = Math.min(...near);
-    if (km <= MINUTES_KM) return { ...read, km, from, pinKm: kmBetween(pin, read) };
+      .map((position) => kmBetween(read, position))
+      .filter((km) => km <= MINUTES_KM);
+    if (near.length > 0) return { ...read, near: near.sort((a, b) => a - b), from, pinKm: kmBetween(pin, read) };
   }
   return null;
 }
@@ -485,8 +482,9 @@ function block(entry) {
     lines.push(`${kind} note${km === null ? '' : ` (about ${distance(km)})`}: ${clean(note)}`);
   }
   if (entry.minutes !== null) {
-    const { latitude, longitude, km, from } = entry.minutes;
-    lines.push(`pin: its decimals read as minutes give ${latitude.toFixed(4)}, ${longitude.toFixed(4)}, ${distance(km)} from a position ${from}`);
+    const { latitude, longitude, near, from } = entry.minutes;
+    const apart = [...new Set(near.map(distance))].join(', ');
+    lines.push(`pin: its decimals read as minutes give ${latitude.toFixed(4)}, ${longitude.toFixed(4)}; positions in ${from} are ${apart} from there`);
   }
   for (const f of says) {
     if (f.value === 'no') lines.push(`not a dive site: ${quote(f)}`);
