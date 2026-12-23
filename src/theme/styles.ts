@@ -5082,8 +5082,8 @@ function build(scheme: ColorScheme) {
     },
     // **The control that empties a form row: a 20 pt drawn ring inside a real 48 dp box**
     // (§0.5's floor, and the owner's sheet in as many words — "a 20 px ring in a 48 dp box").
-    // Shared by `OptionChips`' carried clear and `DateTimeField`'s optional-picker clear,
-    // through `ClearFieldControl`, because they are one control: §4.1's "a second
+    // Shared by `OptionChips`' carried clear, `DateTimeField`'s optional-picker clear and the place
+    // picker's search, through `ClearFieldControl`, because they are one control: §4.1's "a second
     // implementation is a defect, not a style preference".
     //
     // **The box IS the target, and that is the load-bearing property here.** What it replaces
@@ -5495,9 +5495,8 @@ function build(scheme: ColorScheme) {
     /* The `×` that cleared an optional picker field back to "not set" (`timeIn`) used to be a
        second chip here — `border` fill, mono, muted, its own copy of the padding, and the same
        `hitSlop` the carried chip needed. It is `clearFieldControl` above now, through
-       `ClearFieldControl`, on the plain ground that a form row has one way to be emptied and
-       one control that does it (§4.1). Both were already the same gesture in the same slot;
-       they are now the same control. */
+       `ClearFieldControl`, on the plain ground that one gesture has one control (§4.1). Both
+       were already the same gesture in the same slot; they are now the same control. */
     // §2.3's autocomplete list (FormField.tsx), in the slot §0.6 fixes for it — "directly
     // under the focused row" — and, since the 2026-11-14 design pass, **under the card rather
     // than inside it**, on the screen's own ground, as the design canvas draws it: the card is

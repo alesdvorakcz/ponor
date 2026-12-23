@@ -60,10 +60,10 @@ it('extends its target nowhere beyond the box a diver can see', async () => {
   expect(buttonOf(t)?.props.hitSlop).toBeUndefined();
 });
 
-// The announcement is the caller's, because the two callers are saying two different true
-// things: `OptionChips` names a carried value being thrown away, `DateTimeField` names an
-// optional field being unset. A control that composed one sentence itself would make one of
-// them wrong.
+// The announcement is the caller's, because the callers are saying different true things:
+// `OptionChips` names a carried value being thrown away, `DateTimeField` an optional field being
+// unset, and the place picker its search. A control that composed one sentence itself would be wrong
+// for some of them.
 it('announces exactly what its caller said, as a button', async () => {
   const t = await render(<ClearFieldControl accessibilityLabel="Clear Time in" onPress={noop} scheme="dark" />);
   expect(buttonOf(t)?.props.accessibilityLabel).toBe('Clear Time in');

@@ -580,7 +580,7 @@ describe('the picker map (#30)', () => {
 // DiveFormScreen.tsx) is one CONTROL row: §0.6's clear control, a picker field's `×` and the
 // field's own input all land in it (M1h's accessory chips did too, until #58). The
 // two `×` controls reached §0.5's floor through `hitSlop` when this was written and are one real
-// 48 dp box now (`ClearFieldControl`, whose callers' tests assert it carries no slop at all) —
+// 48 dp box now (`ClearFieldControl`; its own test and `DateTimeField`'s assert it has no slop) —
 // either way the row has to be at least as tall as the tallest thing that sits in it, and it was
 // 24 dp while its contents claimed 48. Pinned here rather than left implicit: a row that is only
 // as tall as its label is what put those targets outside their own row in the first place.

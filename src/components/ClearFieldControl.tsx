@@ -22,10 +22,11 @@ export const CLEAR_FIELD_SYMBOL: PlatformSymbol = { ios: 'xmark.circle', android
 export interface ClearFieldControlProps {
   /**
    * What a screen reader hears. Supplied by the caller rather than composed here, because the
-   * two callers are saying two different things and both are true: `Clear carried Entry` names
-   * the carried value the diver is throwing away, and `Clear Time in` names an optional field
-   * being unset. Composing one sentence here would make one of them wrong, and a flag to pick
-   * between them would put the callers' vocabulary inside a control that has no opinion on it.
+   * callers are saying different things and each is true: `Clear carried Entry` names the carried
+   * value the diver is throwing away, `Clear Time in` an optional field being unset, and
+   * `Clear search` the picker's query. One sentence composed here would be wrong for some of them,
+   * and a flag to pick between them would put the callers' vocabulary inside a control that has no
+   * opinion on it.
    */
   accessibilityLabel: string;
   onPress: () => void;
