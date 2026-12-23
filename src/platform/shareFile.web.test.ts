@@ -1,6 +1,6 @@
 // The browser's file by its full name: Jest resolves `./shareFile` to the phone's, as Metro does for
 // a phone.
-import { shareTextFile } from './shareFile.web';
+import { SHARING_COVERS_THE_SCREEN, shareTextFile } from './shareFile.web';
 
 /**
  * **What a browser does with the export: a whole file, downloaded** (#141).
@@ -83,4 +83,10 @@ describe('shareTextFile in a browser (#141)', () => {
     jest.runAllTimers();
     expect(revokeObjectURL.mock.calls).toEqual([['blob:https://ponor.app/1']]);
   });
+});
+
+// #216: which decides whether a file made after the diver left the page is handed over at once.
+it('covers nothing in a browser, and the screen on a phone', () => {
+  expect(SHARING_COVERS_THE_SCREEN).toBe(false);
+  expect(jest.requireActual('./shareFile').SHARING_COVERS_THE_SCREEN).toBe(true);
 });

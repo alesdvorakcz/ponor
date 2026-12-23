@@ -3656,6 +3656,13 @@ function build(scheme: ColorScheme) {
     // alarmingly, over and over.
     syncNotice: noticeBanner,
     syncNoticeText: noticeBannerText,
+    // A notice with an act of its own under its words (#216, *Share the file*). The pill's 48 pt box brings
+    // 6 of air of its own above and below the pill, so the card gives 12 over the words and 2 under it.
+    syncNoticeWithAct: { ...noticeBanner, paddingTop: 12, paddingBottom: 2 },
+    // The press that puts such a notice away: the whole card, inside its hairline, under the words and the
+    // act. The card is never shorter than its pill's box, and the floor says so.
+    noticePress: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, minHeight: 48, borderRadius: 11 },
+    noticeAct: { flexDirection: 'row' },
     // DiveDetailScreen's hero (§0.6, M1c task 5; re-cut to the owner's design canvas, issue #3):
     // the dive number on a line of its own, the site under it, `date · time in · centre` in mono
     // under that, and the 34 px depth anchor (DepthValue's `variant="hero"`) at the trailing edge.

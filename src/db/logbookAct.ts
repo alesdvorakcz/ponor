@@ -16,15 +16,17 @@ import { useSyncExternalStore } from 'react';
  * which is why this was never needed.
  *
  * So the act is held here, for the app's run, and every mounted page reads it (`useLogbookAct`). Where
- * an act's **result** is said stays the page's: the mount that started it says it while it is on
- * screen, and an import whose page has gone leaves it on the Dives list.
+ * an act's **result** is said is not decided here: the mount that started it says it while it is on
+ * screen, and an import whose page has gone leaves it on the Dives list. An export's is said by whichever
+ * page is in front, and on the list when none is (`exportNotice.ts`, #216).
  *
  * **The guard is synchronous**: `beginLogbookAct` refuses at once while anything runs and hands back the
  * act's own way to end, called in its `finally`, so two presses in one frame — on one page or on two —
  * cannot both start, and an act that ends late cannot end the one after it. Here beside `importNotice.ts`
  * because both are about this phone's logbook rather than about a screen; neither is cloud.
  */
-export type LogbookAct = 'exportCsv' | 'exportJson' | 'import' | 'startOver' | 'deleteAccount' | 'signOut';
+/** `exportPart` is either file made of the part that is here (#216): its own button's act, not a file's. */
+export type LogbookAct = 'exportCsv' | 'exportJson' | 'exportPart' | 'import' | 'startOver' | 'deleteAccount' | 'signOut';
 
 let running: { readonly act: LogbookAct } | null = null;
 const listeners = new Set<() => void>();

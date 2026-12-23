@@ -4,7 +4,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Alert, View } from 'react-native';
 
 import {
@@ -30,6 +30,8 @@ import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession, type AuthSessionState } from '../cloud/useAuthSession';
 import { readWholeLogbook } from '../cloud/wholeLogbook';
 import { db } from '../db/client';
+import { dismissExportNotice, exportReport, sayExport } from '../db/exportNotice';
+import { PartOfLogbook, readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
 import {
   dismissImportNotice,
@@ -68,6 +70,8 @@ jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn() }));
 jest.mock('../cloud/accountOffer', () => ({ offersAccount: jest.fn(() => false) }));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), push: jest.fn() },
+  // Whether another page covers this one (#216): not, unless a test says so.
+  useIsFocused: jest.fn(() => true),
 }));
 // §8's data export (M3i). Two seams, and each is faked because each is something this screen
 // hands work to rather than does: the read of the whole logbook, and handing the file over.
@@ -78,7 +82,8 @@ jest.mock('expo-router', () => ({
 // do is `platform/shareFile.test.ts`'s question, and what the files contain is
 // `domain/dataExport.test.ts`'s.
 jest.mock('../cloud/wholeLogbook', () => ({ readWholeLogbook: jest.fn() }));
-jest.mock('../platform/shareFile', () => ({ shareTextFile: jest.fn() }));
+jest.mock('../db/exportSource', () => ({ ...jest.requireActual('../db/exportSource'), readExportSource: jest.fn() }));
+jest.mock('../platform/shareFile', () => ({ shareTextFile: jest.fn(), SHARING_COVERS_THE_SCREEN: true }));
 /**
  * §9's import (M3o — Task 7). Two seams faked for `shareTextFile`'s own reason above: the
  * native picker cannot run under Jest, and the write is a database call this screen hands off
@@ -116,6 +121,8 @@ const mockUseUnitSystem = useUnitSystem as jest.Mock;
 const mockPush = router.push as jest.Mock;
 const mockReadWholeLogbook = readWholeLogbook as jest.Mock;
 const mockShareTextFile = shareTextFile as jest.Mock;
+const mockReadPart = readExportSource as jest.Mock;
+const mockIsFocused = useIsFocused as unknown as jest.Mock;
 const mockPick = pickImportFiles as jest.Mock;
 const mockImportFiles = importFiles as jest.Mock;
 const mockStartOver = startOver as unknown as jest.Mock;
@@ -224,7 +231,10 @@ afterEach(() => {
   // What an import left for the Dives list is module state (`db/importNotice.ts`), and so is the act
   // running (`db/logbookAct.ts`), which a test may hold on a promise that never settles.
   dismissImportNotice();
+  dismissExportNotice();
   forgetLogbookAct();
+  mockReadPart.mockReset();
+  mockIsFocused.mockImplementation(() => true);
   jest.restoreAllMocks();
 });
 
@@ -899,7 +909,7 @@ describe('data export', () => {
       fireEvent.press(findExportRow(t, 'Export as CSV'));
     });
 
-    expect(mockReadWholeLogbook).toHaveBeenCalledWith(db, syncEngine, signedIn);
+    expect(mockReadWholeLogbook).toHaveBeenCalledWith(db, syncEngine, signedIn, expect.any(Function));
   });
 
   it('says so where the platform cannot share a file, rather than doing nothing visible', async () => {
@@ -992,6 +1002,169 @@ describe('data export', () => {
       release?.();
     });
     expect(ringsIn(findExportRow(t, 'Export as CSV'))).toBe(0);
+  });
+});
+
+/**
+ * **An export that has to wait for the account's first download** (#216, the owner's picks on the board
+ * b216). What is made of a wait and of a part is `cloud/logbookExport.test.ts`'s to show, on a real
+ * database; here is what the page says and offers.
+ */
+describe('an export of a logbook that is not all here', () => {
+  const WAITING =
+    'Your logbook is still downloading from your account. The file is made once all of it is here. You can leave this page meanwhile.';
+  const PART =
+    'Only part of your logbook is on this phone: 128 dives. The rest couldn’t be downloaded from your account just now, so nothing was written. Try again.';
+
+  /** A download the test ends. */
+  function downloadOnHold() {
+    let arrive: (source: ExportSource) => void = () => {};
+    let refuse: (error: Error) => void = () => {};
+    mockReadWholeLogbook.mockImplementation(async (_db, _engine, _signedIn, onWaiting: (waiting: boolean) => void) => {
+      onWaiting(true);
+      try {
+        return await new Promise<ExportSource>((resolve, reject) => {
+          arrive = resolve;
+          refuse = reject;
+        });
+      } finally {
+        onWaiting(false);
+      }
+    });
+    return { arrive: () => arrive(exportSource()), refuse: () => refuse(new PartOfLogbook(128)) };
+  }
+
+  beforeEach(() => {
+    stubUnits();
+    stubSession();
+  });
+
+  it('says why the ring turns while it waits, and that the page can be left', async () => {
+    const download = downloadOnHold();
+    const t = await render(<AccountDataScreen />);
+    expect(textIn(t)).not.toContain(WAITING);
+
+    await pressRow(t, 'Export as CSV');
+    expect(textIn(t)).toContain(WAITING);
+
+    await act(async () => download.arrive());
+    expect(textIn(t)).not.toContain(WAITING);
+    expect(mockShareTextFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('says how much is here, and offers it, once the rest will not come', async () => {
+    const download = downloadOnHold();
+    const t = await render(<AccountDataScreen />);
+    await pressRow(t, 'Export as JSON');
+    expect(controlLabels(t)).not.toContain('Export just this part');
+
+    await act(async () => download.refuse());
+    expect(textIn(t)).toContain(PART);
+    const labels = controlLabels(t);
+    expect(labels.indexOf('Export just this part')).toBe(labels.indexOf('Export as JSON') + 1);
+    expect(mockShareTextFile).not.toHaveBeenCalled();
+  });
+
+  it('hands over the part in the format that was pressed, and then has nothing left to say', async () => {
+    mockReadWholeLogbook.mockRejectedValue(new PartOfLogbook(128));
+    mockReadPart.mockResolvedValue(exportSource({ part: true }));
+    let shared: (outcome: 'shared') => void = () => {};
+    mockShareTextFile.mockImplementation(() => new Promise((resolve) => (shared = resolve)));
+    const t = await render(<AccountDataScreen />);
+    await pressRow(t, 'Export as JSON');
+
+    await pressRow(t, 'Export just this part');
+    // The ring turns in the button that was pressed, under the sentence it stands under.
+    expect(ringsIn(findExportRow(t, 'Export just this part'))).toBe(1);
+    expect(ringsIn(findExportRow(t, 'Export as JSON'))).toBe(0);
+    expect(findExportRow(t, 'Export as JSON').props.accessibilityState.disabled).toBe(true);
+    expect(textIn(t)).toContain(PART);
+
+    await act(async () => shared('shared'));
+    expect(mockShareTextFile.mock.calls.map(([name]) => name)).toEqual(['ponor-logbook-part-2026-09-06.json']);
+    expect(textIn(t)).not.toContain(PART);
+    expect(controlLabels(t)).not.toContain('Export just this part');
+  });
+
+  // The session can lapse while the sentence stands, and then another try brings nothing.
+  it('says the rest comes with signing in, once nobody is signed in', async () => {
+    mockReadWholeLogbook.mockRejectedValue(new PartOfLogbook(1));
+    const t = await render(<AccountDataScreen />);
+    await pressRow(t, 'Export as CSV');
+    stubSession({ session: null });
+    await t.rerender(<AccountDataScreen />);
+    expect(textIn(t)).toContain(
+      'Only part of your logbook is on this phone: 1 dive. The rest is in your account, so nothing was written. Sign in to download it.',
+    );
+  });
+
+  it('puts the sentence and its button away when a whole export is tried again', async () => {
+    mockReadWholeLogbook.mockRejectedValueOnce(new PartOfLogbook(128));
+    const t = await render(<AccountDataScreen />);
+    await pressRow(t, 'Export as CSV');
+    expect(textIn(t)).toContain(PART);
+
+    const download = downloadOnHold();
+    await pressRow(t, 'Export as CSV');
+    expect(textIn(t)).not.toContain(PART);
+    expect(controlLabels(t)).not.toContain('Export just this part');
+    await act(async () => download.arrive());
+  });
+
+  describe('with the page left before it answers', () => {
+    it('leaves the file’s word for the Dives list, and shares nothing', async () => {
+      const download = downloadOnHold();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Export as CSV');
+      await t.unmount();
+      await act(async () => download.arrive());
+
+      expect(mockShareTextFile).not.toHaveBeenCalled();
+      expect(exportReport()).toEqual({ report: { kind: 'ready', file: 'csv', part: false }, onList: true });
+    });
+
+    // In a wide window *New dive* opens over a page that stays where it is.
+    it('does the same under a page that has opened over it', async () => {
+      const download = downloadOnHold();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Export as CSV');
+      mockIsFocused.mockImplementation(() => false);
+      await t.rerender(<AccountDataScreen />);
+      await act(async () => download.arrive());
+
+      expect(mockShareTextFile).not.toHaveBeenCalled();
+      expect(exportReport()?.onList).toBe(true);
+    });
+
+    // The part's button is on the page alone, so a diver who read the sentence on the list finds it here.
+    it('offers the part on the page opened again, where the list only says it', async () => {
+      const download = downloadOnHold();
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Export as CSV');
+      await t.unmount();
+      await act(async () => download.refuse());
+      expect(exportReport()?.onList).toBe(true);
+
+      const again = await render(<AccountDataScreen />);
+      expect(textIn(again)).toContain(PART);
+      expect(controlLabels(again)).toContain('Export just this part');
+    });
+
+    it('takes what the page said with it', async () => {
+      mockReadWholeLogbook.mockRejectedValue(new Error('disk'));
+      const t = await render(<AccountDataScreen />);
+      await pressRow(t, 'Export as CSV');
+      expect(exportReport()?.onList).toBe(false);
+      await t.unmount();
+      expect(exportReport()).toBeNull();
+    });
+  });
+
+  // It waits on the list for a press; on the page it would be a sentence with nothing to press.
+  it('says nothing of a file that waits on the Dives list', async () => {
+    sayExport({ kind: 'ready', file: 'csv', part: false });
+    const t = await render(<AccountDataScreen />);
+    expect(textIn(t).join(' ')).not.toContain('is ready');
   });
 });
 

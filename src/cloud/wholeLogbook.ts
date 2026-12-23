@@ -13,7 +13,11 @@ import type { SyncEngine } from './syncEngine';
  * So until a download has ended this asks the engine for a cycle and reads after it. The engine runs one
  * at a time, so the cycle comes after a download under way, which costs one more short one, and carries on
  * from where a stopped one got to. Whatever the cycle says of itself, `readExportSource` looks for itself
- * and refuses part of a download: with no signal the diver reads that nothing was written.
+ * and refuses part of a download (`PartOfLogbook`): with no signal the diver reads that nothing was
+ * written, and may then ask for the part.
+ *
+ * **`onWaiting` is told when the wait starts and when it ends** (#216), so the page can say why the ring
+ * turns for so long. It is told nothing when there is nothing to wait for.
  *
  * **Nobody signed in asks nothing**: a guest's cycle brings the catalogue, and never the rest of an
  * account's logbook.
@@ -25,7 +29,15 @@ export async function readWholeLogbook(
   db: Db,
   engine: Pick<SyncEngine, 'request'>,
   signedIn: boolean,
+  onWaiting: (waiting: boolean) => void = () => {},
 ): Promise<ExportSource> {
-  if (signedIn && (await accountDownload(db)) !== 'whole') await engine.request();
+  if (signedIn && (await accountDownload(db)) !== 'whole') {
+    onWaiting(true);
+    try {
+      await engine.request();
+    } finally {
+      onWaiting(false);
+    }
+  }
   return readExportSource(db);
 }

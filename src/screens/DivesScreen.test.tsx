@@ -28,7 +28,17 @@ import { dive } from '../domain/diveFixture';
 import { assignDiveNumbers } from '../domain/diveNumber';
 import { type ProfilePoint } from '../domain/profile';
 import { reorderDivesForDate, softDeleteDive, type ReorderOutcome } from '../db/dives';
+import { runExport } from '../cloud/logbookExport';
+import {
+  dismissExportNotice,
+  exportPageInFront,
+  exportPageOpened,
+  exportReport,
+  sayExport,
+  type ExportReport,
+} from '../db/exportNotice';
 import { dismissImportNotice, importNotice, leaveImportNotice, type ImportReport } from '../db/importNotice';
+import { beginLogbookAct, forgetLogbookAct } from '../db/logbookAct';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -134,6 +144,12 @@ const mockNavigation = {
     return () => mockTabPress.delete(heard);
   }),
 };
+// What a press on *Share the file* asks for is asserted here; what comes of it is its own suite's (#216).
+jest.mock('../cloud/logbookExport', () => ({
+  ...jest.requireActual('../cloud/logbookExport'),
+  runExport: jest.fn(),
+}));
+const mockRunExport = runExport as jest.Mock;
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
   useLocalSearchParams: jest.fn(),
@@ -2545,6 +2561,137 @@ describe('what an import said after its page had gone (#163)', () => {
     expect(importNotice()).toBeNull();
     expect(signInNotice()).not.toBeNull();
     expect(textIn(t)).toContain('3 dives from this phone were added to your logbook.');
+  });
+});
+
+/**
+ * **What an export said once *Account & data* was no longer in front** (#216, the owner's picks on the
+ * board b216). Pinned as an import's is; a file that is ready has a button of its own.
+ */
+describe('what an export said after its page was left (#216)', () => {
+  const READY: ExportReport = { kind: 'ready', file: 'csv', part: false };
+  const SAID = 'Your CSV export is ready.';
+
+  afterEach(async () => {
+    await cleanup();
+    dismissExportNotice();
+    dismissImportNotice();
+    dismissSignInNotice();
+    forgetLogbookAct();
+    mockRunExport.mockClear();
+  });
+
+  const notice = (t: RenderResult) => {
+    const found = t.root?.queryAll((n) => n.props?.accessibilityHint === 'Dismiss message') ?? [];
+    return found[0]!;
+  };
+  const share = (t: RenderResult) => t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Share the file')[0];
+
+  it('says the file is ready above the list, and a press on the words puts it away', async () => {
+    aLogbook();
+    const t = await render(<DivesScreen />);
+    await act(async () => sayExport(READY));
+    const said = textIn(t);
+    expect(said.indexOf(SAID)).toBeGreaterThanOrEqual(0);
+    expect(said.indexOf(SAID)).toBeLessThan(said.indexOf('Blue Hole'));
+    expect(notice(t).props.accessibilityLabel).toBe(SAID);
+
+    await fireEvent.press(notice(t));
+    expect(exportReport()).toBeNull();
+    expect(mockRunExport).not.toHaveBeenCalled();
+    expect(textIn(t)).not.toContain(SAID);
+  });
+
+  // Review of PR #217: with no answer of its own to it, a VoiceOver double tap lands on the middle of the
+  // card, where large text can put the button.
+  it('is put away by a screen reader’s own press on it, wherever its button stands', async () => {
+    aLogbook();
+    sayExport(READY);
+    const t = await render(<DivesScreen />);
+    await act(async () => notice(t).props.onAccessibilityTap());
+    expect(exportReport()).toBeNull();
+    expect(mockRunExport).not.toHaveBeenCalled();
+  });
+
+  // A control inside a control is one element to a screen reader, and the button would be lost to it.
+  it('has its button beside the words, not inside them', async () => {
+    aLogbook();
+    sayExport(READY);
+    const t = await render(<DivesScreen />);
+    expect(notice(t).queryAll((n) => n.props?.accessibilityLabel === 'Share the file')).toHaveLength(0);
+    expect(share(t)).toBeDefined();
+  });
+
+  it.each([
+    [false, 'csv'],
+    [true, 'json'],
+  ] as const)('makes the file it named when its button is pressed (part: %s)', async (part, file) => {
+    aLogbook();
+    mockSignedIn();
+    sayExport({ kind: 'ready', file, part });
+    const t = await render(<DivesScreen />);
+    await fireEvent.press(share(t)!);
+    expect(mockRunExport).toHaveBeenCalledWith({ file, part, from: 'list', signedIn: true, units: 'metric' });
+  });
+
+  it.each([
+    ['its own act', 'exportCsv', true],
+    ['another act', 'import', false],
+  ] as const)('takes no press while %s runs, and turns the ring only for its own', async (_which, running, turns) => {
+    aLogbook();
+    sayExport(READY);
+    const t = await render(<DivesScreen />);
+    await act(async () => void beginLogbookAct(running));
+    expect(share(t)!.props.accessibilityState).toEqual({ disabled: true, busy: turns });
+  });
+
+  // *Export just this part* is on the page alone: here it is only said.
+  it.each<[ExportReport, string]>([
+    [{ kind: 'failed' }, 'Couldn’t prepare that export, so nothing was written. Try again.'],
+    [{ kind: 'part', file: 'csv', dives: 128 }, 'Only part of your logbook is on this phone: 128 dives.'],
+  ])('says what went wrong with nothing but itself to press: %j', async (report, words) => {
+    aLogbook();
+    sayExport(report);
+    const t = await render(<DivesScreen />);
+    expect(textIn(t).join(' ')).toContain(words);
+    expect(share(t)).toBeUndefined();
+  });
+
+  it('says it over an empty logbook too', async () => {
+    stubDives({ dives: [], numbers: new Map(), error: undefined });
+    sayExport(READY);
+    const t = await render(<DivesScreen />);
+    expect(textIn(t)).toContain(SAID);
+    expect(textIn(t)).toContain('Log your first dive');
+  });
+
+  it('stands last, under what a sign-in did and what an import said', async () => {
+    aLogbook();
+    mockSignedIn();
+    leaveSignInNotice({ adopted: 3, replaced: null });
+    leaveImportNotice({ kind: 'unexpected' });
+    sayExport(READY);
+    const t = await render(<DivesScreen />);
+    const said = textIn(t);
+    const at = (words: string) => said.findIndex((line) => line.startsWith(words));
+    expect([at('3 dives from this phone'), at('Couldn’t complete the import'), at(SAID)]).toEqual(
+      [at('3 dives from this phone'), at('Couldn’t complete the import'), at(SAID)].sort((a, b) => a - b),
+    );
+    expect(at('3 dives from this phone')).toBeGreaterThanOrEqual(0);
+  });
+
+  // What the page says while it is open is the page's.
+  it('says nothing of what the page is saying itself', async () => {
+    aLogbook();
+    const close = exportPageOpened();
+    const leave = exportPageInFront();
+    sayExport({ kind: 'failed' });
+    const t = await render(<DivesScreen />);
+    expect(textIn(t).join(' ')).not.toContain('Couldn’t prepare that export');
+    await act(async () => {
+      leave();
+      close();
+    });
   });
 });
 

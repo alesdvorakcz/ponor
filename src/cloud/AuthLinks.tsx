@@ -44,16 +44,17 @@ export function AuthLinks() {
     endSignInNews();
     // And what the form's sign-in left on the Dives list (#152): it was about this session.
     dismissSignInNotice();
-    // And what an import left there (#163): it was about this phone's logbook, which a sign-out erases.
-    // One still on its way leaves nothing either (review of PR #201).
-    logbookChanged();
+    // Not what an import or an export left there (#163, #216): that is about this phone's logbook. A sign-out
+    // erases it, and the erase says so itself (`eraseLocalLogbook`, cloud/claim.ts). A session that ends by
+    // itself, its account deleted from another device say, leaves the logbook here, and the diver is still
+    // owed the answer (review of PR #217).
   }, [signedOut]);
   // **Another account's session can take this one's place with nobody signed out between** (review of PR
   // #195): a mail's link is exchanged over a live session, which replaces it. What the last sign-in left on
-  // the Dives list was about the first account, so it goes then too, and so does what an import left there
-  // (#163): the logbook it was about was that account's. A sign-in from nobody keeps both: that is the
+  // the Dives list was about the first account, so it goes then too, and so does what an import or an export
+  // left there (#163, #216): the logbook it was about was that account's. A sign-in from nobody keeps both: that is the
   // sign-in the one is about, and a guest's imported dives go into the account it makes (§7.4) — unless
-  // it removed a logbook kept for another account (#115), whose erase takes the import's notice itself
+  // it removed a logbook kept for another account (#115), whose erase takes those two notices itself
   // (`eraseLocalLogbook`, cloud/claim.ts). A renewed session is the same account's.
   const account = resolved ? (session?.user.id ?? null) : undefined;
   const lastAccount = useRef<string | null | undefined>(undefined);

@@ -123,9 +123,9 @@ export type ClaimOutcome =
  * the standing, and `cloud/localLogbook.ts`'s docblock carries the reasoning for each table. The
  * owner (#115) goes with the rest of `sync_state`: an erased phone is nobody's.
  *
- * **And what an import left on the Dives list goes with it** (`logbookChanged`, db/importNotice.ts;
- * #163, review of PR #201): it was about this logbook, and an import still on its way leaves nothing
- * afterwards. Here, the one place a logbook is erased, so every act that erases one says it — a
+ * **And what an import or an export left on the Dives list goes with it** (`logbookChanged`,
+ * db/importNotice.ts; #163, review of PR #201; #216): it was about this logbook, and one still on its way
+ * leaves nothing afterwards. Here, the one place a logbook is erased, so every act that erases one says it — a
  * sign-out, a start over, a deletion, the way out of #115, and a claim that replaces another account's
  * logbook, whose sign-in notice then says the logbook was removed — and none can forget to. Said as
  * the erase begins: a logbook half erased is no longer the one the notice counted.

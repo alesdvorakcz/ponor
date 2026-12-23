@@ -24,6 +24,9 @@ import type { en } from './en';
  *   A browser with no `navigator.geolocation` at all is the only way to reach the
  *   *services off* sentences, so they say the browser can't tell where you are.
  * - **A file is downloaded**, never shared (#141), so `settings.exportUnavailable` needs none either.
+ *   It downloads by itself on whatever page the diver is by then (#216), so *Share the file* needs none.
+ *   An export that waits says to keep the tab open: *leave this page* would be read as closing it, and
+ *   closing it is what ends the export.
  * - **A computer has no sky to look for.** Its position comes from the network, so a fix that took
  *   too long or came back too rough is not mended by *more sky*. The page those sentences are on
  *   is a map, and moving it to the place always works, so that is what they say.
@@ -145,6 +148,16 @@ export const enBrowser = {
     locationServicesOff: 'Not available',
     locationServicesOffNote: 'This browser can’t tell where you are. That’s the browser’s doing, not Ponor’s.',
     languageDevice: 'Browser',
+    exportWaiting:
+      'Your logbook is still downloading from your account. The file is made once all of it is here. You can use the rest of Ponor meanwhile; just keep this tab open.',
+    exportPart_one:
+      'Only part of your logbook is in this browser: {{count, figure}} dive. The rest couldn’t be downloaded from your account just now, so nothing was written. Try again.',
+    exportPart_other:
+      'Only part of your logbook is in this browser: {{count, figure}} dives. The rest couldn’t be downloaded from your account just now, so nothing was written. Try again.',
+    exportPartSignedOut_one:
+      'Only part of your logbook is in this browser: {{count, figure}} dive. The rest is in your account, so nothing was written. Sign in to download it.',
+    exportPartSignedOut_other:
+      'Only part of your logbook is in this browser: {{count, figure}} dives. The rest is in your account, so nothing was written. Sign in to download it.',
     importUnavailable: 'No file picker is available in this browser.',
   },
   unreadable: {
@@ -267,6 +280,24 @@ export const csBrowser = {
     locationServicesOff: 'Nedostupná',
     locationServicesOffNote: 'Tento prohlížeč neumí zjistit, kde jste. To je věc prohlížeče, ne Ponoru.',
     languageDevice: 'Prohlížeč',
+    exportWaiting:
+      'Deník se ještě stahuje z vašeho účtu. Soubor se připraví, až bude celý tady. Zbytek aplikace můžete mezitím používat, jen nechte tuto kartu otevřenou.',
+    exportPart_one:
+      'V tomto prohlížeči je jen část deníku: {{count, figure}} ponor. Zbytek se teď nepodařilo stáhnout z vašeho účtu, takže se nic nezapsalo. Zkuste to znovu.',
+    exportPart_few:
+      'V tomto prohlížeči je jen část deníku: {{count, figure}} ponory. Zbytek se teď nepodařilo stáhnout z vašeho účtu, takže se nic nezapsalo. Zkuste to znovu.',
+    exportPart_many:
+      'V tomto prohlížeči je jen část deníku: {{count, figure}} ponoru. Zbytek se teď nepodařilo stáhnout z vašeho účtu, takže se nic nezapsalo. Zkuste to znovu.',
+    exportPart_other:
+      'V tomto prohlížeči je jen část deníku: {{count, figure}} ponorů. Zbytek se teď nepodařilo stáhnout z vašeho účtu, takže se nic nezapsalo. Zkuste to znovu.',
+    exportPartSignedOut_one:
+      'V tomto prohlížeči je jen část deníku: {{count, figure}} ponor. Zbytek je ve vašem účtu, takže se nic nezapsalo. Stáhne se, když se přihlásíte.',
+    exportPartSignedOut_few:
+      'V tomto prohlížeči je jen část deníku: {{count, figure}} ponory. Zbytek je ve vašem účtu, takže se nic nezapsalo. Stáhne se, když se přihlásíte.',
+    exportPartSignedOut_many:
+      'V tomto prohlížeči je jen část deníku: {{count, figure}} ponoru. Zbytek je ve vašem účtu, takže se nic nezapsalo. Stáhne se, když se přihlásíte.',
+    exportPartSignedOut_other:
+      'V tomto prohlížeči je jen část deníku: {{count, figure}} ponorů. Zbytek je ve vašem účtu, takže se nic nezapsalo. Stáhne se, když se přihlásíte.',
     importUnavailable: 'V tomto prohlížeči není k dispozici výběr souborů.',
   },
   unreadable: {

@@ -40,6 +40,12 @@ import { fileTypeOf } from './fileTypes';
  * anyway.
  */
 
+/**
+ * Whether handing a file over covers what the diver is doing: the share sheet does. So a file made after
+ * they left the page that asked for it waits to be asked for (`cloud/logbookExport.ts`, #216).
+ */
+export const SHARING_COVERS_THE_SCREEN: boolean = true;
+
 /** How an attempt ended. `'unavailable'` is an answer, not a failure — see the docblock. */
 export type ShareOutcome = 'shared' | 'unavailable';
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { router, useIsFocused, useNavigation } from 'expo-router';
 import { Pressable, SectionList, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,16 +8,20 @@ import { DayStrip } from '../components/DayStrip';
 import { coveredProps } from '../components/covered';
 import { DiveRow } from '../components/DiveRow';
 import { EmptyState } from '../components/EmptyState';
+import { OutlinePill } from '../components/OutlinePill';
 import { applyReorder, createReorderGate, ReorderControls, type ReorderGate } from '../components/ReorderControls';
 import { TripHeader } from '../components/TripHeader';
 import { syncEngine } from '../cloud/syncEngine';
 import { offersAccount } from '../cloud/accountOffer';
 import { keptLogbookRefused } from '../cloud/auth';
 import { dismissSignInNotice, signInNoticeLines, useSignInNotice } from '../cloud/signInNotice';
+import { exportAct, runExport } from '../cloud/logbookExport';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { usePendingChanges } from '../cloud/usePendingChanges';
 import { reorderDivesForDate } from '../db/dives';
+import { dismissExportNotice, exportSaid, useExportReport } from '../db/exportNotice';
 import { dismissImportNotice, importSaid, useImportNotice } from '../db/importNotice';
+import { useLogbookAct } from '../db/logbookAct';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { logbookUnreadable } from '../domain/logbook';
@@ -297,6 +301,10 @@ export default function DivesScreen() {
   // What an import said when *Account & data* had been left before it answered (#163, the owner's
   // call of 15 Dec, `db/importNotice.ts`): the page's own sentences, here until pressed away.
   const importNotice = useImportNotice();
+  // And what an export said once that page was no longer in front (#216, `db/exportNotice.ts`): a file
+  // that is ready has a button here, which is off while any act on the logbook runs.
+  const exportSaidLast = useExportReport();
+  const runningAct = useLogbookAct();
 
   /**
    * Pull-to-refresh (§7.5). One cycle, through the app's one engine, so a pull made while a
@@ -557,6 +565,33 @@ export default function DivesScreen() {
         kind="sync"
       />
     ) : null;
+  // **What an export said, pinned last** (#216, the owner's picks on the board b216): it is about a file
+  // the diver asked for, and the two above are about what the logbook holds. A file that is ready waits
+  // for *Share the file*, which makes it again from the logbook as it is now; everything else is only said.
+  const exported = exportSaidLast?.onList === true ? exportSaidLast.report : null;
+  const readyAct = exported?.kind === 'ready' ? exportAct(exported.file, exported.part) : null;
+  const exportNoticeCard =
+    exported !== null ? (
+      <PinnedNotice
+        styles={styles}
+        lines={[exportSaid(exported, signedIn)]}
+        onPress={dismissExportNotice}
+        kind="sync"
+        act={
+          exported.kind === 'ready' ? (
+            <OutlinePill
+              label={t('settings.exportShare')}
+              onPress={() =>
+                runExport({ file: exported.file, part: exported.part, from: 'list', signedIn, units })
+              }
+              scheme={scheme}
+              disabled={runningAct !== null}
+              running={runningAct === readyAct}
+            />
+          ) : undefined
+        }
+      />
+    ) : null;
 
   if (error) {
     return (
@@ -612,10 +647,11 @@ export default function DivesScreen() {
   if (dives.length === 0) {
     return (
       <View style={root}>
-        {(signInNoticeCard !== null || importNoticeCard !== null) && (
+        {(signInNoticeCard !== null || importNoticeCard !== null || exportNoticeCard !== null) && (
           <View style={styles.pageColumn}>
             {signInNoticeCard}
             {importNoticeCard}
+            {exportNoticeCard}
           </View>
         )}
         {heading}
@@ -765,6 +801,7 @@ export default function DivesScreen() {
             diver who has just pulled the list down is looking at the top of it. */}
         {signInNoticeCard}
         {importNoticeCard}
+        {exportNoticeCard}
         {syncMessage !== null && (
           <PinnedNotice
             styles={styles}
@@ -962,24 +999,58 @@ function BackToList({ setChosen }: { setChosen: (chosen: null) => void }) {
 
 /**
  * **A notice pinned above the list that a press puts away**: a reorder that could not take effect, a pull
- * that could not run, what a sign-in did (#152), what an import said after its page had gone (#163). A
+ * that could not run, what a sign-in did (#152), what an import said after its page had gone (#163), and an
+ * export (#216). A
  * screen reader hears what it says, and putting it away after it, as the hint. Labelled *Dismiss message*
  * alone, as the first three were, it said nothing else: since #152 that was the only place a sign-in's
  * sentences are said (review of PR #195), and an import's are said only here once its page has gone.
+ *
+ * **With an act of its own (`act`, #216) the words and the act are two controls side by side**, never one
+ * inside the other, which a screen reader would hear as one and lose the act. The press that puts the
+ * notice away still takes the whole card: it lies under the words, which let presses through to it, and
+ * the act stands over it.
  */
 function PinnedNotice({
   styles,
   lines,
   onPress,
   kind,
+  act,
 }: {
   styles: Styles;
   lines: readonly string[];
   onPress: () => void;
   /** Which of the two looks: the reorder's, or the sync's, which a sign-in's and an import's share. */
   kind: 'reorder' | 'sync';
+  /** The act the notice is there for, under its words. */
+  act?: ReactNode;
 }) {
   const textStyle = kind === 'reorder' ? styles.reorderNoticeText : styles.syncNoticeText;
+  if (act !== undefined) {
+    return (
+      <View style={styles.syncNoticeWithAct}>
+        <Pressable
+          style={pressedStyle(styles, 'card', styles.noticePress)}
+          onPress={onPress}
+          // VoiceOver's double tap, answered here. Unanswered, iOS taps the middle of the card instead, where
+          // the act can stand once large text has widened it (review of PR #217).
+          onAccessibilityTap={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={lines.join(' ')}
+          accessibilityHint={t('dives.dismiss')}
+        />
+        {/* Said by the press under it, so a screen reader does not hear it twice. */}
+        <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          {lines.map((line) => (
+            <Text key={line} style={textStyle}>
+              {line}
+            </Text>
+          ))}
+        </View>
+        <View style={styles.noticeAct}>{act}</View>
+      </View>
+    );
+  }
   return (
     <Pressable
       // Named here rather than passed in, so the sweep of every control (styles.test.ts) can read it.

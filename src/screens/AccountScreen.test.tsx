@@ -96,6 +96,8 @@ jest.mock('../db/useProfileNames', () => ({ useProfileNames: jest.fn(() => ({ us
 // The way out. Nothing else on this screen navigates.
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
+  // *Account & data*, drawn here once signed in, asks whether it is in front (#216).
+  useIsFocused: jest.fn(() => true),
 }));
 
 /**

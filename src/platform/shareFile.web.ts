@@ -29,6 +29,9 @@ export async function shareTextFile(name: string, text: string): Promise<ShareOu
   return 'shared';
 }
 
+/** A download opens over nothing, so it starts whatever page the diver is on by then (#216). */
+export const SHARING_COVERS_THE_SCREEN: boolean = false;
+
 /**
  * How long the file keeps its address: a caution, not a known need. Safari on iOS 13 lost the file
  * when the address was taken back in the moment of the press (WebKit bug 211234, fixed as 212279 in

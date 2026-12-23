@@ -39,6 +39,7 @@ import {
   pendingDives,
   repointDivesToSurvivors,
 } from '../db/dives';
+import { logbookArrived } from '../db/exportNotice';
 import {
   applyPulledGearItems,
   clearGearItemDirtyFlags,
@@ -959,6 +960,9 @@ function isBadData(error: unknown): boolean {
  * answer came in one page, so a profile an interrupted pull or an older build left live is still
  * caught. Like the merge repair, what
  * it writes is this device's own and goes up with the next push.
+ *
+ * **A download that ends says so to the export's notice** (`logbookArrived`, #216): what it said of having
+ * only part of the logbook is over.
  */
 export async function pullChanges(
   db: Db,
@@ -969,7 +973,10 @@ export async function pullChanges(
   const pull: PagedPull = {
     rpc: PULL_RPC,
     watermark: getLastPulledAt,
-    recordWatermark: recordPull,
+    recordWatermark: async (on, at) => {
+      await recordPull(on, at);
+      logbookArrived();
+    },
     position: getPullPosition,
     recordPosition: recordPullPosition,
     begun: recordPullBegun,

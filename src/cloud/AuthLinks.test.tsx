@@ -281,7 +281,9 @@ describe('what a sign-in left on the Dives list', () => {
 });
 
 // #163, the owner's call of 15 Dec: what an import left on the Dives list is about this phone's logbook,
-// so it goes when the account on the phone changes — as the sign-in's does.
+// so it goes when that logbook does or another account's session comes. A session that ends by itself
+// leaves the logbook where it is (review of PR #217); a sign-out erases it, and the erase puts the
+// notice away (claim.test.ts).
 describe('what an import left on the Dives list', () => {
   const IMPORTED: ImportReport = { kind: 'done', outcome: { imported: 3, alreadyThere: 0, failed: [] } };
 
@@ -289,16 +291,19 @@ describe('what an import left on the Dives list', () => {
     dismissImportNotice();
   });
 
-  it('ends with the session it was left under', async () => {
+  it('stays when the session ends by itself, since the logbook is still here', async () => {
     signedInAs('jana');
     const t = await render(<AuthLinks />);
     await settle();
     leaveImportNotice(IMPORTED);
     await t.rerender(<AuthLinks />);
     expect(importNotice()).toEqual(IMPORTED);
+    const since = logbookChanges();
     signedInAs(null);
     await t.rerender(<AuthLinks />);
-    expect(importNotice()).toBeNull();
+    expect(importNotice()).toEqual(IMPORTED);
+    // An import or an export still on its way says what it did, too.
+    expect(logbookChanges()).toBe(since);
   });
 
   it('ends when another account’s session takes this one’s place', async () => {
@@ -311,17 +316,14 @@ describe('what an import left on the Dives list', () => {
     expect(importNotice()).toBeNull();
   });
 
-  // Review of PR #201: an import still on its way when the session ends, or another account's takes its
-  // place, answers about a logbook that is gone or someone else's, and leaves nothing.
-  it.each([
-    ['ends', null],
-    ['is another account’s', 'petr'],
-  ])('leaves nothing from an import still on its way when the session %s', async (_label, next) => {
+  // Review of PR #201: an import still on its way when another account's session takes this one's place
+  // answers about a logbook that is someone else's, and leaves nothing.
+  it('leaves nothing from an import still on its way when the session is another account’s', async () => {
     signedInAs('jana');
     const t = await render(<AuthLinks />);
     await settle();
     const since = logbookChanges();
-    signedInAs(next);
+    signedInAs('petr');
     await t.rerender(<AuthLinks />);
     leaveImportNotice(IMPORTED, since);
     expect(importNotice()).toBeNull();

@@ -5,12 +5,13 @@ import { createDive, listDives } from '../db/dives';
 import { getPullPosition, recordLogbookOwner, recordPull, recordPullPosition } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeRequest, fakeSession, fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { exportReport, sayExport } from '../db/exportNotice';
 import { PULL_PAGE_SIZE, PUSH_RPC } from './sync';
 import { createSyncEngine, type SyncEngine } from './syncEngine';
 import { readWholeLogbook } from './wholeLogbook';
 
 /**
- * **An export is never part of a download** (#141, found in the review of PR #213): one asked for while
+ * **An export is never part of a download without saying so** (#141, found in the review of PR #213): one asked for while
  * an account's first download was under way carried the dives that had landed by then, 500 of 1,200, and
  * nothing said so. A real database and a real engine, over `testing/fakeSyncServer.ts`.
  */
@@ -75,6 +76,38 @@ it('waits for the account’s first download, and carries all of it', async () =
   expect((await reading).dives).toHaveLength(DIVES);
 });
 
+/** What *Account & data* says while the ring turns (#216): true only while the network is what it waits for. */
+it('says when it starts to wait for the download, and when it no longer does', async () => {
+  const { engine, reached, goOn } = stoppingAt(2);
+  void engine.request();
+  await reached;
+  const said: boolean[] = [];
+
+  const reading = readWholeLogbook(db, engine, true, (waiting) => said.push(waiting));
+  await Promise.resolve();
+  goOn();
+  await reading;
+
+  expect(said).toEqual([true, false]);
+});
+
+it('says it no longer waits when the sync throws, too', async () => {
+  const said: boolean[] = [];
+  const broken = { request: () => Promise.reject(new Error('never happens')) };
+  await expect(readWholeLogbook(db, broken, true, (waiting) => said.push(waiting))).rejects.toThrow('never happens');
+  expect(said).toEqual([true, false]);
+});
+
+it.each([
+  ['a logbook that is here', true, () => recordPull(db, STAMP)],
+  ['a guest’s', false, async () => {}],
+])('says nothing of waiting over %s', async (_whose, signedIn, before) => {
+  await before();
+  const said: boolean[] = [];
+  await readWholeLogbook(db, engineThatMustNotRun, signedIn, (waiting) => said.push(waiting));
+  expect(said).toEqual([]);
+});
+
 it('brings the rest down itself when the download had stopped part way', async () => {
   const { engine, loseSignal } = stoppingAt(2);
   loseSignal();
@@ -84,6 +117,18 @@ it('brings the rest down itself when the download had stopped part way', async (
 
   const back = createSyncEngine({ db, client: () => fakeSupabaseClient(server) as unknown as SupabaseClient });
   expect((await readWholeLogbook(db, back, true)).dives).toHaveLength(DIVES);
+});
+
+it('takes back that only part is here once a later sync has brought the rest', async () => {
+  const { engine, loseSignal } = stoppingAt(2);
+  loseSignal();
+  await engine.request();
+  engine.stop();
+  sayExport({ kind: 'part', file: 'csv', dives: PULL_PAGE_SIZE });
+
+  const back = createSyncEngine({ db, client: () => fakeSupabaseClient(server) as unknown as SupabaseClient });
+  expect((await back.request()).kind).toBe('synced');
+  expect(exportReport()).toBeNull();
 });
 
 it('gives nothing rather than part of it when the rest cannot come down', async () => {

@@ -392,7 +392,7 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 6,\n' +
+          '  "version": 7,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
@@ -477,8 +477,8 @@ describe('jsonExport', () => {
 
   /** 6 since #147, when the username and the name arrive; 5 since #144: in a file of 4 or lower an empty
    * `expiresOn` could be either state, and a reader has to know which kind of file says *Doesn't expire*. */
-  it('the export version is 6', () => {
-    expect(JSON.parse(jsonExport(source()).text).version).toBe(6);
+  it('the export version is 7', () => {
+    expect(JSON.parse(jsonExport(source()).text).version).toBe(7);
   });
 
   it('carries the username and the name after the pre-Ponor count, null when the phone knows none (#147)', () => {
@@ -599,6 +599,40 @@ describe('jsonExport', () => {
     );
     expect((parsed as { dives: unknown[] }).dives).toHaveLength(1);
     expect((parsed as { diveSites: unknown[] }).diveSites).toHaveLength(1);
+  });
+});
+
+// #216, the owner's pick: a part leaves the app only as one. The sheet has nowhere to say it but its name.
+describe('part of a logbook', () => {
+  const part = source({ dives: [dive({ date: '2026-08-16' })], part: true });
+
+  it('is named as one, in both files', () => {
+    expect(csvExport(part, 'metric').name).toBe('ponor-dives-part-2026-09-06.csv');
+    expect(jsonExport(part).name).toBe('ponor-logbook-part-2026-09-06.json');
+  });
+
+  it('says inside the JSON that it is not complete, before anything it holds', () => {
+    expect(jsonExport(part).text).toContain('"version": 7,\n  "complete": false,\n  "exportedAt"');
+  });
+
+  // A file with nothing to say of it says nothing: with a first download that never began, the app
+  // cannot promise there is no more in the account.
+  it('is the only file that says anything about it', () => {
+    expect(JSON.parse(jsonExport(source()).text)).not.toHaveProperty('complete');
+    expect(JSON.parse(jsonExport(source({ part: false })).text)).not.toHaveProperty('complete');
+    expect(csvExport(source({ part: false }), 'metric').name).toBe('ponor-dives-2026-09-06.csv');
+  });
+
+  // Review of PR #217: the dives come down by when they were last changed, so earlier ones can be missing, and
+  // a number counted without them is wrong for good in a file that is kept.
+  it('numbers no dive in the sheet, and is the same sheet otherwise', () => {
+    const rows = (of: ExportSource) => csvExport(of, 'metric').text.split('\r\n').map((line) => line.split(','));
+    const [header, first] = rows(part);
+    expect(header![0]).toContain('computed_dive_number');
+    expect(first![0]).toBe('');
+    const [sameHeader, same] = rows({ ...part, part: false });
+    expect(same![0]).toBe('1');
+    expect([header, first!.slice(1)]).toEqual([sameHeader, same!.slice(1)]);
   });
 });
 
