@@ -80,7 +80,7 @@
     "web": "expo start --web",
     "web:export": "expo export --platform web && node scripts/web/moveNodeModulesAssets.mjs dist",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "lint": "expo lint",
+    "lint": "expo lint .",
     "test": "jest",
     "icons:build": "node scripts/build-icons.mjs",
     "db:generate": "drizzle-kit generate"

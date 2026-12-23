@@ -1,19 +1,29 @@
 // https://docs.expo.dev/guides/using-eslint/
-const { defineConfig } = require('eslint/config');
+const { defineConfig, globalIgnores } = require('eslint/config');
 const expoConfig = require("eslint-config-expo/flat");
 
 module.exports = defineConfig([
   expoConfig,
-  {
-    // A Workflow script (.claude/workflows/) is a body Claude Code's Workflow runtime wraps in a
-    // function: its top-level `return` is valid only there, and is a parse error to ESLint.
-    ignores: ["dist/*", ".claude/workflows/**"],
-  },
+  // `npm run lint` is `expo lint .`, the whole repository (#47): without the dot it reads only `src`.
+  // So what nobody here wrote is named, all of it git-ignored: builds, generated files, the native
+  // projects, and the other checkouts and scratch folders a session keeps inside this one.
+  globalIgnores([
+    "dist/**",
+    "web-build/**",
+    ".expo/**",
+    "ios/**",
+    "android/**",
+    "public/maplibre-gl-worker.mjs",
+    ".claude/worktrees/**",
+    ".superpowers/**",
+    // Written here, and not ignored by git: a Workflow script is a body Claude Code's Workflow runtime
+    // wraps in a function. Its top-level `return` is valid only there, and is a parse error to ESLint.
+    ".claude/workflows/**",
+  ]),
   {
     // Plain-Node build scripts, not app code: they run under `node`, not Metro,
-    // so Node's globals are legitimately in scope. Without this `npx eslint .`
-    // reports `'Buffer' is not defined` in build-icons.mjs — `expo lint` misses
-    // it only because it does not reach outside the app source. Declaring the
+    // so Node's globals are legitimately in scope. Without this the linter
+    // reports `'Buffer' is not defined` in build-icons.mjs. Declaring the
     // globals for these directories keeps no-undef enforced everywhere else,
     // which is the opposite of switching the rule off. Config plugins (`plugins/`) run under
     // Node at prebuild for the same reason, and `.cjs` is a build script too (issue #2).
