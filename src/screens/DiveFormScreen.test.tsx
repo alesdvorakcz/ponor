@@ -2415,7 +2415,7 @@ it('leaves the closed cylinder row unmarked when nothing it shows was carried', 
 });
 
 // The same for a rig the row does show: *2 ×* came from the last dive and the size under the ≈ did not.
-it('leaves an assumed size unmarked in a carried twinset, whose rig wears the mark once opened', async () => {
+it('leaves an assumed size unmarked in a carried twinset or sidemount pair', async () => {
   const marksIn = (node: TestNode | undefined) =>
     node ? node.queryAll((n) => n.props?.name === 'return').length : 0;
   stubDives({
@@ -2431,6 +2431,23 @@ it('leaves an assumed size unmarked in a carried twinset, whose rig wears the ma
   expect(marksIn(row)).toBe(0);
   await openCylinder(t);
   expect(isCarried(t, 'Configuration')).toBe(true);
+
+  // Nor in a pair whose other side was carried with its size: the row is one line, and part of it is
+  // the assumption.
+  stubDives({
+    dives: [dive({
+      date: '2026-08-10',
+      tanks: [
+        tank({ role: 'left', sizeL: 12, material: 'steel', workingBar: 232, configuration: 'single' }),
+        tank({ role: 'right', sizeL: null, material: null, workingBar: null, configuration: 'single' }),
+      ],
+    })],
+  });
+  const pair = await render(<DiveFormScreen mode="create" />);
+  await openGroup(pair, 'Gas & cylinders');
+  const pairRow = findButton(pair, 'Cylinder: ');
+  expect(String(pairRow?.props?.accessibilityLabel)).toMatch(/^Cylinder: ≈ .*Sidemount$/);
+  expect(marksIn(pairRow)).toBe(0);
 });
 
 // `hasCarriedValue`'s whole reason to exist is that `0` is a real answer and `null` is not,

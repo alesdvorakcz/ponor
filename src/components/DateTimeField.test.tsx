@@ -320,7 +320,7 @@ it('gives the clear control a 48 dp box and no invisible target beyond it', asyn
   if (!clear) throw new Error('no clear control on a set optional field');
   const styles = makeStyles('light');
 
-  // The same style `FormField`'s own clear wears, not a second one that happens to hold the
+  // The same style a carried group's clear wears (`OptionChips`), not a second one that happens to hold the
   // same numbers (§4.1: one owner). Reference equality is the assertion, because value
   // equality is exactly what the two byte-identical declarations this replaced already had —
   // right up until one of them was retuned.

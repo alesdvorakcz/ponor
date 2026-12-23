@@ -572,8 +572,9 @@ function BackGasCylinder(props: BackGasCylindersProps) {
         muted={rig === null || assumedHere}
         caption={caption}
         carried={
-          (spec.carried && (rig !== null || saidNotSpecified(stored))) ||
-          (rigMark.carried && rig !== null && !assumedHere && (twinset || sidemount))
+          !assumedHere &&
+          ((spec.carried && (rig !== null || saidNotSpecified(stored))) ||
+            (rigMark.carried && rig !== null && (twinset || sidemount)))
         }
         expanded={props.expanded}
         onToggle={props.onToggle}

@@ -562,7 +562,7 @@ it('names both the field and the value, so a screen reader hears where a pick la
 
 // DESIGN.md §0.5: "Tap targets never below 48 dp" — a suggestion row is a control like every
 // other, and it is one a diver taps with wet hands on a rocking boat. Read off the style the
-// row composes, exactly as the clear control's geometry above is: there is no Yoga here.
+// row composes: there is no Yoga here.
 it('gives a suggestion row §0.5\'s 48 dp floor', async () => {
   const t = await render(
     <FormField label="Site" value="" onChange={() => {}} scheme="light" suggestions={OFFERS} onPickSuggestion={() => {}} />,

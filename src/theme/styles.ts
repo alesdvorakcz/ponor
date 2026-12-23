@@ -5070,8 +5070,8 @@ function build(scheme: ColorScheme) {
     // needs a control of its own.
     //
     // From M1h until #156 every carried row ended in this pair. A row that holds a value now has the
-    // mark right before the value and nothing after it (`formFieldCarried`, `formCarriedInline`): the
-    // 60 pt the pair took kept those values off the edge every other value ends at.
+    // mark right before the value, and carry-over puts nothing after it (`formFieldCarried`,
+    // `formCarriedInline`): the 60 pt the pair took kept those values off the edge the others end at.
     //
     // No `gap`: `clearFieldControl` below is a 48 dp box around a 20 pt glyph, so it brings 14
     // dp of its own padding to this join, and an explicit gap would draw the two halves apart
@@ -7206,7 +7206,7 @@ function build(scheme: ColorScheme) {
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
     },
-    // **What the field holds, and the way to empty it** (#156, over the *Selected:* line): a card
+    // **What the field holds, and the way to empty it** (#156; a *Selected:* line until then): a card
     // over the search, or under it where there is little room (`pickerSelectedInList`), so the *Clear*
     // on it cannot be taken for the search's or for a site's among the rows. A hairline and not `surface`, which
     // is the search field's right under it. The search's own column and margins (`pickerSearch`), in a
@@ -7317,7 +7317,8 @@ function build(scheme: ColorScheme) {
       color: theme.fgMuted,
     },
     // The tints the page's glyphs take (`SymbolView` takes a colour, not a style): the selected
-    // row's check in ink, the *Selected* check and *Create*'s `+` muted. Monochrome, §0.1.
+    // row's check and the search in ink; *Create*'s `+`, *Choose on the map* and the near row muted.
+    // Monochrome, §0.1.
     pickerGlyphInk: {
       color: theme.fg,
     },
