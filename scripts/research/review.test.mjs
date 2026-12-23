@@ -403,6 +403,8 @@ test('a position only a review note gives is called that, and every distance is 
   for (const text of ['The list puts it at 52°21′N 5°16′W, given to the minute, some 18 km north-west of the pin.', 'It is 40 minutes by boat, at 52.3436, -5.2630.', 'The club has 52 20.6 N, 5 15.8 W, read as decimal minutes.', 'The page gives it to two decimals, 52.34, -5.26.', 'Wikipedia has 52 20.6 N, 5 15.8 W, the same digits as the pin.']) {
     assert.match(pinLine(noted(text)) ?? '', /; positions in a review note are \d+ m from there$/, text);
   }
+  // A region note is not printed, so it is not pointed to either.
+  assert.deepEqual(only(result({ ...typed, notes: [{ kind: 'region', note: said }] })), []);
   // A quote comes before a note.
   assert.match(pinLine(result({ ...typed, ...gives('At 52.3427, -5.2630.'), ...elsewhere(said) })), /; positions in the sources are 96 m from there$/);
 });

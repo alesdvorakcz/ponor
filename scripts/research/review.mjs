@@ -22,7 +22,7 @@ import { readResults } from './state.mjs';
 export const REASONS = [
   ['prohibited', 'a source says diving is banned here'],
   ['sensitive', 'a war grave, a memorial or human remains'],
-  ['position', 'the sources put the place elsewhere, or the pin holds minutes typed as decimals'],
+  ['position', 'the sources put the place elsewhere, or the pin may hold minutes typed as decimals'],
   ['name', 'the sources use a name that may be another place'],
   ['identity', 'the researcher was not sure the pages describe this place'],
   ['disputed', 'published sources say both that it is a dive site and that it is not'],
@@ -38,6 +38,8 @@ export const REASONS = [
 ];
 const ORDER = REASONS.map(([id]) => id);
 const NOTE_KINDS = ['position', 'name', 'conflict'];
+// A proposed region is a matter of its own, not of the place.
+const isPrinted = ({ kind }) => kind !== 'region';
 // A place shows one notice at most; both may be published, and then a ban wins (check.mjs).
 const NOTICES = ['prohibited', 'sensitive'];
 
@@ -47,7 +49,7 @@ const AREA_PIN_KM = 1;
 // How far apart two places of one name are still one matter to settle.
 const SAME_NAME_KM = 25;
 const KM_PER_DEGREE = 111;
-// How near a position the sources give has to be to the pin read as minutes.
+// How near a position in a quote or a note has to be to the pin read as minutes.
 const MINUTES_KM = 1;
 // Unclear places in one 1° cell worth a line of their own.
 const MIN_CELL = 5;
@@ -313,17 +315,18 @@ function readAsMinutes({ latitude, longitude }) {
 }
 
 /**
- * Where the pin lies read as minutes, when that is another place and positions have it there, nearer than
- * the pin itself: those in the sources' quotes, else those a review note gives. A note may do this very sum,
- * which proves nothing, and no word tells it from a source's position. So every distance is given: the
- * sum's is 0 m, and a person reads the note beside it.
+ * Where the pin lies read as minutes, when that is another place and positions have it there, within 1 km
+ * and nearer than the pin itself: those in the sources' quotes, else those in the review notes the block
+ * prints. A note may do this very sum, which proves nothing, and no word tells it from a source's position.
+ * So the distance of each is given (the sum's is 0 m, or more when the note rounds it), and a person reads
+ * the note beside it.
  */
 function minutesPin(result) {
   const pin = at(result);
   const read = readAsMinutes(pin);
   if (read === null || kmBetween(pin, read) <= MINUTES_KM) return null;
   const quotes = result.facts.filter((f) => f.evidence_check === 'found').map((f) => f.evidence);
-  const notes = result.review_notes.map(({ note }) => note);
+  const notes = result.review_notes.filter(isPrinted).map(({ note }) => note);
   for (const [from, texts] of [['the sources', quotes], ['a review note', notes]]) {
     const near = texts
       .flatMap(positionsIn)
@@ -362,7 +365,7 @@ function reviewOne(result, others) {
     notices: NOTICES.filter((value) => result.notice === value || published(result, 'notice').some((f) => f.value === value)),
     result,
     account,
-    notes: notes.filter((note) => note.kind !== 'region'),
+    notes: notes.filter(isPrinted),
     others,
     minutes: minutesPin(result),
     osmNotes: osmNotes(result.osm.tags),

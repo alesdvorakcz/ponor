@@ -146,7 +146,7 @@ block per place, with every reason it is listed for:
 | Reason | What it lists |
 |---|---|
 | `prohibited`, `sensitive` | the notice with its sentence and quotes; bans come sorted by verdict, side by side. A place that shows a ban shows no other notice, so a grave published beside one is listed as `sensitive` too |
-| `position` | a position note, the farthest first, and a pin whose decimals are really minutes (52.2051 for 52° 20.51') where a source or a review note has the place |
+| `position` | a position note, the farthest first, and a pin whose decimals may be minutes (52.2051 for 52° 20.51'), as a source or a review note has a position where that puts it |
 | `name`, `identity`, `conflict` | review notes of that kind. The first `identity` note of a result is the researcher's account of the place, not a doubt: it is printed as `account` |
 | `disputed` | published facts that say both that it is a dive site and that it is not |
 | `no`, `unclear`, `empty` | the verdict with what stands behind it; a result with no published fact |
@@ -159,7 +159,8 @@ block per place, with every reason it is listed for:
 The distance of a position note is read out of its sentences: one so far "of the pin" first, then the
 longest in a sentence about the pin, then the longest of all. It sorts the notes and measures nothing.
 A review note may itself read the pin's decimals as minutes, which proves nothing. So the `pin:` line
-gives the distance of every position it finds, and one of 0 m may be that same sum: read the note.
+gives the distance of every position within 1 km of the converted pin. Any of them may be that same
+sum, 0 m away or more when the note rounds it: read the note.
 
 Names are compared without case, accents, a leading article and a part after a comma, with every other
 name OpenStreetMap or research gives. A number is the same in digits and as a Roman numeral up to XV
