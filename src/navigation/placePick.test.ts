@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import {
+  clearPlacePick,
   completePlacePick,
   depthParam,
   PICK_DEPTH_MAX,
@@ -21,8 +22,8 @@ const mockDismiss = router.dismiss as jest.Mock;
 
 const dive = { entry: [], salinity: null, waterBody: null, siteId: null, diveId: null };
 
-function request(kind: PlacePickRequest['kind'] = 'site'): PlacePickRequest & { onPick: jest.Mock } {
-  return { kind, selected: null, dive, onPick: jest.fn() };
+function request(kind: PlacePickRequest['kind'] = 'site'): PlacePickRequest & { onPick: jest.Mock; onClear: jest.Mock } {
+  return { kind, selected: null, dive, onPick: jest.fn(), onClear: jest.fn() };
 }
 
 /** The token `openPlacePicker` handed to the router — the only way a screen ever learns it. */
@@ -78,6 +79,51 @@ it('a second complete for the same token does nothing at all — one onPick, one
   expect(req.onPick).toHaveBeenCalledTimes(1);
   expect(req.onPick).toHaveBeenCalledWith({ id: 'a', name: 'A' });
   expect(mockDismiss).toHaveBeenCalledTimes(1);
+});
+
+// *Clear* on the picker's *Selected* card (#156): the other answer a picker can give the form.
+it('clear tells the form once, without a pick, and closes the picker', () => {
+  const req = request();
+  openPlacePicker(req);
+  const token = pushedToken();
+  clearPlacePick(token, 1);
+  expect(req.onClear).toHaveBeenCalledTimes(1);
+  expect(req.onPick).not.toHaveBeenCalled();
+  expect(placePickRequest(token)).toBeNull();
+  expect(placePickSettled(token)).toBe(true);
+  expect(mockDismiss).toHaveBeenCalledTimes(1);
+  expect(mockDismiss).toHaveBeenCalledWith(1);
+});
+
+it('one answer per token: a pick after a clear, or a clear after a pick, does nothing', () => {
+  const cleared = request();
+  openPlacePicker(cleared);
+  const first = pushedToken();
+  clearPlacePick(first, 1);
+  clearPlacePick(first, 1);
+  completePlacePick(first, { id: 'a', name: 'A' }, 1);
+  expect(cleared.onClear).toHaveBeenCalledTimes(1);
+  expect(cleared.onPick).not.toHaveBeenCalled();
+
+  const picked = request();
+  openPlacePicker(picked);
+  const second = pushedToken();
+  completePlacePick(second, { id: 'a', name: 'A' }, 1);
+  clearPlacePick(second, 1);
+  expect(picked.onClear).not.toHaveBeenCalled();
+  expect(mockDismiss).toHaveBeenCalledTimes(2);
+});
+
+it('a clear closes the picker even when the form throws, or when nothing knows its token', () => {
+  const req = request();
+  req.onClear.mockImplementation(() => {
+    throw new Error('form refused');
+  });
+  openPlacePicker(req);
+  expect(() => clearPlacePick(pushedToken(), 1)).toThrow('form refused');
+  expect(mockDismiss).toHaveBeenCalledTimes(1);
+  expect(() => clearPlacePick('never-seen-either', 1)).not.toThrow();
+  expect(mockDismiss).toHaveBeenCalledTimes(2);
 });
 
 // A JS reload under an open picker: the registry never saw this token, and the diver must be put

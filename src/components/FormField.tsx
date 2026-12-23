@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
+import { Platform, Pressable, Text, TextInput, useWindowDimensions, View, type TextInputInstance, type ViewInstance } from 'react-native';
 
 import { type Suggestion } from '../domain/suggest';
 import { t } from '../i18n';
@@ -7,8 +7,7 @@ import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { useCaretAtEnd } from './caretAtEnd';
-import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
-import { ClearFieldControl } from './ClearFieldControl';
+import { CarriedMark, CarriedValue } from './CarriedMark';
 import { caretLine, COPY_END, useKeepInView, useListOpen, type LaidLine } from './FormReveal';
 import { FieldLabel } from './FieldLabel';
 import { type FieldInfoKey } from './InfoSheet';
@@ -186,51 +185,17 @@ export interface FormFieldProps {
    * keeps its value in that slot, so it has no room for one. */
   caption?: string;
   /**
-   * DESIGN.md §0.6: a prefilled field shows a drawn return mark and a clear control, together
-   * at the row's trailing edge (the owner's ruling — see `formFieldCarryState`, theme/styles.ts,
-   * for what the sheet's own placement did on a device). Owned entirely by the caller
-   * (`DiveFormScreen.tsx` derives it from `CARRIED_FIELDS`, M1d task 3) — this component has
-   * no opinion on WHY a value is carried, only on how to show that it is. There is no
-   * internal "was this edited" state here either: a caller drops the mark by simply rendering
-   * this component again with `carried={false}` (or omitted) the next time, which is exactly
-   * what happens the instant `onChange`/`onClear` fires and the caller's own state updates —
-   * "overwriting is just typing, and drops the chip" (§0.6) is a fact about the CALLER's
-   * state, not something this component tracks itself.
+   * **Carry-over filled this value** (§2.1): the row draws the return mark right before it, and a
+   * screen reader hears *Buddy, carried* (#156). Owned by the caller (`DiveFormScreen.tsx` derives it
+   * from `CARRIED_FIELDS`): this component has no opinion on WHY a value is carried and keeps no
+   * *was this edited* of its own. A caller drops the mark by rendering without `carried`, which is
+   * what happens on the first letter typed: "overwriting is just typing, and drops the chip" (§0.6).
+   *
+   * **No control empties it.** The value ends where every other value on the form ends, and is
+   * emptied as they are, on the keyboard (#156, the owner's pick 2 A); a ring after it had it end
+   * 60 pt short.
    */
   carried?: boolean;
-  /**
-   * DESIGN.md §0.6, M1h: **the diver emptied this field on purpose**, so the row reads
-   * *Not set · cleared* (#5) instead of looking exactly like a field carry-over never filled.
-   *
-   * That distinction is the whole reason this prop exists. Before it, a diver who threw away
-   * a carried buddy saw precisely what a diver whose last dive had no buddy saw — an empty
-   * row — so the app knew something it never showed. Three states, three readings: nothing
-   * carried is a plain empty row, carried is the mark plus the value plus the clear control,
-   * cleared is the tag alone.
-   *
-   * **Never `carried` at the same time**, and this component does not have to police that:
-   * clearing is what puts a field here, and it drops the mark in the same gesture. What this
-   * component DOES police is the tag against the field's own `value` — see the render body.
-   * The state is the caller's (`SeedState.cleared`, DiveFormScreen.tsx), because only the
-   * caller knows which gesture emptied the field and only the caller's copy survives a
-   * reseed.
-   */
-  cleared?: boolean;
-  /**
-   * Fired when the diver taps the clear control, with the field's new value — always `''`,
-   * the same "the value the field reports after clearing must be ''" contract `onChange`
-   * itself already carries. Never `0`: `diveFormSchema.ts`'s coercion contract
-   * (`optionalNumber`/`optionalText`) turns `''` into `null` at the write boundary, where
-   * a `0` would reach `derived.ts` as *contradictory* data and void the dive's whole gas
-   * figure (DESIGN.md §10) — this is the one interaction that could violate that contract
-   * from the UI side, so this component only ever passes the literal empty string, never
-   * derives one from the field's own (numeric-looking) current value. Kept as a distinct
-   * prop from `onChange`, rather than this component calling `onChange('')` itself on the
-   * ring, so a caller that wants to tell "the diver cleared this" apart from "the diver typed
-   * a value" still can — `DiveFormScreen.tsx` does, and since M1h it does something with the
-   * answer: only the clearing gesture leaves the cleared tag behind.
-   */
-  onClear?: (value: string) => void;
   /**
    * DESIGN.md §2.3's autocomplete, for the fields that have it inline — the dive form's buddy and
    * guide — what `suggestFrom` (domain/suggest.ts) offered for this field's current text.
@@ -310,23 +275,11 @@ export interface FormFieldProps {
    * way to know which record it named (§10: *"otherwise a dive carries one site's id under
    * another's name"*).
    *
-   * Deliberately NOT routed through `onChange`, exactly as `onClear` above is not: a caller
+   * Deliberately NOT routed through `onChange`: a caller
    * that has to tell "the diver typed this" from "the diver picked this" still can.
    */
   onPickSuggestion?: (suggestion: Suggestion) => void;
 }
-
-/*
- * `CLEAR_HIT_SLOP` used to live here: 48 dp around a form row's `×` via `hitSlop`, exported
- * because two components (this one's `carried ×` chip and `DateTimeField`'s picker `×`) each
- * reached §0.5's floor that way. Both draw `ClearFieldControl` now, which is a real 48 dp box,
- * so there is no slop left to point anywhere and no constant to share.
- *
- * The reasoning did not go with it — see `ClearFieldControl.tsx` and `clearFieldControl`
- * (theme/styles.ts), which carry the whole account of why an invisible target is free to point
- * the wrong way and did (21 dp inward, over the word "carried", so tapping the label cleared
- * the field), and why a box cannot.
- */
 
 /**
  * One form field (DESIGN.md §2.2, restyled to §0.6): **a row, not a box** — the label at the
@@ -356,7 +309,7 @@ export interface FormFieldProps {
  * and typecheck gates.
  */
 export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function FormField(
-  { label, leading, info, value, onChange, onBlur, onFocus, scheme, keyboardType, signed, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
+  { label, leading, info, value, onChange, onBlur, onFocus, scheme, keyboardType, signed, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
   ref,
 ) {
   const styles = makeStyles(scheme);
@@ -377,6 +330,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   );
 
   const atEnd = useCaretAtEnd(inputRef);
+  const { fontScale } = useWindowDimensions();
 
   // The node the form keeps in view — the whole field, card AND list, since the list is what
   // has to fit above the keyboard.
@@ -412,22 +366,15 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the caret's line is the one thing to follow
   }, [line]);
 
-  // **The tag is drawn only over a row that is actually empty**, and that guard belongs here
-  // rather than only in the caller. `cleared` is a claim about a gesture; the tag is a
-  // claim about what the row HOLDS, and this is the only place that can see both. A tag
-  // sitting beside a value the diver has since typed would be the loudest kind of lie this
-  // form can tell — the row would say it is empty while showing a number that is about to be
-  // saved. The caller drops `cleared` on every gesture that writes a value (DiveFormScreen's
-  // own `noteTouched`), so in practice this never fires; it is what makes the rendering
-  // honest whatever the caller's state does.
-  const showCleared = cleared === true && value === '';
+  // A claim about the value on the row, so it stands only while there is one.
+  const showCarried = carried === true && value !== '';
 
-  // *Not set* (issue #5): an empty row the diver is not in, that was not emptied on purpose and has
-  // no hint of its own (a unit outranks a hint, which a figure's row never shows). The caret never
-  // stands inside it; the word goes on that same focus.
+  // *Not set* (issue #5): an empty row the diver is not in that has no hint of its own (a unit
+  // outranks a hint, which a figure's row never shows). The caret never stands inside it; the word
+  // goes on that same focus.
   const word = emptyWord === undefined ? t('form.notSet') : emptyWord;
   const showWord =
-    word !== null && value === '' && !focused && !showCleared && (placeholder === undefined || unit !== undefined);
+    word !== null && value === '' && !focused && (placeholder === undefined || unit !== undefined);
 
   // Notes, and notes alone. The detail screen renders notes as a full-width paragraph rather
   // than as a row (`detailNotes`), because a paragraph right-aligned into a trailing slot is
@@ -446,7 +393,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   const input = (
     <TextInput
       ref={attachInput}
-      style={[styles.formFieldInput, mono === true && styles.formFieldInputMono, stacked && styles.formFieldInputMultiline]}
+      style={[styles.formFieldInput, mono === true && styles.formFieldInputMono, stacked ? styles.formFieldInputMultiline : showCarried && styles.formFieldInputCarried]}
       value={value}
       onChangeText={(text) => onChange(typedOn(keyboardType, text, signed))}
       onFocus={() => {
@@ -507,14 +454,12 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       // right-aligned placeholder ends, and focusing an empty `min` row drew the caret through
       // the `n`.
       //
-      // **A cleared row shows no hint at all**: the slot says one thing at a time, and a hint
-      // beside *Not set · cleared* reads as two competing claims about a row that is simply
-      // empty on purpose. The hint comes back the moment the diver types.
-      //
       // *Not set* is never one either (issue #5): see `emptyWord`, and `wordNode` below.
-      placeholder={showCleared || unit !== undefined ? undefined : placeholder}
+      placeholder={unit !== undefined ? undefined : placeholder}
       placeholderTextColor={styles.formFieldLabel.color}
-      accessibilityLabel={label}
+      // Nothing else on the row says out loud that the value was carried (#156), and a hint is not
+      // heard in a browser, so the input's own name does.
+      accessibilityLabel={showCarried ? t('field.labelCarried', { label }) : label}
       // The drawn word is this field's value to a screen reader while it stands (the word itself
       // is hidden, so it is one stop, not two). Undefined otherwise, so the platform reads the
       // field's own text as it always has.
@@ -535,14 +480,54 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
     </Text>
   ) : null;
 
-  // The third state (§0.6, M1h), hoisted so it can reach BOTH shapes of row. It stands where
-  // the value would be — a row the diver emptied on purpose has to read differently from one
-  // carry-over never filled, which is the entire point of the state and the thing this form
-  // knew and never showed.
-  const clearedNode = showCleared ? (
-    <Text style={styles.formFieldCleared} accessibilityLabel={clearedAnnouncement()}>
-      {clearedTag()}
-    </Text>
+  // **The return mark, right before the value** (#156). The input fills the row up to its label and
+  // its text ends at the trailing edge, so a mark put before the input stands against the LABEL — where
+  // M1h first had it, and on a device it read as the label's. So the mark lies over the input, before
+  // an unseen copy of the text in the same face, which ends where the text itself ends. Laid over the
+  // slot rather than wrapped round the input: the mark goes with the first letter typed, and an input
+  // that changed its place in the tree then would be a new one, without the keyboard.
+  //
+  // One line, as the input is, so a value too long for the row fills it in both and the mark stands at
+  // the row's start. **But an iPhone wraps a long name while the diver is not in it**, and its first line
+  // then ends at the trailing edge with room before it, so there the mark opens the copy's own first
+  // line (`CarriedValue`). The copy is held to one line's height, which is where that line stands.
+  const wraps = Platform.OS === 'ios' && !focused && mono !== true;
+  const carriedNode = showCarried ? (
+    <View
+      style={styles.formFieldCarried}
+      pointerEvents="none"
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {wraps ? (
+        <CarriedValue
+          carried
+          scheme={scheme}
+          style={[
+            styles.formFieldCarriedCopy,
+            styles.formFieldCarriedFirstLine,
+            { height: styles.formFieldCarriedFirstLine.lineHeight * fontScale },
+            styles.formFieldCarriedUnseen,
+          ]}
+        >
+          {value}
+        </CarriedValue>
+      ) : (
+        <>
+          <View style={styles.formFieldCarriedMark}>
+            <CarriedMark scheme={scheme} />
+          </View>
+          <Text
+            style={[styles.formFieldCarriedCopy, mono === true && styles.formFieldInputMono, styles.formFieldCarriedUnseen]}
+            numberOfLines={1}
+          >
+            {value}
+          </Text>
+        </>
+      )}
+      {unit !== undefined && <Text style={[styles.formFieldUnit, styles.formFieldCarriedUnseen]}>{unit}</Text>}
+    </View>
   ) : null;
 
   // **No clear control while the diver edits a value of their own** (issue #29, owner's call,
@@ -550,8 +535,8 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // right-aligned value 60 pt left on every focus and back on every blur, so Next moved two rows
   // at once. Reserving its place on every row and animating the slide were both prototyped and
   // both turned down. The form's values are short and holding backspace empties them; a
-  // password is left to the platform's own secure field (`secureTextEntry`). The carried ring
-  // is a different act — throwing away what carry-over filled in — and stays.
+  // password is left to the platform's own secure field (`secureTextEntry`). **Nor on a carried
+  // value since #156**, whose ring had it end 60 pt short of every other value.
 
   return (
     <View
@@ -583,49 +568,22 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
             <View style={styles.formFieldValue}>
               {input}
               {wordNode}
-              {/* The muted suffix (§0.6), in every state but cleared and *Not set* — see
-                  `placeholder` above for why an empty figure's unit is a suffix rather than a
-                  placeholder, and `emptyWord` for the word that stands alone when the row is
-                  empty and unfocused. */}
-              {unit !== undefined && !showCleared && !showWord && <Text style={styles.formFieldUnit}>{unit}</Text>}
-              {clearedNode}
+              {/* The muted suffix (§0.6), in every state but *Not set* — see `placeholder` above for why
+                  an empty figure's unit is a suffix rather than a placeholder, and `emptyWord` for the
+                  word that stands alone when the row is empty and unfocused. */}
+              {unit !== undefined && !showWord && <Text style={styles.formFieldUnit}>{unit}</Text>}
+              {carriedNode}
             </View>
           ) : (
-            // **A stacked row keeps the tag, and that is a correction rather than symmetry for
-            // its own sake.** Its box drops to the full width below, so it has no trailing value
-            // slot of its own — and a version of this that simply skipped the tag drew a carried
-            // multiline row with a ring, no mark and no way to say it had been cleared. That was
-            // unreachable only because §2.1 happens to mark `notes` fresh; the screen hands every
-            // row the same `carryOver` prop, so "unreachable" there is one line of
-            // `CARRIED_FIELDS` away from being wrong, and a row given part of the treatment must
-            // not fail quietly.
-            (clearedNode !== null || caption !== undefined) && (
+            // A block's text fills the width under its label, so what a one-line row says beside its
+            // value stands on the label's line: the caption, and a carried value's mark, where a group
+            // of chips has its own. No block is carried today (§2.1 leaves notes behind).
+            (showCarried || caption !== undefined) && (
               <View style={styles.formFieldValue}>
-                {clearedNode ?? <Text style={styles.formFieldCaption}>{caption}</Text>}
+                {caption !== undefined && <Text style={styles.formFieldCaption}>{caption}</Text>}
+                {showCarried && <CarriedMark scheme={scheme} />}
               </View>
             )
-          )}
-          {/* §0.6's carried treatment, as one object at the row's trailing edge: the return mark
-              and the 20 pt ring in its 48 dp box.
-            
-              **Together, on the owner's ruling** — the mark began at the leading edge of the
-              value slot, where the sheet draws it, and on a device landed against the label
-              rather than the value and at a different x on every row. `formFieldCarryState`
-              (theme/styles.ts) carries the whole account.
-
-              Only ever on a carried row: clearing is what a diver does to a value they did not
-              enter, and a control offering to empty one they typed themselves would be offering
-              to destroy their own work. Both halves go in the same gesture, so a cleared row has
-              neither and shows the tag instead. */}
-          {carried === true && (
-            <View style={styles.formFieldCarryState}>
-              <CarriedMark scheme={scheme} />
-              <ClearFieldControl
-                accessibilityLabel={t('field.clearCarried', { label })}
-                onPress={() => onClear?.('')}
-                scheme={scheme}
-              />
-            </View>
           )}
         </View>
         {/* A block's box, with *Not set* over its first line while it stands. Wrapped whether or not

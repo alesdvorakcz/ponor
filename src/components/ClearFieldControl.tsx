@@ -22,7 +22,7 @@ export const CLEAR_FIELD_SYMBOL: PlatformSymbol = { ios: 'xmark.circle', android
 export interface ClearFieldControlProps {
   /**
    * What a screen reader hears. Supplied by the caller rather than composed here, because the
-   * two callers are saying two different things and both are true: `Clear carried Buddy` names
+   * two callers are saying two different things and both are true: `Clear carried Entry` names
    * the carried value the diver is throwing away, and `Clear Time in` names an optional field
    * being unset. Composing one sentence here would make one of them wrong, and a flag to pick
    * between them would put the callers' vocabulary inside a control that has no opinion on it.
@@ -36,8 +36,8 @@ export interface ClearFieldControlProps {
  * **A 20 pt ring in a 48 dp box** — the owner's design sheet in as many words, and §0.5's tap
  * floor met by geometry rather than by `hitSlop`.
  *
- * One control, two callers: `FormField`'s carried clear and `DateTimeField`'s optional-picker
- * clear. They were two compact chips with two copies of the same padding, the same mono `×`,
+ * One control for a carried group of chips (`OptionChips`), `DateTimeField`'s optional-picker clear
+ * and the picker's search. The first two were two compact chips with two copies of the same padding, the same mono `×`,
  * and the same exported slop constant holding them to the floor — §4.1's "one rule written in
  * two places, then drifting", with both halves already written twice.
  *

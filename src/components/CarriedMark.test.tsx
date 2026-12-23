@@ -1,9 +1,16 @@
 import { render, type RenderResult } from '@testing-library/react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
-import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
+import { CarriedMark, CarriedValue, clearedAnnouncement, clearedTag, PARAGRAPH_START } from './CarriedMark';
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
+
+const textSize = (fontScale: number) =>
+  (useWindowDimensions as jest.Mock).mockReturnValue({ width: 375, height: 812, scale: 3, fontScale });
+beforeEach(() => textSize(1));
 
 // Same RTL adaptation every component test in this repo notes: `render` is async and its
 // `root` is a test-renderer `TestInstance` exposing `queryAll(predicate)` over HOST elements
@@ -72,4 +79,53 @@ it('spells the cleared tag as Not set · cleared, and says only the word out lou
   // The announcement is the tag minus its typography, not a second wording that could drift
   // from it — a screen reader and a diver must be told the same thing.
   expect(clearedTag().endsWith(clearedAnnouncement())).toBe(true);
+});
+
+// --- #156: a value read back on a form row, the mark on its own first line -----------------------
+
+describe('CarriedValue', () => {
+  const styles = makeStyles('light');
+  const value = (carried: boolean) => (
+    <CarriedValue carried={carried} scheme="light" style={styles.formFieldPlaceName}>
+      Silfra
+    </CarriedValue>
+  );
+
+  // Inside the text, so a name that wraps keeps the mark at the start of its first line. A box may not
+  // open a paragraph on iOS, which would then set the whole text from the leading edge.
+  it('draws the mark in the text itself, after a character that opens the paragraph', async () => {
+    const t = await render(value(true));
+    expect(t.root?.type).toBe('Text');
+    const [first, box, last, ...more] = t.root?.children ?? [];
+    expect(first).toBe(PARAGRAPH_START);
+    expect(typeof box === 'string' ? box : StyleSheet.flatten(box?.props.style as never)).toEqual(styles.formCarriedInline);
+    expect(last).toBe('Silfra');
+    expect(more).toHaveLength(0);
+    expect(symbolsIn(t).map((n) => n.props.name)).toEqual(['return']);
+  });
+
+  it('is the words alone when nothing was carried', async () => {
+    const t = await render(value(false));
+    expect(t.root?.children).toEqual(['Silfra']);
+  });
+
+  // The mark keeps its size while the letters grow, so it goes up with their middle.
+  it.each([1, 1.5, 2])('keeps the mark level with the middle of the letters at text size %s', async (fontScale) => {
+    textSize(fontScale);
+    const [symbol] = symbolsIn(await render(value(true)));
+    const { bottom } = StyleSheet.flatten(symbol?.parent?.props.style as never) as { bottom: number };
+    expect(bottom + 16 / 2).toBeCloseTo((styles.formCarriedInline.height * fontScale) / 2);
+  });
+
+  // A browser draws the mark as a letter of its icon font, and stands an inline box on the baseline of
+  // the text in it: in the box's flow the mark set it 2.5 too high. Out of it, the box stands on its edge.
+  it('keeps the mark out of its box’s flow', async () => {
+    const [symbol] = symbolsIn(await render(value(true)));
+    expect(StyleSheet.flatten(symbol?.parent?.props.style as never)).toMatchObject({ position: 'absolute' });
+  });
+
+  it('draws nothing outside its own treatment (§0.4/§0.1)', async () => {
+    textSize(2);
+    expect(unexpectedGraphics(await render(value(true)), 'light')).toHaveLength(0);
+  });
 });

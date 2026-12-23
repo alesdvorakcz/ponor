@@ -14,6 +14,7 @@ import { Alert, Platform, StyleSheet, TextInput } from 'react-native';
 import { router, useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PARAGRAPH_START } from '../components/CarriedMark';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { getDiveSite } from '../db/catalogue';
 import { createDive, updateDive } from '../db/dives';
@@ -480,19 +481,20 @@ const pressSave = async (t: RenderResult) => {
 // un-awaited it reproduces the same cross-test corruption `pressSave`'s own comment above
 // documents, via the same mechanism one control earlier.
 const typeInto = async (t: RenderResult, label: string, value: string) => {
-  const input = (t.root ? t.root.queryAll((n) => n.type === 'TextInput') : []).find(
-    (n) => String(n.props?.accessibilityLabel ?? '') === label,
-  );
+  const input = findTextInput(t, label);
   if (!input) throw new Error(`no field labelled ${label}`);
   await fireEvent.changeText(input, value);
 };
 
-/** A field's own `TextInput`, by its exact accessibilityLabel (FormField.tsx) — unlike
- * `textIn`, which only ever sees `Text` children and so can never read a TextInput's
+/** What a control adds to its own name while its value came from the last dive (#156). */
+const CARRIED_SAID = ', carried';
+
+/** A field's own `TextInput`, by its exact accessibilityLabel (FormField.tsx), carried or not —
+ * unlike `textIn`, which only ever sees `Text` children and so can never read a TextInput's
  * current `value`. */
 function findTextInput(t: RenderResult, label: string) {
-  return (t.root ? t.root.queryAll((n) => n.type === 'TextInput') : []).find(
-    (n) => String(n.props?.accessibilityLabel ?? '') === label,
+  return (t.root ? t.root.queryAll((n) => n.type === 'TextInput') : []).find((n) =>
+    [label, `${label}${CARRIED_SAID}`].includes(String(n.props?.accessibilityLabel ?? '')),
   );
 }
 
@@ -536,10 +538,11 @@ function findPickerField(t: RenderResult, label: string) {
 }
 
 /** What a picker field currently shows the diver — the counterpart of `findTextInput(...)
- * .props.value` for a control that holds no text of its own. */
+ * .props.value` for a control that holds no text of its own. The value alone: that it was carried
+ * is `isCarried`'s to say. */
 function shownIn(t: RenderResult, label: string): string {
-  const announced = String(findPickerField(t, label)?.props?.accessibilityLabel ?? '');
-  return announced.slice(`${label}: `.length);
+  const announced = String(findPickerField(t, label)?.props?.accessibilityLabel ?? '').slice(`${label}: `.length);
+  return announced.endsWith(CARRIED_SAID) ? announced.slice(0, -CARRIED_SAID.length) : announced;
 }
 
 /**
@@ -613,17 +616,26 @@ async function openCylinder(t: RenderResult) {
 }
 
 /**
- * DESIGN.md §0.6's clear control for one field, by the `` `Clear carried ${label}` ``
- * accessibilityLabel `FormField` and `OptionChips` both give it — present only while that exact
- * field is in this screen's own carried paths, which is what makes this the one query that can
- * tell "this field is marked carried" from "this field merely has a value."
+ * DESIGN.md §0.6's clear control of a carried group of chips, by the `` `Clear carried ${label}` ``
+ * it announces. Only a group has one since #156: a place is cleared in its picker (`clearPlace`),
+ * and a typed value on the keyboard.
  *
- * Matched on the WHOLE label, so `Suit` cannot answer for `Suit thickness`, and the same query
- * serves a text row and a chip group: the two draw the treatment in different places on the row
- * and announce it identically, which is what makes it one treatment rather than two.
+ * Matched on the WHOLE label, so `Suit` cannot answer for `Suit thickness`.
  */
 function findClearCarried(t: RenderResult, label: string) {
   return buttonsOf(t).find((n) => String(n.props?.accessibilityLabel ?? '') === `Clear carried ${label}`);
+}
+
+/**
+ * **Whether one field is marked carried, as a screen reader hears it** — present only while that
+ * exact field is in this screen's own carried paths, which is what tells "this field is marked
+ * carried" from "this field merely has a value". A group of chips says it with its clear control; a
+ * typed value and a place, which have none (#156), in their own name.
+ */
+function isCarried(t: RenderResult, label: string): boolean {
+  if (findClearCarried(t, label) !== undefined) return true;
+  const said = findTextInput(t, label) ?? findPickerField(t, label);
+  return String(said?.props?.accessibilityLabel ?? '').endsWith(CARRIED_SAID);
 }
 
 // The §0.4/§0.1 guard now lives in `src/testing/unexpectedGraphics.ts` — one owner, because
@@ -1635,7 +1647,7 @@ it('draws nothing outside its own makeStyles treatment, collapsed or expanded', 
   expect(unexpectedGraphics(carried, 'light')).toHaveLength(0);
 
   // ...and the third state, which is a `Text` the other two never draw.
-  await pressClear(carried, 'Buddy');
+  await pressClear(carried, 'Entry');
   expect(unexpectedGraphics(carried, 'light')).toHaveLength(0);
 });
 
@@ -2236,11 +2248,11 @@ it('prefills a carried field from the most recent logged dive, and marks it carr
   await openGroup(t, 'People');
 
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petr');
-  expect(findClearCarried(t, 'Buddy')).toBeDefined();
+  expect(isCarried(t, 'Buddy')).toBe(true);
   // Guide is the People group's other carried-capable field (DiveFormScreen.tsx), left
   // null on this same previous dive — must not be marked, proving the chip is per-field
   // rather than "something on this dive carried, so mark every field."
-  expect(findClearCarried(t, 'Guide')).toBeUndefined();
+  expect(isCarried(t, 'Guide')).toBe(false);
 });
 
 it('carry-over skips a dive dated after today', async () => {
@@ -2289,11 +2301,11 @@ it('drops the carried chip the moment the diver types over it', async () => {
   stubDives({ dives: [dive({ date: '2026-08-10', buddy: 'Petr' })] });
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'People');
-  expect(findClearCarried(t, 'Buddy')).toBeDefined();
+  expect(isCarried(t, 'Buddy')).toBe(true);
 
   await typeInto(t, 'Buddy', 'Jana');
 
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
+  expect(isCarried(t, 'Buddy')).toBe(false);
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Jana');
 });
 
@@ -2308,23 +2320,42 @@ it('prefills and marks a carried cylinder field too, not just top-level ones', a
   // The carried 12 l steel is the chosen size chip, and the size row wears the mark; so does the
   // gas the cylinder carried.
   expect(findChip(t, 'Size', 2)?.props?.accessibilityState?.selected).toBe(true);
-  expect(findClearCarried(t, 'Size')).toBeDefined();
-  expect(findClearCarried(t, 'Gas')).toBeDefined();
+  expect(isCarried(t, 'Size')).toBe(true);
+  expect(isCarried(t, 'Gas')).toBe(true);
   // The rig is the same cylinder's own null field — must not be marked, the tanks-array
   // analogue of the Buddy/Guide check above: it proves computeCarriedPaths' per-key
   // iteration over one cylinder, not an all-or-nothing flag for the whole tank.
-  expect(findClearCarried(t, 'Configuration')).toBeUndefined();
+  expect(isCarried(t, 'Configuration')).toBe(false);
 });
+
+/** What one text draws, in order: its words, and by its name each symbol standing among them. A mark
+ * beside the text would not be in it, and a value that wraps would leave such a mark behind (#156). */
+function drawnIn(text: TestNode): string[] {
+  return text.children.flatMap((child) => {
+    if (typeof child === 'string') return child === PARAGRAPH_START ? [] : [child];
+    return symbolsInside(child).map((n) => String(n.props.name));
+  });
+}
+
+/** What a cylinder row draws in its marked value. */
+function valueLine(t: RenderResult, announced: string): string[] {
+  const mark = findButton(t, announced)?.queryAll((n) => wears(n, makeStyles('light').formCarriedInline))[0];
+  if (!mark?.parent) throw new Error(`no marked value on ${announced}`);
+  return drawnIn(mark.parent);
+}
 
 it('marks the closed cylinder row when its size or rig was carried, as an extra cylinder’s head is', async () => {
   // The simulator pass found the closed back-gas row bare while the deco row under it wore the
-  // mark: the carried size was invisible until the row was opened.
+  // mark: the carried size was invisible until the row was opened. Both wear it right before the
+  // value (#156), and say it.
   const marksIn = (node: TestNode | undefined) =>
     node ? node.queryAll((n) => n.props?.name === 'return').length : 0;
   stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ sizeL: 12, configuration: 'twinset' })] })] });
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'Gas & cylinders');
   expect(marksIn(findButton(t, 'Cylinder: '))).toBe(1);
+  expect(valueLine(t, 'Cylinder: ')).toEqual(['return', '2 × 12 l steel · 232 bar']);
+  expect(isCarried(t, 'Cylinder')).toBe(true);
 
   // A size the diver picks is theirs, so the mark goes — but the rig is still the carried one.
   await openCylinder(t);
@@ -2332,6 +2363,7 @@ it('marks the closed cylinder row when its size or rig was carried, as an extra 
   expect(marksIn(findButton(t, 'Cylinder: '))).toBe(1);
   await fireEvent.press(findChip(t, 'Configuration', 0)!);
   expect(marksIn(findButton(t, 'Cylinder: '))).toBe(0);
+  expect(isCarried(t, 'Cylinder')).toBe(false);
 });
 
 it('keeps the closed cylinder row marked for a carried sidemount rig once the size is the diver’s', async () => {
@@ -2362,7 +2394,8 @@ it('sets the cylinder summaries in Archivo, as the board and the detail do', asy
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'Gas & cylinders');
   const faceOf = (text: string) => {
-    const node = textNodesOf(t).find((n) => n.props?.children === text);
+    // Among the text's children, not all of them: a carried value has its mark in the text too (#156).
+    const node = textNodesOf(t).find((n) => n.children.includes(text));
     return node === undefined ? undefined : StyleSheet.flatten(node.props.style).fontFamily;
   };
   expect(faceOf('12 l steel')).toBe(fonts.sans);
@@ -2377,7 +2410,7 @@ it('leaves the closed cylinder row unmarked when nothing it shows was carried', 
   stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ sizeL: null, material: null, workingBar: null, configuration: 'single', o2Pct: 32 })] })] });
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'Gas & cylinders');
-  expect(findClearCarried(t, 'Gas')).toBeDefined();
+  expect(isCarried(t, 'Gas')).toBe(true);
   expect(marksIn(findButton(t, 'Cylinder: '))).toBe(0);
 });
 
@@ -2396,12 +2429,12 @@ it('marks a carried 0 as carried — a zero is an answer, an empty field is not'
 
   await openGroup(t, 'Equipment');
   expect(findTextInput(t, 'Weights')?.props?.value).toBe('0');
-  expect(findClearCarried(t, 'Weights')).toBeDefined();
+  expect(isCarried(t, 'Weights')).toBe(true);
 
   // The He 0 belongs to the gas row (#44's chips), which is marked: the zero counted as a
   // carried answer rather than as nothing.
   await openGroup(t, 'Gas & cylinders');
-  expect(findClearCarried(t, 'Gas')).toBeDefined();
+  expect(isCarried(t, 'Gas')).toBe(true);
 });
 
 it('marks a carried suit thickness, and drops the mark the moment the diver types over it', async () => {
@@ -2416,10 +2449,10 @@ it('marks a carried suit thickness, and drops the mark the moment the diver type
   await openGroup(t, 'Equipment');
 
   expect(findTextInput(t, 'Suit thickness')?.props?.value).toBe('5');
-  expect(findClearCarried(t, 'Suit thickness')).toBeDefined();
+  expect(isCarried(t, 'Suit thickness')).toBe(true);
 
   await typeInto(t, 'Suit thickness', '7');
-  expect(findClearCarried(t, 'Suit thickness')).toBeUndefined();
+  expect(isCarried(t, 'Suit thickness')).toBe(false);
   expect(findTextInput(t, 'Suit thickness')?.props?.value).toBe('7');
 });
 
@@ -2462,7 +2495,7 @@ function clearedRows(t: RenderResult): number {
   return clearedRowLabels(t).length;
 }
 
-/** Presses one field's clear control, by the label `FormField`/`OptionChips` give it. */
+/** Presses a carried group's clear control, by the label `OptionChips` gives it. */
 async function pressClear(t: RenderResult, label: string) {
   const clear = findClearCarried(t, label);
   if (!clear) throw new Error(`${label} was not marked carried to begin with`);
@@ -2470,85 +2503,84 @@ async function pressClear(t: RenderResult, label: string) {
 }
 
 it('reads three different ways: never carried, carried, and cleared', async () => {
-  // One previous dive, one field filled and one left empty — so the same render holds a
-  // carried row and a never-carried one, and clearing turns the first into the third.
-  stubDives({ dives: [dive({ date: '2026-08-10', buddy: 'Petr', guide: null })] });
+  // One previous dive, one place named and one not — so the same render holds a carried row and a
+  // never-carried one, and clearing turns the first into the third.
+  stubDives({ dives: [dive({ date: '2026-08-10', siteName: 'Silfra', siteId: 'site-silfra', centerName: null })] });
   const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'People');
 
-  expect(findClearCarried(t, 'Buddy')).toBeDefined();
-  expect(findClearCarried(t, 'Guide')).toBeUndefined();
+  expect(isCarried(t, 'Site')).toBe(true);
+  expect(isCarried(t, 'Centre')).toBe(false);
   expect(clearedRows(t)).toBe(0);
 
-  await pressClear(t, 'Buddy');
+  await clearPlace(t, 'Site');
 
-  // The third state: the row says so — and it is BUDDY's row that says it, which is the half a
+  // The third state: the row says so — and it is SITE's row that says it, which is the half a
   // count cannot see. A tag drawn on the wrong row, or on every empty row, reads as three
   // states and is not.
-  expect(clearedRowLabels(t)).toEqual(['Buddy']);
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
-  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('');
-  // ...and Guide, which was never carried, is still saying nothing at all — which is what
-  // makes the cleared row a distinction rather than a decoration. Both rows are empty and
-  // exactly one of them explains why.
-  expect(findTextInput(t, 'Guide')?.props?.value).toBe('');
-  expect(clearedRows(t)).toBe(1);
+  expect(clearedRowLabels(t)).toEqual(['Site']);
+  expect(isCarried(t, 'Site')).toBe(false);
+  // ...and Centre, which was never carried, reads the plain empty word — which is what makes the
+  // cleared row a distinction rather than a decoration. Both rows are empty and exactly one of
+  // them explains why.
+  expect(shownIn(t, 'Centre')).toBe('Not set');
 });
 
-// The other gesture that empties a carried field, and it must NOT leave the tag: a diver who
-// types over a carried value and then deletes what they typed has not thrown anything away —
-// they have been editing. Only the clear control says "this was not mine".
+// The other gesture that empties a carried field, and it must NOT leave the tag: a value emptied on
+// the keyboard has been edited, whoever filled it in. Since #156 that is the only way to empty a
+// typed value, so a carried one goes straight to the plain empty word.
 it('leaves no cleared tag behind when the diver empties a field by typing', async () => {
   stubDives({ dives: [dive({ date: '2026-08-10', buddy: 'Petr' })] });
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'People');
 
+  await typeInto(t, 'Buddy', '');
+  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('');
+  expect(isCarried(t, 'Buddy')).toBe(false);
+  expect(clearedRows(t)).toBe(0);
+
   await typeInto(t, 'Buddy', 'Jana');
   await typeInto(t, 'Buddy', '');
-
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('');
   expect(clearedRows(t)).toBe(0);
 });
 
-// And the reverse, which is the direction a stale flag would fail in: clear a field, change
-// your mind, type. The tag describes a blank, and the blank is gone.
-it('takes the cleared tag back off the moment the diver types a value into that row', async () => {
-  stubDives({ dives: [dive({ date: '2026-08-10', buddy: 'Petr' })] });
+// And the reverse, which is the direction a stale flag would fail in: clear a row, change
+// your mind, fill it. The tag describes a blank, and the blank is gone.
+it('takes the cleared tag back off the moment the diver picks a place into that row', async () => {
+  stubDives({ dives: [dive({ date: '2026-08-10', siteName: 'Silfra', siteId: 'site-silfra' })] });
   const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'People');
 
-  await pressClear(t, 'Buddy');
+  await clearPlace(t, 'Site');
   expect(clearedRows(t)).toBe(1);
 
-  await typeInto(t, 'Buddy', 'Jana');
+  await pickPlace(t, 'Site', { id: 'site-blue', name: 'Blue Hole' });
   expect(clearedRows(t)).toBe(0);
-  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Jana');
+  expect(shownIn(t, 'Site')).toBe('Blue Hole');
 });
 
-// **Clear, change your mind, type, change it back** — the one sequence that can put the tag
-// back over a row the diver has since taken ownership of, and the one the component's own
-// value guard cannot catch, because by then the row really is empty again.
+// **Clear, change your mind, pick, change it back** — the one sequence that can put the tag
+// back over a row the diver has since taken ownership of, and the one the row's own value guard
+// cannot catch, because by then the row really is empty again.
 //
 // Found by mutation: deleting the `else cleared.delete(name)` half of the screen's own
-// `noteTouched` left the whole suite green, because every other test that types after clearing
-// leaves a value in the box, and `FormField` refuses to draw the tag over a value whatever the
+// `noteTouched` left the whole suite green, because every other test that fills a row after
+// clearing leaves a value in it, and the row refuses to draw the tag over a value whatever the
 // screen's state says. The two guards are on opposite sides of the boundary on purpose, and
 // this is the case where only the screen's half is doing anything.
 //
-// The rule it defends: the tag is what the CLEAR CONTROL left behind. A diver who typed a name
-// and then deleted it emptied the row themselves, and a row claiming they discarded a carried
-// value would be describing a gesture they did not make.
-it('does not put the cleared tag back when the diver empties a row they had typed into', async () => {
-  stubDives({ dives: [dive({ date: '2026-08-10', buddy: 'Petr' })] });
+// The rule it defends: the tag is what throwing a CARRIED value away left behind. A diver who
+// picked a place and then cleared it emptied the row of their own answer, and a row claiming they
+// discarded a carried value would be describing a gesture they did not make.
+it('does not put the cleared tag back when the diver empties a row they had filled', async () => {
+  stubDives({ dives: [dive({ date: '2026-08-10', siteName: 'Silfra', siteId: 'site-silfra' })] });
   const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'People');
 
-  await pressClear(t, 'Buddy');
+  await clearPlace(t, 'Site');
   expect(clearedRows(t)).toBe(1);
-  await typeInto(t, 'Buddy', 'Jana');
-  await typeInto(t, 'Buddy', '');
+  await pickPlace(t, 'Site', { id: 'site-blue', name: 'Blue Hole' });
+  await clearPlace(t, 'Site');
 
-  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('');
+  expect(shownIn(t, 'Site')).toBe('Not set');
   expect(clearedRows(t)).toBe(0);
 });
 
@@ -2561,21 +2593,20 @@ it('does not put the cleared tag back when the diver empties a row they had type
 // frame later, and here it resolves again from a DIFFERENT source dive, which is what actually
 // re-runs `seedStateFor`.
 it('keeps the cleared row through a reseed, tag and blank together', async () => {
-  stubDives({ dives: [dive({ date: '2026-08-10', buddy: 'Petr', guide: 'Ondra' })] });
+  const last = { siteName: 'Silfra', siteId: 'site-silfra', centerName: 'Aqua Divers', centerId: 'centre-aqua' };
+  stubDives({ dives: [dive({ date: '2026-08-10', ...last })] });
   const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'People');
-  await pressClear(t, 'Buddy');
+  await clearPlace(t, 'Site');
 
-  stubDives({ dives: [dive({ id: 'later', date: '2026-08-11', buddy: 'Petr', guide: 'Ondra' })] });
+  stubDives({ dives: [dive({ id: 'later', date: '2026-08-11', ...last })] });
   await t.rerender(<DiveFormScreen mode="create" />);
 
-  expect(clearedRows(t)).toBe(1);
-  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('');
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
-  // Guide is the control: the reseed really did run and really did re-mark the field the diver
+  expect(clearedRowLabels(t)).toEqual(['Site']);
+  expect(isCarried(t, 'Site')).toBe(false);
+  // Centre is the control: the reseed really did run and really did re-mark the row the diver
   // never touched, so the assertion above is about the gesture surviving rather than about
   // nothing having happened.
-  expect(findClearCarried(t, 'Guide')).toBeDefined();
+  expect(isCarried(t, 'Centre')).toBe(true);
 });
 
 // --- What a cleared field WRITES, which no assertion about a row can see ---
@@ -2587,10 +2618,10 @@ it('keeps the cleared row through a reseed, tag and blank together', async () =>
 // voids nothing; the other reaches `derived.ts` as *contradictory* data and takes the dive's
 // whole gas figure with it.
 //
-// Driven through the real control and read off the real `createDive` call, because a test that
+// Driven through the real input and read off the real `createDive` call, because a test that
 // set the value with `setValue` would bypass the control entirely and prove nothing about the
 // gesture — which cost this milestone a round already.
-it('writes a cleared field as null, not as the zero it was carrying', async () => {
+it('writes an emptied field as null, not as the zero it was carrying', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
   stubDives({ dives: [dive({ date: '2026-08-10', weightsKg: 0 })] });
   const t = await render(<DiveFormScreen mode="create" />);
@@ -2598,14 +2629,14 @@ it('writes a cleared field as null, not as the zero it was carrying', async () =
 
   // The state the whole distinction rests on: a real, recorded 0 that carried forward.
   expect(findTextInput(t, 'Weights')?.props?.value).toBe('0');
-  await pressClear(t, 'Weights');
+  await typeInto(t, 'Weights', '');
 
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
   const written = mockCreate.mock.calls[0]?.[1] as Record<string, unknown>;
   // A create-mode write OMITS an unrecorded field rather than naming it `null` —
   // `toNewDiveInput`'s own `value !== null` gate — and `createDive` stores the column's own
-  // null for a key it was not given. So "cleared" reaches the repository as an absent key.
+  // null for a key it was not given. So "emptied" reaches the repository as an absent key.
   expect(written.weightsKg).toBeUndefined();
   // The half §10 actually writes down, stated separately because it is the failure and the
   // line above is only its absence: **never a zero.** `zeroPaths` walks the whole payload, so
@@ -2640,21 +2671,21 @@ it('clears a carried chip group from its label row, and a deselection does not',
   await openGroup(t, 'Water & entry');
   await openGroup(t, 'Conditions');
 
-  expect(findClearCarried(t, 'Entry')).toBeDefined();
-  expect(findClearCarried(t, 'Salinity')).toBeDefined();
+  expect(isCarried(t, 'Entry')).toBe(true);
+  expect(isCarried(t, 'Salinity')).toBe(true);
   // Fresh chip rows are untouched by any of this — `weather` and the three 0–3 scales are in
   // §2.1's fresh half, so there is nothing on them to carry or to clear.
-  expect(findClearCarried(t, 'Weather')).toBeUndefined();
-  expect(findClearCarried(t, 'Waves')).toBeUndefined();
+  expect(isCarried(t, 'Weather')).toBe(false);
+  expect(isCarried(t, 'Waves')).toBe(false);
 
   // Deselecting: the mark goes, because choosing is overwriting (§0.6), and no tag is left.
   await pressChip(t, 'Salinity', SALINITY_VALUES.indexOf('salt'));
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
   expect(clearedRows(t)).toBe(0);
 
   // Clearing: the mark goes and the row says why.
   await pressClear(t, 'Entry');
-  expect(findClearCarried(t, 'Entry')).toBeUndefined();
+  expect(isCarried(t, 'Entry')).toBe(false);
   expect(clearedRows(t)).toBe(1);
 });
 
@@ -2696,16 +2727,22 @@ it('writes a cleared chip group as null', async () => {
  * for size, material and working pressure (one answer, tapped as one chip), the rig tiles for the
  * configuration. So a label here names the ROW a path's mark is drawn on, and only one
  * cylinder's paths may share one.
+ *
+ * `mark` is where that row draws it (#156): right before a value the row holds, unless the row is a
+ * group of chips or tiles, whose mark stands on its label's line beside the ring that clears it.
  */
-const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinder?: true; training?: true; tile?: true }> = {
-  siteName: { label: 'Site' },
-  centerName: { label: 'Centre' },
+const CARRIED_ROWS: Record<
+  string,
+  { label: string; group?: FormGroupId; cylinder?: true; training?: true; tile?: true; mark?: 'before the value' }
+> = {
+  siteName: { label: 'Site', mark: 'before the value' },
+  centerName: { label: 'Centre', mark: 'before the value' },
   // #63: the set carries its Training alone, and its mark is that TILE's corner rather than a row's
   // ring — pressing the tile is how it is thrown away. The course and the guide are drawn beside
   // it while it is held, the guide as *Instructor* (`training`: a fresh form shows them once the
   // diver presses Training).
   features: { label: 'Training', tile: true },
-  course: { label: 'Course', training: true },
+  course: { label: 'Course', training: true, mark: 'before the value' },
   entry: { label: 'Entry', group: 'water' },
   salinity: { label: 'Salinity', group: 'water' },
   waterBody: { label: 'Water body', group: 'water' },
@@ -2716,13 +2753,13 @@ const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinde
   'tanks.0.o2Pct': { label: 'Gas', group: 'gas' },
   'tanks.0.hePct': { label: 'Gas', group: 'gas' },
   suit: { label: 'Suit', group: 'equipment' },
-  suitThicknessMm: { label: 'Suit thickness', group: 'equipment' },
+  suitThicknessMm: { label: 'Suit thickness', group: 'equipment', mark: 'before the value' },
   // #58: the diver's items carry one tile each, and each carried tile wears #63's corner mark. The
   // sweeps below own one item, an unnamed torch, which the last dive took.
   gear: { label: 'Torch', group: 'equipment', tile: true },
-  weightsKg: { label: 'Weights', group: 'equipment' },
-  buddy: { label: 'Buddy', group: 'people' },
-  guide: { label: 'Instructor', training: true },
+  weightsKg: { label: 'Weights', group: 'equipment', mark: 'before the value' },
+  buddy: { label: 'Buddy', group: 'people', mark: 'before the value' },
+  guide: { label: 'Instructor', training: true, mark: 'before the value' },
 };
 
 /**
@@ -2732,7 +2769,7 @@ const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinde
  * left again with the *On this dive* section; #58's `gear` likewise, until the *My gear* tiles.)
  *
  * `siteId`/`centerId` are §6's half of the site snapshot: written by a pick on the Site or
- * Centre row, never typed, so there is no row and nothing to clear (`computeCarriedPaths` marks them all
+ * Centre row, never typed, so there is no row to mark (`computeCarriedPaths` marks them all
  * the same, and nothing reads that mark).
  */
 const CARRIED_WITHOUT_A_ROW = ['siteId', 'centerId'];
@@ -2802,26 +2839,26 @@ it.each(CARRIED_ROW_LIST)(
       // The course and instructor rows are drawn beside a held Training (#63).
       if (training === true && !trainingTile(t)?.props?.accessibilityState?.checked) await fireEvent.press(trainingTile(t)!);
     };
-    // A tile's treatment is the mark in its corner; a row's is the ring beside its mark.
+    // A tile's treatment is the mark in its corner; a row's is said by its control.
     const offersTreatment = (t: RenderResult) =>
-      tile === true ? symbolsInside(tileNamed(t, label)).some((n) => n.props.name === 'return') : findClearCarried(t, label) !== undefined;
+      tile === true ? symbolsInside(tileNamed(t, label)).some((n) => n.props.name === 'return') : isCarried(t, label);
 
-    // Carried: the row offers a way to throw the value away.
+    // Carried: the row says where its value came from.
     stubDives({ dives: [FULLY_CARRIED()] });
     const carried = await render(<DiveFormScreen mode="create" />);
     await reveal(carried);
     expect(offersTreatment(carried)).toBe(true);
 
-    // Not carried: the same row, from a previous dive that recorded nothing, offers none. The
-    // pair is the assertion — a screen that put a clear control on every row would pass the
-    // first half alone, and it would be offering to clear values the diver typed themselves.
+    // Not carried: the same row, from a previous dive that recorded nothing, says nothing. The
+    // pair is the assertion — a screen that marked every row would pass the first half alone, and
+    // it would be calling values the diver typed themselves carried.
     stubDives({ dives: [dive({ date: '2026-08-10' })] });
     const fresh = await render(<DiveFormScreen mode="create" />);
     await reveal(fresh);
-    // **The row has to be on screen for "it offers no clear control" to be a claim about it.**
+    // **The row has to be on screen for "it is not marked" to be a claim about it.**
     // Found by mutation: `group` was pointed at the wrong group and the whole sweep stayed
     // green, because the CARRIED half opens the right group by the value rule anyway (that is
-    // what carry-over does) and the FRESH half then looked for a ring inside a group that had
+    // what carry-over does) and the FRESH half then looked for a mark inside a group that had
     // never been drawn — absent, and passing, over nothing at all. `reveal` is what makes the
     // row reachable, and this is what proves it did.
     expect(new Set(textIn(fresh)).has(label)).toBe(true);
@@ -2841,45 +2878,54 @@ function trainingTile(t: RenderResult) {
   return tileNamed(t, 'Training');
 }
 
-// **Both halves of the treatment, on every carried row at once** — the assertion the per-field
-// sweep above structurally cannot make.
+// **The drawn mark, on every carried row at once** — the assertion the per-field sweep above
+// structurally cannot make, because it asks what a row SAYS. Deleting the return mark from
+// `OptionChips` once left the whole 1646-test suite green: six carried chip rows lost the
+// sheet's mark and every test still passed.
 //
-// That sweep asks `findClearCarried`, which finds the RING. Deleting the return mark from
-// `OptionChips` therefore left the whole 1646-test suite green: six carried chip rows lost the
-// sheet's mark and every test still passed, because no test on this screen ever counted a mark
-// that was not inside a chip. `CHIP_MARKS` above counts marks inside chips; this counts the
-// ones beside labels.
-//
-// Read off `formFieldCarryState`, the one slot both components put the pair in, so the count is
-// per ROW rather than per screen: a form drawing thirty-two marks in sixteen slots and a form
-// drawing them all in one are the same number and not the same form.
-it('gives every carried row both halves of the treatment, and nothing a fresh row', async () => {
+// Read off the slots the marks stand in, so the count is per ROW rather than per screen: a form
+// drawing thirty-two marks in sixteen slots and a form drawing them all in one are the same number
+// and not the same form. A group of chips or tiles has the mark and its ring on the label's line; a
+// row that holds a value has the mark right before it and no ring (#156); an owned item's tile and
+// Training have it in the corner (#63).
+it('marks every carried row where that row’s mark stands, and nothing a fresh row', async () => {
   stubGear([gearItem('gear-torch')]);
   stubDives({ dives: [FULLY_CARRIED()] });
+  const styles = makeStyles('light');
+  const slotsOf = (t: RenderResult, ...worn: object[]) =>
+    t.root ? t.root.queryAll((n) => worn.some((style) => wears(n, style))) : [];
+  const marks = (slot: TestNode) => symbolsInside(slot).map((n) => n.props.name);
+  const groups = (t: RenderResult) => slotsOf(t, styles.formFieldCarryState);
+  // A typed row's layer over its input, or the mark in a value the form reads back.
+  const typed = (t: RenderResult) => slotsOf(t, styles.formFieldCarried);
+  const readBack = (t: RenderResult) => {
+    const inLayers = new Set(typed(t).flatMap((layer) => layer.queryAll((n) => wears(n, styles.formCarriedInline))));
+    return slotsOf(t, styles.formCarriedInline).filter((slot) => !inLayers.has(slot));
+  };
+  const values = (t: RenderResult) => [...typed(t), ...readBack(t)];
+  const corners = (t: RenderResult) => slotsOf(t, styles.formTileCarriedMark);
+
   const t = await render(<DiveFormScreen mode="create" />);
   for (const id of FORM_GROUP_IDS) await openGroup(t, translated(FORM_GROUPS[id].titleKey));
   await openCylinder(t);
 
-  const styles = makeStyles('light');
-  const slots = t.root ? t.root.queryAll((n) => wears(n, styles.formFieldCarryState)) : [];
   // Exactly the rows `CARRIED_ROWS` names — which is itself checked against `CARRIED_FIELDS`
-  // above, so this is the §2.1 rule arriving on screen rather than a number typed twice. A tile's
-  // mark is its corner, not a slot (#63), and is counted on its own.
-  expect(slots).toHaveLength(CARRIED_ROW_LIST.filter(([, row]) => row.tile !== true).length);
-  for (const slot of slots) {
-    expect(symbolsInside(slot).map((n) => n.props.name)).toEqual(['return', 'xmark.circle']);
-  }
-  const corners = t.root ? t.root.queryAll((n) => wears(n, styles.formTileCarriedMark)) : [];
-  expect(corners).toHaveLength(CARRIED_ROW_LIST.filter(([, row]) => row.tile === true).length);
-  for (const corner of corners) expect(symbolsInside(corner).map((n) => n.props.name)).toEqual(['return']);
+  // above, so this is the §2.1 rule arriving on screen rather than a number typed twice.
+  const rows = CARRIED_ROW_LIST.map(([, row]) => row);
+  const beforeValues = rows.filter((row) => row.mark === 'before the value');
+  expect(corners(t)).toHaveLength(rows.filter((row) => row.tile === true).length);
+  expect(groups(t)).toHaveLength(rows.length - beforeValues.length - corners(t).length);
+  // The cylinder's own summary shows what its opened rows hold, so it is marked over them.
+  expect(values(t)).toHaveLength(beforeValues.length + 1);
+  for (const slot of groups(t)) expect(marks(slot)).toEqual(['return', 'xmark.circle']);
+  for (const slot of [...values(t), ...corners(t)]) expect(marks(slot)).toEqual(['return']);
 
-  // The control: a previous dive that recorded nothing draws no slot at all, so "both halves
-  // everywhere" cannot be satisfied by drawing them unconditionally.
+  // The control: a previous dive that recorded nothing draws no slot at all, so "every row"
+  // cannot be satisfied by drawing them unconditionally.
   stubDives({ dives: [dive({ date: '2026-08-10' })] });
   const fresh = await render(<DiveFormScreen mode="create" />);
   for (const id of FORM_GROUP_IDS) await openGroup(fresh, translated(FORM_GROUPS[id].titleKey));
-  expect(fresh.root ? fresh.root.queryAll((n) => wears(n, styles.formFieldCarryState)) : []).toHaveLength(0);
-  expect(fresh.root ? fresh.root.queryAll((n) => wears(n, styles.formTileCarriedMark)) : []).toHaveLength(0);
+  for (const slots of [groups, values, corners]) expect(slots(fresh)).toHaveLength(0);
 });
 
 // --- The header line that names the mark ---
@@ -2950,7 +2996,7 @@ it('says nothing about carry-over where there is none to explain', async () => {
   const cleared = await render(<DiveFormScreen mode="create" />);
   await openGroup(cleared, 'People');
   expect(captionIn(cleared)).toBeDefined();
-  await pressClear(cleared, 'Buddy');
+  await typeInto(cleared, 'Buddy', '');
   expect(captionIn(cleared)).toBeUndefined();
 });
 
@@ -2976,9 +3022,9 @@ it('still marks nothing on a field the previous dive left empty, beside one it f
   const t = await render(<DiveFormScreen mode="create" />);
 
   await openGroup(t, 'Equipment');
-  expect(findClearCarried(t, 'Weights')).toBeDefined();
+  expect(isCarried(t, 'Weights')).toBe(true);
   await openGroup(t, 'People');
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
+  expect(isCarried(t, 'Buddy')).toBe(false);
 });
 
 // --- C2: a double-tapped Save must not log the dive twice ---
@@ -3173,7 +3219,7 @@ it('mounts in edit mode too, where carry-over never applies but the same gate ra
 it('re-derives the carried set when useDives resolves after the first render', async () => {
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'People');
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
+  expect(isCarried(t, 'Buddy')).toBe(false);
 
   // The async read lands: a real logged dive appears where there was none. `rerender`
   // rather than pressing something on screen — `FormGroup` owns its own expanded state, so
@@ -3183,7 +3229,7 @@ it('re-derives the carried set when useDives resolves after the first render', a
   await t.rerender(<DiveFormScreen mode="create" />);
 
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petr');
-  expect(findClearCarried(t, 'Buddy')).toBeDefined();
+  expect(isCarried(t, 'Buddy')).toBe(true);
 });
 
 // The other half of that re-sync, and the one thing that made it safe: `resetOptions:
@@ -3232,28 +3278,27 @@ it('never re-marks a field the diver typed into before carry-over landed', async
   stubDives({ dives: [dive({ date: '2026-08-10', buddy: 'Petr', guide: 'Ondra' })] });
   await t.rerender(<DiveFormScreen mode="create" />);
 
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
-  expect(findClearCarried(t, 'Guide')).toBeDefined();
+  expect(isCarried(t, 'Buddy')).toBe(false);
+  expect(isCarried(t, 'Guide')).toBe(true);
 });
 
-// The same rule for the other gesture that means "this value is mine now": clearing. A diver
-// who taps the `×` on a carried field before the read resolves has said the field is empty on
-// purpose, and the reseed must not put the chip — or the old value — back.
-it('never re-marks a field the diver cleared before carry-over landed', async () => {
+// The same rule for the other gesture that means "this value is mine now": emptying. A diver
+// who deletes a carried value has said the field is empty on purpose, and the reseed must not put
+// the mark — or the old value — back.
+it('never re-marks a field the diver emptied before carry-over landed', async () => {
   stubDives({ dives: [dive({ date: '2026-08-10', buddy: 'Petr', guide: 'Ondra' })] });
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'People');
 
-  const clear = findClearCarried(t, 'Buddy');
-  if (!clear) throw new Error('Buddy was not marked carried to begin with');
-  await fireEvent.press(clear);
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
+  expect(isCarried(t, 'Buddy')).toBe(true);
+  await typeInto(t, 'Buddy', '');
+  expect(isCarried(t, 'Buddy')).toBe(false);
 
   // A later render from a DIFFERENT source dive — the same reseed path the race above takes.
   stubDives({ dives: [dive({ id: 'later', date: '2026-08-11', buddy: 'Petr', guide: 'Ondra' })] });
   await t.rerender(<DiveFormScreen mode="create" />);
 
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
+  expect(isCarried(t, 'Buddy')).toBe(false);
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('');
 });
 
@@ -4655,8 +4700,8 @@ it('marks nothing as carried in edit mode — a dive already holds its own value
   expect(shownIn(t, 'Site')).toBe('Blue Hole');
   // ...but §0.6's chip means "this came from your LAST DIVE", which is not true of any
   // field here — and a `×` on it would offer to clear a value the diver actually stored.
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
-  expect(findClearCarried(t, 'Site')).toBeUndefined();
+  expect(isCarried(t, 'Buddy')).toBe(false);
+  expect(isCarried(t, 'Site')).toBe(false);
 });
 
 it('sends an empty patch, and still returns to the list, when nothing was changed', async () => {
@@ -5097,14 +5142,14 @@ describe('the My gear tiles (#58)', () => {
       mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
       const t = await render(<DiveFormScreen mode="create" />);
       await openGroup(t, 'Equipment');
-      expect(findClearCarried(t, 'Weights')).toBeDefined();
+      expect(isCarried(t, 'Weights')).toBe(true);
       await typeInto(t, 'Weights', '8');
       await typeInto(t, 'Max depth', '30');
 
       stubGear(owned);
       await t.rerender(<DiveFormScreen mode="create" />);
       expect(findTextInput(t, 'Weights')?.props?.value).toBe('8');
-      expect(findClearCarried(t, 'Weights')).toBeUndefined();
+      expect(isCarried(t, 'Weights')).toBe(false);
       expect(findTextInput(t, 'Max depth')?.props?.value).toBe('30');
       // ...while the gear the list brought carries, marked.
       expect(checkedGear(t)).toEqual(['Apeks XTX50']);
@@ -5720,7 +5765,7 @@ it('gives a name field a return key that walks to the next field on screen', asy
   // react-hook-form's `setFocus` focuses on the next tick (a `setTimeout` inside it), so wait.
   await waitFor(() => expect(focus.mock.calls.length).toBe(before + 1));
   const focused = focus.mock.contexts.at(-1) as { props?: { accessibilityLabel?: string } } | undefined;
-  expect(focused?.props?.accessibilityLabel).toBe('Guide');
+  expect(focused?.props?.accessibilityLabel).toBe('Guide, carried');
 });
 
 // Notes is a paragraph, so its return key is a new line, never a step.
@@ -5769,7 +5814,7 @@ it('offers nothing to the fields §2.3 does not name', async () => {
 });
 
 // §6's pair in an edit, both ways at once: a pick writes the new site's id beside its name, and
-// the centre's ring writes its two halves as a real `null` — not absent, which means "don't
+// clearing the centre writes its two halves as a real `null` — not absent, which means "don't
 // touch" to the repository (db/dives.ts's patch contract) and would leave the old centre's id
 // under no name at all. Edit mode marks nothing, so emptying the centre there is an edit: the
 // row reads *Not set* again, never *Not set · cleared*.
@@ -5784,7 +5829,7 @@ it('writes a new pair whole in an edit, and an emptied centre as a real null', a
   const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
 
   await pickPlace(t, 'Site', { id: 'site-silfra', name: 'Silfra' });
-  await pressPlaceRing(t, 'Centre');
+  await clearPlace(t, 'Centre');
   expect(shownIn(t, 'Centre')).toBe('Not set');
   expect(clearedRowLabels(t)).toEqual([]);
   await pressSave(t);
@@ -5808,14 +5853,14 @@ it('drops the carried mark when a suggestion is picked, not only when one is typ
   });
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'People');
-  expect(findClearCarried(t, 'Buddy')).toBeDefined();
+  expect(isCarried(t, 'Buddy')).toBe(true);
 
   await focusField(t, 'Buddy');
   expect(suggestionsUnder(t, 'Buddy')).toEqual(['Petra']);
   await pickSuggestion(t, 'Buddy', 'Petra');
 
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petra');
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
+  expect(isCarried(t, 'Buddy')).toBe(false);
 });
 
 // Edit mode reads the same one list every screen reads, so the dive under edit is IN it —
@@ -5834,13 +5879,13 @@ it('does not offer the dive under edit its own values back', async () => {
 });
 
 // The case §2.3's own wiring is mostly FOR, end to end: carry-over fills the buddy, so a diver
-// out with somebody else clears it and is then looking at an empty field. That empty query is
+// out with somebody else deletes it and is then looking at an empty field. That empty query is
 // not "no suggestions" — it is §2.1's "the app learns: pickers order options by your usage
 // frequency" applied to a text field, and it is the only path where the list appears without
-// a single keystroke. Both halves are asserted in one test because they are one gesture: the
+// a letter typed. Both halves are asserted in one test because they are one gesture: the
 // field holding its carried value offers nothing (it would be offering itself), and the same
-// field a tap later offers the diver's most-used buddies.
-it('offers the most-used buddies the moment a carried one is cleared', async () => {
+// field emptied offers the diver's most-used buddies.
+it('offers the most-used buddies the moment a carried one is emptied', async () => {
   stubDives({
     dives: [
       dive({ date: '2026-08-20', buddy: 'Petr' }),
@@ -5854,9 +5899,7 @@ it('offers the most-used buddies the moment a carried one is cleared', async () 
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petr');
   expect(suggestionsUnder(t, 'Buddy')).toEqual([]);
 
-  const clear = findClearCarried(t, 'Buddy');
-  if (!clear) throw new Error('Buddy was not marked carried to begin with');
-  await fireEvent.press(clear);
+  await typeInto(t, 'Buddy', '');
 
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('');
   // Most-used first, most recent breaking the tie — not the order the dives arrived in.
@@ -5974,17 +6017,17 @@ it('keeps both halves of the pair when a newer dive lands on a picked name', asy
 });
 
 /**
- * **A centre emptied with the ring survives the reseed a newer dive brings.** The empty name goes
+ * **A centre emptied in its picker survives the reseed a newer dive brings.** The empty name goes
  * through the row's `Controller`, which records it against the seed's `null`, so `keepDirtyValues`
  * keeps the blank — and the centre was the diver's own pick, so the row reads *Not set* rather
  * than *Not set · cleared*.
  */
-it('keeps a ring-emptied centre through a reseed after a pick', async () => {
+it('keeps an emptied centre through a reseed after a pick', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
   stubDives({ dives: [dive({ date: '2026-08-20', buddy: 'Petr' })] });
   const t = await render(<DiveFormScreen mode="create" />);
   await pickPlace(t, 'Centre', { id: 'centre-aqua', name: 'Aqua Divers' });
-  await pressPlaceRing(t, 'Centre');
+  await clearPlace(t, 'Centre');
 
   stubDives({ dives: [dive({ date: '2026-08-21', buddy: 'Ondra' })] });
   await t.rerender(<DiveFormScreen mode="create" />);
@@ -5999,32 +6042,30 @@ it('keeps a ring-emptied centre through a reseed after a pick', async () => {
   expect(Object.keys(writtenInput())).not.toContain('centerId');
 });
 
-// The other gesture that moves §6's snapshot pair: the clear control. Picking is pinned on the
+// The other gesture that moves §6's snapshot pair: the picker's *Clear*. Picking is pinned on the
 // write payload above; clearing was not, and deleting its `onPairedId` line once left all 1012
 // tests green.
 //
-// **Create mode, because that is the only mode the chip exists in** — it means "this came
+// **Create mode, because that is the only mode the mark exists in** — it means "this came
 // from your last dive", so `seedStateFor` marks nothing at all under edit. That makes the
 // assertion an absence rather than an explicit `null`: `toNewDiveInput` omits null fields, so
 // a cleared pair leaves neither half in the payload. It is still exactly falsifiable — with
 // the clear removed the payload carries `siteId: 'site-blue'` under no site name at all,
 // which is the defect in its purest form: a dive that names no site while pointing at one.
-it('clears the paired id when the carried chip is cleared', async () => {
+it('clears the paired id with the carried name', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
   stubDives({
     dives: [dive({ date: '2026-08-10', siteName: 'Blue Hole', siteId: 'site-blue', centerName: 'Aqua Divers', centerId: 'centre-aqua' })],
   });
   const t = await render(<DiveFormScreen mode="create" />);
 
-  const clearSite = findClearCarried(t, 'Site');
-  if (!clearSite) throw new Error('Site was not marked carried to begin with');
-  await fireEvent.press(clearSite);
-  const clearCentre = findClearCarried(t, 'Centre');
-  if (!clearCentre) throw new Error('Centre was not marked carried to begin with');
-  await fireEvent.press(clearCentre);
+  expect(isCarried(t, 'Site')).toBe(true);
+  await clearPlace(t, 'Site');
+  expect(isCarried(t, 'Centre')).toBe(true);
+  await clearPlace(t, 'Centre');
 
   expect(clearedRowLabels(t)).toEqual(['Site', 'Centre']);
-  expect(findClearCarried(t, 'Centre')).toBeUndefined();
+  expect(isCarried(t, 'Centre')).toBe(false);
 
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
@@ -6164,12 +6205,16 @@ async function pickPlace(t: RenderResult, label: string, pick: PlacePick) {
   await regainFocus();
 }
 
-/** A place row's own ring while it holds a value the diver put there — `Clear Site`, not
- * `Clear carried Site`, which `findClearCarried` finds. */
-async function pressPlaceRing(t: RenderResult, label: string) {
-  const ring = buttonsOf(t).find((n) => String(n.props?.accessibilityLabel ?? '') === `Clear ${label}`);
-  if (!ring) throw new Error(`no ring on the ${label} row`);
-  await fireEvent.press(ring);
+/** Clears a place row the way the picker does (#156): press the row, then *Clear* on the picker's
+ * *Selected* card, and the picker closes back to the form. The card stands only over a held place, so
+ * a row that hands the picker none could not be cleared there. */
+async function clearPlace(t: RenderResult, label: string) {
+  const request = await openPlace(t, label);
+  if (request.selected === null) throw new Error(`the ${label} row holds no place to clear`);
+  await act(async () => {
+    request.onClear();
+  });
+  await regainFocus();
 }
 
 /** A catalogue row as the device holds it. Only the columns a test names carry a meaningful
@@ -6311,7 +6356,7 @@ it('a site created from the picker shows on the row with its caption', async () 
 it('picking replaces a carried site and drops its mark', async () => {
   stubDives({ dives: [dive({ date: '2026-08-20', siteName: 'Silfra', siteId: 'site-silfra' })] });
   const t = await render(<DiveFormScreen mode="create" />);
-  expect(findClearCarried(t, 'Site')).toBeDefined();
+  expect(isCarried(t, 'Site')).toBe(true);
 
   const request = await openPlace(t, 'Site');
   expect(request.selected).toEqual({ id: 'site-silfra', name: 'Silfra' });
@@ -6320,20 +6365,20 @@ it('picking replaces a carried site and drops its mark', async () => {
   });
 
   expect(shownIn(t, 'Site')).toBe('Blue Hole');
-  expect(findClearCarried(t, 'Site')).toBeUndefined();
+  expect(isCarried(t, 'Site')).toBe(false);
   expect(clearedRowLabels(t)).toEqual([]);
 });
 
-// The ring is on every row that holds a place, not only a carried one — a mistaken pick must be
+// Any place the row holds can be cleared, not only a carried one — a mistaken pick must be
 // undoable — and emptying a place the diver put there is an edit (§0.6): the row goes back to
 // *Not set*, with no cleared tag, and neither half of the pair is written.
-it('empties a picked site with its own ring, and leaves no cleared tag', async () => {
+it('empties a picked site, and leaves no cleared tag', async () => {
   stubReturningDiver();
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
   const t = await render(<DiveFormScreen mode="create" />);
   await pickPlace(t, 'Site', { id: 'site-blue', name: 'Blue Hole' });
 
-  await pressPlaceRing(t, 'Site');
+  await clearPlace(t, 'Site');
 
   expect(shownIn(t, 'Site')).toBe('Not set');
   expect(clearedRowLabels(t)).toEqual([]);
@@ -6372,9 +6417,9 @@ it('opens one picker between the two rows until the form is back in focus', asyn
 
 // §0.6: "the whole row is the field". A press on the label opens the picker as a press on the
 // value does — delivered the way a finger delivers it, to the nearest thing that handles it —
-// while the row is still ONE control to a screen reader, and the ring inside it is its own: a
-// press there empties the row and opens nothing.
-it('opens the picker from a press on the label, and empties rather than opens from the ring', async () => {
+// while the row is ONE control, and says in its own name that the value was carried: nothing else on
+// it does since the ring went (#156).
+it('opens the picker from a press on the label, and is one control that says carried', async () => {
   stubDives({ dives: [dive({ date: '2026-08-20', siteName: 'Silfra', siteId: 'site-silfra' })] });
   const t = await render(<DiveFormScreen mode="create" />);
   const label = textNodesOf(t).find((n) => n.children.includes('Site'));
@@ -6386,13 +6431,18 @@ it('opens the picker from a press on the label, and empties rather than opens fr
   expect(
     buttonsOf(t)
       .map((n) => String(n.props?.accessibilityLabel ?? ''))
-      .filter((announced) => announced.startsWith('Site')),
-  ).toEqual(['Site: Silfra']);
+      .filter((announced) => announced.includes('Site')),
+  ).toEqual(['Site: Silfra, carried']);
 
-  await regainFocus();
-  await pressClear(t, 'Site');
-  expect(mockOpenPicker).toHaveBeenCalledTimes(1);
-  expect(clearedRowLabels(t)).toEqual(['Site']);
+  await cleanup();
+  setActiveLanguage('cs');
+  try {
+    const czech = await render(<DiveFormScreen mode="create" />);
+    expect(findPickerField(czech, 'Lokalita')?.props?.accessibilityLabel).toBe('Lokalita: Silfra, převzato');
+  } finally {
+    await cleanup();
+    setActiveLanguage('en');
+  }
 });
 
 // The centre row reads its own table for the caption, exactly as the site row reads its own.
@@ -6709,7 +6759,7 @@ it('hands the rows back to carry-over when the diver empties the site', async ()
   await pickSite(t, 'Blue Hole', 'site-blue');
   expect(waterRows(t)).toEqual({ entry: 'boat', salinity: 'salt', waterBody: 'lake' });
 
-  await pressPlaceRing(t, 'Site');
+  await clearPlace(t, 'Site');
   await act(async () => {});
   expect(waterRows(t)).toEqual({ entry: 'shore', salinity: 'fresh', waterBody: 'lake' });
 });
@@ -6805,15 +6855,15 @@ it('takes the carried mark off a row the site replaced, and leaves it on one the
   stubCatalogueRows({ 'site-blue': siteSaying('Blue Hole', 'site-blue', { entry: ['shore'], salinity: 'salt' }) });
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'Water & entry');
-  expect(findClearCarried(t, 'Entry')).toBeDefined();
-  expect(findClearCarried(t, 'Salinity')).toBeDefined();
+  expect(isCarried(t, 'Entry')).toBe(true);
+  expect(isCarried(t, 'Salinity')).toBe(true);
 
   await pickSite(t, 'Blue Hole', 'site-blue');
 
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
-  expect(findClearCarried(t, 'Entry')).toBeDefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
+  expect(isCarried(t, 'Entry')).toBe(true);
   // The row the site never mentioned is untouched in both respects.
-  expect(findClearCarried(t, 'Water body')).toBeDefined();
+  expect(isCarried(t, 'Water body')).toBe(true);
 });
 
 // ...and the mark comes BACK when carry-over gets the row back, because at that point it is
@@ -6834,11 +6884,11 @@ it('gives the carried mark back to a row the next site says nothing about', asyn
   await openGroup(t, 'Water & entry');
 
   await pickSite(t, 'Blue Hole', 'site-blue');
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
 
   await pickSite(t, 'Kotelna', 'site-kotelna');
   expect(chosenChip(t, 'Salinity', SALINITY_VALUES)).toBe('fresh');
-  expect(findClearCarried(t, 'Salinity')).toBeDefined();
+  expect(isCarried(t, 'Salinity')).toBe(true);
 });
 
 /**
@@ -6862,9 +6912,9 @@ it('leaves the marks alone when the diver creates the site this dive is at', asy
   await pickSite(t, 'Kotelna', 'new-site');
 
   expect(waterRows(t)).toEqual({ entry: 'shore', salinity: 'fresh', waterBody: 'lake' });
-  expect(findClearCarried(t, 'Entry')).toBeDefined();
-  expect(findClearCarried(t, 'Salinity')).toBeDefined();
-  expect(findClearCarried(t, 'Water body')).toBeDefined();
+  expect(isCarried(t, 'Entry')).toBe(true);
+  expect(isCarried(t, 'Salinity')).toBe(true);
+  expect(isCarried(t, 'Water body')).toBe(true);
 });
 
 // --- When it runs, and when it must not ---
@@ -7073,7 +7123,7 @@ it('keeps a site-filled row unmarked when the form reseeds under it', async () =
   await openGroup(t, 'Water & entry');
 
   await pickSite(t, 'Blue Hole', 'site-blue');
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
 
   // The unit preference arriving late, which is the reseed this screen actually has (the
   // `units` half of the gate — `sourceId` is the other, and either one re-derives the marks).
@@ -7081,11 +7131,11 @@ it('keeps a site-filled row unmarked when the form reseeds under it', async () =
   await t.rerender(<DiveFormScreen mode="create" />);
 
   expect(chosenChip(t, 'Salinity', SALINITY_VALUES)).toBe('salt');
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
   // The rows the site never answered for kept theirs, so this is a distinction rather than a
   // reseed that happens to drop every mark.
-  expect(findClearCarried(t, 'Entry')).toBeDefined();
-  expect(findClearCarried(t, 'Water body')).toBeDefined();
+  expect(isCarried(t, 'Entry')).toBe(true);
+  expect(isCarried(t, 'Water body')).toBe(true);
 });
 
 
@@ -7466,7 +7516,7 @@ it('brings Fresh, from the water body, when the diver taps Lake', async () => {
 
   expect(chosenChip(t, 'Salinity', SALINITY_VALUES)).toBe('fresh');
   expect(fromTheWaterBody(t)).toBe(1);
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
 });
 
 it('keeps a salt carried with its lake, marked as carried', async () => {
@@ -7475,7 +7525,7 @@ it('keeps a salt carried with its lake, marked as carried', async () => {
   await openGroup(t, 'Water & entry');
 
   expect(chosenChip(t, 'Salinity', SALINITY_VALUES)).toBe('salt');
-  expect(findClearCarried(t, 'Salinity')).toBeDefined();
+  expect(isCarried(t, 'Salinity')).toBe(true);
   expect(fromTheWaterBody(t)).toBe(0);
 });
 
@@ -7486,7 +7536,7 @@ it('seeds Fresh from the water body when the last dive named a lake and no salin
 
   expect(chosenChip(t, 'Salinity', SALINITY_VALUES)).toBe('fresh');
   expect(fromTheWaterBody(t)).toBe(1);
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
 });
 
 it('seeds salt and no row when the last dive was in the ocean', async () => {
@@ -7539,7 +7589,7 @@ it('keeps the rule’s salinity when carry-over resolves again', async () => {
 
   expect(chosenChip(t, 'Salinity', SALINITY_VALUES)).toBe('fresh');
   expect(fromTheWaterBody(t)).toBe(1);
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
 });
 
 it('lets the salinity fall back when the diver clears a carried water body', async () => {
@@ -7620,7 +7670,7 @@ it('keeps the rule’s Fresh when a newer dive lands, even where it equals the o
   expect(chosenChip(t, 'Water body', WATER_BODY_VALUES)).toBe('river');
   expect(chosenChip(t, 'Salinity', SALINITY_VALUES)).toBe('fresh');
   expect(fromTheWaterBody(t)).toBe(1);
-  expect(findClearCarried(t, 'Salinity')).toBeUndefined();
+  expect(isCarried(t, 'Salinity')).toBe(false);
 });
 
 it('saves salt for an ocean that carry-over brings after the diver chose a salinity', async () => {
@@ -7907,7 +7957,7 @@ describe('Gas & cylinders (#44)', () => {
     expect(shownIn(t, 'Cylinder')).not.toContain('≈');
     expect(textIn(t)).not.toContain('usual in Egypt');
     await openCylinder(t);
-    expect(findClearCarried(t, 'Size')).toBeDefined();
+    expect(isCarried(t, 'Size')).toBe(true);
     await typeInto(t, 'Start pressure', '200');
 
     await pressSave(t);
@@ -8355,8 +8405,8 @@ describe('Gas & cylinders (#44)', () => {
         const t = await render(<DiveFormScreen mode="create" />);
         await openGroup(t, 'Gas & cylinders');
         const head = findButton(t, 'Deco: ');
-        expect(head).toBeDefined();
-        expect(marksIn(head)).toBeGreaterThan(0);
+        expect(head?.props?.accessibilityLabel).toBe('Deco: AL40 · EAN50, carried');
+        expect(valueLine(t, 'Deco: ')).toEqual(['return', 'AL40 · EAN50']);
         await fireEvent.press(head!);
         // The back gas's size rows are closed behind its summary; its gas and the extra's gas and
         // size each wear the clear control.
@@ -8471,12 +8521,12 @@ describe('Gas & cylinders (#44)', () => {
         expect(shownIn(t, 'Cylinder')).toBe('≈ 12 l steel');
         expect(findTextInput(t, 'Start pressure')).toBeDefined();
         const head = findButton(t, 'Deco: ');
-        expect(head?.props?.accessibilityLabel).toBe('Deco: AL40 · EAN50');
+        expect(head?.props?.accessibilityLabel).toBe('Deco: AL40 · EAN50, carried');
         expect(setupChipCount(t)).toBeGreaterThan(0);
         expect(findButton(t, '+ Add cylinder')).toBeDefined();
         // The carried mark is the deco's: the back gas put in front of it was not carried.
         expect(marksIn(head)).toBeGreaterThan(0);
-        expect(findClearCarried(t, 'Gas')).toBeUndefined();
+        expect(isCarried(t, 'Gas')).toBe(false);
         await fireEvent.press(head!);
         expect(buttonsOf(t).filter((n) => n.props?.accessibilityLabel === 'Clear carried Gas')).toHaveLength(1);
 
@@ -8680,13 +8730,13 @@ describe('Gas & cylinders (#44)', () => {
       const t = await render(<DiveFormScreen mode="create" />);
       await openGroup(t, 'Gas & cylinders');
       await openCylinder(t);
-      expect(findClearCarried(t, 'Gas')).toBeDefined();
-      expect(findClearCarried(t, 'Size')).toBeDefined();
+      expect(isCarried(t, 'Gas')).toBe(true);
+      expect(isCarried(t, 'Size')).toBe(true);
 
       await fireEvent.press(setupChips(t)[0]!);
       await openCylinder(t);
-      expect(findClearCarried(t, 'Gas')).toBeUndefined();
-      expect(findClearCarried(t, 'Size')).toBeUndefined();
+      expect(isCarried(t, 'Gas')).toBe(false);
+      expect(isCarried(t, 'Size')).toBe(false);
     });
 
     it('takes the carried marks off the cylinders a setup replaced, extras included', async () => {
@@ -9076,7 +9126,7 @@ describe('On this dive', () => {
       await pressFeature(t, 'Training');
       expect(expandedGroups(t)).toContain('People');
       expect(findTextInput(t, 'Guide')?.props?.value).toBe('Ondra');
-      expect(findClearCarried(t, 'Guide')).toBeDefined();
+      expect(isCarried(t, 'Guide')).toBe(true);
       expect(mockSetOpenGroups).not.toHaveBeenCalled();
 
       // The diver's own collapse is an ordinary toggle, and outranks it.
@@ -9101,9 +9151,9 @@ describe('On this dive', () => {
       expect(checkedFeatures(t)).toEqual(['Training']);
       expect(tileMarked(t, 'Training')).toBe(true);
       expect(findTextInput(t, 'Course')?.props?.value).toBe('AOW · Deep');
-      expect(findClearCarried(t, 'Course')).toBeDefined();
+      expect(isCarried(t, 'Course')).toBe(true);
       expect(findTextInput(t, 'Instructor')?.props?.value).toBe('Ondra');
-      expect(findClearCarried(t, 'Instructor')).toBeDefined();
+      expect(isCarried(t, 'Instructor')).toBe(true);
     });
 
     it('keeps a carried Training’s mark when another tile is pressed, and drops it when Training is', async () => {
@@ -9398,8 +9448,8 @@ describe('field explanations', () => {
 // Issue #5 — the form's own rows say what a press does
 // =========================================================================================
 //
-// *Site* and *Centre* open the place picker, a page: they end in › whether they hold a place or
-// not (pick 4 A), and the › stands after the value, before the return mark and the ring. An empty
+// *Site* and *Centre* open the place picker, a page. Empty, they end in ›; holding a place, in its
+// name, which then ends where every other value on the form does (#156, over #5's pick 4 A). An empty
 // place, cylinder or cylinder head reads the form's one empty word, *Not set*; *Not specified*
 // is kept for the diver's own answer (#44). An extra cylinder's *Remove* is a quiet pill (pick 5 B).
 
@@ -9414,8 +9464,8 @@ describe('what the form’s own rows say (#5)', () => {
     return row;
   }
 
-  /** What stands in a place row, in order — the row's own children, each named by what it is, the
-   * carry state read as its two halves. A › drawn inside the value would not be the row's own. */
+  /** What stands in a place row, in order — the row's own children, each named by what it is. A ›
+   * drawn inside the value would not be the row's own. */
   function partsOf(row: TestNode, label: string): string[] {
     const name = (node: TestNode | string): string[] => {
       if (typeof node === 'string') return [];
@@ -9455,25 +9505,42 @@ describe('what the form’s own rows say (#5)', () => {
     expect(textIn(t)).not.toContain('Choose a centre');
   });
 
-  it('keeps › after a picked site, before the ring', async () => {
+  /** What the text holding a name draws. */
+  function nameLine(row: TestNode, name: string): string[] {
+    const text = row.queryAll((n) => n.type === 'Text' && n.children.includes(name))[0];
+    if (!text) throw new Error(`no text holding ${name}`);
+    return drawnIn(text);
+  }
+
+  it('ends a picked site in its name', async () => {
     const t = await render(<DiveFormScreen mode="create" />);
     await pickPlace(t, 'Site', { id: 'site-blue', name: 'Blue Hole' });
     expect(shownIn(t, 'Site')).toBe('Blue Hole');
-    expect(partsOf(placeRow(t, 'Site'), 'Site')).toEqual(['label', 'value', '›', 'ring']);
+    const row = placeRow(t, 'Site');
+    expect(partsOf(row, 'Site')).toEqual(['label', 'value']);
+    expect(symbolsInside(row)).toHaveLength(0);
+    // The size of the other values, and it wraps rather than clips.
+    const name = row.queryAll((n) => n.type === 'Text' && n.children.includes('Blue Hole'))[0];
+    expect(StyleSheet.flatten(name?.props.style as never)).toMatchObject({ fontFamily: fonts.sans, fontSize: 15 });
+    expect(name?.props.numberOfLines).toBeUndefined();
   });
 
-  it('puts › before the return mark and ring on a carried place', async () => {
+  it('puts the return mark right before a carried name, and nothing after it', async () => {
     carriedSilfra();
     const t = await render(<DiveFormScreen mode="create" />);
     expect(shownIn(t, 'Site')).toBe('Silfra');
-    expect(partsOf(placeRow(t, 'Site'), 'Site')).toEqual(['label', 'value', '›', 'return', 'ring']);
+    const row = placeRow(t, 'Site');
+    expect(partsOf(row, 'Site')).toEqual(['label', 'value']);
+    expect(nameLine(row, 'Silfra')).toEqual(['return', 'Silfra']);
+    // One control on the row: it opens the picker, which is where the name is cleared.
+    expect(row.queryAll((n) => n.props?.accessibilityRole === 'button')).toHaveLength(1);
   });
 
   // Review Focus 5: the third state reads the empty word and its tag, and the row still opens a page.
   it('reads Not set · cleared with › after clearing a carried place', async () => {
     carriedSilfra();
     const t = await render(<DiveFormScreen mode="create" />);
-    await pressClear(t, 'Site');
+    await clearPlace(t, 'Site');
     const row = placeRow(t, 'Site');
     expect(row.queryAll((n) => n.type === 'Text').map((n) => n.children.join(''))).toEqual(['Site', 'Not set · cleared']);
     // A screen reader hears the word, not the typography (`field.clearedSpoken`).
@@ -9483,9 +9550,8 @@ describe('what the form’s own rows say (#5)', () => {
   });
 
   // Every Pressable answers the finger (#5): the place row is a row on `bg`, so it fills `surface`
-  // while held — the whole card, whether the finger lands on the label or on the value — and the
-  // ring, a bare glyph, dims.
-  it('fills the whole place row while it is held, and dims the ring', async () => {
+  // while held — the whole card, whether the finger lands on the label or on the value.
+  it('fills the whole place row while it is held', async () => {
     const theme = themeFor('light');
     carriedSilfra();
     const t = await render(<DiveFormScreen mode="create" />);
@@ -9498,9 +9564,6 @@ describe('what the form’s own rows say (#5)', () => {
     expect(fillOf(placeRow(t, 'Site').props.style)).toBe(theme.surface);
     await fireEvent(findPickerField(t, 'Site')!, 'pressOut');
     expect(fillOf(placeRow(t, 'Site').props.style)).toBeUndefined();
-
-    const ring = findClearCarried(t, 'Site')!;
-    expect(StyleSheet.flatten(pressableStyleOf(ring)({ pressed: true, hovered: false }) as never)?.opacity).toBe(0.7);
   });
 
   it('reads Not set on a cylinder with no size, Not specified on one the diver marked so', async () => {

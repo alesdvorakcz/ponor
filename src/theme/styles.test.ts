@@ -1462,11 +1462,10 @@ describe('the app content column', () => {
     'siteRow',
     'siteFactsNote',
     // The site and centre picker (issue #19): a pushed page of rows over the dive form, on the
-    // form's own column — its way out, its title, the *Selected* line, its notes, its group headers
-    // and its rows (its pill row went with #161).
+    // form's own column — its way out, its title, its notes, its group headers and its
+    // rows (its pill row went with #161, and the *Selected* line became a card in the search's margins, #156).
     'pickerBack',
     'pickerHeading',
-    'pickerSelected',
     'pickerNote',
     'pickerGroupTitle',
     'pickerRow',
@@ -1582,6 +1581,9 @@ describe('the app content column', () => {
   //
   // **`pillRowRingRoom` (#153) pads a row that has nothing at its end**: the width the turning ring
   // will add to one of its pills, so the row breaks in the same place before a press and after it.
+  //
+  // **`pickerSelected` (#156) is a card inside the column**, 14 before its words and 10 after its
+  // pill, whose own rounded end needs less air than a line of text: `diveMissingTag`'s case again.
   it('lets only the two screens with a floating capsule override that column trailing edge', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
@@ -1596,6 +1598,7 @@ describe('the app content column', () => {
         'divesTitle',
         'mapSummary',
         'mapTitle',
+        'pickerSelected',
         'pillRowRingRoom',
         'statsChipYearsContent',
       ]);

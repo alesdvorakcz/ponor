@@ -150,10 +150,12 @@ export function ControlledTextField({
               label={label}
               leading={leading}
               value={text}
-              // Typing drops the mark immediately (§0.6: "overwriting is just typing, and
-              // drops the chip") — dropping first, then forwarding, so a field currently
-              // showing `carried` never renders even one frame of the new text beside a mark
-              // that no longer describes it.
+              // Typing drops the mark immediately (§0.6: "overwriting is just typing, and drops
+              // the chip"), and deleting the whole value is typing: that is how a typed value is
+              // emptied, carried or not (#156), so the row then reads *Not set*, never *Not set ·
+              // cleared*. Dropped first, then forwarded, so a field currently showing `carried`
+              // never renders even one frame of the new text beside a mark that no longer
+              // describes it.
               onChange={(newText) => {
                 carryOver?.onDrop(name);
                 field.onChange(newText);
@@ -170,18 +172,6 @@ export function ControlledTextField({
               mono={mono}
               unit={unit}
               carried={carryOver?.paths.has(name)}
-              cleared={carryOver?.cleared.has(name)}
-              // The ring: same forward, but through `onClear` rather than `onDrop` — the two
-              // gestures are told apart here and nowhere else, and §0.6's third state is what
-              // hangs on the difference (`SeedState.cleared`). The value is FormField's own
-              // `''` — never this field's current (possibly numeric-looking) value — so a
-              // cleared cylinder size reaches `field.onChange` (and from there
-              // `diveFormSchema.ts`'s coercion contract) as the same empty string
-              // `optionalNumber` turns into `null`, not a derived `0`.
-              onClear={(emptied) => {
-                carryOver?.onClear(name);
-                field.onChange(emptied);
-              }}
               suggestions={suggestions}
               suggestionsTitle={
                 suggested !== null && suggestions !== undefined && suggestions.length > 0

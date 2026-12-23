@@ -109,10 +109,9 @@ export interface OptionChipsProps<T extends string | number> {
    */
   cleared?: boolean;
   /**
-   * Fired when the diver presses the clear control. No value: unlike `FormField`'s, which
-   * reports the `''` its `TextInput` now holds, there is nothing here for a caller to be told
-   * — the field's value is `''` by definition after this, and passing it would invite a call
-   * site to route this through `onChange` and lose the distinction the tag depends on.
+   * Fired when the diver presses the clear control. No value: there is nothing here for a caller
+   * to be told — the field's value is `''` by definition after this, and passing it would invite a
+   * call site to route this through `onChange` and lose the distinction the tag depends on.
    *
    * Omitted wherever `carried` is false; the control is drawn only for a carried row.
    */
@@ -224,11 +223,10 @@ export function OptionChips<T extends string | number>({ label, value, options, 
             <Text style={styles.formFieldCaption}>{caption}</Text>
           </View>
         )}
-        {/* And the mark and its ring as one object at the row's trailing edge —
-            `formFieldCarryState`, byte for byte the arrangement `FormField` draws, because it
-            is one treatment and not two. This is the placement that made the owner's ruling:
-            a chip group has no value to lead, so it always drew its mark here, and moving the
-            text rows to match gave the form one rule instead of two. */}
+        {/* And the mark and its ring as one object at the end of the label's line
+            (`formFieldCarryState`). A group has no one value for the mark to lead, and its chips'
+            own press is choosing, so this is the one kind of row whose carried value has a control
+            of its own to throw it away (#156). */}
         {carried === true && (
           <View style={styles.formFieldCarryState}>
             <CarriedMark scheme={scheme} />

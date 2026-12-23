@@ -10,7 +10,7 @@ import {
   type UseFormSetValue,
 } from 'react-hook-form';
 
-import { CarriedMark } from '../components/CarriedMark';
+import { CarriedValue } from '../components/CarriedMark';
 import { FieldLabel } from '../components/FieldLabel';
 import { fieldInfoTitle, useInfoSheet } from '../components/InfoSheet';
 import { OptionChips } from '../components/OptionChips';
@@ -642,7 +642,7 @@ function BackGasCylinder(props: BackGasCylindersProps) {
  * way — with the disclosure chevron (§0.6: it opens rows in place). An assumed size reads muted
  * behind `≈`, with where the assumption comes from under it; no size reads *Not specified*.
  * When something the row shows came from the last dive — the size, or a twinset or sidemount
- * rig — it wears the carried mark after the label, where an extra cylinder's head wears it. A
+ * rig — it wears the carried mark right before the value, as an extra cylinder's head does (#156). A
  * carried single rig shows nothing here, so it marks only its own opened row: beside an
  * assumption, the mark would say the assumed size was carried.
  */
@@ -671,7 +671,7 @@ function CylinderSummaryRow({
       style={pressedStyle(styles, 'row', styles.formField)}
       onPress={() => onToggle(!expanded)}
       accessibilityRole="button"
-      accessibilityLabel={t('field.labelValue', { label, value })}
+      accessibilityLabel={t(carried ? 'field.labelValueCarried' : 'field.labelValue', { label, value })}
       accessibilityHint={caption ?? undefined}
       accessibilityState={{ expanded }}
       // The row is one accessible button, and iOS hides what is inside it — the ⓘ included — so
@@ -683,9 +683,14 @@ function CylinderSummaryRow({
     >
       <View style={styles.formFieldRow}>
         <FieldLabel label={label} scheme={scheme} info="cylinder" />
-        {carried && <CarriedMark scheme={scheme} />}
         <View style={styles.formFieldPlace}>
-          <Text style={muted ? styles.formCylinderValueMuted : styles.formCylinderValue}>{value}</Text>
+          <CarriedValue
+            carried={carried}
+            scheme={scheme}
+            style={muted ? styles.formCylinderValueMuted : styles.formCylinderValue}
+          >
+            {value}
+          </CarriedValue>
           {caption !== null && <Text style={styles.formValueCaption}>{caption}</Text>}
         </View>
         <RowMark kind="fold" open={expanded} scheme={scheme} />
@@ -783,19 +788,17 @@ function ExtraCylinderBlock(props: {
         style={pressedStyle(styles, 'row', styles.formCylinderHead)}
         onPress={() => setExpanded(!expanded)}
         accessibilityRole="button"
-        accessibilityLabel={t('field.labelValue', { label: roleText, value: shown })}
+        accessibilityLabel={t(headCarried ? 'field.labelValueCarried' : 'field.labelValue', { label: roleText, value: shown })}
         accessibilityState={{ expanded }}
       >
         <Text style={styles.formCylinderRole}>{roleText}</Text>
-        {headCarried && <CarriedMark scheme={scheme} />}
-        <Text
-          style={[
-            summary === null ? styles.formCylinderValueMuted : styles.formCylinderValue,
-            styles.formCylinderSummary,
-          ]}
+        <CarriedValue
+          carried={headCarried}
+          scheme={scheme}
+          style={[summary === null ? styles.formCylinderValueMuted : styles.formCylinderValue, styles.formCylinderSummary]}
         >
           {shown}
-        </Text>
+        </CarriedValue>
         <RowMark kind="fold" open={expanded} scheme={scheme} />
       </Pressable>
       {expanded && (

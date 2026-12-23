@@ -35,12 +35,6 @@ function buttonsOf(t: RenderResult) {
   return t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'button') : [];
 }
 
-/** The controls the list itself offers — `buttonsOf` minus a clear control (a carried row's
- * ring), which is the field's rather than one of its offers. */
-function offersOf(t: RenderResult) {
-  return buttonsOf(t).filter((n) => !String(n.props?.accessibilityLabel ?? '').startsWith('Clear '));
-}
-
 // The §0.4/§0.1 guard now lives in `src/testing/unexpectedGraphics.ts` — one owner, because
 // five files carried the same copy and all five were wrong in the same way: the check read
 // `!style.some(known.includes)`, so one known style excused every literal beside it and
@@ -138,186 +132,178 @@ it('draws nothing outside its own label-and-input treatment (§0.4/§0.1)', asyn
 // (Task 5 brief's own explicit constraint) or reach for an inline style instead.
 it('draws nothing outside its own treatment when a chip is showing either (§0.4/§0.1)', async () => {
   const t = await render(
-    <FormField label="Weights" value="6" carried onChange={() => {}} onClear={() => {}} scheme="light" />,
+    <FormField label="Weights" value="6" carried onChange={() => {}} scheme="light" />,
   );
   expect(unexpectedGraphics(t, 'light')).toHaveLength(0);
 });
 
-// --- §0.6, M1h: three states, and they must read as three ---
-//
-// The rule this section defends is a distinction, not a feature, so every test here renders
-// more than one state at a time. A carried row and an untouched one, or a cleared row and an
-// untouched one, are each half the claim — and half is satisfiable by an implementation that
-// has lost the whole point: a component that marked everything passes "carried shows a mark",
-// and one that marked nothing passes "a fresh field shows none".
-//
-// The `<View>` root rather than a bare `<>...</>` Fragment is this file's own established
-// gotcha (see the keyboardType test above): `render().root` is literally
-// `container.children[0]`, so two top-level siblings behind a Fragment leave `root.queryAll`
-// searching only inside the first one — and a test written that way would report the right
-// number and be checking one field of the two.
+// --- #156: a carried value wears the return mark right before it, and nothing after it ---
 
 /** That same test-renderer instance type, named so a helper can take one — `RenderResult['root']`
  * is nullable and every query here guards it before handing it on. */
 type TestNode = NonNullable<RenderResult['root']>;
 
-/** Every drawn mark under one node, of either kind this component uses — the return mark and
- * the clear control's ring. Matched on the host node a real `SymbolView` renders down to, the
- * same `SymbolModule` match `SearchCapsule.test.tsx` and `CarriedMark.test.tsx` use, so a drawn
- * approximation or a typed glyph standing in for either would not answer to it.
- *
- * Takes a NODE rather than the whole render, because the placement test below asks which
- * container each mark is in and a whole-tree count cannot tell a mark in the value slot from
- * one in the trailing state slot — which is the entire subject of the owner's ruling. */
+/** Every drawn mark under one node, matched on the host node a real `SymbolView` renders down to,
+ * the same `SymbolModule` match `SearchCapsule.test.tsx` and `CarriedMark.test.tsx` use, so a drawn
+ * approximation or a typed glyph standing in for it would not answer. */
 function marksIn(node: TestNode | RenderResult | undefined) {
   const root = node === undefined ? undefined : 'root' in node ? (node.root ?? undefined) : node;
   return root ? root.queryAll((n) => typeof n.type === 'string' && n.type.includes('SymbolModule')) : [];
 }
 
-it('reads three different ways for never-carried, carried and cleared', async () => {
-  const t = await render(
-    <View>
-      <FormField label="Site" value="Blue Hole" carried onChange={() => {}} onClear={() => {}} scheme="light" />
-      <FormField label="Centre" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />
-      <FormField label="Buddy" value="" onChange={() => {}} scheme="light" />
-    </View>,
-  );
-
-  // Carried: the mark, the value, and something to clear it with.
-  expect(findClearCarried(t, 'Site')).toBeDefined();
-  // Cleared: the tag, and nothing left to clear — the value is already gone.
-  expect(textIn(t)).toContain('Not set · cleared');
-  expect(findClearCarried(t, 'Centre')).toBeUndefined();
-  // Never carried: neither. The row says nothing about where its (absent) value came from,
-  // because nothing came from anywhere.
-  expect(findClearCarried(t, 'Buddy')).toBeUndefined();
-
-  // ...and the tag appears exactly once, over the one row that was cleared. Without this the
-  // assertion above would pass for a component that drew it on every empty row, which is the
-  // very state — cleared and never-carried looking alike — this whole treatment exists to end.
-  expect(textIn(t).filter((s) => s === 'Not set · cleared')).toHaveLength(1);
-});
-
-// The marks, counted rather than described. Three rows, and exactly three symbols between
-// them: the carried row's return mark and its clear ring, and nothing at all on the other two
-// — so a mark leaking onto a cleared or an untouched row fails here rather than being noticed
-// on a device.
-it('draws the return mark and the ring on the carried row alone', async () => {
-  const carried = await render(
-    <FormField label="Site" value="Blue Hole" carried onChange={() => {}} onClear={() => {}} scheme="light" />,
-  );
-  expect(marksIn(carried)).toHaveLength(2);
-
-  const cleared = await render(
-    <FormField label="Site" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
-  );
-  expect(marksIn(cleared)).toHaveLength(0);
-
-  const plain = await render(<FormField label="Site" value="Blue Hole" onChange={() => {}} scheme="light" />);
-  expect(marksIn(plain)).toHaveLength(0);
-});
-
-// §0.6 as the owner ruled it after the first build: **the mark and the ring are one object at
-// the row's trailing edge**, not a mark leading the value and a control at the far end.
-//
-// Read off the tree's structure rather than off a style, because that is what the ruling is
-// about: the sheet's own placement (mark first inside the value slot) was legal, drawn, muted
-// and tested — and on a device put the mark against the LABEL at a different x on every row.
-// What this pins is the arrangement that fixed it: both halves inside one container, the mark
-// first, and that container after the value rather than inside it.
-it('draws the mark and the ring as one object after the value, mark first', async () => {
-  const t = await render(
-    <FormField label="Site" value="Blue Hole" carried onChange={() => {}} onClear={() => {}} scheme="light" />,
-  );
+/** What lies over a carried value's input: the mark, and the value again, unseen. */
+function carriedOver(t: RenderResult): TestNode[] {
   const styles = makeStyles('light');
+  return t.root ? t.root.queryAll((n) => stylesOn(n).includes(styles.formFieldCarried)) : [];
+}
 
-  const slot = t.root?.queryAll((n) => stylesOn(n).includes(styles.formFieldValue))[0];
-  if (!slot) throw new Error('no value slot found');
-  // Nothing drawn in the value slot but the value itself — the mark used to live here.
-  expect(marksIn(slot)).toHaveLength(0);
+it('draws the return mark on a carried row alone, and no control beside it', async () => {
+  const carried = await render(<FormField label="Buddy" value="Petr N." carried onChange={() => {}} scheme="light" />);
+  expect(marksIn(carried).map((n) => n.props.name)).toEqual(['return']);
+  expect(buttonsOf(carried)).toHaveLength(0);
 
-  const state = t.root?.queryAll((n) => stylesOn(n).includes(styles.formFieldCarryState))[0];
-  if (!state) throw new Error('no carry-state slot found');
-  // Both halves in it, and the mark first: the ring is the half a diver acts on, so it takes
-  // the trailing position where every other control on this form sits.
-  expect(marksIn(state)).toHaveLength(2);
-  expect(state.queryAll((n) => n.props?.accessibilityRole === 'button')).toHaveLength(1);
-  expect(marksIn(state)[0]?.props.name).toBe('return');
-  expect(marksIn(state)[1]?.props.name).toBe('xmark.circle');
-
-  // ...and it comes after the value in the row, which is what makes it trailing rather than
-  // merely grouped. Compared as tree order inside the row both share.
-  const row = t.root?.queryAll((n) => stylesOn(n).includes(styles.formFieldRow))[0];
-  if (!row) throw new Error('no field row found');
-  const order = row.queryAll(
-    (n) => stylesOn(n).includes(styles.formFieldValue) || stylesOn(n).includes(styles.formFieldCarryState),
-  );
-  expect(stylesOn(order[0]).includes(styles.formFieldValue)).toBe(true);
-  expect(stylesOn(order[1]).includes(styles.formFieldCarryState)).toBe(true);
+  const plain = await render(<FormField label="Buddy" value="Petr N." onChange={() => {}} scheme="light" />);
+  expect(marksIn(plain)).toHaveLength(0);
+  expect(carriedOver(plain)).toHaveLength(0);
 });
 
-// **A stacked row keeps the treatment too**, which is the half that used to fall through the
-// `!stacked` guard: the mark and the ring were outside it and the tag inside, so a carried
-// multiline row drew a ring with no mark and no way to say it had been cleared.
-//
-// Unreachable through the screen today — §2.1 marks `notes`, its only multiline field, fresh —
-// but the screen hands every row the same `carryOver` prop, so that is one line of
-// `CARRIED_FIELDS` away from being wrong, and §5.3's whole argument for bundling those props
-// is that a row given part of the treatment fails loudly. This is the component asked
-// directly, which is where the question can actually be put.
-it('gives a stacked row the whole treatment, not the half that fits', async () => {
-  const carried = await render(
-    <FormField label="Notes" value="Vis dropped after 20 m" multiline carried onChange={() => {}} onClear={() => {}} scheme="light" />,
-  );
-  expect(findClearCarried(carried, 'Notes')).toBeDefined();
-  expect(marksIn(carried)).toHaveLength(2);
+// The input fills the row, so a mark put before it stands against the LABEL (M1h, on a device). What
+// stands it by the value is the same text, unseen, in the same face, ending where the input's ends.
+it.each([
+  ['a name', { label: 'Buddy', value: 'Petr N.' }, ['Petr N.']],
+  ['a figure and its unit', { label: 'Weights', value: '6', mono: true, unit: 'kg' }, ['6', 'kg']],
+] as const)('stands the mark right before %s, by an unseen copy of it', async (_what, field, copied) => {
+  const styles = makeStyles('light');
+  const t = await render(<FormField {...field} carried onChange={() => {}} scheme="light" />);
+  const [over, ...more] = carriedOver(t);
+  if (!over || more.length > 0) throw new Error('expected one carried layer');
 
-  const cleared = await render(
-    <FormField label="Notes" value="" multiline cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
-  );
-  expect(textIn(cleared)).toContain('Not set · cleared');
+  // The mark first, then the value and whatever follows it on the row.
+  expect(marksIn(over)).toHaveLength(1);
+  const copies = over.queryAll((n) => n.type === 'Text');
+  expect(copies.map((n) => n.children.at(-1))).toEqual(copied);
+  const face = (n: { props?: { style?: unknown } } | undefined) => {
+    const { fontFamily, fontSize, fontVariant } = StyleSheet.flatten(n?.props?.style as never) as Record<string, unknown>;
+    return { fontFamily, fontSize, fontVariant };
+  };
+  expect(face(copies[0])).toEqual(face(inputsOf(t)[0]));
+  for (const copy of copies) expect(StyleSheet.flatten(copy.props.style as never)).toMatchObject({ color: 'transparent' });
+
+  // Laid over the slot the input and its unit stand in, and so level with them.
+  expect(StyleSheet.flatten(over.props.style as never)).toMatchObject({ position: 'absolute', left: 0, right: 0, justifyContent: 'flex-end' });
+  expect(stylesOn(over.parent ?? undefined)).toContain(styles.formFieldValue);
 });
 
-// The tag is a claim about what the row HOLDS, and the row is the only thing that can check
-// it. A caller that left `cleared` set while a value arrived — a stale flag, a reseed, a bug
-// one file away — would otherwise have this component announce an empty field over a figure
-// that is about to be saved.
-it('never says cleared over a value the field actually holds', async () => {
+// An iPhone wraps a name longer than its row while the diver is not in it, and its first line then ends
+// at the trailing edge with room before it: the mark opens that line (`CarriedValue`). In the field the
+// name is one line again, scrolled to its caret, and fills the row; everywhere else it always is.
+describe('a carried name longer than its row', () => {
+  const long = 'Eva Nováková, Marko Kovač, Petr Svoboda';
+  const field = (more: object = {}) => (
+    <FormField label="Buddy" value={long} carried onChange={() => {}} scheme="light" {...more} />
+  );
+  const copyOf = (t: RenderResult) => {
+    const copy = carriedOver(t)[0]?.queryAll((n) => n.type === 'Text' && n.children.includes(long))[0];
+    if (!copy) throw new Error('no copy of the value');
+    return copy;
+  };
+  const os = Platform.OS;
+  afterEach(() => {
+    Platform.OS = os;
+  });
+
+  it('has the mark open the first line of the wrapped copy on an iPhone', async () => {
+    Platform.OS = 'ios';
+    const copy = copyOf(await render(field()));
+    expect(marksIn(copy)).toHaveLength(1);
+    expect(copy.props.numberOfLines).toBeUndefined();
+    expect(StyleSheet.flatten(copy.props.style as never)).toMatchObject({ color: 'transparent', textAlign: 'right' });
+  });
+
+  it.each([
+    ['in the field', 'ios', true, {}],
+    ['on Android', 'android', false, {}],
+    ['in a browser', 'web', false, {}],
+    ['for a figure, which never wraps', 'ios', false, { mono: true }],
+  ] as const)('has it before a one-line copy %s', async (_where, platform, focused, more) => {
+    Platform.OS = platform;
+    const t = await render(field(more));
+    if (focused) await fireEvent(inputsOf(t)[0]!, 'focus');
+    const copy = copyOf(t);
+    expect(copy.props.numberOfLines).toBe(1);
+    expect(marksIn(copy)).toHaveLength(0);
+    expect(marksIn(t)).toHaveLength(1);
+  });
+});
+
+// Read twice, the copy would be a second *Petr N.*; pressed, it would keep the finger from the input.
+it('keeps the copy from a finger and from a screen reader', async () => {
+  const t = await render(<FormField label="Buddy" value="Petr N." carried onChange={() => {}} scheme="light" />);
+  expect(carriedOver(t)[0]?.props).toMatchObject({
+    pointerEvents: 'none',
+    accessibilityElementsHidden: true,
+    importantForAccessibility: 'no-hide-descendants',
+    'aria-hidden': true,
+  });
+});
+
+// A name longer than the row fills the input from its leading edge, where the mark stands.
+it('keeps the mark’s place free in the input of a carried row, and takes it from no other', async () => {
+  const styles = makeStyles('light');
+  const carried = await render(<FormField label="Buddy" value="Petr N." carried onChange={() => {}} scheme="light" />);
+  expect(stylesOn(inputsOf(carried)[0])).toContain(styles.formFieldInputCarried);
+  const plain = await render(<FormField label="Buddy" value="Petr N." onChange={() => {}} scheme="light" />);
+  expect(stylesOn(inputsOf(plain)[0])).not.toContain(styles.formFieldInputCarried);
+});
+
+// Nothing else on the row says where the value came from, so the input's own name does.
+it('says carried to a screen reader, in the diver’s language', async () => {
+  const t = await render(<FormField label="Buddy" value="Petr N." carried onChange={() => {}} scheme="light" />);
+  expect(inputsOf(t)[0]?.props.accessibilityLabel).toBe('Buddy, carried');
+  setActiveLanguage('cs');
+  try {
+    const czech = await render(<FormField label="Buddy" value="Petr N." carried onChange={() => {}} scheme="light" />);
+    expect(inputsOf(czech)[0]?.props.accessibilityLabel).toBe('Buddy, převzato');
+  } finally {
+    await cleanup();
+    setActiveLanguage('en');
+  }
+});
+
+// The mark goes with the first letter typed, and the diver is in the input when it does: an input
+// put somewhere else in the tree would be a new one, without the keyboard.
+it('keeps the same input when the mark goes', async () => {
+  const input = createRef<TextInputInstance>();
+  const row = (carried: boolean) => (
+    <FormField ref={input} label="Buddy" value="Petr N." carried={carried} onChange={() => {}} scheme="light" />
+  );
+  const t = await render(row(true));
+  const was = input.current;
+  expect(was).not.toBeNull();
+  await t.rerender(row(false));
+  expect(input.current).toBe(was);
+});
+
+// An emptied row has no value to mark: the caller drops `carried` with the first change, and a caller
+// that has not yet must not leave the mark standing by *Not set*.
+it('draws no mark over an empty row, whatever the caller says', async () => {
+  const t = await render(<FormField label="Weights" value="" carried onChange={() => {}} scheme="light" mono unit="kg" />);
+  expect(marksIn(t)).toHaveLength(0);
+  expect(textIn(t)).toEqual(['Weights', 'Not set']);
+  expect(inputsOf(t)[0]?.props.accessibilityLabel).toBe('Weights');
+});
+
+// A block's text fills the width under its label, so its mark stands on the label's line, where a
+// group of chips wears its own. No block is carried today (§2.1 leaves notes behind).
+it('marks a carried block on its label’s line', async () => {
+  const styles = makeStyles('light');
   const t = await render(
-    <FormField label="Weights" value="6" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
+    <FormField label="Notes" value="Vis dropped after 20 m" multiline carried onChange={() => {}} scheme="light" />,
   );
-  expect(textIn(t)).not.toContain('Not set · cleared');
-  expect(inputsOf(t)[0]?.props.value).toBe('6');
-});
-
-// The tag says two things on screen and one out loud: the empty word and the dot are there to
-// make the row LOOK empty, and what a listener needs is *cleared*.
-it('announces the tag as a word, not as punctuation', async () => {
-  const t = await render(
-    <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
-  );
-  const tag = textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Not set · cleared');
-  expect(tag?.props?.accessibilityLabel).toBe('cleared');
-});
-
-// Since #5 an empty row's slot reads *Not set* at rest and the unit once the diver is in it (§0.6),
-// and M1h gives it to the tag when the diver emptied the field on purpose. One slot, one thing in
-// it: `kg` beside *Not set · cleared* is two competing claims about a row simply empty, and the unit
-// comes back the moment the diver types, which is the moment it is useful again.
-it('drops the unit hint while the row is saying it was cleared, and not otherwise', async () => {
-  const cleared = await render(
-    <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" mono unit="kg" />,
-  );
-  expect(inputsOf(cleared)[0]?.props.placeholder).toBeUndefined();
-  expect(textIn(cleared)).toContain('Not set · cleared');
-
-  expect(textIn(cleared)).not.toContain('kg');
-
-  // An empty row nobody cleared reads *Not set* at rest (issue #5), and its unit once the diver is in it.
-  const empty = await render(<FormField label="Weights" value="" onChange={() => {}} scheme="light" mono unit="kg" />);
-  expect(textIn(empty)).toEqual(['Weights', 'Not set']);
-  await focusInput(empty);
-  expect(textIn(empty)).toContain('kg');
+  const line = t.root?.queryAll((n) => stylesOn(n).includes(styles.formFieldRow))[0];
+  expect(marksIn(line)).toHaveLength(1);
+  expect(marksIn(t)).toHaveLength(1);
+  expect(carriedOver(t)).toHaveLength(0);
 });
 
 // --- §0.6's design pass: a field is a row, its figures are mono, and focus draws the box ---
@@ -456,97 +442,6 @@ it('still reports the blur its caller asked for, now that it also tracks focus i
   expect(onBlur).toHaveBeenCalledTimes(1);
 });
 
-/**
- * The clear control for one field, by the whole label `FormField` gives it.
- *
- * Matched exactly and per field rather than by substring, because every test above renders
- * more than one row: a substring match would find the first control in the tree and report it
- * as belonging to whichever field the test happened to ask about, which is how "carried shows
- * a clear and fresh does not" passes against a component that draws one for both.
- */
-function findClearCarried(t: RenderResult, label: string) {
-  return t.root
-    ? t.root
-        .queryAll((n) => n.props?.accessibilityRole === 'button')
-        .find((n) => String(n.props?.accessibilityLabel ?? '') === `Clear carried ${label}`)
-    : undefined;
-}
-
-// DESIGN.md §0.5: "Tap targets never below 48 dp" — met, since M1h, as a real box rather than
-// by stretching a compact chip with `hitSlop`. Both halves are the assertion.
-//
-// The second half is what the redesign is FOR. The slop used to be
-// `{ top: 14, bottom: 14, left: 21, right: 0 }`, reaching the floor by extending 21 dp INWARD
-// over the chip's own label — so tapping the word "carried" cleared the field, which is
-// precisely what the owner asked a visible control to prevent. An invisible target is free to
-// point anywhere; a box is not, and the box is now all there is.
-//
-// There is no Yoga in this environment (react-test-renderer never lays anything out), so the
-// geometry is read off the styles the component composes, exactly as ReorderControls.test.tsx
-// reads its arrows'.
-it('gives the clear control a 48 dp box and no invisible target beyond it', async () => {
-  const t = await render(
-    <FormField label="Weights" value="6" carried onChange={() => {}} onClear={() => {}} scheme="light" />,
-  );
-  const clear = findClearCarried(t, 'Weights');
-  if (!clear) throw new Error('no clear control found');
-  const styles = makeStyles('light');
-
-  expect(stylesOn(clear)).toContain(styles.clearFieldControl);
-  expect(styles.clearFieldControl.minWidth).toBeGreaterThanOrEqual(48);
-  expect(styles.clearFieldControl.minHeight).toBeGreaterThanOrEqual(48);
-  // Nothing beyond it: no slop, so no direction, so nothing that can reach back over the
-  // value the diver is about to type into.
-  expect(clear.props.hitSlop).toBeUndefined();
-});
-
-it('clears when the ring is pressed, and not when the mark beside it is', async () => {
-  // The behaviour the geometry above exists for, stated directly — and the half that survives
-  // the chip is the one the owner cared about: exactly one thing on this row clears the field,
-  // and it is the thing that looks like a control. The word "carried" was the failed version
-  // of that ("a label you are expected to guess is tappable is not an affordance"); the return
-  // mark is its replacement, and it must not have inherited the same mistake.
-  const onClear = jest.fn();
-  const t = await render(
-    <FormField label="Weights" value="6" carried onChange={() => {}} onClear={onClear} scheme="light" />,
-  );
-
-  // Exactly one control on this row, so the mark is not a second, silent one.
-  expect(buttonsOf(t)).toHaveLength(1);
-
-  const clear = findClearCarried(t, 'Weights');
-  if (!clear) throw new Error('no clear control found');
-  await fireEvent.press(clear);
-  expect(onClear).toHaveBeenCalledWith('');
-});
-
-it('clears to an empty string, never a zero', async () => {
-  const onClear = jest.fn();
-  const t = await render(
-    <FormField label="Weights" value="6" carried onChange={() => {}} onClear={onClear} scheme="light" />,
-  );
-  // `t.root` types as possibly-null in the installed RTL version (same guard
-  // DiveFormScreen.test.tsx's own `findButton`/`buttonsOf` already carry), and a `.find`
-  // result is possibly-undefined either way — both need a real guard to satisfy
-  // `tsc --noEmit`, not the brief sample's unguarded `t.root.queryAll(...)`.
-  const clear = t.root
-    ? t.root
-        .queryAll((n) => n.props?.accessibilityRole === 'button')
-        .find((n) => String(n.props?.accessibilityLabel ?? '').toLowerCase().includes('clear'))
-    : undefined;
-  if (!clear) throw new Error('no clear control found');
-  fireEvent.press(clear);
-  expect(onClear).toHaveBeenCalled();
-  // The brief's own assertion, kept as written: the reported value must not be a bare
-  // zero — the schema turns '' into null; a 0 would reach the domain as contradictory
-  // data (DESIGN.md §10) and void the dive's whole gas figure.
-  expect(onClear.mock.calls[0]?.[0] ?? '').not.toBe(0);
-  // Hardened beyond that: the line above would pass just as well if onClear were called
-  // with NO argument at all (`undefined ?? '' ` is not `0` either), which would prove
-  // nothing about what value is actually reported. This pins the exact value down.
-  expect(onClear).toHaveBeenCalledWith('');
-});
-
 // --- §2.3's autocomplete list, in the slot §0.6 fixes for it ---
 //
 // "Autocomplete's position is fixed here; its styling is not. The list belongs directly under
@@ -606,7 +501,7 @@ it('draws nothing at all when there is nothing to suggest', async () => {
   const styles = makeStyles('light');
   const containers = t.root ? t.root.queryAll((n) => stylesOn(n).includes(styles.formSuggestions)) : [];
   expect(containers).toHaveLength(0);
-  expect(offersOf(t)).toHaveLength(0);
+  expect(buttonsOf(t)).toHaveLength(0);
 });
 
 // The whole `Suggestion`, not its text: the id is half of §6's snapshot pair, and a component
@@ -844,17 +739,12 @@ it('draws no clear control while the diver edits a value of their own, so the va
   expect(buttonsOf(t)).toHaveLength(0);
 });
 
-it('keeps a carried row\'s own ring while focused, and adds no second one', async () => {
-  const empty = await render(<FormField label="Site" value="" onChange={() => {}} scheme="light" />);
-  await focusInput(empty);
-  expect(findSuggestion(empty, 'Clear Site')).toBeUndefined();
-
-  const carried = await render(
-    <FormField label="Site" value="Blue Hole" carried onClear={() => {}} onChange={() => {}} scheme="light" />,
-  );
-  await focusInput(carried);
-  expect(findSuggestion(carried, 'Clear Site')).toBeUndefined();
-  expect(findSuggestion(carried, 'Clear carried Site')).toBeDefined();
+// ...and none on a carried value either (#156): it is emptied as any typed value is.
+it('draws no clear control on a carried row, focused or not', async () => {
+  const t = await render(<FormField label="Buddy" value="Petr N." carried onChange={() => {}} scheme="light" />);
+  expect(buttonsOf(t)).toHaveLength(0);
+  await focusInput(t);
+  expect(buttonsOf(t)).toHaveLength(0);
 });
 
 // The caret is the one mark the system draws inside a field, and iOS draws it in its own blue —
@@ -1002,10 +892,6 @@ it('draws a caption beside a stacked row’s label', async () => {
     <FormField label="Notes" value="" onChange={() => {}} scheme="light" multiline caption="from this dive" />,
   );
   expect(captions(stacked)).toEqual(['from this dive']);
-  const cleared = await render(
-    <FormField label="Notes" value="" onChange={() => {}} scheme="light" multiline cleared caption="from this dive" />,
-  );
-  expect(captions(cleared)).toEqual([]);
 });
 
 it('offers the phone keypad', async () => {
@@ -1198,39 +1084,6 @@ it('lets a press on Not set reach the field, so it still focuses the input', asy
     expect(word.props.pointerEvents).toBe('none');
     await fireEvent.press(word);
     expect(focus.mock.calls.length).toBe(before + 1);
-  }
-});
-
-// The third state keeps its own reading: a row the diver emptied on purpose says so, and only so.
-it('says nothing but cleared over a row the diver cleared', async () => {
-  const t = await render(
-    <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" mono unit="kg" />,
-  );
-  expect(textIn(t)).toEqual(['Weights', 'Not set · cleared']);
-  expect(emptyWordsIn(t)).toHaveLength(0);
-});
-
-// #5: the third state reads the empty word too, then the tag that says it was emptied on purpose —
-// *Not set · cleared*, in the tag's muted mono — and a screen reader still hears only *cleared*.
-it('reads Not set · cleared on a cleared text row and chip group', async () => {
-  const styles = makeStyles('light');
-  const t = await render(
-    <FormField label="Buddy" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
-  );
-  expect(textIn(t)).toEqual(['Buddy', 'Not set · cleared']);
-  const tag = textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Not set · cleared');
-  expect(stylesOn(tag)).toContain(styles.formFieldCleared);
-  expect(tag?.props?.accessibilityLabel).toBe('cleared');
-
-  setActiveLanguage('cs');
-  try {
-    const czech = await render(
-      <FormField label="Buddy" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
-    );
-    expect(textIn(czech)).toEqual(['Buddy', 'Nevyplněno · vymazáno']);
-  } finally {
-    await cleanup();
-    setActiveLanguage('en');
   }
 });
 

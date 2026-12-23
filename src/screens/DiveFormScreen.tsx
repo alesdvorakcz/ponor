@@ -23,8 +23,7 @@ import { ActionButton } from '../components/ActionButton';
 import { DateTimeField } from '../components/DateTimeField';
 import { FieldNote } from '../components/FieldNote';
 import { InfoSheetProvider, type FieldInfoKey } from '../components/InfoSheet';
-import { CarriedMark, clearedAnnouncement, clearedTag } from '../components/CarriedMark';
-import { ClearFieldControl } from '../components/ClearFieldControl';
+import { CarriedMark, CarriedValue, clearedAnnouncement, clearedTag } from '../components/CarriedMark';
 import { DepthGlyph, drawnIcon } from '../components/ConditionIcon';
 import { FormPage } from '../components/FormPage';
 import { FormGroup } from '../components/FormGroup';
@@ -89,6 +88,7 @@ import {
   formatDepth,
   formatDiveDate,
   formatEntry,
+  formatHeldPlace,
   formatSalinity,
   formatSurge,
   formatSuit,
@@ -434,15 +434,15 @@ interface SeedState {
    * below. */
   paths: ReadonlySet<string>;
   /**
-   * Every field whose carried value the diver **threw away** — with the clear control — which is
-   * the third state §0.6 asks this form to show: *Not set · cleared*, where a field carry-over
+   * Every field whose carried value the diver **threw away** — a group of chips with its clear
+   * control, a place with *Clear* in its picker — which is the third state §0.6 asks this form to show: *Not set · cleared*, where a field carry-over
    * never filled reads *Not set* alone.
    *
    * **It is not the complement of `paths`, and that is the whole point.** A field can be
    * unmarked for three different reasons — nothing was carried into it, the diver typed over
    * what was, or the diver threw what was away — and until M1h the first and the third were
    * the same empty row. The app knew which was which and never said, so a diver who
-   * deliberately discarded a carried buddy could not tell that from the form simply not having
+   * deliberately discarded a carried site could not tell that from the form simply not having
    * one.
    *
    * **It survives a reseed, exactly as `typed` below does and for the same reason**: the seed
@@ -542,7 +542,7 @@ interface SeedState {
    * set the pin dropped the mark and recorded the field in `typed`, which no reseed re-marks.
    *
    * **Revisable, like `fromSite` and unlike `typed`**: every gesture that unsets an id (the
-   * clear ring, picking again) rewrites this in the same breath, so it can only ever hold the
+   * picker's *Clear*, picking again) rewrites this in the same breath, so it can only ever hold the
    * name of a pair the form is actually holding. `buddy` and `guide` never
    * appear — they have no id column to pair with (`pairedIdField`).
    */
@@ -692,7 +692,7 @@ function seedStateFor(
       paths: new Set<string>(),
       // **Both diver-side sets pass straight through here, and `cleared` is empty in edit mode
       // by consequence rather than by decree.** It could only gain a member by emptying a carried
-      // value — the ring on a marked row — and `paths` above is empty, so there is nothing to
+      // value — a marked group's ring, *Clear* over a marked place — and `paths` above is empty, so there is nothing to
       // blank and blanking it would be a second statement of a rule the line above already makes. (It was written as an explicit `new Set()` first;
       // deleting that line changed no test, which is what an unreachable branch looks like, and
       // §10's remedy for one is to remove it rather than to defend it.)
@@ -1123,7 +1123,9 @@ export interface CarryOverControls {
   cleared: ReadonlySet<string>;
   /** The diver put a value here (typed, picked, applied, chose), or emptied one of their own. */
   onDrop: (name: FieldPath<DiveFormInput>) => void;
-  /** The diver threw a carried value away: the clear control on a carried row. */
+  /** The diver threw a carried value away: the clear control on a carried group of chips, or *Clear*
+   * in the picker over a carried place. A typed value is emptied on the keyboard, which is `onDrop`
+   * (#156). */
   onClear: (name: FieldPath<DiveFormInput>) => void;
   /** Cylinders were taken out of or put into the `tanks` array: the later ones' marks move with
    * them and a removed one's marks go (`shiftTankPaths`). */
@@ -1153,23 +1155,8 @@ async function pairedSite(id: string): Promise<SiteDefaults | null> {
   }
 }
 
-/** The two columns of a catalogue row its caption is made of — a site or a centre alike. */
+/** The columns of a catalogue row its caption is made of — a site or a centre alike (`formatHeldPlace`). */
 type CaptionedPlace = { id: string; country: string | null; dirty: boolean };
-
-/**
- * The muted line under a paired name: where its catalogue row lives. **On this phone only** for a
- * guest's row, which nothing pushes until they sign in (§5; issue #19, where a guest creates rows
- * too); otherwise the row's country as the stored ISO code, the way `formatCenterRow` shows one;
- * and nothing for a row this device does not hold or that knows no country.
- *
- * A signed-in diver's unpushed row reads its country like any other: it is on its way to the
- * community, and a pending push is §7.5's indicator's to show rather than this row's.
- */
-function placeCaption(place: CaptionedPlace | null, signedIn: boolean): string | null {
-  if (place === null) return null;
-  if (place.dirty && !signedIn) return t('form.onThisPhoneOnly');
-  return place.country !== null && place.country !== '' ? place.country : null;
-}
 
 interface ControlledPlaceFieldProps {
   control: FormControl;
@@ -1205,32 +1192,32 @@ interface ControlledPlaceFieldProps {
  * there is no way to leave a typed name in the field — #19's fifth defect, closed by having no
  * keyboard here at all.
  *
- * `DateTimeField`'s anatomy: the label leading, the value trailing in the name's
- * own face (Archivo Medium 16, wrapping and never truncated), a hairline on the top edge, and the
+ * `DateTimeField`'s anatomy: the label leading, the value trailing (the name in Archivo 15 as the
+ * other values are set, wrapping and never truncated), a hairline on the top edge, and the
  * `label: value` announcement every read-back row on this form makes. Empty, it reads the form's
  * one empty word, *Not set* (#5). Paired, the caption sits under the name.
  *
- * **It opens a page, so it ends in ›** (#5, pick 4 A) — empty, picked, carried or cleared alike:
- * 10 pt after the value, centred on the row, before the return mark and the ring.
+ * **A held name ends where every other value on the form ends** (#156): nothing stands after it, and
+ * a carried one has the return mark right before it. Only an empty row, plain or cleared, ends in ›,
+ * 10 pt after its word and centred on the row: with nothing in it, the › is what says that the row
+ * opens a page, and there is no value to line up.
  *
  * **The whole row is the press** (§0.6: "the whole row is the field") — label and value alike,
  * as `FormField`'s card is. The card takes a press nothing inside it takes and is no control of
  * its own to a screen reader (`accessible={false}`); the value slot is the one button, carrying
- * the announcement; the ring inside the card is its own control, so a press on it empties the
- * row rather than opening the picker. Held, the whole card fills (#5) — a press on the value
+ * the announcement, *Site: Silfra, carried* where the mark says it to the eye. Held, the whole card fills (#5) — a press on the value
  * slot tells the card so (`held`), since the card never sees that press itself.
  *
- * **The ring stands at the trailing edge whenever the row holds a place** — carried or picked —
- * because a place that can only be replaced, never emptied, would make a mistaken pick
- * permanent. Beside a carried value it wears the return mark, exactly as on a carried text row.
- * Either way it empties name and id together, and it leaves *Not set · cleared* only where the
+ * **The row is cleared in the picker** (#156), on the card that shows the place it holds — carried or
+ * picked, because a place that can only be replaced, never emptied, would make a mistaken pick
+ * permanent. Clearing empties name and id together, and it leaves *Not set · cleared* only where the
  * value was carried: §0.6's rule that emptying your own value is an edit, not a carry-over thrown
- * away. The picker only picks: it has no row that empties (#145).
+ * away.
  *
  * **A pick goes through the one path that sets §6's pair** (`onPairedId`, the screen's
  * `setPairedId`, which applies §2.1's site defaults). The picker is a page pushed over this form,
- * which stays mounted underneath; the pick comes back through `navigation/placePick.ts`, which is
- * why this row hands it a callback.
+ * which stays mounted underneath; the pick, or the clear, comes back through `navigation/placePick.ts`,
+ * which is why this row hands it two callbacks.
  *
  * **One press, one picker** — for the two rows together, through the screen's `pickerOpenRef`:
  * a second tap, on this row or the other, before the page has covered the form would push a
@@ -1253,7 +1240,7 @@ function ControlledPlaceField(props: ControlledPlaceFieldProps) {
 }
 
 /**
- * The id half of the row's pair, watched rather than read once: a pick, the ring and carry-over's
+ * The id half of the row's pair, watched rather than read once: a pick, a clear and carry-over's
  * reseed all move it, and the caption has to follow. `toInputString` is the one owner of reading a
  * raw form value as text; a blank id is no id.
  */
@@ -1290,7 +1277,7 @@ function PlaceField({
 }: ControlledPlaceFieldProps & { kind: PlaceKind; id: string | null; place: CaptionedPlace | null }) {
   const styles = makeStyles(scheme);
   // Nothing for a name without an id — a carried value from old data names no row.
-  const caption = id === null ? null : placeCaption(place, signedIn);
+  const caption = id === null ? null : formatHeldPlace(place, signedIn);
   // A finger on the value slot, which the card never sees: the card fills for it all the same (#5).
   const [held, setHeld] = useState(false);
 
@@ -1301,7 +1288,7 @@ function PlaceField({
       render={({ field }) => {
         const text = toInputString(field.value);
         // A catalogue row with no name is still a place (§6 lets the column be null), so a pair
-        // with no spelling reads as the picker's *Selected* line reads it, never as an empty row.
+        // with no spelling reads as the picker's *Selected* card reads it, never as an empty row.
         const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
         const placeName = text.trim() !== '' ? text : id !== null ? unnamed() : null;
         // `FormField`'s own guard: the tag is a claim about what the row holds, so it is drawn
@@ -1310,7 +1297,9 @@ function PlaceField({
         const shown = placeName ?? (cleared ? clearedAnnouncement() : notRecorded());
 
         const carried = carryOver.paths.has(name);
-        // The ring's gesture: name and id together. Throwing a carried value away leaves *Not set ·
+        // The same guard the other way: the mark is a claim about a value, so it needs one to lead.
+        const marked = carried && placeName !== null;
+        // *Clear* in the picker: name and id together. Throwing a carried value away leaves *Not set ·
         // cleared* (`onClear`); emptying one the diver put there is an edit, so it takes the typing
         // path and leaves *Not set* (`onDrop`).
         const empty = () => {
@@ -1329,10 +1318,11 @@ function PlaceField({
           pickerOpenRef.current = true;
           openPlacePicker({
             kind,
-            // What the row holds, so the picker can mark it — as it reads, not tidied.
+            // What the row holds, so the picker can show it and clear it — as it reads, not tidied.
             selected: placeName === null ? null : { id, name: text },
             dive: diveContext(),
             onPick: pick,
+            onClear: empty,
           });
         };
 
@@ -1356,13 +1346,15 @@ function PlaceField({
                 onPressIn={() => setHeld(true)}
                 onPressOut={() => setHeld(false)}
                 accessibilityRole="button"
-                accessibilityLabel={t('field.labelValue', { label, value: shown })}
+                accessibilityLabel={t(marked ? 'field.labelValueCarried' : 'field.labelValue', { label, value: shown })}
                 // The label hides what is drawn inside the press, so the caption is said here —
                 // a screen reader hears where the row lives as a sighted diver reads it.
                 accessibilityHint={caption ?? undefined}
               >
                 {placeName !== null ? (
-                  <Text style={styles.formFieldPlaceName}>{placeName}</Text>
+                  <CarriedValue carried={marked} scheme={scheme} style={styles.formFieldPlaceName}>
+                    {placeName}
+                  </CarriedValue>
                 ) : cleared ? (
                   <Text style={styles.formFieldCleared}>{clearedTag()}</Text>
                 ) : (
@@ -1370,22 +1362,10 @@ function PlaceField({
                 )}
                 {caption !== null && <Text style={styles.formFieldPlaceCaption}>{caption}</Text>}
               </Pressable>
-              <View style={styles.rowMarkAfterGap}>
-                <RowMark kind="page" scheme={scheme} />
-              </View>
-              {carried ? (
-                <View style={styles.formFieldCarryState}>
-                  <CarriedMark scheme={scheme} />
-                  <ClearFieldControl
-                    accessibilityLabel={t('field.clearCarried', { label })}
-                    onPress={empty}
-                    scheme={scheme}
-                  />
+              {placeName === null && (
+                <View style={styles.rowMarkAfterGap}>
+                  <RowMark kind="page" scheme={scheme} />
                 </View>
-              ) : (
-                placeName !== null && (
-                  <ClearFieldControl accessibilityLabel={t('field.clear', { label })} onPress={empty} scheme={scheme} />
-                )
               )}
             </Pressable>
           </View>
@@ -1544,7 +1524,7 @@ function ControlledOptionField<T extends string | number>({ control, name, label
             // chip". **Including the press that deselects** — `OptionChips` reports `''` for
             // that, and it is still the diver choosing rather than discarding, so it takes the
             // `onDrop` path and leaves no cleared tag behind. Only the ring says "this value
-            // was not mine".
+            // was not mine" here.
             onChange={(chosen) => {
               const previous: unknown = field.value;
               carryOver?.onDrop(name);
@@ -2651,7 +2631,8 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
     [noteTouched],
   );
 
-  /** The diver threw a carried value away — the clear control. Drops the mark and leaves §0.6's
+  /** The diver threw a carried value away — a group's clear control, or *Clear* over a place in its
+   * picker (`CarryOverControls.onClear`). Drops the mark and leaves §0.6's
    * cleared tag behind, which is the one thing that distinguishes it from the gesture above
    * landing on an already-empty field. */
   const clearCarried = useCallback(
@@ -2775,8 +2756,8 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   };
 
   // The id half of DESIGN.md §6's `site_id` + `site_name` snapshot pair, moved by whatever
-  // gesture last set the name: a pick's own id, or `null` when the diver emptied the row with the
-  // ring. Shared by the Site and Centre rows, like `dropCarried` above, so there is one place that
+  // gesture last set the name: a pick's own id, or `null` when the diver cleared the row in its
+  // picker. Shared by the Site and Centre rows, like `dropCarried` above, so there is one place that
   // can get the pairing wrong rather than two.
   //
   // **`siteId` and `centerId` gain no visible row from this.** They are not fields a diver
@@ -2952,7 +2933,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
     async (id: string | null) => {
       // Unpairing is the same rule with nothing in the site's tier, so it needs no branch of its
       // own — but there is nothing to recompute once no site is answering for anything, which is
-      // the case whenever the ring empties a site carry-over brought. A narrowing, not a rule:
+      // the case whenever the diver clears a site carry-over brought. A narrowing, not a rule:
       // removing it writes the same values.
       if (id === null && carriedRef.current.fromSite.size === 0) {
         pairedSiteRef.current = null;
@@ -3047,7 +3028,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
         // would capture the name the row held before the pick.
         //
         // **The unpairing half is honesty rather than a guard, and no test can falsify it.**
-        // The one gesture that reaches here with a `null` id — the ring — writes `''` through the
+        // The one gesture that reaches here with a `null` id — *Clear* in the picker — writes `''` through the
         // `Controller` straight after, and a seed holds an absent name as `null`, so the field is
         // recorded and `keepDirtyValues` keeps the blank; a stale pin could never win a reseed. It is deleted because a map that still claimed a pair the form no
         // longer holds would be wrong in the quiet way `dropCarried` above is deleted for.

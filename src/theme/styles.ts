@@ -1082,6 +1082,10 @@ function build(scheme: ColorScheme) {
   // the row itself met it.
   const FIELD_EXTRA_CLEARANCE = 12;
 
+  /** Between a carried value's return mark and the value (#156): the mark reads as the value's, not
+   * the label's, on a place row, a typed row and a cylinder alike. */
+  const CARRIED_MARK_GAP = 8;
+
   // **How far the focused field's card stands in from the screen edge** (2026-11-14, the
   // design canvas: a white card 8 in from each side, radius 12). The card's own padding is the
   // same 8, so its contents land on `CONTENT_INSET` exactly — focusing a field draws the card
@@ -5023,12 +5027,13 @@ function build(scheme: ColorScheme) {
       justifyContent: 'space-between',
       gap: 12,
     },
-    // §0.6's carried treatment, as M1h's design sheet redrew it — **a drawn return mark and
-    // a clear control, where a `carried ×` chip used to sit**. Three styles replace four, and
-    // what went with the chip is a filled `border` ground, the word "carried", the divider
-    // that made its `×` read as a control, and the `hitSlop` arithmetic all of that needed.
+    // §0.6's carried treatment, as M1h's design sheet redrew it — **a drawn return mark, where a
+    // `carried ×` chip used to sit**, with a clear control on the rows that need one
+    // (`formFieldCarryState`). What went with the chip is a filled `border` ground, the word
+    // "carried", the divider that made its `×` read as a control, and the `hitSlop` arithmetic all
+    // of that needed.
     //
-    // The ink is `fgMuted` in all three: §0.1 spends every hue on depth, and a mark that says
+    // The ink is `fgMuted` throughout: §0.1 spends every hue on depth, and a mark that says
     // where a value came from is metadata about the row, not the row's value.
     //
     // **The ink is a style rather than a colour passed to `SymbolView` directly**, which is
@@ -5055,24 +5060,14 @@ function build(scheme: ColorScheme) {
     // is the same kind of aside about the row; `OptionChips` never draws the two together.
     // Spread rather than shared, so a test can tell the two apart by the style they wear.
     formFieldCaption: { ...rowTag },
-    // **A row's trailing state slot: the return mark and the control that clears it, as one
-    // object** (M1h, the owner's ruling after the first build).
+    // **A carried group of chips: the return mark and the control that clears it, as one object**
+    // at the end of the group's label line. The group's options stand on the rows below, so it has
+    // no one value to lead, and pressing a chip is choosing, so throwing the carried answer away
+    // needs a control of its own.
     //
-    // The mark started at the LEADING edge of the value slot, which is where the design sheet
-    // draws it and where the detail screen's computed `=` sits. On a device that is not what it
-    // does: a field's value is right-aligned in a `flex: 1` slot, so the mark landed against the
-    // LABEL, twelve points from a word it does not describe and ~240 from the value it does —
-    // and because labels differ in length it landed at a different x on every row (`Site` at
-    // ~65, `Centre` at ~84, `O₂` at ~58). A column of marks that is not a column reads as an
-    // artefact rather than as a deliberate mark, which is the same failure §10 records for the
-    // outlined square that used to mean "computed".
-    //
-    // Trailing, the two halves of one subject sit together, land on the same x on every row
-    // because this slot is the last thing in a `space-between` row, and give a diver one place
-    // to look per row. **It is also the one placement that serves both components**: a chip
-    // group's options live on the row below, so it has no value to lead and always drew its
-    // mark here — one rule for the whole form rather than two placements of one mark (§4.1
-    // applied to a visual rule).
+    // From M1h until #156 every carried row ended in this pair. A row that holds a value now has the
+    // mark right before the value and nothing after it (`formFieldCarried`, `formCarriedInline`): the
+    // 60 pt the pair took kept those values off the edge every other value ends at.
     //
     // No `gap`: `clearFieldControl` below is a 48 dp box around a 20 pt glyph, so it brings 14
     // dp of its own padding to this join, and an explicit gap would draw the two halves apart
@@ -5083,7 +5078,7 @@ function build(scheme: ColorScheme) {
     },
     // **The control that empties a form row: a 20 pt drawn ring inside a real 48 dp box**
     // (§0.5's floor, and the owner's sheet in as many words — "a 20 px ring in a 48 dp box").
-    // Shared by `FormField`'s carried clear and `DateTimeField`'s optional-picker clear,
+    // Shared by `OptionChips`' carried clear and `DateTimeField`'s optional-picker clear,
     // through `ClearFieldControl`, because they are one control: §4.1's "a second
     // implementation is a defect, not a style preference".
     //
@@ -5192,6 +5187,30 @@ function build(scheme: ColorScheme) {
     // keyboard a field asks for is not the same question (latitude and a cylinder count both
     // take a numeric keypad; only one of them is a figure a diver reads back).
     formFieldInputMono: rowValueMono,
+    // **A carried value's mark, over the input it stands in** (#156): the slot's own line laid over it —
+    // the same gap, level with the same edges — holding the mark, the value again unseen, and its unit
+    // unseen. The copy ends where the typed text ends, so the mark stands 8 before its first letter.
+    formFieldCarried: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: 5,
+    },
+    // `CARRIED_MARK_GAP` before the value, of which the line's own gap is 5.
+    formFieldCarriedMark: { marginRight: CARRIED_MARK_GAP - 5 },
+    formFieldCarriedCopy: { ...rowValueSans, flexShrink: 1 },
+    // The copy whose first line the mark opens: on the 20 line `formCarriedInline` counts on.
+    formFieldCarriedFirstLine: { lineHeight: 20 },
+    // The ink alone, not `opacity`: the mark may stand inside the copy, and it is drawn.
+    formFieldCarriedUnseen: { color: 'transparent' },
+    // A value as long as the row fills the input from its leading edge, so the input keeps the mark's
+    // own width and gap free there. A shorter value ends at the other edge and does not move.
+    formFieldInputCarried: { paddingLeft: 16 + CARRIED_MARK_GAP },
     // The unit that follows a figure, "as a muted suffix, exactly as `12.2 m` reads on the
     // detail" (§0.6). Mono like the figure it qualifies and muted so it never competes with
     // it — the same relationship `depthUnit` above draws between a depth and its `m`, at row
@@ -5317,13 +5336,29 @@ function build(scheme: ColorScheme) {
       paddingVertical: 6,
       gap: 3,
     },
-    // The name: Archivo Medium 16 in ink — `suggestionName`, the face the picker gives the same
-    // place — trailing like every value in the column, and wrapping against that edge rather than
-    // clipping (§0.5: never `numberOfLines`).
+    // The name: Archivo 15 in ink, the size of every other value in the column and trailing like
+    // them (#156; it was the picker's Medium 16), wrapping against that edge rather than clipping
+    // (§0.5: never `numberOfLines`), on a 20 line.
     formFieldPlaceName: {
-      ...suggestionName,
-      textAlign: 'right',
+      ...rowValueSans,
+      lineHeight: 20,
     },
+    // **The return mark inside a read-back value's own first line** (`CarriedValue`, #156): the 16 pt
+    // mark and the gap after it. An inline box stands on the text's baseline, so its height is what
+    // centres the mark on the letters: 11 is Archivo 15's capitals, and the mark runs over it evenly.
+    // `CarriedValue` puts the mark at its middle, and higher as the diver's text grows.
+    //
+    // **iOS stands the box where the baseline would be without a `lineHeight`**: React Native centres the
+    // letters in their line with a baseline offset, and the box does not get it. On a 20 line that is
+    // 1.8, (20 − Archivo 15's own 16.3) / 2, so the box is twice that taller and its middle that much
+    // higher. Every text it opens is on a 20 line.
+    formCarriedInline: {
+      width: 16 + CARRIED_MARK_GAP,
+      height: Platform.OS === 'ios' ? 14.6 : 11,
+    },
+    // Out of the box's flow, so that a browser stands the box on its own bottom edge as well: there the
+    // mark is a letter of an icon font, and a box takes its baseline from the text in it.
+    formCarriedInlineMark: { position: 'absolute', left: 0 },
     // A read-back value's caption, under it at the row's trailing edge (#44): *usual in Croatia*
     // under an assumed cylinder. Mono 11 over a 14 line, muted, right — `detailValueCaption`'s
     // treatment, which is the same caption on the dive detail.
@@ -5362,8 +5397,9 @@ function build(scheme: ColorScheme) {
     // an extra cylinder's head (`7 l steel · EAN50`), as the board draws them and the detail reads
     // them (the owner's call on #44's pull request), where the form's other picker values are mono
     // (`formFieldPickerText`). Muted for an assumption, *Not specified* or *Not set*, as those are.
-    formCylinderValue: rowValueSans,
-    formCylinderValueMuted: rowValueSansMuted,
+    // On the 20 line a place's name has, which `formCarriedInline` counts on.
+    formCylinderValue: { ...rowValueSans, lineHeight: 20 },
+    formCylinderValueMuted: { ...rowValueSansMuted, lineHeight: 20 },
     // *+ Add cylinder* at the foot of the group: the outlined pill, in a 48 dp target.
     formAddCylinder: {
       minHeight: 48,
@@ -7147,7 +7183,7 @@ function build(scheme: ColorScheme) {
     // ------------------------------------------------------------------------------------
     // The site and centre picker (issue #19, `PlacePickerScreen`)
     // ------------------------------------------------------------------------------------
-    // A pushed page over the dive form: `‹ Cancel`, a title, the *Selected* line, the search and
+    // A pushed page over the dive form: `‹ Cancel`, a title, the *Selected* card, the search and
     // one grouped list (its *Near me* and *Map* pills went with #161). Nearly every piece is a
     // definition this sheet already holds under a name that says where it is placed —
     // `detailBack`/`formBack`'s precedent — and the few new values are the canvas's own (the
@@ -7166,32 +7202,29 @@ function build(scheme: ColorScheme) {
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
     },
-    // *✓ Selected: Vrak Teti — jižní ostroh* — what the field holds, always visible while it holds
-    // something. A row so the small check leads; the sentence wraps beside it and never clips
-    // (no `numberOfLines` at the call site), and the check is held to the first line.
+    // **What the field holds, and the way to empty it** (#156, over the *Selected:* line): a card
+    // over the search, always visible while the field holds something, so the *Clear* on it cannot be
+    // taken for the search's or for a site's among the rows below. A hairline and not `surface`, which
+    // is the search field's right under it. The search's own column and margins (`pickerSearch`), in a
+    // `pageColumn` of its own at the call site. The pill's 48 pt box ends 10 in from the edge.
     pickerSelected: {
-      ...pageColumn,
       flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 6,
-      paddingHorizontal: CONTENT_INSET,
-      paddingTop: 6,
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 64,
+      marginHorizontal: CONTENT_INSET,
+      marginTop: 12,
+      paddingLeft: 14,
+      paddingRight: 10,
+      paddingVertical: 8,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
     },
-    // Archivo 14, the name in ink; `pickerSelectedLabel` mutes the word *Selected:* inside it.
-    pickerSelectedText: {
-      flex: 1,
-      fontFamily: fonts.sans,
-      fontSize: 14,
-      lineHeight: 19,
-      color: theme.fg,
-    },
-    pickerSelectedLabel: {
-      color: theme.fgMuted,
-    },
-    // The check's 12 pt glyph sits 3.5 below the line's top, which centres it on a 19 pt line.
-    pickerSelectedCheck: {
-      marginTop: 3.5,
-    },
+    pickerSelectedBody: { flex: 1, gap: 3 },
+    // The name as the rows below set one, wrapping and never clipped; under it *Selected · HR*.
+    pickerSelectedName: { ...suggestionName },
+    pickerSelectedMeta: { ...nameMeta },
     // The search field — the canvas's own object, not the Dives capsule: a `surface` field at the
     // top of the page, 48 tall with a 12 radius and no shadow, because nothing floats here. The
     // margin is the column; the leading padding is the magnifier's air INSIDE the field, and
