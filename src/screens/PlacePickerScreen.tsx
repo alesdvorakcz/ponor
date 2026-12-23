@@ -122,6 +122,10 @@ const PICKER_DEPTH = 1;
  * over the search. The keyboard is up from the moment the page opens, and in less than this a card
  * with a long name left the search under it (an iPhone SE at an accessibility text size), so there the
  * card is the list's first thing instead.
+ *
+ * **Not in a browser**, where the window's height is what the keyboard leaves of it: the card would
+ * change places as the keyboard opened, under the finger that opened it. A browser brings a focused
+ * field into view by itself.
  */
 const CARD_OVER_SEARCH_HEIGHT = 560;
 
@@ -300,7 +304,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
-  const cardInList = height / fontScale < CARD_OVER_SEARCH_HEIGHT;
+  const cardInList = Platform.OS !== 'web' && height / fontScale < CARD_OVER_SEARCH_HEIGHT;
   const units = useUnitSystem();
   const { dives, resolved: divesResolved } = useDives();
   const { session } = useAuthSession();

@@ -644,6 +644,23 @@ describe('the card on a screen with little room', () => {
     expect(mockClear).toHaveBeenCalledWith('tok', 1);
   });
 
+  // In a browser the window's height shrinks as the keyboard opens, so the card would move under the
+  // diver's finger; and the browser brings a focused field into view by itself.
+  it('stays over the search in a browser, whatever the height', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      windowIs(664, 1);
+      mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+      const t = await showSite();
+      expect(order(t)).toEqual(['card', 'search']);
+      windowIs(370, 1);
+      await type(t, 'vis');
+      expect(order(t)).toEqual(['card', 'search']);
+    } finally {
+      os.restore();
+    }
+  });
+
   it('gives its place under the search to what is typed, and comes back', async () => {
     windowIs(667, 2.143);
     mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));

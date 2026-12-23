@@ -573,7 +573,7 @@ function BackGasCylinder(props: BackGasCylindersProps) {
         caption={caption}
         carried={
           (spec.carried && (rig !== null || saidNotSpecified(stored))) ||
-          (rigMark.carried && rig !== null && (twinset || sidemount))
+          (rigMark.carried && rig !== null && !assumedHere && (twinset || sidemount))
         }
         expanded={props.expanded}
         onToggle={props.onToggle}
@@ -649,9 +649,10 @@ function BackGasCylinder(props: BackGasCylindersProps) {
  * way — with the disclosure chevron (§0.6: it opens rows in place). An assumed size reads muted
  * behind `≈`, with where the assumption comes from under it; no size reads *Not specified*.
  * When something the row shows came from the last dive — the size, *Not specified* over none, or a
- * twinset or sidemount rig — it wears the carried mark right before the value, as an extra cylinder's head does (#156). A
- * carried single rig shows nothing here, so it marks only its own opened row: beside an
- * assumption, the mark would say the assumed size was carried.
+ * twinset or sidemount rig — it wears the carried mark right before the value, as an extra cylinder's
+ * head does (#156). A carried single rig shows nothing here, and an assumed size has the mark's place
+ * whatever the rig: beside `≈` the mark would say the assumed size was carried. Either rig is marked
+ * on its own opened row.
  */
 function CylinderSummaryRow({
   value,

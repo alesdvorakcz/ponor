@@ -80,7 +80,7 @@ export const PARAGRAPH_START = '\u200B';
 /**
  * **A value read back on a form row, with the return mark right before it while it is carried**
  * (#156): the Site and Centre names, the closed Cylinder row, an extra cylinder's head. The value ends
- * where every other value does, and the mark reads as the value's rather than the label's.
+ * where it would without the mark, and the mark reads as the value's rather than the label's.
  *
  * **The mark is the first thing on the text's own line**, not a neighbour of the text: a value that
  * wraps fills the whole width it is given, so a mark beside its box stood at the row's middle, away from

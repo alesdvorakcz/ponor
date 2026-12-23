@@ -7207,8 +7207,8 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
     },
     // **What the field holds, and the way to empty it** (#156, over the *Selected:* line): a card
-    // over the search, always visible while the field holds something, so the *Clear* on it cannot be
-    // taken for the search's or for a site's among the rows below. A hairline and not `surface`, which
+    // over the search, or under it where there is little room (`pickerSelectedInList`), so the *Clear*
+    // on it cannot be taken for the search's or for a site's among the rows. A hairline and not `surface`, which
     // is the search field's right under it. The search's own column and margins (`pickerSearch`), in a
     // `pageColumn` of its own at the call site. The pill's 48 pt box ends 10 in from the edge.
     pickerSelected: {

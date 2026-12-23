@@ -1736,6 +1736,11 @@ function carriedFromLabel(sourceNumber: number | undefined): string {
  */
 export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set(['siteId', 'centerId']);
 
+/** A cylinder's role, which is always carried with it and never marked: it names an extra cylinder's
+ * row, and what a row is called is not a value to clear (#156). One rule for every cylinder, so it is
+ * not in the list above, which names whole fields. */
+const TANK_ROLE = /^tanks\.\d+\.role$/;
+
 /**
  * The carried fields whose mark is drawn **only while the set holds Training** (#63): the set's
  * own mark is Training's tile, and the course row is shown only beside it. `features` is never
@@ -1770,7 +1775,7 @@ function hasVisibleCarryOver(
   values: { features: unknown; markedGear: ReadonlySet<string> },
 ): boolean {
   for (const path of paths) {
-    if (CARRIED_WITHOUT_A_MARK.has(path)) continue;
+    if (CARRIED_WITHOUT_A_MARK.has(path) || TANK_ROLE.test(path)) continue;
     if (MARKED_WITH_TRAINING.has(path) && !hasTraining(values.features)) continue;
     if (path === 'gear' && values.markedGear.size === 0) continue;
     return true;
@@ -2583,11 +2588,11 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   //
   // **`emptied` is the third, and it is what tells the two gestures apart** (M1h). Both drop
   // the mark, and until §0.6 asked for a cleared state that was the whole of what either
-  // needed to say. Now the difference is a sentence on screen: `true` puts the field in
-  // `cleared` so its row reads *Not set · cleared*, and `false` takes it back out, because a field the
-  // diver has typed a value into is not empty and a tag saying it is would be a lie the save
+  // needed to say. Now the difference is a sentence on screen: over a carried value `true` puts the
+  // field in `cleared` so its row reads *Not set · cleared*, and `false` takes it back out, because a
+  // field the diver has put a value into is not empty and a tag saying it is would be a lie the save
   // is about to contradict. The false direction matters as much as the true one: clear a
-  // carried buddy, change your mind, type a name — the tag has to go with the blank it
+  // carried centre, change your mind, pick another — the tag has to go with the blank it
   // described.
   //
   // The early return moved rather than disappeared, and it now has to account for that third

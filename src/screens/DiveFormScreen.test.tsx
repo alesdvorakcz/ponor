@@ -2414,6 +2414,25 @@ it('leaves the closed cylinder row unmarked when nothing it shows was carried', 
   expect(marksIn(findButton(t, 'Cylinder: '))).toBe(0);
 });
 
+// The same for a rig the row does show: *2 ×* came from the last dive and the size under the ≈ did not.
+it('leaves an assumed size unmarked in a carried twinset, whose rig wears the mark once opened', async () => {
+  const marksIn = (node: TestNode | undefined) =>
+    node ? node.queryAll((n) => n.props?.name === 'return').length : 0;
+  stubDives({
+    dives: [dive({
+      date: '2026-08-10',
+      tanks: [tank({ sizeL: 12, material: 'steel', workingBar: 232, configuration: 'twinset', sizeBasis: 'assumed' })],
+    })],
+  });
+  const t = await render(<DiveFormScreen mode="create" />);
+  await openGroup(t, 'Gas & cylinders');
+  const row = findButton(t, 'Cylinder: ');
+  expect(row?.props?.accessibilityLabel).toBe('Cylinder: ≈ 2 × 12 l steel');
+  expect(marksIn(row)).toBe(0);
+  await openCylinder(t);
+  expect(isCarried(t, 'Configuration')).toBe(true);
+});
+
 // `hasCarriedValue`'s whole reason to exist is that `0` is a real answer and `null` is not,
 // yet `if (!value) return false;` was a green mutation: every test above happens to carry a
 // truthy value, so the function was only ever asked the easy question. The two cases below
@@ -2998,6 +3017,18 @@ it('says nothing about carry-over where there is none to explain', async () => {
   expect(captionIn(cleared)).toBeDefined();
   await typeInto(cleared, 'Buddy', '');
   expect(captionIn(cleared)).toBeUndefined();
+});
+
+// A cylinder's role names its row and wears no mark (#156), so it has nothing for the line to explain.
+it('says nothing over a cylinder carried with its role alone', async () => {
+  const unsaid = { sizeL: null, material: null, workingBar: null, configuration: null, sizeBasis: null, o2Pct: null, hePct: null } as const;
+  stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ role: 'back', ...unsaid }), tank({ role: 'deco', ...unsaid })] })] });
+  const bare = await render(<DiveFormScreen mode="create" />);
+  expect(captionIn(bare)).toBeUndefined();
+
+  stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ role: 'back', ...unsaid, o2Pct: 32 })] })] });
+  const mixed = await render(<DiveFormScreen mode="create" />);
+  expect(captionIn(mixed)).toBeDefined();
 });
 
 // The line is a CAPTION, not a control — §0.6 records a different affordance in the same
