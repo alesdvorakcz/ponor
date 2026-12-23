@@ -612,6 +612,7 @@ export const cs = {
 
       contactUs: 'Napište nám',
       helpNote: 'Dotazy, potíže nebo něco v katalogu, co tam nemá být.',
+      version: 'Verze',
 
       destructiveSection: 'Mazání',
       destructiveNote:
