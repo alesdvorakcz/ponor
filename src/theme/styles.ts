@@ -1909,12 +1909,11 @@ function build(scheme: ColorScheme) {
     // close enough to diveSite (16px sans-medium, also `fg`) that a trip's own heading
     // and the site name inside it read as the same visual class; every one of size,
     // case, tracking AND colour now differs, not just weight.
-    // `flexShrink: 1` is load-bearing, not decoration: RN's default is 0 (unlike
-    // web's 1), so without a flex/width constraint here this Text would size itself to
-    // its own unwrapped content and overflow past tripDateRange instead of wrapping —
-    // this component's own docblock promises a long name wraps to a second line rather
-    // than truncating (Czech runs 20-30% longer; `Šenkýřův lom` is a real fixture), and
-    // that promise depends on tripTitle actually having a bounded box to wrap within.
+    // The basis bounds this Text, so a long name wraps within its box instead of running past
+    // tripDateRange — this component's own docblock promises a second line rather than
+    // truncating (Czech runs 20-30% longer; `Šenkýřův lom` is a real fixture). `flexShrink: 1`
+    // is load-bearing too: RN's default is 0 (unlike web's 1), and at the largest text sizes the
+    // scaled basis is wider than the row, so without it the name would run off the edge.
     // The basis is the least a name gets beside its dates before they move to a line of their own. It
     // holds the longest word the app itself puts here (`Nepojmenovaná lokalita`), and TripHeader
     // multiplies it by the text size. At the default size a phone moves only dates of two years, and only

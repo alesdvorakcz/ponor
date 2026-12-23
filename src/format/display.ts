@@ -1997,8 +1997,9 @@ export function formatDiveDate(date: string): string {
   // after a regex that already looks like it guarantees it.
   if (!Number.isInteger(year) || !Number.isInteger(day) || monthKey === undefined) return date;
   // The whole shape of the date is the pattern's, not this function's: `16 Aug 2026` and
-  // `16. 8. 2026` are one call apart, and `domain/trips.ts` reads the parts two dates share back
-  // out of whatever comes out (`16` / `16.`) rather than re-splitting the stored string.
+  // `16. 8. 2026` are one call apart, and `domain/trips.ts` reads the day, the month and the year
+  // back out of whatever comes out (`16`, `Aug`, `2026` / `16.`, `8.`, `2026`) rather than re-splitting
+  // the stored string.
   return t('date.long', { day, month: t(monthKey), year });
 }
 
