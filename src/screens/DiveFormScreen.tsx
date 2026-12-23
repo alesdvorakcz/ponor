@@ -435,8 +435,8 @@ interface SeedState {
   paths: ReadonlySet<string>;
   /**
    * Every field whose carried value the diver **threw away** — a group of chips with its clear
-   * control, a place with *Clear* in its picker — which is the third state §0.6 asks this form to show: *Not set · cleared*, where a field carry-over
-   * never filled reads *Not set* alone.
+   * control, a place with *Clear* in its picker — which is the third state §0.6 asks this form to
+   * show: *Not set · cleared*, where a field carry-over never filled reads *Not set* alone.
    *
    * **It is not the complement of `paths`, and that is the whole point.** A field can be
    * unmarked for three different reasons — nothing was carried into it, the diver typed over
@@ -692,10 +692,11 @@ function seedStateFor(
       paths: new Set<string>(),
       // **Both diver-side sets pass straight through here, and `cleared` is empty in edit mode
       // by consequence rather than by decree.** It could only gain a member by emptying a carried
-      // value — a marked group's ring, *Clear* over a marked place — and `paths` above is empty, so there is nothing to
-      // blank and blanking it would be a second statement of a rule the line above already makes. (It was written as an explicit `new Set()` first;
-      // deleting that line changed no test, which is what an unreachable branch looks like, and
-      // §10's remedy for one is to remove it rather than to defend it.)
+      // value — a marked group's ring, *Clear* over a marked place — and `paths` above is empty, so
+      // there is nothing to blank and blanking it would be a second statement of a rule the line above
+      // already makes. (It was written as an explicit `new Set()` first; deleting that line changed no
+      // test, which is what an unreachable branch looks like, and §10's remedy for one is to remove it
+      // rather than to defend it.)
       cleared,
       typed,
       fromSite,
@@ -1205,8 +1206,9 @@ interface ControlledPlaceFieldProps {
  * **The whole row is the press** (§0.6: "the whole row is the field") — label and value alike,
  * as `FormField`'s card is. The card takes a press nothing inside it takes and is no control of
  * its own to a screen reader (`accessible={false}`); the value slot is the one button, carrying
- * the announcement, *Site: Silfra, carried* where the mark says it to the eye. Held, the whole card fills (#5) — a press on the value
- * slot tells the card so (`held`), since the card never sees that press itself.
+ * the announcement, *Site: Silfra, carried* where the mark says it to the eye. Held, the whole card
+ * fills (#5) — a press on the value slot tells the card so (`held`), since the card never sees that
+ * press itself.
  *
  * **The row is cleared in the picker** (#156), on the card that shows the place it holds — carried or
  * picked, because a place that can only be replaced, never emptied, would make a mistaken pick

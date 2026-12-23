@@ -89,10 +89,10 @@ export interface OptionChipsProps<T extends string | number> {
    * about that option rather than about the field, and a clear attached to a chip would be a
    * second thing that chip's own press already does.
    *
-   * The mark sits in `formFieldValue`, the row's trailing slot, since that is where a row says what
-   * it holds; a row with one value has the mark right before that value instead (#156). That the
-   * chips themselves live on the line below (§0.6: "a set of options to read through, not a value
-   * to read off") does not move the state that describes them.
+   * The mark and the clear stand together at the end of the label's line (`formFieldCarryState`); a
+   * row with one value has the mark right before that value instead (#156). That the chips themselves
+   * live on the line below (§0.6: "a set of options to read through, not a value to read off") does
+   * not move the state that describes them.
    */
   carried?: boolean;
   /**
@@ -207,11 +207,11 @@ export function OptionChips<T extends string | number>({ label, value, options, 
     <View style={styles.formField}>
       <View style={styles.formFieldRow}>
         <FieldLabel label={label} scheme={scheme} info={info} chosen={pickedIndex(options, value)} />
-        {/* The tag stands in `formFieldValue`, where a place row's stands too: this row's options
-            live on the line below, so the slot is free and every row says the third state in the
-            same place. Absent entirely for a field that carried nothing, so
-            every chip row §2.1 marks fresh renders exactly the tree it rendered before this
-            existed: label row, chip row, nothing between them. */}
+        {/* The tag trails the label's line, in `formFieldValue`: this row's options live on the
+            line below, so the slot is free. (A place row says it in its value's own place, before its
+            ›.) Absent entirely for a field that carried nothing, so every chip row §2.1 marks fresh
+            renders exactly the tree it rendered before this existed: label row, chip row, nothing
+            between them. */}
         {showCleared && (
           <View style={styles.formFieldValue}>
             <Text style={styles.formFieldCleared} accessibilityLabel={clearedAnnouncement()}>

@@ -272,7 +272,7 @@ export function GasGroupBody(props: GasGroupBodyProps) {
 }
 
 /** A cylinder the diver adds: a deco cylinder with nothing said. Never assumed; a cylinder the
- * last dive carried arrives through the seed instead, and wears the carried mark. */
+ * last dive carried arrives through the seed instead, with the carried mark on what it says. */
 const NEW_EXTRA: FormTank = {
   role: 'deco',
   material: null,
