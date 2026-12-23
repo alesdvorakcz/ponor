@@ -91,7 +91,7 @@ describe('what the phone keeps', () => {
   it('forgets both with a sign-out', async () => {
     await keepServerNames(db, { username: 'jana.d' });
     await saveNameHere(db, 'Jana');
-    await forgetProfileNames(db);
+    forgetProfileNames(db);
     expect(await names()).toEqual({ username: null, name: null, namePending: false });
   });
 });

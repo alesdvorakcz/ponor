@@ -303,6 +303,6 @@ export async function adoptDiveSamples(db: Db): Promise<void> {
  * holding another diver's depth profiles after they sign out is the same failure `wipeDives`
  * exists to prevent, one table over.
  */
-export async function wipeDiveSamples(db: Db): Promise<void> {
-  await db.delete(diveSamples).where(EVERY_ROW);
+export function wipeDiveSamples(db: Db): void {
+  db.delete(diveSamples).where(EVERY_ROW).run();
 }

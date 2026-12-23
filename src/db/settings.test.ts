@@ -458,7 +458,7 @@ describe('the diver’s suspension (#57)', () => {
     await setSuspended(db, false);
     expect(readSuspended(await suspendedQuery(db))).toBe(false);
     await setSuspended(db, true);
-    await forgetSuspended(db);
+    forgetSuspended(db);
     expect(readSuspended(await suspendedQuery(db))).toBe(false);
   });
 

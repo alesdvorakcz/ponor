@@ -159,7 +159,7 @@ interface WipeSite {
    * there were none", which is a different and untrue statement.
    */
   readonly tombstones: ((database: TestDb) => Promise<number>) | null;
-  readonly wipe: (database: TestDb) => Promise<void>;
+  readonly wipe: (database: TestDb) => void;
 }
 
 const tombstonesIn = async (
@@ -320,7 +320,7 @@ describe('§7.4’s wipe emits a statement that visits every row (M2i)', () => {
     await site.seed(db);
     statements = [];
 
-    await site.wipe(db);
+    site.wipe(db);
 
     // Taken from the run, never rebuilt here: a query this file constructed would be this
     // file asserting about its own code (§4.1's rule about a check derived from its subject).
@@ -356,7 +356,7 @@ describe('and the predicate that does it still takes every row with it', () => {
       expect(await site.tombstones(db)).toBeGreaterThan(0);
     }
 
-    await site.wipe(db);
+    site.wipe(db);
 
     expect(await db.select({ id: site.table.id }).from(site.table)).toEqual([]);
   });

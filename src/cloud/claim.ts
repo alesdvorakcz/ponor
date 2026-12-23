@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 
-import { wipeDiveCenters, wipeDiveSites } from '../db/catalogue';
+import { wipeDiveCenters, wipeDiveSites, wipeUnsharedPlaces } from '../db/catalogue';
 import { adoptCertifications, wipeCertifications } from '../db/certifications';
 import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
 import { hasSyncedRow, type PushableTable } from '../db/dirty';
@@ -123,43 +123,70 @@ export type ClaimOutcome =
  * the standing, and `cloud/localLogbook.ts`'s docblock carries the reasoning for each table. The
  * owner (#115) goes with the rest of `sync_state`: an erased phone is nobody's.
  *
+ * **The whole logbook or none of it** (#214). It is some fifteen statements, and one can fail, or the app
+ * can be closed between two. Run one by one, that left a phone with no dives and a watermark that said it
+ * had them all, so no sync brought them back; or with rows and no owner, which the next account to sign in
+ * took for its own. So it is one transaction, and a caller finds a failed erase as if it had not been asked
+ * for. The drivers this app runs on are synchronous, and so is every function in it: one that returned a
+ * promise would run after the commit, and its failure would undo nothing.
+ *
+ * **The community's places go after it, on their own.** They are most of the rows, and until a transaction
+ * ends SQLite keeps the old copy of the pages it changes in a file beside the database. In Safari that file
+ * grows only as far as was asked for ahead (`db/makeRoom.web.ts`). Measured with the catalogue in the same
+ * transaction: today's went through, and five times as many places stood still for 30 s and failed, the
+ * rollback too. A table at a time, the same rows took 0.2 s. If this part fails, the erase has still
+ * happened: what is left is what every device downloads, and with both watermarks gone the next download
+ * writes all of it again. A place that is not public does not wait for it (`wipeUnsharedPlaces`).
+ *
+ * **One failure is not undone until the app is loaded again**: a browser's delete that runs out of time
+ * takes the rollback with it, and the transaction stays open. Seen in WebKit with 17,250 dives of 1,000
+ * characters of notes each (review of PR #215); 4,000 of them, each with a profile, took 0.1 s. After a
+ * reload the whole logbook is back, without anything logged in between.
+ *
  * **And what an import or an export left on the Dives list goes with it** (`logbookChanged`,
  * db/importNotice.ts; #163, review of PR #201; #216): it was about this logbook, and one still on its way
  * leaves nothing afterwards. Here, the one place a logbook is erased, so every act that erases one says it — a
  * sign-out, a start over, a deletion, the way out of #115, and a claim that replaces another account's
- * logbook, whose sign-in notice then says the logbook was removed — and none can forget to. Said as
- * the erase begins: a logbook half erased is no longer the one the notice counted.
+ * logbook, whose sign-in notice then says the logbook was removed — and none can forget to. Said once
+ * the logbook has gone: after an erase that failed, the notice is still about the logbook that is here.
  *
  * **The username and the name go too** (#147), one still waiting to be sent included: who the diver is to
  * others is the account's, and left behind it would be exported by a guest and sent for whoever signs in
  * next. `keepNames` is a start over's alone, whose account goes on and keeps both.
  */
 export async function eraseLocalLogbook(db: Db, { keepNames = false }: { keepNames?: boolean } = {}): Promise<void> {
+  await db.transaction((tx) => {
+    wipeDives(tx);
+    wipeCertifications(tx);
+    wipeGearItems(tx);
+    wipePlaceVersions(tx);
+    wipeDiveSamples(tx);
+    wipeUnsharedPlaces(tx);
+    forgetLastPulledAt(tx);
+    forgetDivesBefore(tx);
+    forgetTrusted(tx);
+    forgetSuspended(tx);
+    if (!keepNames) forgetProfileNames(tx);
+    // Empty by now for the gated acts (the gate sends it first); the ungated ones take it as it is.
+    wipeQueuedSuggestions(tx);
+    wipeQueuedReports(tx);
+  });
   logbookChanged();
-  await wipeDives(db);
-  await wipeCertifications(db);
-  await wipeGearItems(db);
-  await wipePlaceVersions(db);
-  await wipeDiveSamples(db);
-  await wipeDiveSites(db);
-  await wipeDiveCenters(db);
-  await wipeDiveRegions(db);
-  await forgetLastPulledAt(db);
-  await forgetDivesBefore(db);
-  await forgetTrusted(db);
-  await forgetSuspended(db);
-  if (!keepNames) await forgetProfileNames(db);
-  // Empty by now for the gated acts (the gate sends it first); the ungated ones take it as it is.
-  await wipeQueuedSuggestions(db);
-  await wipeQueuedReports(db);
+  try {
+    wipeDiveSites(db);
+    wipeDiveCenters(db);
+    wipeDiveRegions(db);
+  } catch {
+    // Not reported: the logbook is gone, which is what was asked for. See above for what is left.
+  }
 }
 
 /**
  * §7.4's adoption, table by table, resolving with how many **dives** it flagged.
  *
- * **Dives first, and the order is the whole of the error handling here.** There is no transaction:
- * every driver this app runs on is synchronous under an async surface, so a `db.transaction` taking
- * an async callback would commit before the callback's awaits had run — worse than none. What is
+ * **Dives first, and the order is the whole of the error handling here.** There is no transaction: the
+ * drivers this app runs on are synchronous and these writers are not, unlike the erase's above, so a
+ * `db.transaction` would commit before their awaits had run — worse than none. What is
  * left is ordering, chosen so that the rows a failure could strand are the ones that matter least:
  * dives are flagged before anything else can throw, and a certification, a gear item or a place
  * version (#55) that misses adoption is a card, a piece of kit or a note on a place, not a logbook. Not the catalogue (#28): a guest's own places

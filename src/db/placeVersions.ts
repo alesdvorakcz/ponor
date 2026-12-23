@@ -288,6 +288,6 @@ export async function adoptPlaceVersions(db: Db): Promise<void> {
 }
 
 /** §7.4's sign-out erase: the versions came from the account, so they go (`wipeGearItems`' reasons). */
-export async function wipePlaceVersions(db: Db): Promise<void> {
-  await db.delete(placeVersions).where(EVERY_ROW);
+export function wipePlaceVersions(db: Db): void {
+  db.delete(placeVersions).where(EVERY_ROW).run();
 }

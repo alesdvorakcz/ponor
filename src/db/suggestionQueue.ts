@@ -101,6 +101,6 @@ export function queuedSuggestionsCountQuery(db: Db) {
 }
 
 /** Empties the queue. `EVERY_ROW` for the reason `db/wipe.ts` gives. */
-export async function wipeQueuedSuggestions(db: Db): Promise<void> {
-  await db.delete(queue).where(EVERY_ROW);
+export function wipeQueuedSuggestions(db: Db): void {
+  db.delete(queue).where(EVERY_ROW).run();
 }

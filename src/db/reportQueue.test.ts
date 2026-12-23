@@ -95,7 +95,7 @@ describe('dropQueuedReport and wipeQueuedReports', () => {
   it('wipes all', async () => {
     await queueReport(db, { ...report, placeId: 'a' });
     await queueReport(db, { ...report, placeId: 'b' });
-    await wipeQueuedReports(db);
+    wipeQueuedReports(db);
     expect(await queuedReports(db)).toEqual([]);
   });
 });

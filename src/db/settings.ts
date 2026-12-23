@@ -458,8 +458,8 @@ export async function setUnitSystem(db: Db, system: UnitSystem): Promise<void> {
  * would delete the diver's units, locale and form-group memory — the settings §7.4 says
  * explicitly stay. It also means this was the only erase of the five that always notified.
  */
-export async function forgetDivesBefore(db: Db): Promise<void> {
-  await db.delete(settings).where(eq(settings.key, DIVES_BEFORE_KEY));
+export function forgetDivesBefore(db: Db): void {
+  db.delete(settings).where(eq(settings.key, DIVES_BEFORE_KEY)).run();
 }
 
 /**
@@ -495,8 +495,8 @@ export async function setTrusted(db: Db, trusted: boolean): Promise<void> {
 }
 
 /** Forgets the standing — it belongs to the account, so a sign-out takes it (§7.4). */
-export async function forgetTrusted(db: Db): Promise<void> {
-  await db.delete(settings).where(eq(settings.key, TRUSTED_KEY));
+export function forgetTrusted(db: Db): void {
+  db.delete(settings).where(eq(settings.key, TRUSTED_KEY)).run();
 }
 
 /**
@@ -527,8 +527,8 @@ export async function setSuspended(db: Db, suspended: boolean): Promise<void> {
 }
 
 /** Forgets the suspension — it belongs to the account, so a sign-out takes it (§7.4). */
-export async function forgetSuspended(db: Db): Promise<void> {
-  await db.delete(settings).where(eq(settings.key, SUSPENDED_KEY));
+export function forgetSuspended(db: Db): void {
+  db.delete(settings).where(eq(settings.key, SUSPENDED_KEY)).run();
 }
 
 /**
@@ -614,6 +614,6 @@ export async function clearNamePending(db: Db, sent: string | null): Promise<voi
 }
 
 /** Forgets both — they belong to the account, so a sign-out takes them (§7.4). */
-export async function forgetProfileNames(db: Db): Promise<void> {
-  await db.delete(settings).where(inArray(settings.key, [USERNAME_KEY, NAME_KEY, NAME_PENDING_KEY]));
+export function forgetProfileNames(db: Db): void {
+  db.delete(settings).where(inArray(settings.key, [USERNAME_KEY, NAME_KEY, NAME_PENDING_KEY])).run();
 }

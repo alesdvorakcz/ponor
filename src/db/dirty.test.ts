@@ -163,7 +163,7 @@ type WritePath =
       /** Named `erase` rather than `when` so the three arms stay tellable apart by their keys:
        * two arms with a `when` of different shapes leaves an object literal with nothing to
        * pick an arm by, and every callback in the file loses its parameter types. */
-      readonly erase: (database: TestDb) => Promise<void>;
+      readonly erase: (database: TestDb) => void;
     }
   | { readonly reads: string };
 
@@ -773,6 +773,12 @@ const CATALOGUE: Record<keyof typeof catalogueModule, WritePath> = {
     seed: aCenter,
     erase: (database) => wipeDiveCenters(database),
   },
+  wipeUnsharedPlaces: {
+    erases: 'The erase\u2019s own transaction (#214): a place not everybody has goes with the logbook, flagged or not.',
+    table: diveSites,
+    seed: aSite,
+    erase: (database) => catalogueModule.wipeUnsharedPlaces(database),
+  },
   clearDiveSiteDirtyFlags: {
     leaves: 'clean',
     given: aSite,
@@ -888,8 +894,8 @@ describe('every write path is classified, and the classification is exhaustive (
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one
     // person's logbook after they have gone.
-    // dives · cards · gear · place versions (#55) · series · sites · centres
-    expect(erasePaths.length).toBe(7);
+    // dives · cards · gear · place versions (#55) · series · sites · centres · the places not everybody has (#214)
+    expect(erasePaths.length).toBe(8);
 
     // And a read is classified with a reason, not with an empty string.
     for (const { paths } of Object.values(OWNERS)) {
@@ -908,7 +914,7 @@ describe('§7.4\u2019s erases really erase, exercised against a real database', 
     await path_.seed(db);
     expect((await db.select({ id: path_.table.id }).from(path_.table)).length).toBeGreaterThan(0);
 
-    await path_.erase(db);
+    path_.erase(db);
 
     expect(await db.select({ id: path_.table.id }).from(path_.table)).toEqual([]);
   });

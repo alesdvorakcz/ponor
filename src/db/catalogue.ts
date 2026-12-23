@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { newId } from '../domain/ids';
@@ -559,11 +559,31 @@ export async function countPendingDiveCenters(db: Db): Promise<number> {
  * statement is SQLite's truncate optimisation, which deletes the rows without telling anything
  * on screen that it did.
  */
-export async function wipeDiveSites(db: Db): Promise<void> {
-  await db.delete(diveSites).where(EVERY_ROW);
+export function wipeDiveSites(db: Db): void {
+  db.delete(diveSites).where(EVERY_ROW).run();
 }
 
 /** The same erase for centres, and the same `EVERY_ROW` for the same reason (db/wipe.ts). */
-export async function wipeDiveCenters(db: Db): Promise<void> {
-  await db.delete(diveCenters).where(EVERY_ROW);
+export function wipeDiveCenters(db: Db): void {
+  db.delete(diveCenters).where(EVERY_ROW).run();
+}
+
+/**
+ * The places not everybody has: made or changed here and not sent, or not public. It is the part of the
+ * catalogue that may not outlive the logbook, so the erase takes it in the logbook's own transaction
+ * (#214, `cloud/claim.ts`) and the two wipes above take what is left.
+ *
+ * **By `status`, not by `createdBy` alone.** The creator is the server's to name, so a place whose push went
+ * through and whose answer this phone failed to write has neither a flag nor a creator, and it may be
+ * private (review of PR #215). It keeps the `pending` or `private` it was made with, but builds before #54
+ * made every place `active`: hence the last condition, a place nobody is named for, neither a diver nor an
+ * import (`source`). A few public ones go with it, which costs nothing: those whose creator deleted the
+ * account, and those the admin made in Studio. Every other public place is left to the wipes above, so
+ * this stays small however many there are.
+ */
+export function wipeUnsharedPlaces(db: Db): void {
+  for (const table of [diveSites, diveCenters]) {
+    const nobodyNamed = and(isNull(table.createdBy), isNull(table.source));
+    db.delete(table).where(or(eq(table.dirty, true), ne(table.status, ACTIVE_CATALOGUE_STATUS), nobodyNamed)).run();
+  }
 }

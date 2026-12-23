@@ -335,8 +335,8 @@ async function writeWatermark(db: Db, key: string, caller: string, serverTimesta
  * the site where the missing clause would cost nothing *yet*, which is exactly how the other
  * four would come back.
  */
-export async function forgetLastPulledAt(db: Db): Promise<void> {
-  await db.delete(syncState).where(EVERY_ROW);
+export function forgetLastPulledAt(db: Db): void {
+  db.delete(syncState).where(EVERY_ROW).run();
 }
 
 /** Both watermarks' rows as a builder, for `useLiveQuery` (#158). */

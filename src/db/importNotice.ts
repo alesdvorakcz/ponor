@@ -112,7 +112,7 @@ export function dismissImportNotice(): void {
 
 /**
  * **This phone's logbook is no longer the one an import's or an export's notice is about**: another
- * account's session took the place of the one here (`AuthLinks.tsx`), or the logbook is being erased (`eraseLocalLogbook`,
+ * account's session took the place of the one here (`AuthLinks.tsx`), or the logbook was erased (`eraseLocalLogbook`,
  * cloud/claim.ts). The notices standing go, and an import or an export still on its way leaves none
  * (`leaveImportNotice`'s `since`; `cloud/logbookExport.ts`, #216).
  */
