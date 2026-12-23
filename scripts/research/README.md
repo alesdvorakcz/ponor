@@ -38,9 +38,10 @@ In a Claude Code session in this repo, ask Claude to run the **`research-sites` 
 `{ count, repo, model }`, all optional:
 
 - `count` — how many sites, 4 by default and 20 at most: the agents of one run share 200 web searches,
-  and a site may use 10. A larger number runs as 20, and the summary says so. A batch of N sites
-  starts 1 + 2N agents, and each site costs roughly 7 searches (little-known ones all 10), 10 page
-  reads and 4–5 minutes on the subscription.
+  and a site may use 10. A larger number runs as 20, and the summary says so. A pick that comes back
+  with more sites than that is cut to the first of them; the others stay claimed for 6 hours, and the
+  summary says how many. A batch of N sites starts 1 + 2N agents, and each site costs roughly 7
+  searches (little-known ones all 10), 10 page reads and 4–5 minutes on the subscription.
 - `model` — a model for the research agents only (the writers and the session keep theirs).
 - `repo` — the research repo, when it is not the sibling folder.
 
