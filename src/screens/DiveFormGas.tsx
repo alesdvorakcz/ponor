@@ -102,9 +102,13 @@ function asTank(tank: FormTank): Tank {
  * otherwise nothing was said, and the row reads the form's one empty word, *Not set*.
  */
 export function emptyRigWord(stored: readonly Tank[]): string {
-  return stored.length > 0 && stored.every((tank) => tank.sizeBasis === 'not_specified')
-    ? t('field.notSpecified')
-    : t('form.notSet');
+  return saidNotSpecified(stored) ? t('field.notSpecified') : t('form.notSet');
+}
+
+/** The diver chose *Not specified* for every one of these cylinders: an answer, which can be carried
+ * from the last dive, where *Not set* is no answer and never is. */
+function saidNotSpecified(stored: readonly Tank[]): boolean {
+  return stored.length > 0 && stored.every((tank) => tank.sizeBasis === 'not_specified');
 }
 
 /** The back-gas cylinders' indices, in order: the one back cylinder, or a sidemount pair. */
@@ -567,7 +571,10 @@ function BackGasCylinder(props: BackGasCylindersProps) {
         value={rig === null ? emptyRigWord(stored) : assumedHere ? `≈ ${rig}` : rig}
         muted={rig === null || assumedHere}
         caption={caption}
-        carried={spec.carried || (rigMark.carried && (twinset || sidemount))}
+        carried={
+          (spec.carried && (rig !== null || saidNotSpecified(stored))) ||
+          (rigMark.carried && rig !== null && (twinset || sidemount))
+        }
         expanded={props.expanded}
         onToggle={props.onToggle}
         scheme={scheme}
@@ -641,8 +648,8 @@ function BackGasCylinder(props: BackGasCylindersProps) {
  * The back gas as one line — `formatRig`'s, so the form and the detail say a cylinder the same
  * way — with the disclosure chevron (§0.6: it opens rows in place). An assumed size reads muted
  * behind `≈`, with where the assumption comes from under it; no size reads *Not specified*.
- * When something the row shows came from the last dive — the size, or a twinset or sidemount
- * rig — it wears the carried mark right before the value, as an extra cylinder's head does (#156). A
+ * When something the row shows came from the last dive — the size, *Not specified* over none, or a
+ * twinset or sidemount rig — it wears the carried mark right before the value, as an extra cylinder's head does (#156). A
  * carried single rig shows nothing here, so it marks only its own opened row: beside an
  * assumption, the mark would say the assumed size was carried.
  */
@@ -738,12 +745,9 @@ function ExtraCylinderBlock(props: {
   const role = (tank.role ?? null) as string | null;
   const roleText = formatTankRole(role, index);
   const stored = toStoredTanks([tank], units)[0];
-  const parts =
-    stored === undefined
-      ? []
-      : [formatCylinderName(stored, units), formatGasMix(stored.o2Pct, stored.hePct)].filter(
-          (part): part is string => part !== null,
-        );
+  const cylinder = stored === undefined ? null : formatCylinderName(stored, units);
+  const mix = stored === undefined ? null : formatGasMix(stored.o2Pct, stored.hePct);
+  const parts = [cylinder, mix].filter((part): part is string => part !== null);
   const summary = parts.length === 0 ? null : parts.join(' · ');
   const shown = summary ?? emptyRigWord(stored === undefined ? [] : [stored]);
 
@@ -755,7 +759,12 @@ function ExtraCylinderBlock(props: {
   });
   const gas = markOf(['o2Pct', 'hePct']);
   const spec = markOf(SPEC_KEYS);
-  const headCarried = markOf(['role', 'o2Pct', 'hePct', ...SPEC_KEYS]).carried;
+  // Of what the head reads: its cylinder, its mix, or the diver's own *Not specified*. The role is the
+  // row's name and *Not set* is no value, so neither is ever said to be carried.
+  const headCarried =
+    (cylinder !== null && spec.carried) ||
+    (mix !== null && gas.carried) ||
+    (summary === null && stored !== undefined && saidNotSpecified([stored]) && spec.carried);
   const write = (patch: Partial<FormTank>) => {
     for (const [key, value] of Object.entries(patch)) {
       setValue(`tanks.${index}.${key}` as FieldPath<DiveFormInput>, value as never, { shouldDirty: true });

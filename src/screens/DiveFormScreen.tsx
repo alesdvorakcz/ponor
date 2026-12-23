@@ -453,8 +453,8 @@ interface SeedState {
    *
    * Every gesture that puts a value into a field takes the field back out of here (typing, a
    * picked suggestion or place, a chosen chip), because the tag is a claim about
-   * what the row holds and a claim about a row holding a value is false. `FormField` and
-   * `OptionChips` refuse to draw the tag over a non-empty value regardless — see either's own
+   * what the row holds and a claim about a row holding a value is false. `OptionChips` and
+   * `PlaceField` refuse to draw the tag over a non-empty value regardless — see either's own
    * render body — so the two halves of that guarantee sit on both sides of the boundary.
    */
   cleared: ReadonlySet<string>;
@@ -1123,9 +1123,9 @@ export interface CarryOverControls {
   cleared: ReadonlySet<string>;
   /** The diver put a value here (typed, picked, applied, chose), or emptied one of their own. */
   onDrop: (name: FieldPath<DiveFormInput>) => void;
-  /** The diver threw a carried value away: the clear control on a carried group of chips, or *Clear*
-   * in the picker over a carried place. A typed value is emptied on the keyboard, which is `onDrop`
-   * (#156). */
+  /** The diver pressed a clear: the control on a carried group of chips, or *Clear* in the picker
+   * over any place. It leaves *Not set · cleared* only where the value was carried; emptying one of
+   * the diver's own is an edit. A typed value is emptied on the keyboard, which is `onDrop` (#156). */
   onClear: (name: FieldPath<DiveFormInput>) => void;
   /** Cylinders were taken out of or put into the `tanks` array: the later ones' marks move with
    * them and a removed one's marks go (`shiftTankPaths`). */
@@ -1291,20 +1291,17 @@ function PlaceField({
         // with no spelling reads as the picker's *Selected* card reads it, never as an empty row.
         const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
         const placeName = text.trim() !== '' ? text : id !== null ? unnamed() : null;
-        // `FormField`'s own guard: the tag is a claim about what the row holds, so it is drawn
+        // `OptionChips`' own guard: the tag is a claim about what the row holds, so it is drawn
         // only over a row that holds nothing.
         const cleared = carryOver.cleared.has(name) && placeName === null;
         const shown = placeName ?? (cleared ? clearedAnnouncement() : notRecorded());
 
-        const carried = carryOver.paths.has(name);
         // The same guard the other way: the mark is a claim about a value, so it needs one to lead.
-        const marked = carried && placeName !== null;
-        // *Clear* in the picker: name and id together. Throwing a carried value away leaves *Not set ·
-        // cleared* (`onClear`); emptying one the diver put there is an edit, so it takes the typing
-        // path and leaves *Not set* (`onDrop`).
+        const marked = carryOver.paths.has(name) && placeName !== null;
+        // *Clear* in the picker: name and id together. Whether that leaves *Not set · cleared* is
+        // `onClear`'s to say when it lands: this row may have been reseeded since it opened the picker.
         const empty = () => {
-          if (carried) carryOver.onClear(name);
-          else carryOver.onDrop(name);
+          carryOver.onClear(name);
           onPairedId(name, null, '');
           field.onChange('');
         };
@@ -2601,15 +2598,21 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   // answering for (a pick that answers for a typed field releases it from `typed`, #53), so the
   // two sets cannot both hold `name`,
   // and the delete below is what keeps it that way from the other side.
+  //
+  // **Whether the emptied value was a carried one is asked here, of the state as it stands**, and not
+  // by the caller: *Clear* arrives from a page that can stay open while the form reseeds under it
+  // (#156), so a row that held the last dive's centre when it opened may hold nothing of carry-over's
+  // by then. A field already cleared stays cleared.
   const noteTouched = useCallback((name: FieldPath<DiveFormInput>, emptied: boolean) => {
     setCarried((prev) => {
-      if (prev.typed.has(name) && !prev.paths.has(name) && prev.cleared.has(name) === emptied) return prev;
+      const thrownAway = emptied && (prev.paths.has(name) || prev.cleared.has(name));
+      if (prev.typed.has(name) && !prev.paths.has(name) && prev.cleared.has(name) === thrownAway) return prev;
       const paths = new Set(prev.paths);
       paths.delete(name);
       const typed = new Set(prev.typed);
       typed.add(name);
       const cleared = new Set(prev.cleared);
-      if (emptied) cleared.add(name);
+      if (thrownAway) cleared.add(name);
       else cleared.delete(name);
       // A value the diver typed over the catalogue's is theirs until they pick a site that knows
       // that row (#53: a site sets what it knows), or touch it again.
@@ -2631,10 +2634,10 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
     [noteTouched],
   );
 
-  /** The diver threw a carried value away — a group's clear control, or *Clear* over a place in its
-   * picker (`CarryOverControls.onClear`). Drops the mark and leaves §0.6's
-   * cleared tag behind, which is the one thing that distinguishes it from the gesture above
-   * landing on an already-empty field. */
+  /** The diver pressed a clear — a group's clear control, or *Clear* over a place in its picker
+   * (`CarryOverControls.onClear`). Drops the mark, and over a carried value leaves §0.6's cleared
+   * tag behind, which is the one thing that distinguishes it from the gesture above landing on an
+   * already-empty field. */
   const clearCarried = useCallback(
     (name: FieldPath<DiveFormInput>) => noteTouched(name, true),
     [noteTouched],
@@ -3028,10 +3031,11 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
         // would capture the name the row held before the pick.
         //
         // **The unpairing half is honesty rather than a guard, and no test can falsify it.**
-        // The one gesture that reaches here with a `null` id — *Clear* in the picker — writes `''` through the
-        // `Controller` straight after, and a seed holds an absent name as `null`, so the field is
-        // recorded and `keepDirtyValues` keeps the blank; a stale pin could never win a reseed. It is deleted because a map that still claimed a pair the form no
-        // longer holds would be wrong in the quiet way `dropCarried` above is deleted for.
+        // The one gesture that reaches here with a `null` id — *Clear* in the picker — writes `''`
+        // through the `Controller` straight after, and a seed holds an absent name as `null`, so the
+        // field is recorded and `keepDirtyValues` keeps the blank; a stale pin could never win a
+        // reseed. It is deleted because a map that still claimed a pair the form no longer holds
+        // would be wrong in the quiet way `dropCarried` above is deleted for.
         if (id === null) pairedNames.delete(field);
         else pairedNames.set(field, name);
         return { ...prev, pairedNames };

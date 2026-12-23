@@ -131,8 +131,8 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, onCl
         </View>
         {onClear !== undefined && (recorded || said) && (
           <ClearFieldControl
-            // `''`, never a value derived from what this field currently holds — see
-            // `FormField.onClear`'s own docblock, and DESIGN.md §10's coercion contract.
+            // `''`, never a value derived from what this field currently holds — see `onClear` in
+            // `DateTimeField.tsx`.
             onPress={() => onClear('')}
             accessibilityLabel={t('field.clear', { label })}
             scheme={scheme}

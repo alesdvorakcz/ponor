@@ -365,6 +365,10 @@ export const MAP_SQUARE = 20;
 /** How far a wide window's card stands from the map's corner (#143); the map is told what the card covers (#158). */
 export const MAP_CARD_INSET = 24;
 
+/** The return mark on a carried value (§0.6's sheet: 16). `CarriedMark` draws it at this size, and the
+ * styles keep room for it. */
+export const CARRIED_MARK_SIZE = 16;
+
 /** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
  * wave step's drawing beside its sentence is this size. */
 export const INFO_SHEET_MAX_SHARE = 0.7;
@@ -1094,8 +1098,8 @@ function build(scheme: ColorScheme) {
   const FOCUS_CARD_INSET = 8;
 
   // The suggestion row's name — Archivo Medium 16 in full ink, the canvas's own treatment and
-  // the weight a dive row gives a site. One definition, because the picker's rows, the form's
-  // Site and Centre rows and the two directories' rows (#182) wear it too.
+  // the weight a dive row gives a site. One definition, because the picker's rows and its *Selected*
+  // card and the two directories' rows (#182) wear it too.
   const suggestionName: TextStyle = {
     fontFamily: fonts['sans-medium'],
     fontSize: 16,
@@ -5095,7 +5099,7 @@ function build(scheme: ColorScheme) {
     //
     // A box has no such freedom: it occupies its own trailing column in the row, nothing of it
     // reaches back over the value or the label, and what a diver can see is exactly what a
-    // diver can press. Both components' tests assert that it carries no `hitSlop` at all.
+    // diver can press. Its own test and `DateTimeField`'s assert that it carries no `hitSlop` at all.
     clearFieldControl: {
       minWidth: 48,
       minHeight: 48,
@@ -5210,7 +5214,7 @@ function build(scheme: ColorScheme) {
     formFieldCarriedUnseen: { color: 'transparent' },
     // A value as long as the row fills the input from its leading edge, so the input keeps the mark's
     // own width and gap free there. A shorter value ends at the other edge and does not move.
-    formFieldInputCarried: { paddingLeft: 16 + CARRIED_MARK_GAP },
+    formFieldInputCarried: { paddingLeft: CARRIED_MARK_SIZE + CARRIED_MARK_GAP },
     // The unit that follows a figure, "as a muted suffix, exactly as `12.2 m` reads on the
     // detail" (§0.6). Mono like the figure it qualifies and muted so it never competes with
     // it — the same relationship `depthUnit` above draws between a depth and its `m`, at row
@@ -5353,7 +5357,7 @@ function build(scheme: ColorScheme) {
     // 1.8, (20 − Archivo 15's own 16.3) / 2, so the box is twice that taller and its middle that much
     // higher. Every text it opens is on a 20 line.
     formCarriedInline: {
-      width: 16 + CARRIED_MARK_GAP,
+      width: CARRIED_MARK_SIZE + CARRIED_MARK_GAP,
       height: Platform.OS === 'ios' ? 14.6 : 11,
     },
     // Out of the box's flow, so that a browser stands the box on its own bottom edge as well: there the
@@ -7221,6 +7225,9 @@ function build(scheme: ColorScheme) {
       borderWidth: 1,
       borderColor: theme.border,
     },
+    // On a screen with little room it is the list's first thing (`PlacePickerScreen`): the same 12 under
+    // the search, of which the list's own padding is 4, and 12 before the first row's hairline.
+    pickerSelectedInList: { marginTop: 8, marginBottom: 12 },
     pickerSelectedBody: { flex: 1, gap: 3 },
     // The name as the rows below set one, wrapping and never clipped; under it *Selected · HR*.
     pickerSelectedName: { ...suggestionName },

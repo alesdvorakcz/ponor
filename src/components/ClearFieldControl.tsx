@@ -49,8 +49,8 @@ export interface ClearFieldControlProps {
  * numbers and a worse neighbour: the picker's trigger sits immediately to this control's left,
  * so inward slop drew "clear the field" straight over "open the picker". A box cannot do
  * either — it lays out in its own trailing column, nothing of it reaches back over the value,
- * and what a diver can see is exactly what a diver can press. Both callers' tests assert that
- * this carries no `hitSlop` at all, which is the assertion that keeps it that way.
+ * and what a diver can see is exactly what a diver can press. Its own test and `DateTimeField`'s
+ * assert that this carries no `hitSlop` at all, which is what keeps it that way.
  */
 export function ClearFieldControl({ accessibilityLabel, onPress, scheme }: ClearFieldControlProps) {
   const styles = makeStyles(scheme);

@@ -2,7 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { Text, View, useWindowDimensions, type ColorValue, type StyleProp, type TextStyle } from 'react-native';
 
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
+import { CARRIED_MARK_SIZE, makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
@@ -37,9 +37,6 @@ import { symbolName, type PlatformSymbol } from './symbolName';
  */
 export const CARRIED_MARK_SYMBOL: PlatformSymbol = { ios: 'return', android: 'keyboard_return' };
 
-/** The §0.6 sheet's own slot for the mark on a row. */
-const MARK_SIZE = 16;
-
 export interface CarriedMarkProps {
   scheme: ColorScheme;
   /**
@@ -69,7 +66,7 @@ export interface CarriedMarkProps {
  * mark that does sit on an inverted ground is a carried tile's (#63), and only ever on a chosen
  * one, so it is a second sheet style (`carriedMarkChosenInk`) chosen by `chosen`, not a colour.
  */
-export function CarriedMark({ scheme, size = MARK_SIZE, chosen = false }: CarriedMarkProps) {
+export function CarriedMark({ scheme, size = CARRIED_MARK_SIZE, chosen = false }: CarriedMarkProps) {
   const styles = makeStyles(scheme);
   const ink = chosen ? styles.carriedMarkChosenInk : styles.carriedMarkInk;
   return <SymbolView name={symbolName(CARRIED_MARK_SYMBOL)} size={size} tintColor={ink.color as ColorValue} />;
@@ -105,7 +102,7 @@ export function CarriedValue({
   // The box is as high as the letters at the usual text size. Larger letters have their middle higher,
   // while the mark keeps its size, as every mark on the form does.
   const { fontScale } = useWindowDimensions();
-  const bottom = (styles.formCarriedInline.height * fontScale - MARK_SIZE) / 2;
+  const bottom = (styles.formCarriedInline.height * fontScale - CARRIED_MARK_SIZE) / 2;
   return (
     <Text style={style}>
       {carried && (

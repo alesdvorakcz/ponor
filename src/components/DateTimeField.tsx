@@ -62,9 +62,10 @@ export interface DateTimeFieldProps {
    */
   stated?: string;
   /**
-   * Fired with `''` when the diver taps the `×`, exactly as `FormField.onClear` is — see
-   * that component for why the literal empty string and never a value derived from what the
-   * field currently holds. Omitted for a required field, which then shows no `×` at all:
+   * Fired with `''` when the diver taps the `×`: the literal empty string, never a value derived
+   * from what the field currently holds. `diveFormSchema.ts`'s coercion contract turns `''` into
+   * `null` at the write boundary, where a stand-in such as `0` would be stored as a value
+   * (DESIGN.md §10). Omitted for a required field, which then shows no `×` at all:
    * an affordance that clears a field the form will refuse to save without is worse than no
    * affordance.
    */
@@ -328,8 +329,8 @@ export function DateTimeField({ name, label, info, value, onChange, mode, scheme
         </Pressable>
         {onClear !== undefined && (recorded || said) && (
           <ClearFieldControl
-            // `''`, never a value derived from what this field currently holds — see
-            // `FormField.onClear`'s own docblock, and DESIGN.md §10's coercion contract.
+            // `''`, never a value derived from what this field currently holds (`onClear`'s own
+            // docblock).
             //
             // It puts the picker away as well: left up, it would show a time over a row that says
             // *Not set*. And for good: a wheel still turning must not fill the row again.
@@ -340,17 +341,17 @@ export function DateTimeField({ name, label, info, value, onChange, mode, scheme
             }}
             // No "carried" here, and the difference is real rather than a wording choice:
             // `timeIn` is fresh every dive (§2.1), so nothing on this row was ever inherited
-            // — this control unsets an optional field, where `FormField`'s throws away a
-            // value the previous dive supplied. Same control, two true sentences.
+            // — this control unsets an optional field, where a carried chip group's throws away
+            // a value the previous dive supplied. Same control, two true sentences.
             //
             // **One ring, two appearance rules and two outcomes, and the second half is the
             // one a diver sees.** Here it is drawn whenever the field HOLDS something and
-            // leaves nothing behind; on a carried row it is drawn only while the value is
+            // leaves nothing behind; on a carried group it is drawn only while the value is
             // still the previous dive's, and leaves *Not set · cleared*. Both follow from the same
             // sentence rather than from two policies: the tag says *you threw away something
             // you inherited*, and there is nothing on this row to inherit — a `timeIn` a
             // diver never entered and one they unset are the same absence, where a carried
-            // buddy discarded and a buddy never carried are not. The control is shared
+            // salinity discarded and a salinity never carried are not. The control is shared
             // because emptying a row is one gesture; the treatment around it belongs to
             // carry-over, and this row has none.
             accessibilityLabel={t('field.clear', { label })}

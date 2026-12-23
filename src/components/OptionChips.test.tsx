@@ -159,7 +159,7 @@ it('reads three different ways for never-carried, carried and cleared', async ()
 
   const cleared = await renderChips({ value: '', cleared: true });
   expect(textIn(cleared)).toContain('Not set · cleared');
-  // Nothing left to clear, exactly as on a text row: the value is already gone.
+  // Nothing left to clear: the value is already gone.
   expect(clearOf(cleared)).toBeUndefined();
 });
 
@@ -196,9 +196,9 @@ it('announces the tag as a word, not as punctuation', async () => {
   expect(tag?.props?.accessibilityLabel).toBe('cleared');
 });
 
-// #5: a chip group the diver threw away reads the form's one empty word with the tag after it, as
-// a text row does — and still says only *cleared* out loud.
-it('reads Not set · cleared on a cleared text row and chip group', async () => {
+// #5: a chip group the diver threw away reads the form's one empty word with the tag after it — and
+// still says only *cleared* out loud.
+it('reads Not set · cleared on a cleared chip group', async () => {
   const t = await renderChips({ value: '', cleared: true });
   expect(textIn(t)).toContain('Not set · cleared');
   const tag = (t.root ? t.root.queryAll((n) => n.type === 'Text') : []).find(
@@ -247,9 +247,8 @@ it('tells deselecting a chip apart from clearing the field', async () => {
   expect(onChange).toHaveBeenCalledTimes(1);
 });
 
-// The same guard `FormField` applies to its own tag: `cleared` is a claim about a gesture and
-// `Not set · cleared` is a claim about what the row holds, so a row with a chosen chip must never say
-// it is empty. Here the contradiction would be visible twice over — an inverted chip beside a
+// `cleared` is a claim about a gesture and `Not set · cleared` is a claim about what the row holds, so
+// a row with a chosen chip must never say it is empty. Here the contradiction would be visible twice over — an inverted chip beside a
 // tag saying nothing is set.
 it('never says cleared over a chip the diver has since chosen', async () => {
   const t = await renderChips({ value: 'salt', cleared: true });

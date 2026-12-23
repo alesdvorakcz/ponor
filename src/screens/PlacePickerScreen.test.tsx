@@ -1,7 +1,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { BackHandler, Keyboard, Platform } from 'react-native';
+import { BackHandler, Keyboard, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
@@ -33,6 +33,11 @@ import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import PlacePickerScreen from './PlacePickerScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+// Jest's own window, which a test may make smaller (`windowIs`).
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ width: 750, height: 1334, scale: 2, fontScale: 2 })),
+}));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn() }));
 jest.mock('../db/useDiveSite', () => ({ useDiveSiteRead: jest.fn() }));
@@ -530,8 +535,8 @@ describe('the prompt', () => {
     expect(textIn(reading)).not.toContain(SITE_PROMPT);
   });
 
-  // The centre picker says it in its own words, and stands alone as the site picker's does: it has
-  // no row that empties the field, which is the form's ring (#145).
+  // The centre picker says it in its own words, and stands alone as the site picker's does: no row
+  // empties the field (#145). The card does, and only while the field holds a centre (#156).
   it('in the centre picker, stands alone', async () => {
     located({ state: 'ask' });
     mockRequest.mockReturnValue(request({ kind: 'center' }));
@@ -606,6 +611,48 @@ it('Clear on the card empties the field and closes the picker, without a pick', 
   expect(mockClear).toHaveBeenCalledTimes(1);
   expect(mockClear).toHaveBeenCalledWith('tok', 1);
   expect(mockComplete).not.toHaveBeenCalled();
+});
+
+// Over a tall keyboard and at a large text size the card would push the search under the keyboard, so
+// there it stands under the search, the first thing in the list, and leaves the room to what is typed.
+describe('the card on a screen with little room', () => {
+  const windowIs = (height: number, fontScale: number) =>
+    (useWindowDimensions as jest.Mock).mockReturnValue({ width: 375, height, scale: 2, fontScale });
+  const roomy = { width: 750, height: 1334, scale: 2, fontScale: 2 };
+  afterEach(() => (useWindowDimensions as jest.Mock).mockReturnValue(roomy));
+
+  /** *card* and *search* in the order the page draws them. */
+  const order = (t: RenderResult): string[] =>
+    (t.root ? t.root.queryAll(() => true) : []).flatMap((n) => {
+      if (n.type === 'TextInput') return ['search'];
+      const style = StyleSheet.flatten(n.props.style) as { borderWidth?: number } | undefined;
+      return style?.borderWidth === 1 && n.queryAll((c) => c.children.includes('Selected')).length > 0 ? ['card'] : [];
+    });
+
+  it.each([
+    ['a tall phone at the usual text size', 812, 1, ['card', 'search']],
+    ['an iPhone SE at the usual text size', 667, 1, ['card', 'search']],
+    ['a tall phone at the largest ordinary text', 812, 1.353, ['card', 'search']],
+    ['an iPhone SE at the largest ordinary text', 667, 1.353, ['search', 'card']],
+    ['a tall phone at an accessibility text size', 812, 2.143, ['search', 'card']],
+  ])('on %s', async (_, height, fontScale, expected) => {
+    windowIs(height, fontScale);
+    mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+    const t = await showSite();
+    expect(order(t)).toEqual(expected);
+    await fireEvent.press(labelled(t, 'Clear the site'));
+    expect(mockClear).toHaveBeenCalledWith('tok', 1);
+  });
+
+  it('gives its place under the search to what is typed, and comes back', async () => {
+    windowIs(667, 2.143);
+    mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+    const t = await showSite();
+    await type(t, 'vis');
+    expect(order(t)).toEqual(['search']);
+    await type(t, '');
+    expect(order(t)).toEqual(['search', 'card']);
+  });
 });
 
 // It stays while the diver types: typing must not take away the way to empty the field.

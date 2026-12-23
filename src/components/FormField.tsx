@@ -181,7 +181,7 @@ export interface FormFieldProps {
    */
   unit?: string;
   /** A muted word about where the value came from, on a stacked (multiline) row's label row —
-   * the slot `OptionChips`' caption takes, and never beside the cleared tag. A one-line row
+   * the slot `OptionChips`' caption takes. A one-line row
    * keeps its value in that slot, so it has no room for one. */
   caption?: string;
   /**

@@ -11,9 +11,8 @@ import {
   TextInput,
   View,
   useColorScheme,
+  useWindowDimensions,
   type ColorValue,
-  type StyleProp,
-  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -119,6 +118,14 @@ function mapPageHref(kind: PlaceKind, token: string, chosen?: string): Href {
 const PICKER_DEPTH = 1;
 
 /**
+ * The window's height, counted in the diver's own text size, that the *Selected* card needs to stand
+ * over the search. The keyboard is up from the moment the page opens, and in less than this a card
+ * with a long name left the search under it (an iPhone SE at an accessibility text size), so there the
+ * card is the list's first thing instead.
+ */
+const CARD_OVER_SEARCH_HEIGHT = 560;
+
+/**
  * A place's own page, opened from its card (#161) with the form's token as `pick`, so the page offers
  * *Use this site* / *Use this centre* in its footer, and one screen deeper than this list (`depth`),
  * so that pick closes the list as well. Checked by typed routes.
@@ -211,7 +218,7 @@ export default function PlacePickerScreen({ kind }: { kind: PlaceKind }) {
   const params = useLocalSearchParams<{ token?: string | string[] }>();
   const token = firstParam(params.token) ?? '';
   // Read once: completing the request forgets it, and the page should not lose its *Selected*
-  // line in the moment between the pick and the page closing.
+  // card in the moment between the pick and the page closing.
   const [request] = useState(() => placePickRequest(token));
   return kind === 'site' ? (
     <SitePicker token={token} request={request} />
@@ -292,6 +299,8 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
+  const { height, fontScale } = useWindowDimensions();
+  const cardInList = height / fontScale < CARD_OVER_SEARCH_HEIGHT;
   const units = useUnitSystem();
   const { dives, resolved: divesResolved } = useDives();
   const { session } = useAuthSession();
@@ -522,6 +531,24 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   const openPage = (row: PickerRow) => once(() => router.push(placePageHref(kind, row.id, token)));
   const openMapAt = (row: PickerRow) => once(() => router.push(mapPageHref(kind, token, row.id)));
 
+  const selectedCard =
+    selectedName === null ? null : (
+      <View style={[styles.pickerSelected, cardInList && styles.pickerSelectedInList]}>
+        <View style={styles.pickerSelectedBody}>
+          <Text style={styles.pickerSelectedName}>{selectedName}</Text>
+          <Text style={styles.pickerSelectedMeta}>{formatPickerSelected(held, signedIn)}</Text>
+        </View>
+        <OutlinePill
+          label={t('picker.clear')}
+          announce={t(kind === 'site' ? 'picker.clearSite' : 'picker.clearCenter')}
+          onPress={clear}
+          scheme={scheme}
+        />
+      </View>
+    );
+  // In the list it gives way to what is typed: there is room for the results or for it, not both.
+  const listCard = cardInList && typed === '' ? selectedCard : null;
+
   const renderItem = ({ item }: { item: PickerItem }) => {
     switch (item.type) {
       case 'mapRow':
@@ -595,22 +622,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
       <Text style={styles.pickerHeading} accessibilityRole="header">
         {t(kind === 'site' ? 'picker.titleSite' : 'picker.titleCenter')}
       </Text>
-      {selectedName !== null && (
-        <View style={styles.pageColumn}>
-          <View style={styles.pickerSelected}>
-            <View style={styles.pickerSelectedBody}>
-              <Text style={styles.pickerSelectedName}>{selectedName}</Text>
-              <Text style={styles.pickerSelectedMeta}>{formatPickerSelected(held, signedIn)}</Text>
-            </View>
-            <OutlinePill
-              label={t('picker.clear')}
-              announce={t(kind === 'site' ? 'picker.clearSite' : 'picker.clearCenter')}
-              onPress={clear}
-              scheme={scheme}
-            />
-          </View>
-        </View>
-      )}
+      {selectedCard !== null && !cardInList && <View style={styles.pageColumn}>{selectedCard}</View>}
       <View style={styles.pageColumn}>
         <SearchField
           scheme={scheme}
@@ -625,8 +637,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
         keyExtractor={(item) => item.key}
         renderItem={renderItem}
         ListHeaderComponent={
-          notes.length === 0 ? undefined : (
+          notes.length === 0 && listCard === null ? undefined : (
             <View>
+              {listCard}
               {notes.map((note) => (
                 <View key={note} style={styles.pickerNote}>
                   <Text style={styles.pickerNoteText}>{note}</Text>
@@ -707,14 +720,12 @@ function Glyph({
   symbol,
   size,
   tint,
-  style,
 }: {
   symbol: PlatformSymbol;
   size: number;
   tint: ColorValue | undefined;
-  style?: StyleProp<ViewStyle>;
 }) {
-  return <SymbolView name={symbolName(symbol)} size={size} tintColor={tint} style={style} />;
+  return <SymbolView name={symbolName(symbol)} size={size} tintColor={tint} />;
 }
 
 /**

@@ -4699,7 +4699,7 @@ it('marks nothing as carried in edit mode — a dive already holds its own value
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petr');
   expect(shownIn(t, 'Site')).toBe('Blue Hole');
   // ...but §0.6's chip means "this came from your LAST DIVE", which is not true of any
-  // field here — and a `×` on it would offer to clear a value the diver actually stored.
+  // field here: the diver stored it.
   expect(isCarried(t, 'Buddy')).toBe(false);
   expect(isCarried(t, 'Site')).toBe(false);
 });
@@ -6445,6 +6445,26 @@ it('opens the picker from a press on the label, and is one control that says car
   }
 });
 
+// The picker is a page that can stay open while the form reseeds under it, so whether *Clear* throws
+// a carried value away is decided by the row as it stands then, not as it stood when it opened.
+it('decides the cleared tag by the row as it stands when Clear arrives', async () => {
+  stubDives({ dives: [dive({ date: '2026-08-20', centerName: 'Aqua Divers', centerId: 'centre-aqua', buddy: 'Petr' })] });
+  const t = await render(<DiveFormScreen mode="create" />);
+  const request = await openPlace(t, 'Centre');
+
+  stubDives({ dives: [dive({ date: '2026-08-21', buddy: 'Ondra' })] });
+  await t.rerender(<DiveFormScreen mode="create" />);
+  await openGroup(t, 'People');
+  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Ondra');
+
+  await act(async () => {
+    request.onClear();
+  });
+  await regainFocus();
+  expect(shownIn(t, 'Centre')).toBe('Not set');
+  expect(clearedRowLabels(t)).toEqual([]);
+});
+
 // The centre row reads its own table for the caption, exactly as the site row reads its own.
 it('shows a paired centre’s country under its name', async () => {
   stubDives({ dives: [dive({ date: '2026-08-20', centerName: 'Aqua Divers', centerId: 'centre-aqua' })] });
@@ -6746,8 +6766,8 @@ it('falls back to carry-over, not to the site the diver has left', async () => {
   expect(waterRows(t)).toEqual({ entry: 'shore', salinity: 'fresh', waterBody: 'quarry' });
 });
 
-// The same rule with tier 2 emptied: the diver empties the site they picked with the row's own
-// ring (`setPairedId(field, null)`), so no site is answering for these rows and carry-over gets
+// The same rule with tier 2 emptied: the diver empties the site they picked, with *Clear* in the
+// picker (`setPairedId(field, null)`), so no site is answering for these rows and carry-over gets
 // the question back. Without this the form would go on showing a site's answers for a dive that
 // is no longer at it — and would hand them to whatever site the diver creates next.
 it('hands the rows back to carry-over when the diver empties the site', async () => {
@@ -8414,6 +8434,71 @@ describe('Gas & cylinders (#44)', () => {
         expect(clearControls(t, 'Size')).toHaveLength(1);
       });
 
+      // The role names the row and is no part of what it says, so a carried role never marks the
+      // diver's own cylinder and gas.
+      it('marks the head only for a cylinder or a gas that was carried', async () => {
+        carriedDeco();
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        const said = () => String(findButton(t, 'Deco: ')?.props?.accessibilityLabel);
+        await fireEvent.press(findButton(t, 'Deco: ')!);
+        // The last of each: the back gas's own chips stand above the extra's.
+        const press = async (label: string) =>
+          fireEvent.press(buttonsOf(t).filter((n) => n.props?.accessibilityLabel === label).at(-1)!);
+        await press('Size: AL80');
+        // The gas is still the last dive's.
+        expect(said()).toBe('Deco: AL80 · EAN50, carried');
+        await press('Gas: Air');
+        expect(said()).toBe('Deco: AL80 · Air');
+        expect(marksIn(findButton(t, 'Deco: '))).toBe(0);
+      });
+
+      it('marks no empty word: a carried extra with only a role reads Not set', async () => {
+        stubDives({
+          dives: [dive({
+            date: '2026-08-10',
+            tanks: [
+              tank({ role: 'back', sizeL: 12, material: 'steel', o2Pct: 21 }),
+              tank({ role: 'deco', sizeL: null, material: null, workingBar: null, sizeBasis: null, o2Pct: null }),
+            ],
+          })],
+        });
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        expect(findButton(t, 'Deco: ')?.props?.accessibilityLabel).toBe('Deco: Not set');
+        expect(marksIn(findButton(t, 'Deco: '))).toBe(0);
+      });
+
+      // *Not specified* is an answer the diver gave (#44), so it carries like any other.
+      it('marks a carried Not specified', async () => {
+        const unsized = { sizeL: null, material: null, workingBar: null, sizeBasis: 'not_specified' } as const;
+        stubDives({
+          dives: [dive({
+            date: '2026-08-10',
+            tanks: [tank({ role: 'back', ...unsized }), tank({ role: 'deco', ...unsized, o2Pct: null })],
+          })],
+        });
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        expect(findButton(t, 'Deco: ')?.props?.accessibilityLabel).toBe('Deco: Not specified, carried');
+        expect(findButton(t, 'Cylinder: ')?.props?.accessibilityLabel).toBe('Cylinder: Not specified, carried');
+      });
+
+      // A material or a working pressure without a size is nothing the row reads.
+      it('marks no empty word on the Cylinder row either', async () => {
+        stubDives({
+          dives: [dive({
+            date: '2026-08-10',
+            tanks: [tank({ role: 'back', sizeL: null, material: 'steel', configuration: 'twinset', sizeBasis: null })],
+          })],
+        });
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        const row = findButton(t, 'Cylinder: ');
+        expect(row?.props?.accessibilityLabel).toBe('Cylinder: Not set');
+        expect(marksIn(row)).toBe(0);
+      });
+
       it('drops the mark on the field whose mix was changed', async () => {
         carriedDeco();
         const t = await render(<DiveFormScreen mode="create" />);
@@ -9456,7 +9541,7 @@ describe('field explanations', () => {
 describe('what the form’s own rows say (#5)', () => {
   const sheet = makeStyles('light');
 
-  /** A place row's own line: the card its label, its value, the › and the ring stand in. */
+  /** A place row's own line: the card its label, its value and the › stand in. */
   function placeRow(t: RenderResult, label: string): TestNode {
     let row: TestNode | null | undefined = findPickerField(t, label);
     while (row && !wears(row, sheet.formFieldRow)) row = row.parent;
@@ -9472,6 +9557,7 @@ describe('what the form’s own rows say (#5)', () => {
       if (node.type === 'Text') return ['label'];
       const said = String(node.props?.accessibilityLabel ?? '');
       if (said.startsWith(`${label}: `)) return ['value'];
+      // A place is emptied in its picker (#156), so none is expected here.
       if (said.startsWith('Clear ')) return ['ring'];
       if (node.props?.name === 'return') return ['return'];
       if (node.props?.testID === 'row-mark-page') return ['›'];
@@ -9493,7 +9579,7 @@ describe('what the form’s own rows say (#5)', () => {
       // The form's one empty word, in its one look — not the name's face in muted ink.
       const word = row.queryAll((n) => n.type === 'Text' && n.children.includes('Not set'))[0];
       expect(word !== undefined && wears(word, sheet.formFieldNotSet)).toBe(true);
-      // Centred on the row's cross axis, level with where the ring stands — not the detail row's box.
+      // Centred on the row's cross axis — not the detail row's box.
       expect(StyleSheet.flatten(row.props.style as never)?.alignItems).toBe('center');
       const mark = row.children.find(
         (child): child is TestNode =>
