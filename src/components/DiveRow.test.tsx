@@ -284,13 +284,13 @@ it('reserves no bottom row for a points array too short to draw', async () => {
   ).toHaveLength(0);
 });
 
-// Whole-branch review, Important #2: `diveSparkline` was `flex: 1`, which is `flexBasis: 0`
-// plus `flexGrow` — the shape gets only the row's SURPLUS space. On a fully-logged, rated dive
-// opened from Search, the map sheet, Dive site or Dive centre (none of which pass
-// `datedByContext`, so the date chip is there too) a 320–375 pt phone has no surplus: the shape
-// renders 0 pt wide and Yoga re-measures the chip against what is left, wrapping it onto a
-// second line. That is the same "the row's height must not change" guarantee `diveChip`'s own
-// `lineHeight` was pinned for, broken by a second mechanism.
+// Whole-branch review, Important #2: `diveSparkline` was `flex: 1`, which is `flexBasis: 0` plus
+// `flexGrow` — the shape gets only the row's SURPLUS space. On a fully-logged, rated dive opened from
+// Search, the map sheet, Dive site or Dive centre (none of which pass `datedByContext`, so the date
+// chip is there too) a 320 pt phone had no surplus while the line held the time range (#10), and has
+// little now: the shape rendered 0 pt wide and Yoga re-measured the chip against what was left,
+// wrapping it onto a second line. That is the same "the row's height must not change" guarantee
+// `diveChip`'s own `lineHeight` was pinned for, broken by a second mechanism.
 //
 // The fix is the pairing `profileReadout` already uses one card over: a floor the shape cannot
 // be squeezed below, and text that gives way instead — capped, since shrinking a `Text` with
@@ -320,6 +320,18 @@ it('keeps the sparkline a shape and the chips one line, on a row with no space t
   // The date, time and duration joined into one chip, plus the middot before the rating dots.
   expect(chips).toHaveLength(2);
   for (const chip of chips) expect(chip.props.numberOfLines).toBe(1);
+});
+
+// #10, measured: a row that states its own date, with a rating and a profile, needed 393 to 414 pt for
+// its line, and on a narrower phone cut the duration, in the middle of the figure (`4…`). The time out
+// is the time in and the duration said again, so it is what such a row leaves out.
+it('gives the time in alone beside a date, and the time range where the day is already stated', async () => {
+  const d = dive({ timeIn: '09:15', durationMin: 46 });
+  const row = (datedByContext: boolean) => (
+    <DiveRow dive={d} number={1} scheme="dark" units="metric" onPress={() => {}} datedByContext={datedByContext} />
+  );
+  expect(textIn(await render(row(false)))).toContain('16 Aug 2026 · 09:15 · 46 min');
+  expect(textIn(await render(row(true)))).toContain('09:15 – 10:01 · 46 min');
 });
 
 it('passes the dive id to onPress', async () => {

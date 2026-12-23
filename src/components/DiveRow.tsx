@@ -78,7 +78,11 @@ interface DiveRowProps {
    *
    * So the assumption became a prop, and the DEFAULT is the safe answer rather than the
    * convenient one — a caller that says nothing gets a date, and the next screen to reuse this
-   * row cannot inherit the fault by omission. `DivesScreen` is the only caller that passes it.
+   * row cannot inherit the fault by omission. `DivesScreen` passes it, and
+   * so does its reordering (`ReorderControls`).
+   *
+   * It decides the time too (#10): beside a date the row gives the time in alone, under a header the
+   * range (`timeChip` below).
    */
   datedByContext?: boolean;
   /**
@@ -199,7 +203,6 @@ function DiveRowComponent({
   // detail screen showed no heading at all.
   const site = diveSiteLabel(dive);
   const depth = formatDepth(dive.maxDepthM, units);
-  const timeRange = formatTimeRange(dive.timeIn, dive.durationMin);
   const duration = formatDuration(dive.durationMin);
   // **When a dive happened, shown unless something above the row already said so** (M3n —
   // see `datedByContext`, which is the whole of that condition).
@@ -212,16 +215,21 @@ function DiveRowComponent({
   // `dive.date` is required (never null, §6), so this is never itself the reason a row renders
   // with no metadata line at all.
   const dateChip = datedByContext ? null : formatDiveDate(dive.date);
+  // **Beside a date, the time in alone** (#10), as the dive's own page heads it. With the range too, and
+  // a rating and a profile beside it, the line needs a screen of 393 to 414 pt, and what the chip gave
+  // up on a narrower one was the duration, cut in the middle of the figure (`4…`). The time out is the one part
+  // that says nothing new: it is the time in and the duration, both still here.
+  const timeChip = dateChip === null ? formatTimeRange(dive.timeIn, dive.durationMin) : dive.timeIn;
   // M1c closing fixes, Important #4: DESIGN.md §0.6 specifies this line as "Time · duration
   // · rating, middot-separated" — the same joined form `heroSubline` (DiveDetailScreen.tsx)
   // already uses for its own number/date/centre sub-line — but the row used to space its
   // chips with a bare flex `gap` and render no middot at all. `metaText` is every text-only
-  // chip this row can carry (the date when no header states it, timeRange, duration) filtered and joined the same way
-  // `heroSubline`/`accessibilityLabelFor` already do, so the separator can never appear
+  // chip this row can carry (the date when no header states it, the time, the duration) filtered and
+  // joined the same way `heroSubline`/`accessibilityLabelFor` already do, so the separator can never appear
   // beside a chip that isn't actually there. `dive.rating` stays out of this join: §0.6
   // draws rating as circles, not text (task 7's `RatingDots`), so it is added as a fourth,
   // separately middot-joined element below rather than folded into one string.
-  const metaText = [dateChip, timeRange, duration].filter((part): part is string => part !== null).join(METADATA_SEPARATOR);
+  const metaText = [dateChip, timeChip, duration].filter((part): part is string => part !== null).join(METADATA_SEPARATOR);
   const hasMetaText = metaText !== '';
   const hasMeta = hasMetaText || dive.rating !== null;
   // Task 6: the bottom row is where the sparkline lives too, so a dive whose ONLY metadata is
