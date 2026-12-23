@@ -437,6 +437,47 @@ test('a batch takes at most 20 sites, and says so when more were asked for', asy
   assert.match(dropped.result.capped, /30 sites asked for/, 'and one whose every pick was dropped');
 });
 
+// The harness hands every agent the owner's message as the request that wins over the prompt. "Run 4
+// batches" made one pick agent run next.mjs four times, and the run took all 80 sites.
+const sites = (n) => Array.from({ length: n }, (_, i) => site(i + 1));
+const finished = {
+  research: (name) => checkSummary(Number(name.slice('Site '.length))),
+  write: (name) => ({ key: `osm:node/${name.slice('Site '.length)}`, verdict: 'verified', published: 8, uncommitted: 1 }),
+};
+
+test('a pick with more sites than the batch takes is cut to the first of them, and the summary says so', async () => {
+  for (const [args, taken, picked] of [[{ count: 20 }, 20, 80], [undefined, 4, 5], [30, 20, 60]]) {
+    const { result, calls, logs } = await runWorkflow({ args, pick: { repo: REPO, sites: sites(picked), uncommitted: 0 }, ...finished });
+    const first = sites(taken).map((s) => s.key);
+    assert.equal(agentsFor(calls, 'site-researcher').length, taken, `${picked} picked for ${taken}`);
+    assert.equal(agentsFor(calls, 'site-writer').length, taken);
+    assert.deepEqual(result.sites.map((s) => s.key), first);
+    assert.equal(result.done, taken);
+    assert.match(result.overpicked, new RegExp(`returned ${picked} sites for a batch of ${taken}\\b.* ${picked - taken} .*6 hours`));
+    assert.ok(logs.includes(result.overpicked), 'the log says it while the batch runs');
+  }
+});
+
+test('a dropped pick leaves its place to the next one, and a batch within its count says nothing', async () => {
+  const [bad, ...good] = sites(6);
+  const { result } = await runWorkflow({ pick: { repo: REPO, sites: [{ ...bad, file: 'other' }, ...good], uncommitted: 0 }, ...finished });
+  assert.deepEqual(result.sites.map((s) => s.name), ['Site 2', 'Site 3', 'Site 4', 'Site 5']);
+  const full = await runWorkflow({ pick: { repo: REPO, sites: sites(4), uncommitted: 0 }, ...finished });
+  assert.equal(full.result.done, 4);
+  assert.ok(!('overpicked' in full.result));
+  assert.deepEqual(full.logs, []);
+});
+
+test('the pick is told that this run is one batch, however many the owner asked for', async () => {
+  const { calls } = await runWorkflow({ args: 20, pick: { repo: REPO, sites: [], uncommitted: 0 } });
+  const { prompt } = calls[0];
+  assert.match(prompt, /exactly this one command, once,/);
+  const line = prompt.split('\n').find((l) => /one batch/.test(l));
+  assert.ok(line, 'the prompt says the run is one batch');
+  assert.match(line, /several batches/);
+  assert.match(line, /never run the command again/i);
+});
+
 test('a researcher whose search was refused hands the site back: no writer, and not finished', async () => {
   const { result, calls } = await runWorkflow({
     pick: { repo: REPO, sites: [site(1), site(2)], uncommitted: 0 },
