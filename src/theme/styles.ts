@@ -6098,7 +6098,7 @@ function build(scheme: ColorScheme) {
     // A value and its mark travel together, so the mark's own 10 pt margin is what stands between them.
     settingsValueEnd: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
     // **A Settings row that carries a value** (#163): a hub row, *Signed in as*, *Location access*,
-    // *Contact us*. The label and the value share the line while both fit, and a value that does not
+    // *Contact us*, *Version*. The label and the value share the line while both fit, and a value that does not
     // fit beside the label moves to a line of its own under it, still at the trailing edge with its
     // mark — so at a large text size *Not signed in* is read whole rather than as *N…*, and *Contact
     // us* is not broken as *Conta / ct us* with its ↗ pushed off the screen (#163's large-text pass).

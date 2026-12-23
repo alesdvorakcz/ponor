@@ -4,6 +4,7 @@ import { RowMark } from '../components/RowMark';
 import { SettingsPage } from '../components/SettingsPage';
 import { SUPPORT_EMAIL } from '../domain/support';
 import { t, useT } from '../i18n';
+import { appVersion } from '../platform/appVersion';
 import { mailtoUrl, openContactUrl } from '../platform/openContact';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -14,7 +15,8 @@ const supportHref = mailtoUrl(SUPPORT_EMAIL);
 
 /**
  * About (#163): the page Settings' *Help* section (#57) became. Settings is a hub of rows that
- * open pages; this one holds what is not a setting at all — for now, one row to write to us.
+ * open pages; this one holds what is not a setting at all: one row to write to us, and since #23 the
+ * version, which is what we ask for first when something went wrong.
  * Its shell — the back control, the title, a scroll that ends on the device's bottom clearance —
  * is `SettingsPage`'s, which every page of the hub without a text field shares.
  */
@@ -51,6 +53,18 @@ export default function AboutScreen() {
         </Pressable>
         <View style={styles.settingsCaption}>
           <Text style={styles.settingsCaptionText}>{t('settings.helpNote')}</Text>
+        </View>
+      </View>
+      {/* Nothing to press, so no mark and *Signed in as*'s muted name. The value can be selected, to
+          paste into the mail above. */}
+      <View style={styles.formField}>
+        <View style={[styles.formFieldRow, styles.settingsValueRow]}>
+          <Text style={styles.formFieldLabel}>{t('settings.version')}</Text>
+          <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
+            <Text style={[styles.settingsHelpAddress, styles.settingsValueText]} selectable>
+              {appVersion()}
+            </Text>
+          </View>
         </View>
       </View>
     </SettingsPage>

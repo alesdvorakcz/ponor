@@ -48,6 +48,9 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          # The commit, which About shows beside the version (src/platform/appVersion.ts). A preview is
+          # built from that commit merged into main, so it holds what main had by then as well.
+          EXPO_PUBLIC_BUILD: ${{ github.event.pull_request.head.sha || github.sha }}
 
       # Without its headers the app cannot open the logbook (public/_headers), so a build that lost
       # them must not be published.

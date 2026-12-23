@@ -698,6 +698,7 @@ export const en = {
        */
       contactUs: 'Contact us',
       helpNote: 'Questions, problems, or something in the catalogue that shouldn’t be there.',
+      version: 'Version',
 
       /**
        * §7.4's other two destructive acts (M3j), in the place §3 lists the second of them:

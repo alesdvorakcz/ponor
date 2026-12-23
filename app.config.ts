@@ -1,11 +1,13 @@
 import type { ExpoConfig } from 'expo/config';
+import { version } from './package.json';
 import { fontFiles, tokens } from './src/theme/tokens';
 
 const config: ExpoConfig = {
   name: 'Ponor',
   slug: 'ponor',
   scheme: 'ponor',
-  version: '0.1.0',
+  // package.json's, so there is one number to change, and `npm version` changes it. When: DESIGN.md §9.
+  version,
   orientation: 'portrait',
   // Lets the OS drive light/dark. Without this iOS pins the app to light and
   // the M0 done-when cannot pass.

@@ -19,6 +19,8 @@ jest.mock('../platform/openContact', () => ({
   openContactUrl: jest.fn(async () => {}),
 }));
 
+jest.mock('../platform/appVersion', () => ({ appVersion: () => '0.1.0 (18)' }));
+
 afterEach(() => {
   cleanup();
   (openContactUrl as jest.Mock).mockClear();
@@ -30,7 +32,7 @@ function textIn(t: RenderResult): string[] {
     .filter((c): c is string => typeof c === 'string');
 }
 
-// The page of Settings that Help (#57, §6.7) became (#163): one row, the support address.
+// The page of Settings that Help (#57, §6.7) became (#163): the support address, and which Ponor this is (#23).
 describe('About', () => {
   it('is titled About and draws no Help heading', async () => {
     const t = await render(<AboutScreen />);
@@ -54,6 +56,22 @@ describe('About', () => {
       fireEvent.press(row!);
     });
     expect(openContactUrl).toHaveBeenCalledWith('mailto:support@ponor.app');
+  });
+
+  // What we ask for first when something went wrong (#23): nothing to press, but it can be copied.
+  it('ends with the version and the build, which can be selected', async () => {
+    const t = await render(<AboutScreen />);
+    const lines = textIn(t);
+    expect(lines.slice(-2)).toEqual(['Version', '0.1.0 (18)']);
+    const [value] = t.root!.queryAll((n) => n.type === 'Text' && n.children[0] === '0.1.0 (18)');
+    expect(value!.props.selectable).toBe(true);
+    // A fact to read, so its name is muted as *Signed in as*'s is; ink is a row that does something.
+    const styles = makeStyles('light');
+    const [label] = t.root!.queryAll((n) => n.type === 'Text' && n.children[0] === 'Version');
+    expect([label!.props.style].flat()).toContain(styles.formFieldLabel);
+    // At a large text size the value moves under its name, as the row above's does (#163).
+    expect([value!.parent!.props.style].flat()).toContain(styles.settingsValueEndWrap);
+    expect([value!.parent!.parent!.props.style].flat()).toEqual(expect.arrayContaining([styles.formFieldRow, styles.settingsValueRow]));
   });
 
   // #57's Help row opens the mail app: it leaves Ponor, so it ends in ↗ as Location access does,

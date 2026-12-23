@@ -26,5 +26,6 @@ A third Claude artifact is the design canvas **"Dive app design system"** — th
 - **Labels:** `design` — a screen or control brought to the canvas, or a design decision · `needs-owner` — needs an account, a key, a device or a decision from Aleš; do what a session can and stop there, saying exactly what is needed · plus `bug`, `enhancement`, `documentation`.
 - **One issue → one branch `issue-<n>-<slug>` → one PR** whose body says `Closes #<n>`. CI runs on the PR and Aleš merges; issue work does not go to `main` directly.
 - **Issues, PRs and commits are public.** Never put artifact links, Supabase project URLs or keys, Apple/Google account ids, or personal data (real dive times and places) in them.
+- **The version changes only in a PR that prepares a store release, or the first TestFlight build after one** (DESIGN.md §9: 0.x until the first public release, then minor for what a diver notices, patch for fixes, major when older apps can no longer sync). Never raise it in an issue's PR. A release is then tagged, with notes in English and Czech.
 - Something found along the way that is not this issue's job: propose a new issue (ask before filing) rather than widening the PR. Post-v1 ideas stay on §9's shelf until they are next.
 - Parallel sessions collide on DESIGN.md §10, `src/theme/styles.ts` and the i18n files. Rebase on `main` before opening the PR.
