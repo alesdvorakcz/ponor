@@ -1122,11 +1122,13 @@ export interface CarryOverControls {
   paths: ReadonlySet<string>;
   /** Every path whose carried value the diver threw away — `SeedState.cleared`. */
   cleared: ReadonlySet<string>;
-  /** The diver put a value here (typed, picked, applied, chose), or emptied one of their own. */
+  /** The diver put a value here (typed, picked, applied, chose), pressed a chosen chip off, or emptied
+   * a typed value on the keyboard, carried or not. */
   onDrop: (name: FieldPath<DiveFormInput>) => void;
   /** The diver pressed a clear: the control on a carried group of chips, or *Clear* in the picker
    * over any place. It leaves *Not set · cleared* only where the value was carried; emptying one of
-   * the diver's own is an edit. A typed value is emptied on the keyboard, which is `onDrop` (#156). */
+   * the diver's own is an edit. Whether it was carried is asked when the press lands, never by the
+   * caller (#156). */
   onClear: (name: FieldPath<DiveFormInput>) => void;
   /** Cylinders were taken out of or put into the `tanks` array: the later ones' marks move with
    * them and a removed one's marks go (`shiftTankPaths`). */
@@ -2633,9 +2635,9 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
     touchedSincePickRef.current.add(name);
   }, []);
 
-  /** The diver put a value in this field — typed it, picked it, or
-   * chose a chip — or emptied a value of their own, which is an edit too. Drops the mark and any
-   * cleared tag. */
+  /** The diver put a value in this field — typed it, picked it, or chose a chip — or pressed a chosen
+   * chip off or emptied a typed value, which are edits too (`CarryOverControls.onDrop`). Drops the mark
+   * and any cleared tag. */
   const dropCarried = useCallback(
     (name: FieldPath<DiveFormInput>) => noteTouched(name, false),
     [noteTouched],

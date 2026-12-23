@@ -192,8 +192,8 @@ export interface FormFieldProps {
    * what happens on the first letter typed: "overwriting is just typing, and drops the chip" (§0.6).
    *
    * **No control empties it.** The value ends where every other value on the form ends, and is
-   * emptied as they are, on the keyboard (#156, the owner's pick 2 A); a ring after it had it end
-   * 60 pt short.
+   * emptied as they are, on the keyboard (#156, the owner's pick 2 A); the mark and a ring after it
+   * had it end 76 pt short.
    */
   carried?: boolean;
   /**
@@ -536,7 +536,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // at once. Reserving its place on every row and animating the slide were both prototyped and
   // both turned down. The form's values are short and holding backspace empties them; a
   // password is left to the platform's own secure field (`secureTextEntry`). **Nor on a carried
-  // value since #156**, whose ring had it end 60 pt short of every other value.
+  // value since #156**, whose mark and ring had it end 76 pt short of every other value.
 
   return (
     <View

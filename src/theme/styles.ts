@@ -4934,8 +4934,8 @@ function build(scheme: ColorScheme) {
     // ancestors, and this row is that ancestor — and since M1h both are `clearFieldControl`,
     // a real 48 dp box, so the floor is now what the ROW has to be for one of them to fit in
     // it without stretching it. Either way it applies to every field rather than only to the
-    // rows currently carrying one, for the reason it always did: a conditional height would
-    // move the input out from under a diver's finger the moment a mark was dropped.
+    // rows currently carrying one, for the reason it always did: with a conditional height, a
+    // group's chips would move under a diver's finger the moment its mark and ring went.
     //
     // **No vertical padding, deliberately.** `formFieldInput` below carries the same 48, so
     // the input fills the row and the whole 48 dp is a live target for focusing the field.
@@ -5071,7 +5071,7 @@ function build(scheme: ColorScheme) {
     //
     // From M1h until #156 every carried row ended in this pair. A row that holds a value now has the
     // mark right before the value, and carry-over puts nothing after it (`formFieldCarried`,
-    // `formCarriedInline`): the 60 pt the pair took kept those values off the edge the others end at.
+    // `formCarriedInline`): the 76 pt the pair took kept those values off the edge the others end at.
     //
     // No `gap`: `clearFieldControl` below is a 48 dp box around a 20 pt glyph, so it brings 14
     // dp of its own padding to this join, and an explicit gap would draw the two halves apart
