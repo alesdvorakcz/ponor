@@ -18,8 +18,8 @@ export type PickerLocation =
   | { state: 'asking'; at: 'slot' | 'end' } // pressed, the phone answers (the ring, where the row stood)
   | { state: 'refused'; reason: NearRefusal; at: 'slot' | 'end' };
 
-/** Blocked, by the diver's own hand: a refusal about a switch stands at the end. */
-const BLOCKED: PickerLocation = { state: 'refused', reason: 'denied', at: 'end' };
+/** Blocked, or location off for the whole phone: a refusal about a switch stands at the end. */
+const switchedOff = (reason: 'denied' | 'servicesOff'): PickerLocation => ({ state: 'refused', reason, at: 'end' });
 
 /**
  * **Where the diver is for the picker: read when Ponor may already know, asked only on a press**
@@ -38,6 +38,7 @@ const BLOCKED: PickerLocation = { state: 'refused', reason: 'denied', at: 'end' 
  * |-----------------------------------|-------------------------------|------------------------------|
  * | `granted`                         | `locating`, then `on`         |                              |
  * | `granted`, no fix in time         | `refused` failed, in the slot | asks again                   |
+ * | ... and no longer granted by then | as that answer at open        |                              |
  * | `undetermined`, `unknown`         | `ask`                         | `ask`: the system sheet      |
  * | a press, while the phone answers  | `asking`, where the row stood | nothing                      |
  * | `denied`, `servicesOff` at open   | `refused`, at the end         | opens the phone's Settings   |
@@ -56,7 +57,7 @@ const BLOCKED: PickerLocation = { state: 'refused', reason: 'denied', at: 'end' 
  * granted the page takes a fix and the row becomes *Near you*; if not, nothing changes. A fix already on
  * is left alone. **So does coming back to the page** (`recheck`, which the page calls when it is focused
  * again): the map page it pushed may have asked and been allowed, and in a browser that answer changes
- * no app state, so only the page's own return can notice it (review of PR #204).
+ * no app state (review of PR #204). A browser that grants for one visit says nothing of it either.
  *
  * **A change made in a browser's address bar is heard as it happens** (`useLocationAccessChange`, #209), and
  * there the row follows it both ways, because the diver has just moved the switch it speaks of: allowed,
@@ -124,13 +125,13 @@ export function usePickerLocation(active: boolean): {
     } catch {
       fix = null;
     }
-    // Blocked, or put back to asking, while the fix was coming, which a browser's address bar allows
-    // (#209): then that is the reason there is none, and *try again* would be the wrong thing to say.
+    // Blocked, put back to asking, or switched off for the whole phone while the fix was coming (#209):
+    // then that is the reason there is none, and *try again* would be the wrong thing to say.
     const permission = fix === null ? (await readSwitch()).permission : 'granted';
     busy.current = false;
     if (!alive.current) return;
     if (fix) set({ state: 'on', fix });
-    else if (permission === 'denied') set(BLOCKED);
+    else if (permission === 'denied' || permission === 'servicesOff') set(switchedOff(permission));
     else if (permission === 'undetermined') set({ state: 'ask' });
     else set({ state: 'refused', reason: 'failed', at: 'slot' });
   }, [readSwitch, set]);
@@ -142,9 +143,8 @@ export function usePickerLocation(active: boolean): {
       const { permission } = await readSwitch();
       if (stale || !alive.current) return;
       if (permission === 'granted') void locate();
-      else if (permission === 'denied' || permission === 'servicesOff') {
-        set({ state: 'refused', reason: permission, at: 'end' });
-      } else set({ state: 'ask' });
+      else if (permission === 'denied' || permission === 'servicesOff') set(switchedOff(permission));
+      else set({ state: 'ask' });
     })();
     return () => {
       stale = true;
@@ -174,7 +174,7 @@ export function usePickerLocation(active: boolean): {
       const { reason } = outcome;
       const aboutSwitch = reason === 'denied' || reason === 'servicesOff';
       if (now === 'undetermined') set({ state: 'ask' });
-      else if (now === 'denied') set(BLOCKED);
+      else if (now === 'denied') set(switchedOff(now));
       else if (now === 'granted' && aboutSwitch) void locate();
       else set({ state: 'refused', reason: aboutSwitch ? reason : 'failed', at: 'end' });
     })();
@@ -198,7 +198,7 @@ export function usePickerLocation(active: boolean): {
       const now = current.current.state;
       if (now !== 'ask' && now !== 'refused') return;
       if (permission === 'granted') void locate();
-      else if (changed && permission === 'denied') set(BLOCKED);
+      else if (changed && permission === 'denied') set(switchedOff(permission));
       else if (changed && permission === 'undetermined') set({ state: 'ask' });
     })();
   }, [active, locate, readSwitch, set]);

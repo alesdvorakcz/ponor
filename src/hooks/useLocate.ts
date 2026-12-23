@@ -36,7 +36,8 @@ const ABOUT_PERMISSION: readonly PositionRefusal[] = ['denied', 'servicesOff'];
  * - **`locate`** is the diver's own press, so `find` may ask. While it looks, `locating` draws the ring
  *   and a second press does nothing. Found, `go` takes the map there. Refused, `refusal` is the reason,
  *   until a later fix, or until a read finds access granted when it was about the permission. Put back to
- *   asking in the address bar (`asksAgain`), it is not blocked either, and the reason goes too.
+ *   asking in the address bar (`asksAgain`), it is not blocked either, and the reason goes too. Refused
+ *   though access was allowed while it looked, it looks once more (`look`): a press never ends in nothing.
  * - **`opened`** is a position the map's own opening found. It stands in for the fix, so a map that
  *   opened on the diver knows it stands on them.
  * - **`here`** is the fix while it still says where the diver is: not once they come back to the app more
@@ -154,6 +155,27 @@ export function useLocate({
   const touched = useCallback(() => {
     touches.current += 1;
   }, []);
+  /**
+   * One press's answer, and whether the switch has moved since the look that gave it began (review of
+   * PR #222). In a browser the switch can be moved while the phone looks, and that is often what ended the
+   * look: one put back to asking answers *denied*, though it is not.
+   *
+   * **Allowed meanwhile and refused all the same, it looks once more**, which asks nothing now. The first
+   * answer may be about the switch as it was; the second is not, so a second refusal stands. That is what
+   * a browser says whose own access the system has switched off, whatever it allows the page.
+   */
+  const look = async (): Promise<{ outcome: PositionOutcome; since: boolean }> => {
+    let began = changes.current;
+    let outcome = await latest.current.find();
+    if (!outcome.found && ABOUT_PERMISSION.includes(outcome.reason) && changes.current !== began) {
+      const now = changes.current;
+      if ((await locationPermission()) === 'granted' && alive.current) {
+        began = now;
+        outcome = await latest.current.find();
+      }
+    }
+    return { outcome, since: changes.current !== began };
+  };
   const locate = () => {
     if (asking.current) return;
     asking.current = true;
@@ -161,17 +183,14 @@ export function useLocate({
     // How things stood at the press, to tell whether the diver went on while the phone looked.
     const atPress = latest.current.camera();
     const touchesAtPress = touches.current;
-    const changesAtPress = changes.current;
-    void latest.current.find().then((outcome) => {
+    void look().then(({ outcome, since }) => {
       asking.current = false;
       // Left before the phone answered: nothing here is anyone's any more.
       if (!alive.current) return;
       answers.current += 1;
       setLocating(false);
-      // **The switch was moved while the phone looked** (review of PR #222), which is often what ended
-      // the look: a browser put back to asking answers *denied*, though it is not. No other word of the
-      // change comes, so the switch is read again, after this answer.
-      if (changes.current !== changesAtPress) readPermission(true);
+      // No other word of a change made meanwhile comes, so the switch is read again, after this answer.
+      if (since) readPermission(true);
       if (!outcome.found) {
         setRefusal(outcome.reason);
         // The phone has just said so itself, so a dot under *location is off* would contradict it. A
@@ -184,7 +203,9 @@ export function useLocate({
       setFix(found);
       foundAt.current = Date.now();
       setOutdated(false);
-      setGranted(true);
+      // Not when the switch was moved meanwhile: the dot is then the read's to draw. A browser's dot
+      // follows the diver by itself, and over a switch put back to asking it would raise the question.
+      if (!since) setGranted(true);
       if (touches.current !== touchesAtPress) return;
       const now = latest.current.camera();
       const stood = atPress !== null && atPress !== 'moving';

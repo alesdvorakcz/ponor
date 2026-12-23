@@ -99,6 +99,35 @@ it('a focus that finds the same answer is no news, and neither is a change told 
   expect(heard).toHaveBeenCalledTimes(1);
 });
 
+// A read asked before a change and answered after it is older than what the event has said since.
+it('an answer that comes after a newer word is dropped, and the next change is still heard', async () => {
+  const { heard } = await listening();
+  let late!: (status: Status) => void;
+  query.mockReturnValueOnce(new Promise<Status>((resolve) => (late = resolve)));
+  await focus();
+  changeAndSay('granted');
+  late(new Status('prompt'));
+  await settle();
+  expect(heard).toHaveBeenCalledTimes(1);
+  changeAndSay('prompt');
+  expect(heard).toHaveBeenCalledTimes(2);
+});
+
+it('of two reads out at once, the later one counts, whichever answers first', async () => {
+  const heard = jest.fn();
+  let first!: (status: Status) => void;
+  query.mockReturnValueOnce(new Promise<Status>((resolve) => (first = resolve)));
+  onLocationPermissionChange(heard);
+  await focus();
+  const status = new Status('denied');
+  first(status);
+  await settle();
+  expect(heard).not.toHaveBeenCalled();
+  changeAndSay('granted');
+  expect(heard).toHaveBeenCalledTimes(1);
+  expect(status.listeners.size).toBe(0);
+});
+
 it('goes on hearing the event after a change found on focus', async () => {
   const { heard } = await listening();
   state = 'granted';

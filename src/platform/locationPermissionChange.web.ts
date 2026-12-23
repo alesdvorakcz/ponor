@@ -12,7 +12,9 @@ import type { onLocationPermissionChange as nativeChange } from './locationPermi
  * **Only an answer that differs from the last one is a change.** Both ways may tell of the same change,
  * and the window gets the focus back for many other reasons. A browser may also grant location for one
  * visit and go on answering `prompt`. Taken for news on every focus, that would put out the dot of a map
- * that has just found the diver.
+ * that has just found the diver. **And only the newest word counts**: a read that was out while the event
+ * spoke, or while a later read began, is older than either, and taken after them it would hide the next
+ * change (review of PR #222).
  *
  * It says only that something changed. What it is now is `locationPermission`'s to read, as everywhere
  * else, and neither can ask the diver for anything.
@@ -21,6 +23,8 @@ export function onLocationPermissionChange(listener: () => void): () => void {
   if (!navigator.permissions?.query) return () => {};
   let stopped = false;
   let last: PermissionState | null = null;
+  /** How many reads have begun and events come, to tell a read that something newer has overtaken. */
+  let words = 0;
   // Held for as long as somebody listens: a browser may drop a status nothing refers to, and its event
   // with it.
   let status: PermissionStatus | null = null;
@@ -32,9 +36,12 @@ export function onLocationPermissionChange(listener: () => void): () => void {
     if (!first) listener();
   };
   const onChange = () => {
+    words += 1;
     if (status !== null) hear(status.state);
   };
   const look = () => {
+    words += 1;
+    const asked = words;
     navigator.permissions.query({ name: 'geolocation' }).then(
       (now) => {
         if (stopped) return;
@@ -42,7 +49,7 @@ export function onLocationPermissionChange(listener: () => void): () => void {
           status = now;
           status.addEventListener('change', onChange);
         }
-        hear(now.state);
+        if (asked === words) hear(now.state);
       },
       // A browser that cannot say has said nothing.
       () => {},

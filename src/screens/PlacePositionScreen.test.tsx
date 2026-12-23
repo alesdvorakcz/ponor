@@ -42,13 +42,13 @@ jest.mock('../navigation/positionPick', () => ({
   forgetPositionPick: jest.fn(),
 }));
 jest.mock('../platform/location', () => ({ roughPosition: jest.fn(), currentPosition: jest.fn() }));
-// Read on every opening; asking is the half the page must never do on its own (#162).
 let mockAccessChanged: () => void;
 jest.mock('../hooks/useLocationAccessChange', () => ({
   useLocationAccessChange: (changed: () => void) => {
     mockAccessChanged = changed;
   },
 }));
+// Read on every opening; asking is the half the page must never do on its own (#162).
 jest.mock('../platform/locationPermission', () => ({
   locationPermission: jest.fn(async () => 'undetermined'),
   requestLocationPermission: jest.fn(),

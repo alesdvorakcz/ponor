@@ -270,6 +270,14 @@ describe('usePickerLocation', () => {
     expect(result.current.location).toEqual(DENIED);
   });
 
+  it('location switched off for the whole phone while the fix was coming, the row says that', async () => {
+    permission.mockResolvedValueOnce('granted').mockResolvedValue('servicesOff');
+    granted.mockResolvedValue(null);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    expect(result.current.location).toEqual({ state: 'refused', reason: 'servicesOff', at: 'end' });
+  });
+
   it('put back to asking while the fix was coming, the row asks again', async () => {
     permission.mockResolvedValue('granted');
     const fix = deferred<typeof FIX | null>();

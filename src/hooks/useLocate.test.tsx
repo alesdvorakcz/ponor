@@ -249,17 +249,79 @@ describe('a refusal', () => {
   it.each([
     ['undetermined', { granted: false, asksAgain: true, refusal: null }],
     ['denied', { granted: false, asksAgain: false, refusal: 'denied' }],
-    ['granted', { granted: true, asksAgain: false, refusal: null }],
   ] as const)('changed to %s while the phone looked, the refusal it ends in goes by that', async (to, left) => {
     permission.mockResolvedValue('granted');
     const answer = deferred<PositionOutcome>();
-    const hook = await locating({ find: () => answer.promise });
+    const find = jest.fn(() => answer.promise);
+    const hook = await locating({ find });
     await act(async () => hook.result.current.locate());
     permission.mockResolvedValue(to);
     await act(async () => onChange());
     await act(async () => answer.resolve({ found: false, reason: 'denied' }));
     await settle();
     expect(hook.result.current).toMatchObject(left);
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  // The question answered with a yes is a change too, and so is a block taken back while the phone looks.
+  it.each([
+    ['finds the diver', FOUND, { granted: true, fix: DAHAB, refusal: null, locating: false }],
+    ['is refused as well', { found: false, reason: 'denied' }, { granted: false, fix: null, refusal: 'denied', locating: false }],
+    ['takes too long', { found: false, reason: 'timedOut' }, { granted: true, fix: null, refusal: 'timedOut', locating: false }],
+  ] as const)('allowed while the phone looked and refused all the same, it looks once more: that %s', async (_what, second, left) => {
+    const first = deferred<PositionOutcome>();
+    const find = jest.fn<Promise<PositionOutcome>, []>().mockReturnValueOnce(first.promise).mockResolvedValue(second);
+    const hook = await locating({ find });
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue('granted');
+    await act(async () => onChange());
+    await act(async () => first.resolve({ found: false, reason: 'denied' }));
+    await settle();
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toMatchObject(left);
+  });
+
+  it('left before it could look once more, it does not', async () => {
+    const first = deferred<PositionOutcome>();
+    const find = jest.fn(() => first.promise);
+    const hook = await locating({ find });
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue('granted');
+    await act(async () => onChange());
+    await hook.unmount();
+    await act(async () => first.resolve({ found: false, reason: 'denied' }));
+    await settle();
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['blocked', 'denied', false],
+    ['put back to asking', 'undetermined', true],
+  ] as const)('%s while the phone looked, a position that still comes brings no dot', async (_what, to, asksAgain) => {
+    permission.mockResolvedValue('granted');
+    const answer = deferred<PositionOutcome>();
+    const seen: boolean[] = [];
+    const go = jest.fn();
+    const hook = await renderHook(() => {
+      const now = useLocate({ find: () => answer.promise, camera: () => SHARM, go });
+      seen.push(now.granted);
+      return now;
+    });
+    await settle();
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue(to);
+    await act(async () => onChange());
+    await settle();
+    seen.length = 0;
+    const read = deferred<LocationPermissionState>();
+    permission.mockReturnValue(read.promise);
+    await act(async () => answer.resolve(FOUND));
+    await act(async () => read.resolve(to));
+    await settle();
+    expect(hook.result.current).toMatchObject({ granted: false, asksAgain, fix: DAHAB, refusal: null });
+    // Not for a moment either: in a browser the dot follows the diver by itself, and would ask.
+    expect(seen).not.toContain(true);
+    expect(go).toHaveBeenCalledWith(DAHAB);
   });
 
   // A browser that grants for one visit may answer *undetermined* all along: a plain return is no news.
