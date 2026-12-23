@@ -11,6 +11,7 @@ module.exports = defineConfig([
     "dist/**",
     "web-build/**",
     ".expo/**",
+    "expo-env.d.ts",
     "ios/**",
     "android/**",
     "public/maplibre-gl-worker.mjs",
