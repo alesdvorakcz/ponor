@@ -1,0 +1,7 @@
+<!doctype html>
+<!-- What Cloudflare Pages answers for a file that is not in this folder, with a 404 that nothing stores
+     (#142). Without a 404.html beside it the answer is the app's own page with a 200, which `_headers`
+     lets browsers, and Cloudflare in front of ponor.app, keep for a year under the missing file's name.
+     A file is missing for some seconds after every deploy, while it reaches all of Cloudflare's edge.
+     Any other address still answers with the app, because there is no 404.html at the top. -->
+<title>Not found</title>

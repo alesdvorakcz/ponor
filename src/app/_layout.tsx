@@ -8,9 +8,12 @@ import { useLinkPageHolding } from '../cloud/linkPage';
 import { SyncTriggers } from '../cloud/syncTriggers';
 import { AppWindow } from '../components/AppWindow';
 import { OpenElsewhere } from '../components/OpenElsewhere';
+import { SentencePage } from '../components/SentencePage';
 import { StartPage } from '../components/StartPage';
 import { useMigrations, useOpenElsewhere } from '../db/client';
+import { OlderThanLogbook } from '../db/olderThanLogbook';
 import { RailFoldProvider } from '../hooks/railFold';
+import { t } from '../i18n';
 import { LanguageSync } from '../i18n/LanguageSync';
 import { rootRouter } from '../navigation/rail';
 import { resolveScheme, themeFor } from '../theme/resolve';
@@ -25,6 +28,8 @@ export default function RootLayout() {
   // password being typed there even when the logbook has come to this tab. Never on a phone.
   const openElsewhere = useOpenElsewhere();
   const linkPageHolding = useLinkPageHolding();
+  // An older page of the web app over a logbook a newer one has had (#142). Never on a phone.
+  if (error instanceof OlderThanLogbook) return <SentencePage scheme={scheme} sentence={t('unreadable.newerVersion')} />;
   if (error) throw error;
   if (openElsewhere || linkPageHolding) return <OpenElsewhere scheme={scheme} />;
   // In a browser the logbook takes a second or two to open on a first visit, so the page says it is

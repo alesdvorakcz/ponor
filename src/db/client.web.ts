@@ -3,7 +3,10 @@ import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { keepThisVersion, letGoOfAnotherVersion } from '../platform/offlineCopy.web';
+import { reloadHelped, reloadOnce } from '../platform/reloadOnce.web';
 import migrations from './migrations/migrations';
+import { OlderThanLogbook } from './olderThanLogbook';
 import * as schema from './schema';
 
 /**
@@ -141,6 +144,24 @@ const client = new Proxy({} as SQLiteDatabase, {
 /** The app's database. Tests never touch this — they build their own (see testDb.ts). */
 export const db = drizzle(client, { schema });
 
+/** The newest migration this version of the app has, by the time it was generated, as Drizzle orders them. */
+const NEWEST_MIGRATION = Math.max(...migrations.journal.entries.map((entry) => entry.when));
+
+/**
+ * The newest migration the logbook has had, 0 for a new one.
+ *
+ * **Drizzle does not mind a logbook newer than the app**: `migrate` finds nothing left to apply and
+ * succeeds. An older app would then fail on a column that is gone, or, where one was added, write and
+ * sync rows without it and never know. A phone installs one version over another; a browser can meet
+ * an old page at any time, so here it is asked first (`useMigrations`).
+ */
+function newestApplied(database: SQLiteDatabase): number {
+  const table = database.getFirstSync("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'");
+  if (table === null) return 0;
+  const row = database.getFirstSync<{ newest: number | string | null }>('SELECT max(created_at) AS newest FROM __drizzle_migrations');
+  return Number(row?.newest ?? 0);
+}
+
 /**
  * Applies any pending migrations. Returns `{ success, error }`, same shape as native's.
  *
@@ -148,6 +169,10 @@ export const db = drizzle(client, { schema });
  * `useEffect` on mount, and on web there is nothing to migrate yet at that point. This waits
  * for the open first and then hands off to the same `migrate` the native hook uses, so the
  * migration itself is not a second implementation — only the waiting is.
+ *
+ * It is also where a browser changes from one version of the app to another (#142): a kept page of
+ * another version goes before this one changes the tables, and this version is kept to open without a
+ * network once it has the logbook open (`platform/offlineCopy.web.ts`).
  */
 export function useMigrations(): { success: boolean; error: Error | undefined } {
   const [state, setState] = useState<{ success: boolean; error: Error | undefined }>({
@@ -158,9 +183,24 @@ export function useMigrations(): { success: boolean; error: Error | undefined } 
   useEffect(() => {
     let live = true;
     ready
-      .then(() => migrate(db, migrations))
+      .then(async (database) => {
+        const applied = newestApplied(database);
+        // A tab that waited while a newer version had the logbook, or an old page from the browser's
+        // history. Asked for again, the page is the newer one, so it is asked for before anything is said.
+        // Still the older one, it keeps the lock although it opens nothing: closing the database does not
+        // give its files back (expo-sqlite's worker holds them until it ends), and a tab handed the lock
+        // could not open them. That tab says the logbook is open here until this one is closed.
+        if (applied > NEWEST_MIGRATION) {
+          if (reloadOnce()) return FOREVER;
+          throw new OlderThanLogbook();
+        }
+        reloadHelped();
+        if (applied < NEWEST_MIGRATION) await letGoOfAnotherVersion();
+        await migrate(db, migrations);
+      })
       .then(() => {
         if (live) setState({ success: true, error: undefined });
+        void keepThisVersion();
       })
       .catch((cause: unknown) => {
         if (live) setState({ success: false, error: cause instanceof Error ? cause : new Error(String(cause)) });

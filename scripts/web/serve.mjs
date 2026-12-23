@@ -1,5 +1,6 @@
-// Serves a web export the way Cloudflare Pages will (#26): the headers in `public/_headers`, and
-// `index.html` for any path that is not a file, as the single-page app needs. Usage:
+// Serves a web export the way Cloudflare Pages will (#26): the headers in `public/_headers`, and for a
+// path that is not a file, the nearest `404.html` above it with a 404 that nothing stores, or, where
+// there is none, `index.html`, as the single-page app needs. Usage:
 //
 //   npm run web:export && node scripts/web/serve.mjs [dir=dist] [port=8090]
 //
@@ -10,7 +11,7 @@
 // Cloudflare.
 import { readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const root = resolve(process.argv[2] ?? 'dist');
 const port = Number(process.argv[3] ?? 8090);
@@ -52,9 +53,17 @@ const matches = (pattern, path) => (pattern.endsWith('*') ? path.startsWith(patt
 
 const rules = readRules(join(root, '_headers'));
 
+const isFile = (file) => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
 /**
- * The file a path names, or `index.html` when it names none; null for a path that is not one, or
- * that leads out of `root` (`/%2e%2e/…`), which is refused rather than served.
+ * The file a path names, and whether it was there; null for a path that is not one, or that leads out
+ * of `root` (`/%2e%2e/…`), which is refused rather than served.
  */
 function fileFor(path) {
   let decoded;
@@ -66,24 +75,27 @@ function fileFor(path) {
   const candidate = resolve(root, `.${decoded}`);
   const inside = relative(root, candidate);
   if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return null;
-  try {
-    if (statSync(candidate).isFile()) return candidate;
-  } catch {
-    // Not a file: the app's own route.
+  if (isFile(candidate)) return { file: candidate, status: 200 };
+  for (let dir = dirname(candidate); dir.startsWith(root + sep); dir = dirname(dir)) {
+    if (isFile(join(dir, '404.html'))) return { file: join(dir, '404.html'), status: 404 };
   }
-  return join(root, 'index.html');
+  // The app's own route.
+  return { file: join(root, 'index.html'), status: 200 };
 }
 
 createServer((request, response) => {
   const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-  const file = fileFor(path);
-  if (file === null) {
+  const found = fileFor(path);
+  if (found === null) {
     response.writeHead(400).end();
     return;
   }
+  const { file, status } = found;
+  response.statusCode = status;
   for (const rule of rules) {
     if (matches(rule.pattern, path)) for (const [name, value] of rule.headers) response.setHeader(name, value);
   }
+  if (status === 404) response.setHeader('Cache-Control', 'no-store');
   response.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
   response.end(readFileSync(file));
   // This machine only: it serves a build with the owner's Supabase address in it.
