@@ -1886,10 +1886,10 @@ function build(scheme: ColorScheme) {
     // line, where flex-start's top-alignment used to leave dateRange looking to float
     // slightly high against the taller title.
     //
-    // **The dates go under the name when the row has no room for both** (#98), as a Settings row's
-    // value does (`settingsValueRow`). At the largest text sizes one date fills the row, and the name
-    // beside it broke letter by letter. The wrap decides on `tripTitle`'s basis, not on the name's own
-    // width, so at the ordinary sizes a long name still wraps where it stands, beside its dates.
+    // **The dates go under the name when they would leave it too little of the row** (#98), as a Settings
+    // row's value does (`settingsValueRow`). At the largest text size one date takes most of the row, and
+    // the name beside it broke letter by letter. The wrap decides on `tripTitle`'s basis, not on the
+    // name's own width, so a long name beside a short date still wraps where it stands.
     tripHeader: {
       flexDirection: 'row',
       flexWrap: 'wrap',
@@ -1914,12 +1914,14 @@ function build(scheme: ColorScheme) {
     // this component's own docblock promises a long name wraps to a second line rather
     // than truncating (Czech runs 20-30% longer; `Šenkýřův lom` is a real fixture), and
     // that promise depends on tripTitle actually having a bounded box to wrap within.
-    // The basis is the least a name gets beside its dates before they move to a line of their own:
-    // with the longest of them, `30 Dec 2026 – 2 Jan 2027`, still one row on a 320 pt screen.
+    // The basis is the least a name gets beside its dates before they move to a line of their own. It
+    // holds the longest word the app itself puts here (`Nepojmenovaná lokalita`), and TripHeader
+    // multiplies it by the text size. At the default size only dates of two years go under, on a 320 pt
+    // screen.
     tripTitle: {
       flexGrow: 1,
       flexShrink: 1,
-      flexBasis: 104,
+      flexBasis: 124,
       fontFamily: fonts['sans-semibold'],
       fontSize: 11.5,
       color: theme.fgMuted,

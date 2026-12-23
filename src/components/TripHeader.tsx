@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -29,14 +29,17 @@ interface TripHeaderProps {
  * placeholding.
  *
  * `title` has no line cap: DESIGN.md §0.5 — Czech runs 20–30% longer than English, so a
- * site name wraps to a second line rather than truncating. At a large text size the date range moves
- * under it when the row cannot hold both (`tripHeader`, #98).
+ * site name wraps to a second line rather than truncating. The date range moves under it when it would
+ * leave the title too little of the row, which is mostly at a large text size (`tripHeader`, #98). What
+ * is too little grows with the text: a width that stayed put would hold fewer and fewer letters, and the
+ * name would break inside a word.
  */
 export function TripHeader({ title, trailing, scheme }: TripHeaderProps) {
   const styles = makeStyles(scheme);
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.tripHeader}>
-      <Text style={styles.tripTitle}>{title}</Text>
+      <Text style={[styles.tripTitle, { flexBasis: styles.tripTitle.flexBasis * fontScale }]}>{title}</Text>
       {trailing !== '' && <Text style={styles.tripDateRange}>{trailing}</Text>}
     </View>
   );

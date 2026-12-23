@@ -1,9 +1,15 @@
 import { render, type RenderResult } from '@testing-library/react-native';
+import { useWindowDimensions } from 'react-native';
 
 import { fonts } from '../theme/fonts';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { TripHeader } from './TripHeader';
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
+const atTextSize = (fontScale: number) =>
+  (useWindowDimensions as jest.Mock).mockReturnValue({ width: 402, height: 874, scale: 3, fontScale });
+beforeEach(() => atTextSize(1));
 
 // Same adaptation the other component tests in this directory note: `render` wraps its own
 // `act()` and is async, and `root` is a test-renderer `TestInstance` exposing
@@ -52,14 +58,26 @@ it('recolours for the light scheme rather than carrying a fixed colour', async (
 });
 
 // Layout is Yoga's, which Jest does not run, so this holds the values that decide it. Seen on the
-// simulator at the largest text size, where the date alone filled the row and a name beside it broke
-// letter by letter (#98).
+// simulator at the largest text size, where a single date left the name so little of the row that it
+// broke letter by letter (#98).
 it('lets the dates go under the name when the row has no room for both', () => {
   const { tripHeader, tripTitle, tripDateRange } = makeStyles('dark');
 
-  expect(tripHeader).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+  expect(tripHeader).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 });
   // Not the name's own width: a long name beside a short date wraps where it stands, as before.
-  expect(tripTitle).toMatchObject({ flexGrow: 1, flexShrink: 1, flexBasis: 104 });
+  expect(tripTitle).toMatchObject({ flexGrow: 1, flexShrink: 1, flexBasis: 124 });
   // At the trailing edge on a line of their own too, and wrapping when even that is too short.
   expect(tripDateRange).toMatchObject({ flexShrink: 1, marginLeft: 'auto', textAlign: 'right' });
+});
+
+// A width that stays put holds fewer letters the larger the text, and the name broke in the middle of a
+// word again beside a short date.
+it('keeps more of the row for the name the larger the text is', async () => {
+  const leastWidth = async () => {
+    const t = await render(<TripHeader title="Reef Divers" trailing="1 May 2026" scheme="dark" />);
+    return flatStyle(nodeReading(t, 'Reef Divers')).reduce((acc: unknown, s) => s.flexBasis ?? acc, undefined);
+  };
+  expect(await leastWidth()).toBe(124);
+  atTextSize(3.571);
+  expect(await leastWidth()).toBeCloseTo(442.8);
 });

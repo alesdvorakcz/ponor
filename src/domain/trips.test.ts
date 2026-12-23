@@ -99,6 +99,12 @@ describe('groupIntoTrips', () => {
       expect(range('2026-12-30', '2027-01-02')).toBe('30. 12. 2026 – 2. 1. 2027');
     });
 
+    // A row written before dates were stored in one spelling: it reads back as it is, so there is no
+    // month or year to leave out.
+    it('gives two dates it cannot take apart whole', () => {
+      expect(range('2026-8-17', '2026-8-18')).toBe('2026-8-17 – 2026-8-18');
+    });
+
     // Dives chain, each to the one before it, so a trip can be long: the same month of another year.
     it('does not take the same month of two years for one month', () => {
       const days: string[] = [];

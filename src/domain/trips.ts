@@ -31,7 +31,8 @@ export interface Trip {
   /** `tripKeyOf`'s value for this trip's dives — the centre, or the site for
    * dives with no centre — or `'Unnamed site'` when they have neither. */
   title: string;
-  /** `'16 Aug 2026'` for a single day, `'16–18 Aug 2026'` (en dash) for a span. */
+  /** `'16 Aug 2026'` for a single day; for a span `'16–18 Aug 2026'`, `'30 Nov – 1 Dec 2026'` or
+   * `'30 Dec 2026 – 2 Jan 2027'` (`dateRangeOf`). */
   dateRange: string;
   /** This trip's dives, in the same order (newest-first) as the input. */
   dives: Dive[];
