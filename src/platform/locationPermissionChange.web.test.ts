@@ -109,6 +109,7 @@ it('goes on hearing the event after a change found on focus', async () => {
 
 it('stopped, hears nothing and leaves nothing behind', async () => {
   const { heard, stop } = await listening();
+  await focus();
   stop();
   expect(onFocus.size).toBe(0);
   expect(given.flatMap((status) => [...status.listeners])).toEqual([]);

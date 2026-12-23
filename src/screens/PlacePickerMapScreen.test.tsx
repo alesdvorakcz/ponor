@@ -64,6 +64,13 @@ jest.mock('../hooks/useForegroundReturn', () => ({
   },
 }));
 
+let mockAccessChanged: () => void;
+jest.mock('../hooks/useLocationAccessChange', () => ({
+  useLocationAccessChange: (changed: () => void) => {
+    mockAccessChanged = changed;
+  },
+}));
+
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
 const mockUseDiveSiteRead = useDiveSiteRead as jest.MockedFunction<typeof useDiveSiteRead>;
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
@@ -713,6 +720,17 @@ describe('Show where I am', () => {
     const t = await show();
     expect(mapView(t)?.props.showsUserLocation).toBe(true);
     expect(on(t)).toBe(true);
+  });
+
+  // Put back to asking in the address bar (#209), the browser no longer blocks anything.
+  it('the opening’s refusal goes once the browser is put back to asking', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    mockPermission.mockResolvedValue('undetermined');
+    mockRough.mockResolvedValue({ found: false, reason: 'denied' });
+    const t = await show();
+    expect(textIn(t)).toContain(DENIED);
+    await act(async () => mockAccessChanged());
+    expect(textIn(t)).not.toContain(DENIED);
   });
 
   it('says the newest refusal only, over the opening’s, and none after a fix', async () => {

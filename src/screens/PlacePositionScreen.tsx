@@ -54,10 +54,10 @@ import { makeStyles, screenTopInset } from '../theme/styles';
  * `useLocate` holds its rules for all three). Since #162 this page is the one way a place gets its position,
  * so it shows where the diver is and takes them there:
  *
- * - **The dot** is drawn while location access is already granted, READ on opening and again on a
- *   return to the app (`locationPermission`, `useForegroundReturn`, as the Map tab reads it), and
- *   from the moment a locate succeeds. Reading never asks: the page must not be what spends iOS's
- *   one permission sheet.
+ * - **The dot** is drawn while location access is already granted, READ on opening, on a return to the
+ *   app and when a browser says its switch was moved (`locationPermission`, `useForegroundReturn`,
+ *   `useLocationAccessChange`, as the Map tab reads it), and from the moment a locate succeeds. Reading
+ *   never asks: the page must not be what spends iOS's one permission sheet.
  * - ***Show where I am***, one glyph in a capsule at the level of *‹ Cancel*, is the diver's own
  *   act, so it may ask: `currentPosition()` as it is (precise, 20 s, the 100 m rule). While it
  *   looks the glyph is the ring and a second press does nothing (`CapsuleAction.running`, and the
@@ -66,8 +66,8 @@ import { makeStyles, screenTopInset } from '../theme/styles';
  *   the fix counts as the diver's choice, so *Use this position* is live there — unless the diver
  *   moved the map while the phone looked, when the map stays where they put it and the fix is only
  *   kept. Refused, the refusal's sentence stands in the page's note, over the opening's rough one,
- *   until a later fix, or, for a refusal about the permission, until a read finds access granted;
- *   the map still moves by hand. Nothing locates on its own: opened on the page's pin, the map
+ *   until a later fix, or, for a refusal about the permission, until a read finds access granted or the
+ *   browser put back to asking; the map still moves by hand. Nothing locates on its own: opened on the page's pin, the map
  *   stays on it.
  * - **On the phone's position** — the pin within `ON_YOUR_POSITION_M` of the fix — the glyph stands
  *   on (`selected`) and the card's line ends in *· your position*. Only then does *Use this

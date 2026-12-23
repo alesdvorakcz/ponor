@@ -245,6 +245,23 @@ describe('a refusal', () => {
     expect(hook.result.current).toMatchObject({ granted: to === 'granted', refusal: left });
   });
 
+  // The browser gives up the position it was looking for, and says *denied* of a switch that no longer is.
+  it.each([
+    ['undetermined', { granted: false, asksAgain: true, refusal: null }],
+    ['denied', { granted: false, asksAgain: false, refusal: 'denied' }],
+    ['granted', { granted: true, asksAgain: false, refusal: null }],
+  ] as const)('changed to %s while the phone looked, the refusal it ends in goes by that', async (to, left) => {
+    permission.mockResolvedValue('granted');
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise });
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue(to);
+    await act(async () => onChange());
+    await act(async () => answer.resolve({ found: false, reason: 'denied' }));
+    await settle();
+    expect(hook.result.current).toMatchObject(left);
+  });
+
   // A browser that grants for one visit may answer *undetermined* all along: a plain return is no news.
   it('a return that finds *undetermined* leaves it standing', async () => {
     const hook = await locating({ find: async () => ({ found: false, reason: 'denied' }) });

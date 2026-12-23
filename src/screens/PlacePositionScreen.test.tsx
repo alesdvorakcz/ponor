@@ -43,6 +43,12 @@ jest.mock('../navigation/positionPick', () => ({
 }));
 jest.mock('../platform/location', () => ({ roughPosition: jest.fn(), currentPosition: jest.fn() }));
 // Read on every opening; asking is the half the page must never do on its own (#162).
+let mockAccessChanged: () => void;
+jest.mock('../hooks/useLocationAccessChange', () => ({
+  useLocationAccessChange: (changed: () => void) => {
+    mockAccessChanged = changed;
+  },
+}));
 jest.mock('../platform/locationPermission', () => ({
   locationPermission: jest.fn(async () => 'undetermined'),
   requestLocationPermission: jest.fn(),
@@ -521,6 +527,17 @@ it('in a browser, a refusal names the browser’s permission, not the device’s
   } finally {
     os.restore();
   }
+});
+
+// Put back to asking in the address bar (#209), the browser no longer blocks anything.
+it('the opening’s refusal goes once the browser is put back to asking', async () => {
+  const openingDenied = 'Location is off for Ponor. Turn it on in the device’s Settings.';
+  mockRequest.mockReturnValue(request({ start: null }));
+  mockRough.mockResolvedValue({ found: false, reason: 'denied' });
+  const t = await show();
+  expect(textIn(t)).toContain(openingDenied);
+  await act(async () => mockAccessChanged());
+  expect(textIn(t)).not.toContain(openingDenied);
 });
 
 // **The dot follows the system's switch** (#162, as the Map tab's does): the switch is in Settings,

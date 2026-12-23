@@ -270,6 +270,100 @@ describe('usePickerLocation', () => {
     expect(result.current.location).toEqual(DENIED);
   });
 
+  it('put back to asking while the fix was coming, the row asks again', async () => {
+    permission.mockResolvedValue('granted');
+    const fix = deferred<typeof FIX | null>();
+    granted.mockReturnValue(fix.promise);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    permission.mockResolvedValue('undetermined');
+    await act(async () => onChange());
+    await act(async () => fix.resolve(null));
+    await settle();
+    expect(result.current.location).toEqual({ state: 'ask' });
+  });
+
+  it.each([
+    ['undetermined', { state: 'ask' }],
+    ['denied', DENIED],
+    ['granted', { state: 'on', fix: FIX }],
+  ] as const)('changed to %s while a press was being answered, the refusal it ends in goes by that', async (to, then) => {
+    permission.mockResolvedValue('undetermined');
+    granted.mockResolvedValue(FIX);
+    const answer = deferred<{ found: false; reason: 'denied' }>();
+    rough.mockReturnValue(answer.promise);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    await act(async () => result.current.ask());
+    permission.mockResolvedValue(to);
+    await act(async () => onChange());
+    expect(result.current.location).toEqual({ state: 'asking', at: 'slot' });
+    await act(async () => answer.resolve({ found: false, reason: 'denied' }));
+    await settle();
+    expect(result.current.location).toEqual(then);
+  });
+
+  it.each([
+    ['granted', { state: 'refused', reason: 'failed', at: 'end' }],
+    ['denied', DENIED],
+  ] as const)('a press that took too long, with access changed to %s meanwhile', async (to, then) => {
+    permission.mockResolvedValue('undetermined');
+    const answer = deferred<{ found: false; reason: 'timedOut' }>();
+    rough.mockReturnValue(answer.promise);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    await act(async () => result.current.ask());
+    permission.mockResolvedValue(to);
+    await act(async () => onChange());
+    await act(async () => answer.resolve({ found: false, reason: 'timedOut' }));
+    await settle();
+    expect(result.current.location).toEqual(then);
+    expect(granted).not.toHaveBeenCalled();
+  });
+
+  // A window that comes back to the front may bring both at once, and the return's read is out first.
+  it('changed while a return was being read, the row follows the change', async () => {
+    permission.mockResolvedValue('undetermined');
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    const read = deferred<string>();
+    permission.mockReturnValueOnce(read.promise).mockResolvedValue('denied');
+    await act(async () => {
+      onReturn();
+      onChange();
+    });
+    await act(async () => read.resolve('undetermined'));
+    await settle();
+    expect(result.current.location).toEqual(DENIED);
+  });
+
+  it('changed while the page was still reading, the row is what it was changed to', async () => {
+    const read = deferred<string>();
+    permission.mockReturnValueOnce(read.promise).mockResolvedValue('denied');
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await act(async () => onChange());
+    await act(async () => read.resolve('undetermined'));
+    await settle();
+    expect(result.current.location).toEqual(DENIED);
+  });
+
+  // On a phone there is only the return, and a row moves there as the answer to the diver's own press.
+  it.each([
+    ['the row that asks', 'undetermined', 'denied', { state: 'ask' }],
+    ['a refusal', 'denied', 'undetermined', DENIED],
+    ['a fix that failed', 'granted', 'denied', FAILED],
+    ['a fix that failed', 'granted', 'undetermined', FAILED],
+  ] as const)('a plain return leaves the row where it is: %s (%s), now %s', async (_row, from, to, then) => {
+    permission.mockResolvedValue(from);
+    granted.mockResolvedValue(null);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    permission.mockResolvedValue(to);
+    await act(async () => onReturn());
+    await settle();
+    expect(result.current.location).toEqual(then);
+  });
+
   it('blocked with a fix on, the fix stays', async () => {
     permission.mockResolvedValue('granted');
     granted.mockResolvedValue(FIX);

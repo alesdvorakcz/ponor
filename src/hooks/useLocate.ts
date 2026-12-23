@@ -95,7 +95,8 @@ export function useLocate({
 
   const [granted, setGranted] = useState(false);
   const [asksAgain, setAsksAgain] = useState(false);
-  /** The reason the last locate was refused, until a later one succeeds (or the permission is granted). */
+  /** The reason the last locate was refused, until a later one succeeds, or a read of the permission says
+   * it is no longer true (`readPermission`). */
   const [refusal, setRefusal] = useState<PositionRefusal | null>(null);
   /** How many locates have answered: a read asked before the latest answer is older than it. */
   const answers = useRef(0);
@@ -135,7 +136,12 @@ export function useLocate({
     if (foundAt.current !== null && Date.now() - foundAt.current > ROUGH_POSITION_MAX_AGE_MS) setOutdated(true);
     readPermission();
   });
-  useLocationAccessChange(() => readPermission(true));
+  /** How many times a browser has said its switch was moved. */
+  const changes = useRef(0);
+  useLocationAccessChange(() => {
+    changes.current += 1;
+    readPermission(true);
+  });
 
   /** The phone's fix, kept once found, so that moving the map back onto it counts as being there again. */
   const [fix, setFix] = useState<LocatedFix | null>(null);
@@ -155,12 +161,17 @@ export function useLocate({
     // How things stood at the press, to tell whether the diver went on while the phone looked.
     const atPress = latest.current.camera();
     const touchesAtPress = touches.current;
+    const changesAtPress = changes.current;
     void latest.current.find().then((outcome) => {
       asking.current = false;
       // Left before the phone answered: nothing here is anyone's any more.
       if (!alive.current) return;
       answers.current += 1;
       setLocating(false);
+      // **The switch was moved while the phone looked** (review of PR #222), which is often what ended
+      // the look: a browser put back to asking answers *denied*, though it is not. No other word of the
+      // change comes, so the switch is read again, after this answer.
+      if (changes.current !== changesAtPress) readPermission(true);
       if (!outcome.found) {
         setRefusal(outcome.reason);
         // The phone has just said so itself, so a dot under *location is off* would contradict it. A
