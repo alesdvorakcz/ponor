@@ -1,9 +1,11 @@
 import { act, renderHook } from '@testing-library/react-native';
+import { useEffect } from 'react';
 
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import { type PositionOutcome } from '../platform/location';
 import { locationPermission, type LocationPermissionState } from '../platform/locationPermission';
-import { standingRefusal, useLocate, type CameraNow, type LocatedFix } from './useLocate';
+import { useLocate, type CameraNow, type LocatedFix } from './useLocate';
+import { type OpeningRefusal } from './useMapOpening';
 
 jest.mock('../platform/locationPermission', () => ({ locationPermission: jest.fn() }));
 
@@ -11,6 +13,13 @@ let onReturn: () => void;
 jest.mock('./useForegroundReturn', () => ({
   useForegroundReturn: (back: () => void) => {
     onReturn = back;
+  },
+}));
+
+let onChange: () => void;
+jest.mock('./useLocationAccessChange', () => ({
+  useLocationAccessChange: (changed: () => void) => {
+    onChange = changed;
   },
 }));
 
@@ -38,6 +47,7 @@ interface Props {
   find: () => Promise<PositionOutcome>;
   go: (fix: LocatedFix) => void;
   opened?: MapPoint | null;
+  openingRefusal?: OpeningRefusal | null;
   moved?: (from: MapRegion, to: MapRegion) => boolean;
 }
 
@@ -223,6 +233,132 @@ describe('a refusal', () => {
     await act(async () => onReturn());
     expect(hook.result.current).toMatchObject({ granted: true, refusal: left });
   });
+
+  it.each([
+    ['granted', 'denied', null],
+    ['undetermined', 'denied', null],
+    ['undetermined', 'servicesOff', null],
+    ['undetermined', 'timedOut', 'timedOut'],
+    ['denied', 'denied', 'denied'],
+  ] as const)('the address bar changed to %s: %s is %s', async (to, reason, left) => {
+    const hook = await locating({ find: async () => ({ found: false, reason }) });
+    await press(hook);
+    permission.mockResolvedValue(to);
+    await act(async () => onChange());
+    expect(hook.result.current).toMatchObject({ granted: to === 'granted', refusal: left });
+  });
+
+  // The browser gives up the position it was looking for, and says *denied* of a switch that no longer is.
+  it.each([
+    ['undetermined', { granted: false, refusal: null }],
+    ['denied', { granted: false, refusal: 'denied' }],
+  ] as const)('changed to %s while the phone looked, the refusal it ends in goes by that', async (to, left) => {
+    permission.mockResolvedValue('granted');
+    const answer = deferred<PositionOutcome>();
+    const find = jest.fn(() => answer.promise);
+    const hook = await locating({ find });
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue(to);
+    await act(async () => onChange());
+    await act(async () => answer.resolve({ found: false, reason: 'denied' }));
+    await settle();
+    expect(hook.result.current).toMatchObject(left);
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  // The question answered with a yes is a change too, and so is a block taken back while the phone looks.
+  it.each([
+    ['finds the diver', FOUND, { granted: true, fix: DAHAB, refusal: null, locating: false }],
+    ['is refused as well', { found: false, reason: 'denied' }, { granted: false, fix: null, refusal: 'denied', locating: false }],
+    ['takes too long', { found: false, reason: 'timedOut' }, { granted: true, fix: null, refusal: 'timedOut', locating: false }],
+  ] as const)('allowed while the phone looked and refused all the same, it looks once more: that %s', async (_what, second, left) => {
+    const first = deferred<PositionOutcome>();
+    const find = jest.fn<Promise<PositionOutcome>, []>().mockReturnValueOnce(first.promise).mockResolvedValue(second);
+    const hook = await locating({ find });
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue('granted');
+    await act(async () => onChange());
+    await act(async () => first.resolve({ found: false, reason: 'denied' }));
+    await settle();
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toMatchObject(left);
+  });
+
+  it('left before it could look once more, it does not', async () => {
+    const first = deferred<PositionOutcome>();
+    const find = jest.fn(() => first.promise);
+    const hook = await locating({ find });
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue('granted');
+    await act(async () => onChange());
+    await hook.unmount();
+    await act(async () => first.resolve({ found: false, reason: 'denied' }));
+    await settle();
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['blocked', 'denied'],
+    ['put back to asking', 'undetermined'],
+  ] as const)('%s while the phone looked, a position that still comes brings no dot', async (_what, to) => {
+    permission.mockResolvedValue('granted');
+    const answer = deferred<PositionOutcome>();
+    const seen: boolean[] = [];
+    const go = jest.fn();
+    const hook = await renderHook(() => {
+      const now = useLocate({ find: () => answer.promise, camera: () => SHARM, go });
+      seen.push(now.granted);
+      return now;
+    });
+    await settle();
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue(to);
+    await act(async () => onChange());
+    await settle();
+    seen.length = 0;
+    const read = deferred<LocationPermissionState>();
+    permission.mockReturnValue(read.promise);
+    await act(async () => answer.resolve(FOUND));
+    await act(async () => read.resolve(to));
+    await settle();
+    expect(hook.result.current).toMatchObject({ granted: false, fix: DAHAB, refusal: null });
+    // Not for a moment either: in a browser the dot follows the diver by itself, and would ask.
+    expect(seen).not.toContain(true);
+    expect(go).toHaveBeenCalledWith(DAHAB);
+  });
+
+  // Allowed while the phone looks, and the fix is there before the switch has been read for it.
+  it('allowed while the phone looked, the dot is there with the position that comes first', async () => {
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise });
+    await act(async () => hook.result.current.locate());
+    const read = deferred<LocationPermissionState>();
+    permission.mockReturnValueOnce(read.promise).mockResolvedValue('granted');
+    await act(async () => onChange());
+    await act(async () => answer.resolve(FOUND));
+    await act(async () => read.resolve('granted'));
+    await settle();
+    expect(hook.result.current).toMatchObject({ granted: true, fix: DAHAB });
+  });
+
+  it('a position found over a switch that can no longer be read brings its dot, as any does', async () => {
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise });
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue('unknown');
+    await act(async () => onChange());
+    await act(async () => answer.resolve(FOUND));
+    await settle();
+    expect(hook.result.current).toMatchObject({ granted: true, fix: DAHAB });
+  });
+
+  // A browser that grants for one visit may answer *undetermined* all along: a plain return is no news.
+  it('a return that finds *undetermined* leaves it standing', async () => {
+    const hook = await locating({ find: async () => ({ found: false, reason: 'denied' }) });
+    await press(hook);
+    await act(async () => onReturn());
+    expect(hook.result.current.refusal).toBe('denied');
+  });
 });
 
 describe('the permission, read and never asked', () => {
@@ -245,6 +381,17 @@ describe('the permission, read and never asked', () => {
     expect(hook.result.current.granted).toBe(true);
     permission.mockResolvedValue('denied');
     await act(async () => onReturn());
+    expect(hook.result.current.granted).toBe(false);
+  });
+
+  // A browser's switch is in its address bar, so the page never leaves and there is no return (#209).
+  it('changed in the address bar, the dot follows it both ways', async () => {
+    const hook = await locating();
+    permission.mockResolvedValue('granted');
+    await act(async () => onChange());
+    expect(hook.result.current.granted).toBe(true);
+    permission.mockResolvedValue('denied');
+    await act(async () => onChange());
     expect(hook.result.current.granted).toBe(false);
   });
 
@@ -311,21 +458,106 @@ describe('a fix after a time away', () => {
   });
 });
 
+/** An opening that had to ask (#30) keeps its answer for good; the hook says what is left of it. */
 describe('what is left of the opening’s refusal', () => {
-  const nothing = { fix: null, granted: false };
+  const refusedOpening = (reason: OpeningRefusal['reason'], now: OpeningRefusal['now'] = null) =>
+    locating({ openingRefusal: { reason, now } });
 
-  it('stands while nothing outdates it', () => {
-    expect(standingRefusal('denied', nothing)).toBe('denied');
-    expect(standingRefusal(null, nothing)).toBeNull();
+  it('stands while nothing outdates it, and is none of a press’s', async () => {
+    const hook = await refusedOpening('denied');
+    expect(hook.result.current).toMatchObject({ openingRefusal: 'denied', refusal: null });
+    expect((await locating()).result.current.openingRefusal).toBeNull();
   });
 
-  it('goes with a fix', () => {
-    expect(standingRefusal('timedOut', { fix: DAHAB, granted: true })).toBeNull();
+  it('goes with a fix', async () => {
+    const hook = await refusedOpening('timedOut');
+    expect(hook.result.current.openingRefusal).toBe('timedOut');
+    await press(hook);
+    expect(hook.result.current.openingRefusal).toBeNull();
   });
 
-  it('goes with a grant when it was about the permission, and only then', () => {
-    expect(standingRefusal('denied', { fix: null, granted: true })).toBeNull();
-    expect(standingRefusal('servicesOff', { fix: null, granted: true })).toBeNull();
-    expect(standingRefusal('timedOut', { fix: null, granted: true })).toBe('timedOut');
+  it.each([
+    ['denied', null],
+    ['servicesOff', null],
+    ['timedOut', 'timedOut'],
+  ] as const)('%s, after access is found granted on a return, is %s', async (reason, left) => {
+    const hook = await refusedOpening(reason);
+    permission.mockResolvedValue('granted');
+    await act(async () => onReturn());
+    expect(hook.result.current).toMatchObject({ granted: true, openingRefusal: left });
+  });
+
+  it('goes with a browser put back to asking, and stays away until the diver answers', async () => {
+    const hook = await refusedOpening('denied');
+    // A plain return that finds *undetermined* is no news.
+    await act(async () => onReturn());
+    expect(hook.result.current.openingRefusal).toBe('denied');
+    await act(async () => onChange());
+    expect(hook.result.current.openingRefusal).toBeNull();
+    await act(async () => onReturn());
+    expect(hook.result.current.openingRefusal).toBeNull();
+    permission.mockResolvedValue('denied');
+    await act(async () => onChange());
+    expect(hook.result.current.openingRefusal).toBe('denied');
+  });
+
+  // The question the opening raises over it, dismissed: that answer is newer than the reset.
+  it('given after the browser was put back to asking, it is said', async () => {
+    const hook = await locating();
+    await act(async () => onChange());
+    await settle();
+    await hook.rerender({ ...hook.props, openingRefusal: { reason: 'denied', now: null } });
+    await settle();
+    expect(hook.result.current.openingRefusal).toBe('denied');
+  });
+
+  it('about the fix, it stands through a browser put back to asking', async () => {
+    const hook = await refusedOpening('timedOut');
+    await act(async () => onChange());
+    expect(hook.result.current.openingRefusal).toBe('timedOut');
+  });
+
+  // The switch as it stood when the opening's look ended, if it was moved meanwhile (`useLook`).
+  it.each([
+    ['denied', 'undetermined', { granted: false, openingRefusal: null }],
+    ['denied', 'denied', { granted: false, openingRefusal: 'denied' }],
+    ['timedOut', 'granted', { granted: true, openingRefusal: 'timedOut' }],
+  ] as const)('%s, with the switch moved to %s by then', async (reason, now, left) => {
+    permission.mockResolvedValue('unknown');
+    const hook = await refusedOpening(reason, now);
+    expect(hook.result.current).toMatchObject(left);
+  });
+
+  // A browser whose own access the system has switched off refuses whatever it allows the page.
+  it('about the permission, it puts the dot out, for not a moment under it', async () => {
+    permission.mockResolvedValue('granted');
+    const seen: [boolean, string | null][] = [];
+    const { result, rerender } = await renderHook(
+      ({ openingRefusal }: { openingRefusal: OpeningRefusal | null }) => {
+        const now = useLocate({ find: async () => FOUND, camera: () => SHARM, go: jest.fn(), openingRefusal });
+        useEffect(() => {
+          seen.push([now.granted, now.openingRefusal]);
+        });
+        return now;
+      },
+      { initialProps: { openingRefusal: null as OpeningRefusal | null } },
+    );
+    await settle();
+    expect(result.current.granted).toBe(true);
+    seen.length = 0;
+    await rerender({ openingRefusal: { reason: 'denied', now: null } });
+    await settle();
+    expect(result.current).toMatchObject({ granted: false, openingRefusal: 'denied' });
+    expect(new Set(seen.map(String))).toEqual(new Set(['false,denied']));
+  });
+
+  it('a read asked before the opening was answered is dropped', async () => {
+    const slow = deferred<LocationPermissionState>();
+    permission.mockReturnValue(slow.promise);
+    const hook = await locating();
+    await hook.rerender({ ...hook.props, openingRefusal: { reason: 'denied', now: null } });
+    await act(async () => slow.resolve('granted'));
+    await settle();
+    expect(hook.result.current).toMatchObject({ granted: false, openingRefusal: 'denied' });
   });
 });

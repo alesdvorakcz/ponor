@@ -6,9 +6,10 @@ import { AppState, type AppStateStatus } from 'react-native';
  *
  * Two things in the app want that moment and want it for the same reason: something outside
  * the app may have changed while the diver was away. §7.5's sync trigger has wanted it since
- * M2h (`cloud/syncTriggers.tsx`), and §3's location row wants it because the *only* place its
- * answer can change is the system Settings app — the diver leaves, flips a switch, and comes
- * back to a row that is now wrong unless something re-reads (`screens/SettingsScreen.tsx`).
+ * M2h (`cloud/syncTriggers.tsx`), and §3's location row wants it because the place its answer
+ * changes on a phone is the system Settings app — the diver leaves, flips a switch, and comes
+ * back to a row that is now wrong unless something re-reads (`screens/PreferencesScreen.tsx`). In a
+ * browser it changes with the page in view, which `useLocationAccessChange` hears (#209).
  *
  * **It is one rule and it is subtle, which is why it is here rather than written twice**
  * (§4.1, whose defining defect is exactly that). iOS fires `change` for `inactive` and

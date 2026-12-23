@@ -383,8 +383,8 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   // claim this before acting and do nothing once it is claimed. Every push is a way off that can
   // come back — `‹ Back` on the page it opened returns here with the query, and any card, as they
   // were — so the claim is released whenever the page is focused again. The location is read again
-  // then too (`recheck`): the map page may have asked and been allowed, which a browser's prompt
-  // tells nobody else (review of PR #204).
+  // then too (`recheck`): the map page may have asked and been allowed, and a browser that allows it
+  // for one visit tells nobody (review of PR #204).
   const leaving = useRef(false);
   useFocusEffect(
     useCallback(() => {

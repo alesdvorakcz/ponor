@@ -25,6 +25,7 @@ import {
   type TranslationKey,
 } from '../i18n';
 import { useForegroundReturn } from '../hooks/useForegroundReturn';
+import { useLocationAccessChange } from '../hooks/useLocationAccessChange';
 import { locationPermission, type LocationPermissionState } from '../platform/locationPermission';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -345,9 +346,10 @@ export default function PreferencesScreen() {
    * **And re-reading it when the diver comes back, which is the whole point of the row.**
    *
    * They press it, change the switch in the system Settings app, and return — to a row still
-   * showing the old answer unless something looks again. Nothing else can tell us: the change
-   * happens in another app, so there is no event in this one, and the permission module caches
-   * nothing precisely so that a fresh read is the truth.
+   * showing the old answer unless something looks again. On a phone nothing else can tell us: the
+   * change happens in another app, so there is no event in this one, and the permission module caches
+   * nothing precisely so that a fresh read is the truth. In a browser the switch is in the address bar
+   * and the page never leaves, so there the change itself is heard (`useLocationAccessChange`, #209).
    *
    * `hooks/useForegroundReturn.ts` is §7.5's own foreground trigger, moved out of
    * `cloud/syncTriggers.tsx` when this became its second caller (M2m) rather than rewritten
@@ -355,9 +357,10 @@ export default function PreferencesScreen() {
    * would have drifted, which is §4.1's defining defect.
    */
   useForegroundReturn(readPermission);
+  useLocationAccessChange(readPermission);
 
   /**
-   * The one thing the row does, and the only place the answer can change (§3).
+   * The one thing the row does, and on a phone the only place the answer can change (§3).
    *
    * `expo-linking`'s `openSettings` rather than `react-native`'s: on a device it *is* the same
    * call — expo delegates straight to `Linking.openSettings()` — and where the platform has no

@@ -2,9 +2,10 @@ import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { type MapPoint } from '../domain/mapSites';
-import { grantedPosition, roughPosition, type PositionOutcome } from '../platform/location';
-import { locationPermission } from '../platform/locationPermission';
+import { grantedPosition, roughPosition } from '../platform/location';
+import { type LocationPermissionState } from '../platform/locationPermission';
 import { useForegroundReturn } from './useForegroundReturn';
+import { aboutPermission, useLook } from './useLook';
 
 /** Why the row that asks is a refusal now: the three sentences it can say. */
 export type NearRefusal = 'denied' | 'servicesOff' | 'failed';
@@ -16,6 +17,9 @@ export type PickerLocation =
   | { state: 'ask' } // undetermined or unknown: the row that asks, in the slot
   | { state: 'asking'; at: 'slot' | 'end' } // pressed, the phone answers (the ring, where the row stood)
   | { state: 'refused'; reason: NearRefusal; at: 'slot' | 'end' };
+
+/** Blocked, or location off for the whole phone: a refusal about a switch stands at the end. */
+const switchedOff = (reason: 'denied' | 'servicesOff'): PickerLocation => ({ state: 'refused', reason, at: 'end' });
 
 /**
  * **Where the diver is for the picker: read when Ponor may already know, asked only on a press**
@@ -34,6 +38,7 @@ export type PickerLocation =
  * |-----------------------------------|-------------------------------|------------------------------|
  * | `granted`                         | `locating`, then `on`         |                              |
  * | `granted`, no fix in time         | `refused` failed, in the slot | asks again                   |
+ * | ... and no longer granted by then | as that answer at open        |                              |
  * | `undetermined`, `unknown`         | `ask`                         | `ask`: the system sheet      |
  * | a press, while the phone answers  | `asking`, where the row stood | nothing                      |
  * | `denied`, `servicesOff` at open   | `refused`, at the end         | opens the phone's Settings   |
@@ -52,7 +57,15 @@ export type PickerLocation =
  * granted the page takes a fix and the row becomes *Near you*; if not, nothing changes. A fix already on
  * is left alone. **So does coming back to the page** (`recheck`, which the page calls when it is focused
  * again): the map page it pushed may have asked and been allowed, and in a browser that answer changes
- * no app state, so only the page's own return can notice it (review of PR #204).
+ * no app state (review of PR #204). A browser that grants for one visit says nothing of it either.
+ *
+ * **A change made in a browser's address bar is heard as it happens** (`useLook`, #209), and
+ * there the row follows it both ways, because the diver has just moved the switch it speaks of: allowed,
+ * the page takes a fix; blocked, the row is the refusal at the end; put back to asking, it asks again. A
+ * fix already on is left alone here too: it says where the diver was found, and nothing more is read.
+ * **A change heard while a read, a fix or a press is out is not lost** (review of PR #222): the row that
+ * one ends in goes by the switch as it stands then. A press refused though access had just been allowed,
+ * and a fix that did not come while the switch was moved and is allowed now, look once more.
  *
  * **`openSettings` is never a dead control.** Where the platform has no settings page to open (a
  * browser: `Linking.openSettings` rejects there) it asks instead, which is a press and so allowed to.
@@ -81,6 +94,9 @@ export function usePickerLocation(active: boolean): {
   }, []);
   /** A fix or an answer is out. A second press, or a return, waits for it. */
   const busy = useRef(false);
+  /** `recheck`, for a switch moved with the page in view. */
+  const onMoved = useRef(() => {});
+  const { look, readSwitch } = useLook(() => onMoved.current());
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -94,31 +110,39 @@ export function usePickerLocation(active: boolean): {
     busy.current = true;
     set({ state: 'locating' });
     let fix: MapPoint | null;
-    try {
-      fix = await grantedPosition();
-    } catch {
-      fix = null;
+    let permission: LocationPermissionState = 'granted';
+    for (;;) {
+      fix = await grantedPosition().catch(() => null);
+      if (fix !== null) break;
+      // Blocked, put back to asking, or switched off for the whole phone while the fix was coming (#209):
+      // then that is the reason there is none, and *try again* would be the wrong thing to say. Moved
+      // meanwhile and allowed now, the move may be why there is none, so the fix is asked for once more.
+      const read = await readSwitch();
+      permission = read.permission;
+      if (!read.changed || permission !== 'granted' || !alive.current) break;
     }
     busy.current = false;
     if (!alive.current) return;
-    set(fix ? { state: 'on', fix } : { state: 'refused', reason: 'failed', at: 'slot' });
-  }, [set]);
+    if (fix) set({ state: 'on', fix });
+    else if (permission === 'denied' || permission === 'servicesOff') set(switchedOff(permission));
+    else if (permission === 'undetermined') set({ state: 'ask' });
+    else set({ state: 'refused', reason: 'failed', at: 'slot' });
+  }, [readSwitch, set]);
 
   useEffect(() => {
     if (!active) return;
     let stale = false;
     void (async () => {
-      const permission = await locationPermission();
+      const { permission } = await readSwitch();
       if (stale || !alive.current) return;
       if (permission === 'granted') void locate();
-      else if (permission === 'denied' || permission === 'servicesOff') {
-        set({ state: 'refused', reason: permission, at: 'end' });
-      } else set({ state: 'ask' });
+      else if (permission === 'denied' || permission === 'servicesOff') set(switchedOff(permission));
+      else set({ state: 'ask' });
     })();
     return () => {
       stale = true;
     };
-  }, [active, locate, set]);
+  }, [active, locate, readSwitch, set]);
 
   const ask = useCallback(() => {
     const from = current.current;
@@ -126,28 +150,25 @@ export function usePickerLocation(active: boolean): {
     busy.current = true;
     set({ state: 'asking', at: from.state === 'refused' ? from.at : 'slot' });
     void (async () => {
-      let outcome: PositionOutcome;
-      try {
-        outcome = await roughPosition();
-      } catch {
-        outcome = { found: false, reason: 'failed' };
-      }
+      const { outcome, now } = await look(roughPosition, () => alive.current);
       busy.current = false;
       if (!alive.current) return;
       if (outcome.found) {
         set({ state: 'on', fix: { latitude: outcome.latitude, longitude: outcome.longitude } });
-      } else {
-        const reason = outcome.reason;
-        set({
-          state: 'refused',
-          reason: reason === 'denied' || reason === 'servicesOff' ? reason : 'failed',
-          at: 'end',
-        });
+        return;
       }
+      const { reason } = outcome;
+      // A browser put back to asking ends the press in *denied*, though it is not.
+      if (now === 'undetermined') set({ state: 'ask' });
+      else set({ state: 'refused', reason: aboutPermission(reason) ? reason : 'failed', at: 'end' });
     })();
-  }, [set]);
+  }, [look, set]);
 
-  /** Only from the row that asks or a refusal: a fix on, coming or being asked for is left alone. */
+  /**
+   * Only from the row that asks or a refusal: a fix on, coming or being asked for is left alone.
+   * Only when a browser has said that the diver moved the switch does the row follow an answer that is not
+   * a yes: a return finds the same refusal it left, or knows no more.
+   */
   const recheck = useCallback(() => {
     if (!active || busy.current) return;
     const { state } = current.current;
@@ -155,15 +176,21 @@ export function usePickerLocation(active: boolean): {
     // Held while the permission is read, so a press cannot slip in between the read and the fix.
     busy.current = true;
     void (async () => {
-      const permission = await locationPermission();
+      const { permission, changed } = await readSwitch();
       busy.current = false;
       if (!alive.current) return;
       const now = current.current.state;
-      if (permission === 'granted' && (now === 'ask' || now === 'refused')) void locate();
+      if (now !== 'ask' && now !== 'refused') return;
+      if (permission === 'granted') void locate();
+      else if (changed && permission === 'denied') set(switchedOff(permission));
+      else if (changed && permission === 'undetermined') set({ state: 'ask' });
     })();
-  }, [active, locate]);
+  }, [active, locate, readSwitch, set]);
 
   useForegroundReturn(recheck);
+  useEffect(() => {
+    onMoved.current = recheck;
+  }, [recheck]);
 
   const openSettings = useCallback(() => {
     // The rejection is the browser's, where there is no such page: ask instead of doing nothing.

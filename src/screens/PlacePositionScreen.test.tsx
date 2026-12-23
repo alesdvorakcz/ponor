@@ -42,6 +42,17 @@ jest.mock('../navigation/positionPick', () => ({
   forgetPositionPick: jest.fn(),
 }));
 jest.mock('../platform/location', () => ({ roughPosition: jest.fn(), currentPosition: jest.fn() }));
+/** Whoever listens for a browser's switch: the map's opening and *Show where I am* both do. */
+const mockListening = new Set<() => void>();
+jest.mock('../platform/locationPermissionChange', () => ({
+  onLocationPermissionChange: (listener: () => void) => {
+    mockListening.add(listener);
+    return () => mockListening.delete(listener);
+  },
+}));
+const accessChanged = () => {
+  for (const listener of [...mockListening]) listener();
+};
 // Read on every opening; asking is the half the page must never do on its own (#162).
 jest.mock('../platform/locationPermission', () => ({
   locationPermission: jest.fn(async () => 'undetermined'),
@@ -521,6 +532,33 @@ it('in a browser, a refusal names the browser’s permission, not the device’s
   } finally {
     os.restore();
   }
+});
+
+// Put back to asking in the address bar (#209), the browser no longer blocks anything.
+it('the opening’s refusal goes once the browser is put back to asking', async () => {
+  const openingDenied = 'Location is off for Ponor. Turn it on in the device’s Settings.';
+  mockRequest.mockReturnValue(request({ start: null }));
+  mockRough.mockResolvedValue({ found: false, reason: 'denied' });
+  const t = await show();
+  expect(textIn(t)).toContain(openingDenied);
+  await act(async () => accessChanged());
+  expect(textIn(t)).not.toContain(openingDenied);
+});
+
+// A browser whose own access the system has switched off refuses whatever it allows the page.
+it('allowed as the page asked, and refused all the same, it says why and draws no dot', async () => {
+  mockRequest.mockReturnValue(request({ start: null }));
+  mockRough.mockImplementation(async () => {
+    if (mockRough.mock.calls.length === 1) {
+      mockPermission.mockResolvedValue('granted');
+      accessChanged();
+    }
+    return { found: false, reason: 'denied' };
+  });
+  const t = await show();
+  expect(mockRough).toHaveBeenCalledTimes(2);
+  expect(textIn(t)).toContain('Location is off for Ponor. Turn it on in the device’s Settings.');
+  expect(mapView(t)?.props.showsUserLocation).toBe(false);
 });
 
 // **The dot follows the system's switch** (#162, as the Map tab's does): the switch is in Settings,

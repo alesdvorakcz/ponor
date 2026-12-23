@@ -64,6 +64,18 @@ jest.mock('../hooks/useForegroundReturn', () => ({
   },
 }));
 
+/** Whoever listens for a browser's switch: the map's opening and *Show where I am* both do. */
+const mockListening = new Set<() => void>();
+jest.mock('../platform/locationPermissionChange', () => ({
+  onLocationPermissionChange: (listener: () => void) => {
+    mockListening.add(listener);
+    return () => mockListening.delete(listener);
+  },
+}));
+const accessChanged = () => {
+  for (const listener of [...mockListening]) listener();
+};
+
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
 const mockUseDiveSiteRead = useDiveSiteRead as jest.MockedFunction<typeof useDiveSiteRead>;
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
@@ -713,6 +725,34 @@ describe('Show where I am', () => {
     const t = await show();
     expect(mapView(t)?.props.showsUserLocation).toBe(true);
     expect(on(t)).toBe(true);
+  });
+
+  // Put back to asking in the address bar (#209), the browser no longer blocks anything.
+  it('the opening’s refusal goes once the browser is put back to asking', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    mockPermission.mockResolvedValue('undetermined');
+    mockRough.mockResolvedValue({ found: false, reason: 'denied' });
+    const t = await show();
+    expect(textIn(t)).toContain(DENIED);
+    await act(async () => accessChanged());
+    expect(textIn(t)).not.toContain(DENIED);
+  });
+
+  // A browser whose own access the system has switched off refuses whatever it allows the page.
+  it('allowed as the page asked, and refused all the same, it says why and draws no dot', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    mockPermission.mockResolvedValue('undetermined');
+    mockRough.mockImplementation(async () => {
+      if (mockRough.mock.calls.length === 1) {
+        mockPermission.mockResolvedValue('granted');
+        accessChanged();
+      }
+      return { found: false, reason: 'denied' };
+    });
+    const t = await show();
+    expect(mockRough).toHaveBeenCalledTimes(2);
+    expect(textIn(t)).toContain(DENIED);
+    expect(mapView(t)?.props.showsUserLocation).toBe(false);
   });
 
   it('says the newest refusal only, over the opening’s, and none after a fix', async () => {
