@@ -270,6 +270,19 @@ describe('usePickerLocation', () => {
     expect(result.current.location).toEqual(DENIED);
   });
 
+  it('blocked and allowed again while the fix was coming, it looks for one once more', async () => {
+    permission.mockResolvedValue('granted');
+    const fix = deferred<typeof FIX | null>();
+    granted.mockReturnValueOnce(fix.promise).mockResolvedValue(FIX);
+    const { result } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    await act(async () => onChange());
+    await act(async () => fix.resolve(null));
+    await settle();
+    expect(result.current.location).toEqual({ state: 'on', fix: FIX });
+    expect(granted).toHaveBeenCalledTimes(2);
+  });
+
   it('location switched off for the whole phone while the fix was coming, the row says that', async () => {
     permission.mockResolvedValueOnce('granted').mockResolvedValue('servicesOff');
     granted.mockResolvedValue(null);
@@ -479,6 +492,25 @@ describe('usePickerLocation', () => {
     setter.mockClear();
     await act(async () => fix.resolve(FIX));
     expect(setter).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a press', 'undetermined', { found: false, reason: 'denied' }],
+    ['the page’s own', 'granted', null],
+  ] as const)('left before %s look could be made once more, it is not', async (_whose, from, refusal) => {
+    permission.mockResolvedValue(from);
+    const answer = deferred<unknown>();
+    const find = from === 'granted' ? granted : rough;
+    find.mockReturnValue(answer.promise);
+    const { result, unmount } = await renderHook(() => usePickerLocation(true));
+    await settle();
+    if (from !== 'granted') await act(async () => result.current.ask());
+    permission.mockResolvedValue('granted');
+    await act(async () => onChange());
+    await unmount();
+    await act(async () => answer.resolve(refusal));
+    await settle();
+    expect(find).toHaveBeenCalledTimes(1);
   });
 
   it('a late answer to a press after unmount changes nothing', async () => {

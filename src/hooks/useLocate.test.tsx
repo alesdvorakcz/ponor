@@ -327,6 +327,31 @@ describe('a refusal', () => {
     expect(go).toHaveBeenCalledWith(DAHAB);
   });
 
+  // Allowed while the phone looks, and the fix is there before the switch has been read for it.
+  it('allowed while the phone looked, the dot is there with the position that comes first', async () => {
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise });
+    await act(async () => hook.result.current.locate());
+    const read = deferred<LocationPermissionState>();
+    permission.mockReturnValueOnce(read.promise).mockResolvedValue('granted');
+    await act(async () => onChange());
+    await act(async () => answer.resolve(FOUND));
+    await act(async () => read.resolve('granted'));
+    await settle();
+    expect(hook.result.current).toMatchObject({ granted: true, fix: DAHAB });
+  });
+
+  it('a position found over a switch that can no longer be read brings its dot, as any does', async () => {
+    const answer = deferred<PositionOutcome>();
+    const hook = await locating({ find: () => answer.promise });
+    await act(async () => hook.result.current.locate());
+    permission.mockResolvedValue('unknown');
+    await act(async () => onChange());
+    await act(async () => answer.resolve(FOUND));
+    await settle();
+    expect(hook.result.current).toMatchObject({ granted: true, fix: DAHAB });
+  });
+
   // A browser that grants for one visit may answer *undetermined* all along: a plain return is no news.
   it('a return that finds *undetermined* leaves it standing', async () => {
     const hook = await locating({ find: async () => ({ found: false, reason: 'denied' }) });
@@ -473,6 +498,16 @@ describe('what is left of the opening’s refusal', () => {
     expect(hook.result.current.openingRefusal).toBeNull();
     permission.mockResolvedValue('denied');
     await act(async () => onChange());
+    expect(hook.result.current.openingRefusal).toBe('denied');
+  });
+
+  // The question the opening raises over it, dismissed: that answer is newer than the reset.
+  it('given after the browser was put back to asking, it is said', async () => {
+    const hook = await locating();
+    await act(async () => onChange());
+    await settle();
+    await hook.rerender({ ...hook.props, openingRefusal: { reason: 'denied', now: null } });
+    await settle();
     expect(hook.result.current.openingRefusal).toBe('denied');
   });
 

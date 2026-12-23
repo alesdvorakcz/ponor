@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { type MapPoint } from '../domain/mapSites';
 import { grantedPosition, roughPosition } from '../platform/location';
+import { type LocationPermissionState } from '../platform/locationPermission';
 import { useForegroundReturn } from './useForegroundReturn';
 import { aboutPermission, useLook } from './useLook';
 
@@ -109,14 +110,17 @@ export function usePickerLocation(active: boolean): {
     busy.current = true;
     set({ state: 'locating' });
     let fix: MapPoint | null;
-    try {
-      fix = await grantedPosition();
-    } catch {
-      fix = null;
+    let permission: LocationPermissionState = 'granted';
+    for (;;) {
+      fix = await grantedPosition().catch(() => null);
+      if (fix !== null) break;
+      // Blocked, put back to asking, or switched off for the whole phone while the fix was coming (#209):
+      // then that is the reason there is none, and *try again* would be the wrong thing to say. Blocked
+      // and allowed again, it may have been the reason, so the fix is asked for once more.
+      const read = await readSwitch();
+      permission = read.permission;
+      if (!read.changed || permission !== 'granted' || !alive.current) break;
     }
-    // Blocked, put back to asking, or switched off for the whole phone while the fix was coming (#209):
-    // then that is the reason there is none, and *try again* would be the wrong thing to say.
-    const permission = fix === null ? (await readSwitch()).permission : 'granted';
     busy.current = false;
     if (!alive.current) return;
     if (fix) set({ state: 'on', fix });
@@ -156,7 +160,6 @@ export function usePickerLocation(active: boolean): {
       const { reason } = outcome;
       // A browser put back to asking ends the press in *denied*, though it is not.
       if (now === 'undetermined') set({ state: 'ask' });
-      else if (now === 'denied') set(switchedOff(now));
       else set({ state: 'refused', reason: aboutPermission(reason) ? reason : 'failed', at: 'end' });
     })();
   }, [look, set]);

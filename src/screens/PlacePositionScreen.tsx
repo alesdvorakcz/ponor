@@ -67,8 +67,8 @@ import { makeStyles, screenTopInset } from '../theme/styles';
  *   moved the map while the phone looked, when the map stays where they put it and the fix is only
  *   kept. Refused, the refusal's sentence stands in the page's note, over the opening's rough one,
  *   until a later fix, or, for a refusal about the permission, until a read finds access granted or the
- *   browser put back to asking; the map still moves by hand. Nothing locates on its own: opened on the page's pin, the map
- *   stays on it.
+ *   browser put back to asking; the map still moves by hand. Nothing locates on its own: opened on the
+ *   page's pin, the map stays on it.
  * - **On the phone's position** — the pin within `ON_YOUR_POSITION_M` of the fix — the glyph stands
  *   on (`selected`) and the card's line ends in *· your position*. Only then does *Use this
  *   position* hand the fix's altitude back with the point (#31's offer on the form): further off,

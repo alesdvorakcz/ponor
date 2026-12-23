@@ -90,6 +90,13 @@ it.each([
   expect(find).toHaveBeenCalledTimes(1);
 });
 
+// Without this the maps would say it took too long over a switch the diver has just blocked.
+it.each(['timedOut', 'failed', 'servicesOff'] as const)('blocked meanwhile, a look that ends in %s is a refusal about the permission', async (reason) => {
+  const { find, looked } = await looking([{ answer: refused(reason), during: () => moveTo('denied') }]);
+  expect(looked).toEqual({ outcome: refused('denied'), now: 'denied' });
+  expect(find).toHaveBeenCalledTimes(1);
+});
+
 it('moved again while the switch was being read, the newest word counts', async () => {
   const { result } = await renderHook(() => useLook());
   permission.mockImplementationOnce(async () => {

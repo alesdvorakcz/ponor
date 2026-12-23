@@ -130,9 +130,13 @@ export function useLocate({
   }, [heard]);
   /** A look was refused, a press's or the opening's. The phone has just said so itself, so a dot under
    * *location is off* would contradict it: a browser can take the permission back with the page still
-   * open. `now` is the switch as it stood by then, if it was moved. */
+   * open. It is newer than a switch put back to asking before it, too: the question was then raised, and
+   * dismissed. `now` is the switch as it stood by then, if it was moved. */
   const refused = ({ reason, now }: OpeningRefusal) => {
-    if (aboutPermission(reason)) setGranted(false);
+    if (aboutPermission(reason)) {
+      setGranted(false);
+      setAsksAgain(false);
+    }
     if (now !== null) heard(now, true);
   };
   // The opening's is taken in as the map opens, in the same render, so its dot is not there for a moment.
@@ -196,7 +200,7 @@ export function useLocate({
       setOutdated(false);
       // Moved meanwhile, it is the switch that says whether the dot is drawn. A browser's dot follows the
       // diver by itself, and over a switch put back to asking it would raise the question.
-      if (now === null) setGranted(true);
+      if (now === null || now === 'unknown') setGranted(true);
       else heard(now, true);
       if (touches.current !== touchesAtPress) return;
       const stands = latest.current.camera();

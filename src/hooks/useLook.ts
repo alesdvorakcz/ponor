@@ -11,7 +11,7 @@ import { useLocationAccessChange } from './useLocationAccessChange';
 export const aboutPermission = (reason: PositionRefusal): reason is 'denied' | 'servicesOff' =>
   reason === 'denied' || reason === 'servicesOff';
 
-/** The phone's answer, and how the switch stands if it was moved while the phone looked; null if not. */
+/** The phone's answer, and how the switch stands if it was moved during the look that gave it; null if not. */
 export interface Looked {
   outcome: PositionOutcome;
   now: LocationPermissionState | null;
@@ -26,9 +26,13 @@ export interface Looked {
  * A moved switch is often what ended the look: a browser put back to asking answers *denied*, though it
  * is not. So the switch is read again before the answer is given, and comes with it (`now`).
  *
- * **Allowed meanwhile and refused all the same, it looks once more**, which asks nothing now. The first
- * answer may be about the switch as it was; the next is not, so that one stands. *Denied* is what a
- * browser says whose own access the system has switched off, whatever it allows the page.
+ * **Allowed meanwhile and refused all the same, it looks once more** (once for each time it was allowed),
+ * which asks nothing now. The first answer may be about the switch as it was; the next is not, so that
+ * one stands. *Denied* is what a browser says whose own access the system has switched off, whatever it
+ * allows the page. (A browser that refuses before it tells of the change gives no reason to look again,
+ * and its late word reads as a switch allowed after the refusal.)
+ *
+ * **Blocked meanwhile, a look that brings nothing was refused**, whatever it says itself.
  *
  * `wanted` is whether anybody still waits: nothing is looked for again on a page that was left.
  */
@@ -67,6 +71,7 @@ export function useLook(onMoved?: () => void): {
         }
         if (!moved.current) return { outcome, now: null };
         const { permission } = await readSwitch();
+        if (!outcome.found && permission === 'denied') outcome = { found: false, reason: 'denied' };
         const again = !outcome.found && aboutPermission(outcome.reason) && permission === 'granted' && wanted();
         if (!again) return { outcome, now: permission };
       }
