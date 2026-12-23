@@ -862,7 +862,7 @@ export const cs = {
      * deliberate compromise rather than an oversight. *Vymazat Max. hloubka* wants the
      * accusative *Max. hloubku*, and getting it would need a second, cased form of every one of
      * these forty labels — a table Czech would have to keep in step with the nominative one for
-     * the sake of five screen-reader strings. Czech interfaces do exactly this, and a screen
+     * the sake of a few screen-reader strings. Czech interfaces do exactly this, and a screen
      * reader announcing the label unchanged is what lets a diver match what they heard to the
      * row they are on.
      */

@@ -1019,7 +1019,7 @@ export const en = {
      * FIELD is called; what a field's *value* reads as is still `format/display.ts`'s and
      * nothing on a screen may look one up.
      *
-     * The five shapes at the top are not field names: they are the sentences a screen reader
+     * The shapes at the top are not field names: they are the sentences a screen reader
      * hears about a field, and they were retyped at eleven call sites for the same reason the
      * labels were.
      */
@@ -1657,8 +1657,8 @@ export const en = {
       /** What a screen reader is told `‹ Cancel` does here — nothing is saved on this page, so
        * the form's *Leave without saving* would name the wrong loss. */
       leave: 'Leave without choosing',
-      /** On the card over the search: the place the field holds, *Selected · HR* under its name, and
-       * the way to empty the field (#156). A screen reader hears which one it clears. */
+      /** On the picker's *Selected* card: the place the field holds, *Selected · HR* under its name,
+       * and the way to empty the field (#156). A screen reader hears which one it clears. */
       selected: 'Selected',
       clear: 'Clear',
       clearSite: 'Clear the site',

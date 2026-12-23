@@ -190,16 +190,18 @@ type PickerItem =
  * them was on the dive, and a look costs a second tap. The rows that are not places — *Create*,
  * *Choose on the map*, the row that asks and *Show all N* — keep their own acts.
  *
- * ── The ways off, and the form hears about one ──────────────────────────────────────────────
+ * ── The ways off, and the form hears about two ──────────────────────────────────────────────
  *
  * A pick (the card's *Use*) completes the form's request through `navigation/placePick.ts`,
- * which hands the form the place and closes this page. `‹ Cancel` and swipe-back forget the request
- * and leave the form as it was. *Create* pushes the create page with the same token and the typed
- * name, *Choose on the map* the map page with the same token, and the card's *See its page* and
- * *Show on map* the place's page and the map page opened on it; each of those completes the request
- * itself, closing what was pushed with this page (`depth`). A token the registry no longer knows
- * (a JS reload under an open page) costs only the *Selected* card and the centre picker's
- * *Near [site]*: the list, the search and *Create* work, and a pick simply closes the page.
+ * which hands the form the place and closes this page. *Clear* on the *Selected* card is the
+ * request's other answer (#156): it empties the form's field and closes this page the same way.
+ * `‹ Cancel` and swipe-back forget the request and leave the form as it was. *Create* pushes the
+ * create page with the same token and the typed name, *Choose on the map* the map page with the same
+ * token, and the card's *See its page* and *Show on map* the place's page and the map page opened on
+ * it; each of those completes the request itself, closing what was pushed with this page (`depth`). A
+ * token the registry no longer knows (a JS reload under an open page) costs only the *Selected* card
+ * and the centre picker's *Near [site]*: the list, the search and *Create* work, and a pick simply
+ * closes the page.
  *
  * ── The page never asks where the diver is by itself (#161, §0.6) ───────────────────────────
  *
@@ -522,7 +524,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
       if (request === null) backToDives();
       else completePlacePick(token, { id: row.id, name: row.name ?? '' }, PICKER_DEPTH);
     });
-  // The card over the search holds the field's place, and its *Clear* empties the field (#156). It is
+  // The *Selected* card holds the field's place, and its *Clear* empties the field (#156). It is
   // drawn only for a request that holds one, so there is always a form to tell.
   const clear = () => once(() => clearPlacePick(token, PICKER_DEPTH));
   const leave = () =>

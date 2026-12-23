@@ -18,7 +18,7 @@ import type { Entry, Salinity, WaterBody } from '../domain/types';
  * (`/pick/site/map`, `/pick/center/map`) and a centre's page (`/center/[id]`) opened from a card. Completing calls the form's
  * `onPick` once and closes the screens that were pushed for the pick.
  *
- * **The picker has a second answer: *Clear*** (#156), on the card over its search that shows the place
+ * **The picker has a second answer: *Clear*** (#156), on its *Selected* card, which shows the place
  * the field holds. It calls the form's `onClear` in `onPick`'s place and is one answer with it: whatever
  * comes first settles the token, and everything below about completing holds for it too.
  *
