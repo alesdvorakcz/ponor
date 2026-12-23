@@ -198,8 +198,9 @@ export function useLocate({
       setFix(found);
       foundAt.current = Date.now();
       setOutdated(false);
-      // Moved meanwhile, it is the switch that says whether the dot is drawn. A browser's dot follows the
-      // diver by itself, and over a switch put back to asking it would raise the question.
+      // Moved meanwhile, it is the switch that says whether the dot is drawn, unless it could not be read.
+      // A browser's dot follows the diver by itself, and over a switch put back to asking it would raise
+      // the question.
       if (now === null || now === 'unknown') setGranted(true);
       else heard(now, true);
       if (touches.current !== touchesAtPress) return;

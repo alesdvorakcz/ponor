@@ -85,6 +85,7 @@ describe('usePickerLocation', () => {
     const { result } = await renderHook(() => usePickerLocation(true));
     await settle();
     expect(result.current.location).toEqual({ state: 'refused', reason: 'failed', at: 'slot' });
+    expect(granted).toHaveBeenCalledTimes(1);
   });
 
   it.each(['undetermined', 'unknown'])('%s: the row that asks, and nothing asked', async (state) => {

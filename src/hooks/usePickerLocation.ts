@@ -64,8 +64,8 @@ const switchedOff = (reason: 'denied' | 'servicesOff'): PickerLocation => ({ sta
  * the page takes a fix; blocked, the row is the refusal at the end; put back to asking, it asks again. A
  * fix already on is left alone here too: it says where the diver was found, and nothing more is read.
  * **A change heard while a read, a fix or a press is out is not lost** (review of PR #222): the row that
- * one ends in goes by the switch as it stands then. A press refused though access had just been allowed
- * looks once more, still as the same press.
+ * one ends in goes by the switch as it stands then. A press refused though access had just been allowed,
+ * and a fix that did not come while the switch was moved and is allowed now, look once more.
  *
  * **`openSettings` is never a dead control.** Where the platform has no settings page to open (a
  * browser: `Linking.openSettings` rejects there) it asks instead, which is a press and so allowed to.
@@ -115,8 +115,8 @@ export function usePickerLocation(active: boolean): {
       fix = await grantedPosition().catch(() => null);
       if (fix !== null) break;
       // Blocked, put back to asking, or switched off for the whole phone while the fix was coming (#209):
-      // then that is the reason there is none, and *try again* would be the wrong thing to say. Blocked
-      // and allowed again, it may have been the reason, so the fix is asked for once more.
+      // then that is the reason there is none, and *try again* would be the wrong thing to say. Moved
+      // meanwhile and allowed now, the move may be why there is none, so the fix is asked for once more.
       const read = await readSwitch();
       permission = read.permission;
       if (!read.changed || permission !== 'granted' || !alive.current) break;
