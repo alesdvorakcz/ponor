@@ -3383,8 +3383,8 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
       lineHeight: 20,
     },
-    // Shared by the time-range chip and the duration chip (a planned dive's leading date chip
-    // wore it too, until #40).
+    // The row's one line of text: the time and the duration, and the date before them where no header
+    // states it (`metaText`, DiveRow.tsx). The middot before the rating wears it too.
     diveChip: {
       fontFamily: fonts.mono,
       fontSize: 11.5,
@@ -3394,7 +3394,7 @@ function build(scheme: ColorScheme) {
       // see that constant's own docblock for what happened while this was unset.
       lineHeight: PROFILE_SPARK_HEIGHT,
       // Whole-branch review, Important #2: RN's default `flexShrink` is 0, so a full metadata
-      // line — a date, a time range and a duration, which is what every screen but `DivesScreen`
+      // line — a date, a time and a duration, which is what every screen but `DivesScreen`
       // shows — took its intrinsic width whatever else was in the row, and `diveSparkline` below
       // was left with nothing. This chip is the half that should give way: it truncates a figure
       // a diver can still read the rest of, where the shape beside it would simply cease to
@@ -3414,22 +3414,24 @@ function build(scheme: ColorScheme) {
     // **Whole-branch review, Important #2: this was `flex: 1`, and "whatever the row has left"
     // is not what that says.** RN's `flex: 1` is `flexBasis: 0` with a grow factor, so the shape
     // is sized from the SURPLUS after every sibling has taken its intrinsic width — and a
-    // fully-logged, rated dive on a small phone leaves none: a date, a time range and a duration
-    // at 11.5 pt mono, a middot, and five rating dots already overrun a 320 pt screen's content
-    // column. The shape then rendered 0 pt wide and the chip beside it wrapped onto a second
-    // line, growing the row this file pinned `diveChip.lineHeight` to keep still.
+    // fully-logged, rated dive on a small phone leaves little: a date, a time range (the time in
+    // alone since #10) and a duration at 11.5 pt mono, a middot, and five rating dots. With the range
+    // they overran a 320 pt screen's content column. The shape then rendered 0 pt wide and the chip
+    // beside it wrapped onto a second line, growing the row this file pinned `diveChip.lineHeight` to
+    // keep still.
     //
     // So: a real basis it cannot be squeezed below (`flexShrink: 0`), and `diveChip` above
     // shrinks instead. 40 pt is a floor for a SHAPE — a dive's silhouette, not its detail, which
     // is §0.4's own division of labour between this and the number beside it.
     //
-    // **The 40 is chosen, not measured.** It is one point per bucket at `SPARK_BUCKETS`, which
-    // is the width below which the downsampling stops buying anything; the arithmetic that
-    // motivates it (the chip's own overrun on a 320 pt screen) is above, but nothing here has
-    // been rendered on a phone. What a device pass would settle is whether the chip truncating
-    // by roughly nine characters — the tail of the duration, the least anchoring of its three
-    // figures — is the right side of the trade, or whether the shape should give up a few
-    // points first.
+    // **The 40 was chosen, and since #10 it is measured.** It is one point per bucket at
+    // `SPARK_BUCKETS`, the width below which the downsampling stops buying anything. On a 375 pt
+    // phone the shape still reads at 40. What did not was the chip beside it, which lost the whole
+    // duration, so the row says less instead (`timeChip`, DiveRow.tsx): the longest line there is,
+    // `28. 12. 2026 · 11:20 · 103 min`, five dots and these 40 points take 327 pt at the default text
+    // size, inside a 360 pt screen's content column. On a 320 pt one a dated line with a time and a
+    // duration is still cut beside both the dots and the shape, the shortest by two characters; beside
+    // one of the two it fits.
     diveSparkline: {
       flexGrow: 1,
       flexShrink: 0,
