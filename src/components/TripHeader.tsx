@@ -6,8 +6,8 @@ import { type ColorScheme } from '../theme/tokens';
 interface TripHeaderProps {
   /** The trip's place (`Trip.title` from domain/trips.ts). */
   title: string;
-  /** The trip's `Trip.dateRange` (`'16 Aug 2026'`, `'16–18 Aug 2026'`), in the header's one
-   * trailing slot. Empty omits it. */
+  /** The trip's `Trip.dateRange` (`'16 Aug 2026'`, `'16–18 Aug 2026'`, `'30 Nov – 1 Dec 2026'`),
+   * in the header's one trailing slot. Empty omits it. */
   trailing: string;
   scheme: ColorScheme;
 }
@@ -29,7 +29,8 @@ interface TripHeaderProps {
  * placeholding.
  *
  * `title` has no line cap: DESIGN.md §0.5 — Czech runs 20–30% longer than English, so a
- * site name wraps to a second line rather than truncating.
+ * site name wraps to a second line rather than truncating. At a large text size the date range moves
+ * under it when the row cannot hold both (`tripHeader`, #98).
  */
 export function TripHeader({ title, trailing, scheme }: TripHeaderProps) {
   const styles = makeStyles(scheme);

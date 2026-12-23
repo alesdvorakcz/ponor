@@ -1885,8 +1885,15 @@ function build(scheme: ColorScheme) {
     // close enough in size (11.5 / 11) that aligning their text baselines reads as one
     // line, where flex-start's top-alignment used to leave dateRange looking to float
     // slightly high against the taller title.
+    //
+    // **The dates go under the name when the row has no room for both** (#98), as a Settings row's
+    // value does (`settingsValueRow`). At the largest text sizes one date fills the row, and the name
+    // beside it broke letter by letter. The wrap decides on `tripTitle`'s basis, not on the name's own
+    // width, so at the ordinary sizes a long name still wraps where it stands, beside its dates.
     tripHeader: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
+      columnGap: 12,
       alignItems: 'baseline',
       justifyContent: 'space-between',
       paddingTop: 20,
@@ -1901,14 +1908,18 @@ function build(scheme: ColorScheme) {
     // close enough to diveSite (16px sans-medium, also `fg`) that a trip's own heading
     // and the site name inside it read as the same visual class; every one of size,
     // case, tracking AND colour now differs, not just weight.
-    // `flex: 1` is load-bearing, not decoration: RN's default `flexShrink` is 0 (unlike
+    // `flexShrink: 1` is load-bearing, not decoration: RN's default is 0 (unlike
     // web's 1), so without a flex/width constraint here this Text would size itself to
     // its own unwrapped content and overflow past tripDateRange instead of wrapping —
     // this component's own docblock promises a long name wraps to a second line rather
     // than truncating (Czech runs 20-30% longer; `Šenkýřův lom` is a real fixture), and
     // that promise depends on tripTitle actually having a bounded box to wrap within.
+    // The basis is the least a name gets beside its dates before they move to a line of their own:
+    // with the longest of them, `30 Dec 2026 – 2 Jan 2027`, still one row on a 320 pt screen.
     tripTitle: {
-      flex: 1,
+      flexGrow: 1,
+      flexShrink: 1,
+      flexBasis: 104,
       fontFamily: fonts['sans-semibold'],
       fontSize: 11.5,
       color: theme.fgMuted,
@@ -1917,8 +1928,12 @@ function build(scheme: ColorScheme) {
     },
     // The trailing half of the same §0.6 row: "date range in mono, trailing" — mono
     // because a date range is the "timestamps" §0.2 reserves the face for, 11px (down
-    // from 12) to sit closer to tripTitle's new, much smaller 11.5.
+    // from 12) to sit closer to tripTitle's new, much smaller 11.5. Trailing on a line of its own as
+    // well, and wrapping there when a large size makes even that too short.
     tripDateRange: {
+      flexShrink: 1,
+      marginLeft: 'auto',
+      textAlign: 'right',
       fontFamily: fonts.mono,
       fontSize: 11,
       color: theme.fgMuted,

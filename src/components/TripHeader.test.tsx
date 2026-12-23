@@ -2,6 +2,7 @@ import { render, type RenderResult } from '@testing-library/react-native';
 
 import { fonts } from '../theme/fonts';
 import { themeFor } from '../theme/resolve';
+import { makeStyles } from '../theme/styles';
 import { TripHeader } from './TripHeader';
 
 // Same adaptation the other component tests in this directory note: `render` wraps its own
@@ -48,4 +49,17 @@ it('recolours for the light scheme rather than carrying a fixed colour', async (
   const t = await render(<TripHeader title="Blue Hole" trailing="1 dive" scheme="light" />);
   expect(colorOf(nodeReading(t, 'Blue Hole'))).toBe(themeFor('light').fgMuted);
   expect(colorOf(nodeReading(t, 'Blue Hole'))).not.toBe(themeFor('dark').fgMuted);
+});
+
+// Layout is Yoga's, which Jest does not run, so this holds the values that decide it. Seen on the
+// simulator at the largest text size, where the date alone filled the row and a name beside it broke
+// letter by letter (#98).
+it('lets the dates go under the name when the row has no room for both', () => {
+  const { tripHeader, tripTitle, tripDateRange } = makeStyles('dark');
+
+  expect(tripHeader).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+  // Not the name's own width: a long name beside a short date wraps where it stands, as before.
+  expect(tripTitle).toMatchObject({ flexGrow: 1, flexShrink: 1, flexBasis: 104 });
+  // At the trailing edge on a line of their own too, and wrapping when even that is too short.
+  expect(tripDateRange).toMatchObject({ flexShrink: 1, marginLeft: 'auto', textAlign: 'right' });
 });

@@ -114,20 +114,21 @@ function sameTrip(a: Dive, b: Dive): boolean {
 }
 
 /**
- * `'16 Aug 2026'` for a trip confined to one calendar date, `'16–18 Aug 2026'`
- * (en dash) for a span. `tripDives` is a slice of the newest-first input in
- * the same order, so its first entry holds the latest date in the trip and
- * its last entry the earliest — reusing that order rather than computing
+ * `'16 Aug 2026'` for a trip confined to one calendar date, and for a span only as much of its first
+ * date as the last one does not say too (#98): `'16–18 Aug 2026'`, `'30 Nov – 1 Dec 2026'`,
+ * `'30 Dec 2026 – 2 Jan 2027'`. **The dash gains its spaces once the side before it is more than a day**
+ * (DESIGN.md §0.6): set tight between words, `Nov–1` reads as the pair.
+ *
+ * `tripDives` is a slice of the newest-first input in the same order, so its first entry holds the
+ * latest date in the trip and its last entry the earliest — reusing that order rather than computing
  * min/max avoids a second sort here.
  *
- * The month/year half always comes from `formatDiveDate`, the single owner of
- * turning a `YYYY-MM-DD` string into diver-facing text (see its docblock for
- * the timezone bug it exists to avoid). The leading day number of a span is
- * read back out of `formatDiveDate`'s OWN output rather than re-split from
- * the raw date string a second time, so `formatDiveDate` stays the only
- * function in the codebase that parses a calendar-date string for display —
- * including how it degrades an uninterpretable date, which this inherits for
- * free rather than needing its own guard.
+ * Both dates come from `formatDiveDate`, the single owner of turning a `YYYY-MM-DD` string into
+ * diver-facing text (see its docblock for the timezone bug it exists to avoid). Which parts the two
+ * share is read back out of its OWN output rather than re-split from the raw date strings a second
+ * time, so `formatDiveDate` stays the only function in the codebase that parses a calendar-date string
+ * for display. `date.long` puts the day, the month and the year in that order with a space between, in
+ * both languages. A date it handed back as it came has no such parts, and then both are given whole.
  */
 function dateRangeOf(tripDives: readonly Dive[]): string {
   const newest = tripDives.at(0);
@@ -135,14 +136,11 @@ function dateRangeOf(tripDives: readonly Dive[]): string {
   if (newest === undefined || oldest === undefined) return '';
   const end = formatDiveDate(newest.date);
   if (oldest.date === newest.date) return end;
-  return `${leadingToken(formatDiveDate(oldest.date))}–${end}`;
-}
-
-/** The `'16'` in `formatDiveDate`'s own `'16 Aug 2026'` — the text before the
- * first space, or the whole string when there isn't one. */
-function leadingToken(formatted: string): string {
-  const spaceIndex = formatted.indexOf(' ');
-  return spaceIndex === -1 ? formatted : formatted.slice(0, spaceIndex);
+  const start = formatDiveDate(oldest.date);
+  const [day, month, year] = start.split(' ');
+  const [, endMonth, endYear] = end.split(' ');
+  if (year === undefined || year !== endYear) return `${start} – ${end}`;
+  return month === endMonth ? `${day}–${end}` : `${day} ${month} – ${end}`;
 }
 
 /**

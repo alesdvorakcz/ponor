@@ -252,8 +252,8 @@ export const en = {
      * where the two languages differ most: English writes an abbreviated month **name**,
      * Czech a **numeral**, and the pattern supplies the punctuation each needs.
      *
-     * `domain/trips.ts` reads a range's leading token back out of this string (the text before
-     * its first space), so a pattern must put the day first and follow it with a space.
+     * `domain/trips.ts` reads the parts two dates share back out of this string, so a pattern must be
+     * the day, the month and the year, in that order, with one space between them.
      */
     date: {
       long: '{{day}} {{month}} {{year}}',
