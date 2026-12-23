@@ -1,3 +1,4 @@
+import { setActiveLanguage } from '../i18n';
 import { dive } from './diveFixture';
 import { canReorder, groupIntoTrips, sameDateGroups } from './trips';
 
@@ -65,6 +66,55 @@ describe('groupIntoTrips', () => {
     ]);
     expect(trips).toHaveLength(1);
     expect(trips[0]?.dateRange).toBe('16 Aug 2026');
+  });
+
+  // #98: a range across a month said "30–1 Dec 2026", with nothing to say which month the 30 was in.
+  describe('dateRange', () => {
+    const range = (oldest: string, newest: string) => {
+      const trips = groupIntoTrips([
+        dive({ date: newest, centerName: 'Reef Divers' }),
+        dive({ date: oldest, centerName: 'Reef Divers' }),
+      ]);
+      expect(trips).toHaveLength(1);
+      return trips[0]?.dateRange;
+    };
+
+    afterEach(() => setActiveLanguage('en'));
+
+    it('says the month and the year once when both days share them', () => {
+      expect(range('2026-05-12', '2026-05-15')).toBe('12–15 May 2026');
+      setActiveLanguage('cs');
+      expect(range('2026-05-12', '2026-05-15')).toBe('12.–15. 5. 2026');
+    });
+
+    it('gives each day its month across two months, and the year once', () => {
+      expect(range('2026-11-30', '2026-12-01')).toBe('30 Nov – 1 Dec 2026');
+      setActiveLanguage('cs');
+      expect(range('2026-11-30', '2026-12-01')).toBe('30. 11. – 1. 12. 2026');
+    });
+
+    it('gives both dates whole across two years', () => {
+      expect(range('2026-12-30', '2027-01-02')).toBe('30 Dec 2026 – 2 Jan 2027');
+      setActiveLanguage('cs');
+      expect(range('2026-12-30', '2027-01-02')).toBe('30. 12. 2026 – 2. 1. 2027');
+    });
+
+    // A row the write boundary did not make, such as a hand-edited one: it reads back as it is, so there
+    // is no month or year to leave out.
+    it('gives two dates it cannot take apart whole', () => {
+      expect(range('2026-8-17', '2026-8-18')).toBe('2026-8-17 – 2026-8-18');
+    });
+
+    // Dives chain, each to the one before it, so a trip can be long: the same month of another year.
+    it('does not take the same month of two years for one month', () => {
+      const days: string[] = [];
+      for (let day = Date.UTC(2026, 4, 12); day <= Date.UTC(2027, 4, 13); day += 3 * 86_400_000) {
+        days.unshift(new Date(day).toISOString().slice(0, 10));
+      }
+      const trips = groupIntoTrips(days.map((date) => dive({ date, centerName: 'Reef Divers' })));
+      expect(trips).toHaveLength(1);
+      expect(trips[0]?.dateRange).toBe('12 May 2026 – 13 May 2027');
+    });
   });
 
   it('groups dives with no site name at all, rather than dropping them', () => {

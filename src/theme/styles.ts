@@ -1885,8 +1885,16 @@ function build(scheme: ColorScheme) {
     // close enough in size (11.5 / 11) that aligning their text baselines reads as one
     // line, where flex-start's top-alignment used to leave dateRange looking to float
     // slightly high against the taller title.
+    //
+    // **The dates go under the name when they would leave it too little of the row** (#98), as a Settings
+    // row's value does (`settingsValueRow`). At the largest text size one date takes most of the row, and
+    // the name beside it broke letter by letter. On a phone the wrap decides on `tripTitle`'s basis, not
+    // on the name's own width, so a long name beside a short date still wraps where it stands. A browser
+    // also counts the name's longest word, and moves the dates sooner for a long one.
     tripHeader: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
+      columnGap: 12,
       alignItems: 'baseline',
       justifyContent: 'space-between',
       paddingTop: 20,
@@ -1901,14 +1909,19 @@ function build(scheme: ColorScheme) {
     // close enough to diveSite (16px sans-medium, also `fg`) that a trip's own heading
     // and the site name inside it read as the same visual class; every one of size,
     // case, tracking AND colour now differs, not just weight.
-    // `flex: 1` is load-bearing, not decoration: RN's default `flexShrink` is 0 (unlike
-    // web's 1), so without a flex/width constraint here this Text would size itself to
-    // its own unwrapped content and overflow past tripDateRange instead of wrapping —
-    // this component's own docblock promises a long name wraps to a second line rather
-    // than truncating (Czech runs 20-30% longer; `Šenkýřův lom` is a real fixture), and
-    // that promise depends on tripTitle actually having a bounded box to wrap within.
+    // The basis bounds this Text, so a long name wraps within its box instead of running past
+    // tripDateRange — this component's own docblock promises a second line rather than
+    // truncating (Czech runs 20-30% longer; `Šenkýřův lom` is a real fixture). `flexShrink: 1`
+    // is load-bearing too: RN's default is 0 (unlike web's 1), and at the largest text sizes the
+    // scaled basis is wider than the row, so without it the name would run off the edge.
+    // The basis is the least a name gets beside its dates before they move to a line of their own. It
+    // holds the longest word the app itself puts here (`Nepojmenovaná lokalita`), and TripHeader
+    // multiplies it by the text size. At the default size a phone moves only dates of two years, and only
+    // on a 320 pt screen.
     tripTitle: {
-      flex: 1,
+      flexGrow: 1,
+      flexShrink: 1,
+      flexBasis: 130,
       fontFamily: fonts['sans-semibold'],
       fontSize: 11.5,
       color: theme.fgMuted,
@@ -1917,8 +1930,12 @@ function build(scheme: ColorScheme) {
     },
     // The trailing half of the same §0.6 row: "date range in mono, trailing" — mono
     // because a date range is the "timestamps" §0.2 reserves the face for, 11px (down
-    // from 12) to sit closer to tripTitle's new, much smaller 11.5.
+    // from 12) to sit closer to tripTitle's new, much smaller 11.5. Trailing on a line of its own as
+    // well, and wrapping there when a large size makes even that too short.
     tripDateRange: {
+      flexShrink: 1,
+      marginLeft: 'auto',
+      textAlign: 'right',
       fontFamily: fonts.mono,
       fontSize: 11,
       color: theme.fgMuted,

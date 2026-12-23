@@ -236,7 +236,7 @@ export function formatAltitude(metres: number | null, system: UnitSystem): strin
  * one scale. The component therefore never joins a figure to a unit itself, which is the
  * whole reason this module exists.
  *
- * The en dash is unpadded, matching `dateRangeOf` (domain/trips.ts) rather than
+ * The en dash is unpadded, matching the days of one month in `dateRangeOf` (domain/trips.ts) rather than
  * `formatTimeRange` above, which pads its own. Both spellings are deliberate and this is the
  * compact one: a numeric span in a narrow slot, where `0 – 6` would read as two figures with
  * something between them rather than as one range. Named here so a later reader finds two
@@ -318,8 +318,8 @@ export function formatTemperature(celsius: number | null, system: UnitSystem): s
  * **The unit is written once, after the pair**, exactly as `formatDepthBandRange` writes it
  * once for the deepest band: `18 °C–24 °C` says the same thing twice in a slot that is already
  * one figure among three. The en dash is unpadded, which is the compact spelling this module
- * splits on — `formatDepthBandRange` and `dateRangeOf` (domain/trips.ts) use it for a numeric
- * span in a narrow slot, `formatTimeRange` pads its own for two clock times.
+ * splits on — `formatDepthBandRange` and the days of one month in `dateRangeOf` (domain/trips.ts) use it
+ * for a numeric span in a narrow slot, `formatTimeRange` pads its own for two clock times.
  *
  * **Equal figures collapse to one**, and the comparison is on the CONVERTED, rounded text
  * rather than on the stored Celsius: two dives at 21.2 °C and 21.4 °C both print `21`, and
@@ -1997,8 +1997,9 @@ export function formatDiveDate(date: string): string {
   // after a regex that already looks like it guarantees it.
   if (!Number.isInteger(year) || !Number.isInteger(day) || monthKey === undefined) return date;
   // The whole shape of the date is the pattern's, not this function's: `16 Aug 2026` and
-  // `16. 8. 2026` are one call apart, and `domain/trips.ts` reads a range's leading token back
-  // out of whatever comes out (`16` / `16.`) rather than re-splitting the stored string.
+  // `16. 8. 2026` are one call apart, and `domain/trips.ts` reads the day, the month and the year
+  // back out of whatever comes out (`16`, `Aug`, `2026` / `16.`, `8.`, `2026`) rather than re-splitting
+  // the stored string.
   return t('date.long', { day, month: t(monthKey), year });
 }
 
