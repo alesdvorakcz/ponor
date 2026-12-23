@@ -4,7 +4,7 @@ import { StyleSheet, useWindowDimensions } from 'react-native';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
-import { CarriedMark, CarriedValue, clearedAnnouncement, clearedTag, PARAGRAPH_START } from './CarriedMark';
+import { CarriedMark, CarriedValue, clearedAnnouncement, clearedTag, WORD_JOINER } from './CarriedMark';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
 
@@ -92,13 +92,16 @@ describe('CarriedValue', () => {
   );
 
   // Inside the text, so a name that wraps keeps the mark at the start of its first line. A box may not
-  // open a paragraph on iOS, which would then set the whole text from the leading edge.
-  it('draws the mark in the text itself, after a character that opens the paragraph', async () => {
+  // open a paragraph on iOS, which would then set the whole text from the leading edge. And a line may
+  // break beside a box: the joiner on its other side holds it to the first word, or a long word at a large
+  // text size went under the mark (seen on an iPhone SE).
+  it('draws the mark in the text itself, joined to the first word', async () => {
     const t = await render(value(true));
     expect(t.root?.type).toBe('Text');
-    const [first, box, last, ...more] = t.root?.children ?? [];
-    expect(first).toBe(PARAGRAPH_START);
+    const [first, box, joiner, last, ...more] = t.root?.children ?? [];
+    expect(first).toBe(WORD_JOINER);
     expect(typeof box === 'string' ? box : StyleSheet.flatten(box?.props.style as never)).toEqual(styles.formCarriedInline);
+    expect(joiner).toBe(WORD_JOINER);
     expect(last).toBe('Silfra');
     expect(more).toHaveLength(0);
     expect(symbolsIn(t).map((n) => n.props.name)).toEqual(['return']);

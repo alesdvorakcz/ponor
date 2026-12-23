@@ -1092,12 +1092,12 @@ export type FormControl = Control<DiveFormInput, unknown, DiveFormValues>;
 /**
  * **DESIGN.md §0.6's carried treatment, as one prop rather than four.**
  *
- * Every field that can show the treatment needs all four pieces — which paths are marked,
- * which were cleared, and the two gestures that move a field between those states — and a row
- * given three of them is broken in a way nothing on screen shows: a field that marks but never
- * unmarks keeps offering to clear a value the diver typed, and one that clears but does not
- * record it loses the cleared tag on the next reseed. Four separate optional props are
- * four chances to pass three; one is not.
+ * A group of chips and a place row need all four pieces — which paths are marked, which were
+ * cleared, and the two gestures that move a field between those states — and one given three of them
+ * is broken in a way nothing on screen shows: a field that marks but never unmarks keeps saying a
+ * value the diver chose was carried, and one that clears but does not record it loses the cleared tag
+ * on the next reseed. A typed row takes two, `paths` and `onDrop`: it is emptied on the keyboard,
+ * which leaves no tag (#156). Separate optional props are as many chances to pass too few; one is not.
  *
  * That is not hypothetical here. `suitThicknessMm` shipped in M1h with `carriedPaths` and
  * without `onDropCarried`, so its mark could be shown and never dropped, and the suite was

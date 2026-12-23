@@ -72,10 +72,15 @@ export function CarriedMark({ scheme, size = CARRIED_MARK_SIZE, chosen = false }
   return <SymbolView name={symbolName(CARRIED_MARK_SYMBOL)} size={size} tintColor={ink.color as ColorValue} />;
 }
 
-/** A zero-width space before an inline mark. iOS takes a paragraph's alignment and line height from its
- * first character, and a drawn box has neither: a text that opened with one was set from the leading edge
- * with its lines closed up. */
-export const PARAGRAPH_START = '\u200B';
+/**
+ * **An unseen character on each side of an inline mark, across which a line may not break.** Before it,
+ * because iOS takes a paragraph's alignment and line height from its first character and a drawn box has
+ * neither: a text that opened with one was set from the leading edge with its lines closed up. After it,
+ * because a line may break beside a box: a first word that fitted the line but not the line and the mark
+ * went under it, and left the mark alone (an iPhone SE at a large text size). A browser breaks beside a
+ * box whatever stands there; its text has one size, at which only a word of some 25 letters is that long.
+ */
+export const WORD_JOINER = '\u2060';
 
 /**
  * **A value read back on a form row, with the return mark right before it while it is carried**
@@ -107,12 +112,13 @@ export function CarriedValue({
     <Text style={style}>
       {carried && (
         <>
-          {PARAGRAPH_START}
+          {WORD_JOINER}
           <View style={styles.formCarriedInline}>
             <View style={[styles.formCarriedInlineMark, { bottom }]}>
               <CarriedMark scheme={scheme} />
             </View>
           </View>
+          {WORD_JOINER}
         </>
       )}
       {children}

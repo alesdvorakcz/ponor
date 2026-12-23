@@ -14,7 +14,7 @@ import { Alert, Platform, StyleSheet, TextInput } from 'react-native';
 import { router, useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { PARAGRAPH_START } from '../components/CarriedMark';
+import { WORD_JOINER } from '../components/CarriedMark';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { getDiveSite } from '../db/catalogue';
 import { createDive, updateDive } from '../db/dives';
@@ -2332,7 +2332,7 @@ it('prefills and marks a carried cylinder field too, not just top-level ones', a
  * beside the text would not be in it, and a value that wraps would leave such a mark behind (#156). */
 function drawnIn(text: TestNode): string[] {
   return text.children.flatMap((child) => {
-    if (typeof child === 'string') return child === PARAGRAPH_START ? [] : [child];
+    if (typeof child === 'string') return child === WORD_JOINER ? [] : [child];
     return symbolsInside(child).map((n) => String(n.props.name));
   });
 }
