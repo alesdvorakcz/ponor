@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
-import { NOBODYS, filesToCheck, problems } from './checkPublished.mjs';
+import { NOBODYS, PAGES, filesToCheck, problems } from './checkPublished.mjs';
 import { hashOf } from './writeAppFiles.mjs';
 
 const LISTED = { '/a.js': hashOf('a'), '/b.wasm': hashOf('b') };
@@ -53,57 +53,70 @@ test('gives a deployment that is still spreading three tries', async () => {
   assert.deepEqual(await fourth.check(), [wrong('/a.js')]);
 });
 
-/** A small export on disk, listed as `writeAppFiles.mjs` lists one. */
-function anExport() {
+/** A small published folder on disk, listed as `writeAppFiles.mjs` lists one. */
+function aFolder() {
   const dir = mkdtempSync(join(tmpdir(), 'ponor-published-'));
-  const files = { 'a.js': 'a', 'sw.js': 'the service worker', 'mail/Archivo.ttf': 'a font', 'mail/icon.png': 'a picture' };
-  for (const [name, text] of Object.entries({ ...files, 'app-files.json': JSON.stringify({ files: { '/a.js': hashOf('a') } }) })) {
+  const files = {
+    'app/index.html': 'the page',
+    'app/a.js': 'a',
+    'app/sw.js': 'the service worker',
+    'app/mail/Archivo.ttf': 'a font',
+    'app/mail/icon.png': 'a picture',
+    'app/app-files.json': JSON.stringify({ files: { '/app/a.js': hashOf('a') } }),
+  };
+  for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, name)), { recursive: true });
     writeFileSync(join(dir, name), text);
   }
   return dir;
 }
 
-test('asks for the listed files, for the two that lead to them, and for the mails’', () => {
-  const dir = anExport();
+test('asks for the listed files, the two that lead to them, the mails’, and the page where it must answer', () => {
+  const dir = aFolder();
   const files = filesToCheck(dir);
-  assert.deepEqual(Object.keys(files).sort(), ['/a.js', '/app-files.json', '/mail/Archivo.ttf', '/mail/icon.png', '/sw.js']);
-  assert.equal(files['/mail/Archivo.ttf'], hashOf('a font'));
-  assert.equal(files['/app-files.json'], hashOf(readFileSync(join(dir, 'app-files.json'))));
+  assert.deepEqual(
+    Object.keys(files).sort(),
+    [...PAGES, '/app/a.js', '/app/app-files.json', '/app/mail/Archivo.ttf', '/app/mail/icon.png', '/app/sw.js'].sort(),
+  );
+  assert.equal(files['/app/mail/Archivo.ttf'], hashOf('a font'));
+  assert.equal(files['/app/app-files.json'], hashOf(readFileSync(join(dir, 'app/app-files.json'))));
+  for (const address of PAGES) assert.equal(files[address], hashOf('the page'));
 });
 
 test('the command fails the run that published a wrong file, and only then', async () => {
-  const dir = anExport();
-  const server = createServer((request, response) => {
+  const dir = aFolder();
+  /** What one deployment answers differently from a right one, by address. */
+  let faults = {};
+  const server = createServer(({ url }, response) => {
+    if (url === '/' && faults[url] === undefined) {
+      response.writeHead(302, { Location: '/app/' }).end();
+      return;
+    }
     try {
-      response.end(readFileSync(join(dir, request.url)));
+      response.end(faults[url] ?? readFileSync(join(dir, PAGES.includes(url) ? 'app/index.html' : url)));
     } catch {
       response.writeHead(404).end();
     }
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const run = () =>
-    new Promise((resolve) => {
+  const run = (withFaults = {}) => {
+    faults = withFaults;
+    return new Promise((resolve) => {
       const child = spawn(process.execPath, [join(import.meta.dirname, 'checkPublished.mjs'), `http://127.0.0.1:${server.address().port}`, dir, '1']);
       let said = '';
       child.stdout.on('data', (text) => (said += text));
       child.on('close', (code) => resolve({ code, said }));
     });
+  };
   try {
-    assert.deepEqual(await run(), { code: 0, said: 'All 5 files are the ones that were built.\n' });
+    assert.deepEqual(await run(), { code: 0, said: 'All 8 addresses answer with what was built.\n' });
     // A deployment that gives the app's page for a file it does not have.
-    const honest = server.listeners('request')[0];
-    server.removeAllListeners('request');
-    server.on('request', (request, response) => (NOBODYS.includes(request.url) ? response.end('<!doctype html>') : honest(request, response)));
     const asIfTheyWere = NOBODYS.map((address) => `::error::${address} is no file of the app, and was answered as if it were one\n`).sort();
-    assert.deepEqual(await run(), { code: 1, said: asIfTheyWere.join('') });
-    const built = readFileSync(join(dir, 'mail/icon.png'));
-    server.removeAllListeners('request');
-    server.on('request', (request, response) =>
-      request.url === '/mail/icon.png' ? response.end('another') : response.writeHead(request.url.includes('no-such') ? 404 : 200).end(request.url.includes('no-such') ? '' : readFileSync(join(dir, request.url))),
-    );
-    assert.notEqual(String(built), 'another');
-    assert.deepEqual(await run(), { code: 1, said: `::error::${wrong('/mail/icon.png')}\n` });
+    assert.deepEqual(await run(Object.fromEntries(NOBODYS.map((address) => [address, 'the page']))), { code: 1, said: asIfTheyWere.join('') });
+    assert.deepEqual(await run({ '/app/mail/icon.png': 'another' }), { code: 1, said: `::error::${wrong('/app/mail/icon.png')}\n` });
+    // One whose root leads nowhere, and one with no page for the app's own addresses.
+    assert.deepEqual(await run({ '/': 'another page' }), { code: 1, said: `::error::${wrong('/')}\n` });
+    assert.deepEqual(await run({ '/app/any/address': 'not found' }), { code: 1, said: `::error::${wrong('/app/any/address')}\n` });
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

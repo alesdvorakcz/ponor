@@ -4,29 +4,34 @@
 // An upload that left a file out looks published until someone needs that file: the first preview had no
 // database, because wrangler skips `node_modules`. And a browser that keeps the app to open it without a
 // network takes only files whose hash is the listed one (`app-files.json`), so a file changed on its way
-// would switch that off without a word. Both show here, in the run that published them.
+// would switch that off without a word. And the app is at /app, one folder down, where nothing but this
+// deployment's own rules answers an address of the app that names no file, and leads there from the root
+// (#229; `public/_redirects`). All of it shows here, in the run that published it.
 //
 // It asks the deployment itself (`*.pages.dev`). What Cloudflare's own settings for ponor.app might do to
 // a file on its way there is not seen here.
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { APP_FILES, filesUnder, hashOf } from './writeAppFiles.mjs';
 
 /** Files nobody has: each must be a 404, never the app's page (`public/assets/404.html` says why). */
-export const NOBODYS = ['/_expo/static/js/web/no-such-file.js', '/assets/no-such-file.ttf'];
+export const NOBODYS = ['/app/_expo/static/js/web/no-such-file.js', '/app/assets/no-such-file.ttf'];
+/** What has to answer with the app's page: the root, which leads to it, the app, and any address in it. */
+export const PAGES = ['/', '/app/', '/app/any/address'];
 const AT_ONCE = 8;
 const TRIES = 3;
 
-/** Every published file worth asking for, by its address and hash: the app's, and what no list has. */
+/** Everything published worth asking for, by its address and hash: the app's files, and what no list has. */
 export function filesToCheck(dir) {
   const { files } = JSON.parse(readFileSync(join(dir, APP_FILES), 'utf8'));
   // The two that lead to the rest have no hash in the list, being asked for anew every time.
-  const others = [join(dir, 'sw.js'), join(dir, APP_FILES)];
+  const others = [join(dir, 'app/sw.js'), join(dir, APP_FILES)];
   // The auth mails' pictures and fonts, which a mail program asks for (`public/_headers`).
-  if (existsSync(join(dir, 'mail'))) others.push(...filesUnder(join(dir, 'mail')));
+  others.push(...filesUnder(join(dir, 'app/mail')));
   for (const file of others) files[`/${file.slice(dir.length + 1)}`] = hashOf(readFileSync(file));
+  for (const address of PAGES) files[address] = hashOf(readFileSync(join(dir, 'app/index.html')));
   return files;
 }
 
@@ -74,6 +79,6 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   };
   const found = await problems({ files, ask, pause: () => new Promise((done) => setTimeout(done, Number(pause))) });
   for (const problem of found) console.log(`::error::${problem}`);
-  if (found.length === 0) console.log(`All ${Object.keys(files).length} files are the ones that were built.`);
+  if (found.length === 0) console.log(`All ${Object.keys(files).length} addresses answer with what was built.`);
   process.exitCode = found.length === 0 ? 0 : 1;
 }

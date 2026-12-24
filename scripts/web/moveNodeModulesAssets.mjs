@@ -1,5 +1,5 @@
 // Moves a web export's `assets/node_modules/` to `assets/npm/`, and the bundles' paths with it
-// (#26). Run after every `expo export --platform web` (`npm run web:export`).
+// (#26). A step of `npm run web:export` (`export.mjs`).
 //
 // Expo writes an asset that comes from a package where the package lives: wa-sqlite's database
 // engine at `assets/node_modules/expo-sqlite/web/wa-sqlite/wa-sqlite.<hash>.wasm`, the app's fonts
@@ -7,10 +7,9 @@
 // named `node_modules` (`**/node_modules` is on its own ignore list, not ours to change), and Pages
 // answers a missing file with the app's index.html. So the first preview opened with no database:
 // the browser was handed HTML where it asked for wasm. The bundles name each asset by its path, as
-// a string ("/assets/node_modules/…"), so the folder and those strings move together.
+// a string ("/app/assets/node_modules/…"), so the folder and those strings move together.
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { extname, join } from 'node:path';
 
 export const FROM = '/assets/node_modules/';
 /**
@@ -53,10 +52,4 @@ export function moveNodeModulesAssets(dir) {
     rewritten += 1;
   }
   return rewritten;
-}
-
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = resolve(process.argv[2] ?? 'dist');
-  const rewritten = moveNodeModulesAssets(dir);
-  console.log(`Moved ${dir}/assets/node_modules to assets/npm; rewrote ${rewritten} file(s).`);
 }
