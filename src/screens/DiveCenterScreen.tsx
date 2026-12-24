@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,8 +30,8 @@ import { type DiveCenter } from '../domain/types';
 import { formatCoordinates, formatPlaceTokens, formatRegionLine, formatSiteSummary, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { backToCenters } from '../navigation/leaveScreen';
-import { logDiveHref } from '../navigation/logDiveLink';
 import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
+import { useLogDive } from '../navigation/useLogDive';
 import { openAddressInMaps } from '../platform/mapsLink';
 import { mailtoUrl, openContactUrl, telUrl } from '../platform/openContact';
 import { isOpenableWebsite, openWebsite } from '../platform/openWebsite';
@@ -40,7 +40,7 @@ import { RowMark } from '../components/RowMark';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
-import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 
 /**
  * **One dive centre's own page** (`/center/[id]`, M3c) — the screen `dive_centers` never had.
@@ -128,7 +128,7 @@ function centerLabel(center: { name: string | null }): string {
  * footer, which hands the centre to the form through `completePlacePick` and closes that many
  * screens (two with no `depth`). `‹ Back` goes to where the diver came from. Either one is the way
  * off, once: the pick's dismiss and a `‹ Back` landing during it would otherwise pop the dive
- * form too. Opened any other way, the page is as it always was.
+ * form too. Opened any other way, the foot is *Log a dive* (#157).
  */
 function BackButton({ styles, onPress = backToCenters }: { styles: Styles; onPress?: () => void }) {
   return (
@@ -241,6 +241,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   };
   // Only while picking is `‹ Back` claimed with *Use this centre*; otherwise it is the page's own.
   const back = picking ? () => once(backToCenters) : backToCenters;
+  // None over a dive that is being filled in (#157), and then the page has no foot at all.
+  const logDive = useLogDive();
+  const footed = picking || logDive !== null;
 
   const viewer = usePlaceViewer();
   const catalogue = useDiveCenters();
@@ -528,8 +531,8 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
       </View>
       <ScrollView
         style={styles.centerScroll}
-        // The footer below is the one that clears the home indicator, so the content ends in plain air.
-        contentContainerStyle={[styles.centerContent, { paddingBottom: 24 }]}
+        // Over a footer the content ends in plain air: the footer is the one that clears the home indicator.
+        contentContainerStyle={[styles.centerContent, { paddingBottom: footed ? 24 : screenBottomInset(insets.bottom) }]}
       >
         {header}
         {/* **Your dives with them** (#166, the owner's call of 2026-12-15): as a site's page ends —
@@ -552,13 +555,15 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
         <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null })} styles={styles} />
       </ScrollView>
       {/* **The one thing to do with the place** (#157), as at the foot of a site's page. */}
-      <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
-        {picking ? (
-          <ActionButton kind="primary" label={t('picker.useThisCenter')} onPress={pickThisCenter} running={false} />
-        ) : (
-          <ActionButton kind="primary" label={t('dives.logDive')} onPress={() => router.push(logDiveHref('center', center.id))} running={false} />
-        )}
-      </View>
+      {footed && (
+        <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
+          {picking ? (
+            <ActionButton kind="primary" label={t('picker.useThisCenter')} onPress={pickThisCenter} running={false} />
+          ) : (
+            <ActionButton kind="primary" label={t('dives.logDive')} onPress={() => logDive?.('center', center.id)} running={false} />
+          )}
+        </View>
+      )}
     </View>
   );
 }

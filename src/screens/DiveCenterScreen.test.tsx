@@ -33,7 +33,7 @@ import { openContactUrl } from '../platform/openContact';
 import { openWebsite } from '../platform/openWebsite';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { themeFor } from '../theme/resolve';
-import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../theme/styles';
+import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL, screenBottomInset } from '../theme/styles';
 import DiveCenterScreen from './DiveCenterScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -63,11 +63,15 @@ jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // above is: a live database read this screen must be renderable without.
 jest.mock('../db/useDiveSampleShapes', () => ({ useDiveSampleShapes: jest.fn() }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
+let mockUnder: { key: string; name: string }[] = [];
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(),
   // The page's one focus effect (the *Suggestion sent* line) runs once, on mount, in a test.
   useFocusEffect: (callback: () => void) => jest.requireActual('react').useEffect(callback, [callback]),
+  // The page's place in the stack (`useLogDive`, #157): a test puts a dive form under it.
+  useRootNavigationState: () => ({ routes: [{ state: { routes: [...mockUnder, { key: 'here', name: 'this page' }] } }] }),
+  useRoute: () => ({ key: 'here' }),
 }));
 // The seam, not the platform: `platform/openWebsite.ts` owns what may be handed to the outside
 // world and is tested on its own. Mocking it here is what lets this file assert *which* string
@@ -1312,6 +1316,21 @@ describe('a dive logged from the page (#157)', () => {
     expect(button.map((n) => n.props.accessibilityLabel)).toEqual(['Log a dive']);
     await fireEvent.press(button[0]!);
     expect((router.push as jest.Mock).mock.calls).toEqual([[{ pathname: '/dive/new', params: { center: 'c1' } }]]);
+  });
+
+  // Reached from the picker by way of the map: the dive this would start lies unsaved underneath.
+  it('offers nothing over a dive that is being filled in', async () => {
+    mockUnder = [{ key: 'form', name: 'dive/new' }, { key: 'map', name: 'center/[id]/map' }];
+    try {
+      const t = await show();
+      expect(footer(t)).toBeUndefined();
+      expect(textIn(t)).not.toContain('Log a dive');
+      // With no foot under it, the content clears the home indicator itself.
+      const content = allNodes(t).map((n) => StyleSheet.flatten(n.props?.contentContainerStyle)).find((style) => style !== undefined);
+      expect(content?.paddingBottom).toBe(screenBottomInset(0));
+    } finally {
+      mockUnder = [];
+    }
   });
 
   it('offers nothing while the catalogue is unread, or when the centre is not in it', async () => {

@@ -81,7 +81,6 @@ describe('which tab the rail marks (#143)', () => {
 const KEEPS_NEW_DIVE = [
   'about',
   'account-data',
-  'center/[id]',
   'center/[id]/dives',
   'center/[id]/map',
   'centers',
@@ -92,7 +91,6 @@ const KEEPS_NEW_DIVE = [
   'preferences',
   'regions',
   'search',
-  'site/[id]',
   'site/[id]/dives',
   'site/[id]/map',
   'sites',
@@ -114,7 +112,15 @@ describe('when the rail offers New dive', () => {
   // must not be offered over the unsaved one lying under it.
   it('on no page opened over a task', () => {
     expect(railOffersNewDive([tabs('index'), page('dive/new'), page('pick/site'), page('site/[id]')])).toBe(false);
-    expect(railOffersNewDive([tabs('map'), page('site/[id]')])).toBe(true);
+    expect(railOffersNewDive([tabs('map'), page('site/[id]/dives')])).toBe(true);
+  });
+
+  // #157: a place's page ends in *Log a dive*, which opens the form at that place. *New dive* beside it
+  // would be a second inverted button, and one that opens it at the last dive's site.
+  it.each(['site/[id]', 'center/[id]'])('not on a place’s own page, and again on what is opened from it: %s', (name) => {
+    expect(railOffersNewDive([tabs('map'), page(name)])).toBe(false);
+    expect(railOffersNewDive([page(name)])).toBe(false);
+    expect(railOffersNewDive([tabs('map'), page(name), page('dive/[id]')])).toBe(true);
   });
 });
 

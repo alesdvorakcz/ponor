@@ -16,6 +16,7 @@ const isTab = (name: string | undefined): name is TabName => name !== undefined 
 /** One page of the root stack, as far as the rail reads it. */
 export interface RootPage {
   name: string;
+  key?: string;
   state?: { index?: number; routes: readonly { name: string }[] };
 }
 
@@ -73,14 +74,23 @@ const TASKS: readonly RegExp[] = [
   /^(name|username)$/,
 ];
 
+/** Whether a page is filled in rather than read. */
+export function isTask({ name }: RootPage): boolean {
+  return TASKS.some((task) => task.test(name));
+}
+
+/** A place's own page, which ends in *Log a dive* (#157). */
+const PLACE = /^(site|center)\/\[id\]$/;
+
 /**
  * Whether *New dive* stands in the rail (§0.6: one inverted button a screen). **Asked of the whole
  * stack and not of the page on top**: a site's page opened out of the picker ends in *Use this
- * site*, and a second new dive must not be offered over an unsaved one lying under it. Whether
- * there is a logbook to add to is `AppRail`'s question.
+ * site*, and a second new dive must not be offered over an unsaved one lying under it. **A place's page
+ * is asked of the top alone**: it has a new dive of its own, at that place, and a dive opened from it has
+ * none. Whether there is a logbook to add to is `AppRail`'s question.
  */
 export function railOffersNewDive(pages: readonly RootPage[]): boolean {
-  return !pages.some(({ name }) => TASKS.some((task) => task.test(name)));
+  return !pages.some(isTask) && !PLACE.test(pages[pages.length - 1]?.name ?? '');
 }
 
 /** The admin area has a rail of its own (#56), and this one stays out of it. */

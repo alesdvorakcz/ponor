@@ -55,20 +55,26 @@ jest.mock('../cloud/useAuthSession', () => ({
 }));
 // `back`/`canGoBack`/`replace` are a focused map's way back (issue #21), which `leaveTo` takes. The tab is
 // in focus from the start; `leaveTab` is the diver going to another one, which keeps this one mounted.
-let mockLeaveTab: void | (() => void);
-let mockEnterTab: () => void | (() => void);
+const mockFocus = new Set<{ enter: () => void | (() => void); leave: void | (() => void) }>();
+let mockUnder: { key: string; name: string }[] = [];
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useFocusEffect: (effect: () => void | (() => void)) =>
     jest.requireActual('react').useEffect(() => {
-      mockEnterTab = effect;
-      mockLeaveTab = effect();
+      const focus = { enter: effect, leave: effect() };
+      mockFocus.add(focus);
+      return () => mockFocus.delete(focus);
     }, [effect]),
+  // The page's place in the stack (`useLogDive`, #157): a test puts a dive form under it.
+  useRootNavigationState: () => ({ routes: [{ state: { routes: [...mockUnder, { key: 'here', name: 'this page' }] } }] }),
+  useRoute: () => ({ key: 'here' }),
 }));
-const leaveTab = () => act(async () => mockLeaveTab?.());
+const leaveTab = () => act(async () => mockFocus.forEach(({ leave }) => leave?.()));
 const returnToTab = () =>
   act(async () => {
-    mockLeaveTab = mockEnterTab();
+    mockFocus.forEach((focus) => {
+      focus.leave = focus.enter();
+    });
   });
 // **Both halves mocked, and the second one is the point.** `platform/locationPermission.ts`
 // keeps reading the status apart from asking for it precisely because iOS spends its one sheet
@@ -1389,6 +1395,20 @@ describe('the sheet of a place you have not dived', () => {
     expect(pills[1]!.queryAll((n) => n.type === 'Text').flatMap((n) => n.children)).toEqual(['+ Log a dive']);
     await press(t, `Log a dive at ${name}`);
     expect((router.push as jest.Mock).mock.calls).toEqual([[{ pathname: '/dive/new', params }]]);
+  });
+
+  // The picker's *See its page* and that page's *Show on map*: the diver is choosing a site for the dive
+  // they are writing, and a second new dive must not be offered over it.
+  it('keeps to the page’s pill on a map opened over a dive that is being filled in', async () => {
+    mockUnder = [{ key: 'form', name: 'dive/new' }, { key: 'picker', name: 'pick/site' }];
+    try {
+      const t = await bay();
+      await tapMark(t, 'Zenobia, dive site');
+      expect(textIn(t)).toContain('Site page');
+      expect(textIn(t)).not.toContain('+ Log a dive');
+    } finally {
+      mockUnder = [];
+    }
   });
 
   it('logs another at a site you have dived, above its dives', async () => {

@@ -71,8 +71,8 @@ import {
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { t, useT } from '../i18n';
 import { backToSites } from '../navigation/leaveScreen';
-import { logDiveHref } from '../navigation/logDiveLink';
 import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
+import { useLogDive } from '../navigation/useLogDive';
 import { showOnMap } from '../platform/showOnMap';
 import { type UnitSystem } from '../format/units';
 import { RowMark } from '../components/RowMark';
@@ -81,6 +81,7 @@ import { resolveScheme } from '../theme/resolve';
 import {
   liftedBottomInset,
   makeStyles,
+  screenBottomInset,
   screenTopInset,
   SITE_REGION_HIT_SLOP,
   type Styles,
@@ -415,6 +416,9 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   };
   // Only while picking is `‹ Back` claimed with *Use this site*; otherwise it is the page's own.
   const back = picking ? () => once(backToSites) : backToSites;
+  // None over a dive that is being filled in (#157), and then the page has no foot at all.
+  const logDive = useLogDive();
+  const footed = picking || logDive !== null;
 
   const viewer = usePlaceViewer();
   const catalogue = useDiveSites();
@@ -703,20 +707,22 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           list the page used to be has nothing left to virtualise. */}
       <ScrollView
         style={styles.siteScroll}
-        // The footer below is the one that clears the home indicator, so the content ends in plain air.
-        contentContainerStyle={[styles.siteContent, { paddingBottom: 24 }]}
+        // Over a footer the content ends in plain air: the footer is the one that clears the home indicator.
+        contentContainerStyle={[styles.siteContent, { paddingBottom: footed ? 24 : screenBottomInset(insets.bottom) }]}
       >
         {header}
       </ScrollView>
       {/* **The one thing to do with the place** (#157, the owner's pick 1 B): a dive logged here, or while
           a dive is being given its site, this one as the answer. */}
-      <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
-        {picking ? (
-          <ActionButton kind="primary" label={t('site.useThisSite')} onPress={pickThisSite} running={false} />
-        ) : (
-          <ActionButton kind="primary" label={t('dives.logDive')} onPress={() => router.push(logDiveHref('site', site.id))} running={false} />
-        )}
-      </View>
+      {footed && (
+        <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
+          {picking ? (
+            <ActionButton kind="primary" label={t('site.useThisSite')} onPress={pickThisSite} running={false} />
+          ) : (
+            <ActionButton kind="primary" label={t('dives.logDive')} onPress={() => logDive?.('site', site.id)} running={false} />
+          )}
+        </View>
+      )}
     </View>
   );
 }

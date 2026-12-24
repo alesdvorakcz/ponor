@@ -79,8 +79,8 @@ import { useLocate } from '../hooks/useLocate';
 import { useMapCamera } from '../hooks/useMapCamera';
 import { useOpeningView, useReachingView } from '../hooks/useOpeningView';
 import { leaveTo } from '../navigation/leaveScreen';
-import { logDiveHref } from '../navigation/logDiveLink';
 import { mapFocusOrigin } from '../navigation/mapFocusLink';
+import { useLogDive } from '../navigation/useLogDive';
 import { freshRoughPosition } from '../platform/location';
 import { openInMaps } from '../platform/mapsLink';
 import { pressedStyle } from '../theme/pressed';
@@ -512,11 +512,18 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     else router.push(href);
   };
 
-  /** A new dive at the place a sheet is about (#157). It comes back to this map, with the sheet still open. */
-  const logDive = (kind: PlaceKind, id: string) => {
-    touched();
-    router.push(logDiveHref(kind, id));
-  };
+  /**
+   * A new dive at the place a sheet is about (#157), where one can be offered (`useLogDive`). It comes
+   * back to this map, with the sheet still open.
+   */
+  const openNewDive = useLogDive();
+  const logDive = (kind: PlaceKind, id: string) =>
+    openNewDive === null
+      ? null
+      : () => {
+          touched();
+          openNewDive(kind, id);
+        };
 
   /**
    * **Switching anything clears the selection, including the two kinds the open sheet is not
@@ -994,14 +1001,14 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             label: t('map.centrePage'),
             name: centreLabel(center),
             open: () => openPage('center', center.id, `/center/${center.id}`),
-            log: () => logDive('center', center.id),
+            log: logDive('center', center.id),
           }
         : row !== undefined
           ? {
               label: t('map.sitePage'),
               name: siteLabel(row),
               open: () => openPage('site', row.id, `/site/${row.id}`),
-              log: () => logDive('site', row.id),
+              log: logDive('site', row.id),
             }
           : null;
     return (
@@ -1030,14 +1037,16 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
                 styles={styles}
               />
               {/* No ›: it opens a form, not a page to read (#5). */}
-              <MapPill
-                label={t('map.logDive')}
-                onPress={page.log}
-                announce={t('map.logDiveAt', { name: page.name })}
-                ground="card"
-                scheme={scheme}
-                styles={styles}
-              />
+              {page.log !== null && (
+                <MapPill
+                  label={t('map.logDive')}
+                  onPress={page.log}
+                  announce={t('map.logDiveAt', { name: page.name })}
+                  ground="card"
+                  scheme={scheme}
+                  styles={styles}
+                />
+              )}
             </View>
           )
         }
