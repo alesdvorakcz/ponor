@@ -55,20 +55,26 @@ jest.mock('../cloud/useAuthSession', () => ({
 }));
 // `back`/`canGoBack`/`replace` are a focused map's way back (issue #21), which `leaveTo` takes. The tab is
 // in focus from the start; `leaveTab` is the diver going to another one, which keeps this one mounted.
-let mockLeaveTab: void | (() => void);
-let mockEnterTab: () => void | (() => void);
+const mockFocus = new Set<{ enter: () => void | (() => void); leave: void | (() => void) }>();
+let mockUnder: { key: string; name: string }[] = [];
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useFocusEffect: (effect: () => void | (() => void)) =>
     jest.requireActual('react').useEffect(() => {
-      mockEnterTab = effect;
-      mockLeaveTab = effect();
+      const focus = { enter: effect, leave: effect() };
+      mockFocus.add(focus);
+      return () => mockFocus.delete(focus);
     }, [effect]),
+  // The page's place in the stack (`useLogDive`, #157): a test puts a dive form under it.
+  useRootNavigationState: () => ({ routes: [{ state: { routes: [...mockUnder, { key: 'here', name: 'this page' }] } }] }),
+  useRoute: () => ({ key: 'here' }),
 }));
-const leaveTab = () => act(async () => mockLeaveTab?.());
+const leaveTab = () => act(async () => mockFocus.forEach(({ leave }) => leave?.()));
 const returnToTab = () =>
   act(async () => {
-    mockLeaveTab = mockEnterTab();
+    mockFocus.forEach((focus) => {
+      focus.leave = focus.enter();
+    });
   });
 // **Both halves mocked, and the second one is the point.** `platform/locationPermission.ts`
 // keeps reading the status apart from asking for it precisely because iOS spends its one sheet
@@ -1287,7 +1293,7 @@ describe('the sheet of a place you have not dived', () => {
     expect(closes(t)).toEqual([`Close ${unnamedSite()}`]);
     const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
     const words = sheet?.queryAll((n) => n.type === 'Text').map((n) => n.children.join('')) ?? [];
-    expect(words).toEqual([unnamedSite(), 'Close', 'Site page']);
+    expect(words).toEqual([unnamedSite(), 'Close', 'Site page', '+ Log a dive']);
   });
 
   // Found on the simulator: the line and the way to the page lay under the tab bar. And in a browser
@@ -1367,10 +1373,77 @@ describe('the sheet of a place you have not dived', () => {
       await tapMark(t, 'Aqua Dream, potápěčské centrum');
       expect(textIn(t)).toContain('Kypr · Adonidos 13');
       expect(textIn(t)).toContain('Stránka centra');
+      expect(textIn(t)).toContain('+ Zaznamenat ponor');
+      expect(labelled(t, 'Zaznamenat ponor na místě Aqua Dream')).toBeDefined();
     } finally {
       await cleanup();
       setActiveLanguage('en');
     }
+  });
+
+  // ---- A dive logged from the sheet (#157) ----
+
+  it.each([
+    ['a site', 'Zenobia, dive site', 'Zenobia', { site: 'zenobia' }],
+    ['a centre', 'Aqua Dream, dive centre', 'Aqua Dream', { center: 'aqua' }],
+  ])('logs a dive at %s, after the way to its page', async (_kind, mark, name, params) => {
+    const t = await bay();
+    await tapMark(t, mark);
+    const pills = allNodes(t).filter((n) => [`Open ${name}`, `Log a dive at ${name}`].includes(String(n.props?.accessibilityLabel)));
+    expect(pills.map((n) => n.props.accessibilityLabel)).toEqual([`Open ${name}`, `Log a dive at ${name}`]);
+    // The words alone: › is for a page to read, and this one is a form.
+    expect(pills[1]!.queryAll((n) => n.type === 'Text').flatMap((n) => n.children)).toEqual(['+ Log a dive']);
+    await press(t, `Log a dive at ${name}`);
+    expect((router.push as jest.Mock).mock.calls).toEqual([[{ pathname: '/dive/new', params }]]);
+  });
+
+  // The picker's *See its page* and that page's *Show on map*: the diver is choosing a site for the dive
+  // they are writing, and a second new dive must not be offered over it.
+  it('keeps to the page’s pill on a map opened over a dive that is being filled in', async () => {
+    mockUnder = [{ key: 'form', name: 'dive/new' }, { key: 'picker', name: 'pick/site' }];
+    try {
+      const t = await bay();
+      await tapMark(t, 'Zenobia, dive site');
+      expect(textIn(t)).toContain('Site page');
+      expect(textIn(t)).not.toContain('+ Log a dive');
+    } finally {
+      mockUnder = [];
+    }
+  });
+
+  it('logs another at a site you have dived, above its dives', async () => {
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 'zenobia', siteName: 'Zenobia' })]));
+    const t = await bay();
+    await tapMark(t, 'Zenobia, 1 dive');
+    await press(t, 'Log a dive at Zenobia');
+    expect((router.push as jest.Mock).mock.calls).toEqual([[{ pathname: '/dive/new', params: { site: 'zenobia' } }]]);
+  });
+
+  it('puts the second pill under the first where both do not fit', async () => {
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    const row = labelled(t, 'Log a dive at Zenobia').parent;
+    expect(StyleSheet.flatten(row?.props.style)).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+  });
+
+  it('stays open on the site once its first dive is saved, and shows that dive', async () => {
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 'zenobia', siteName: 'Zenobia', maxDepthM: 18.2 })]));
+    await t.rerender(<MapScreen />);
+    expect(markLabels(t)).toContain('Zenobia, 1 dive');
+    expect(closes(t)).toEqual(['Close Zenobia']);
+    expect(textIn(t)).toContain('1 dive · deepest 18.2 m');
+  });
+
+  it('stays the catalogue’s sheet while your dives are off the map', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['community'], resolved: true });
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 'zenobia', siteName: 'Zenobia' })]));
+    await t.rerender(<MapScreen />);
+    expect(markLabels(t)).toContain('Zenobia, dive site');
+    expect(closes(t)).toEqual(['Close Zenobia']);
   });
 
   /** How far is `riseFor`'s (domain/mapFocus.ts) and the map's; this is the screen telling the map how
@@ -2928,14 +3001,17 @@ describe('Show where I am', () => {
     expect(dot(t)).toBe(true);
   });
 
-  it('a sheet left for its page while the phone looks is there on the way back', async () => {
+  it.each([
+    ['its page', 'Open Blue Hole', '/site/s1'],
+    ['a new dive there', 'Log a dive at Blue Hole', { pathname: '/dive/new', params: { site: 's1' } }],
+  ])('a sheet left for %s while the phone looks is there on the way back', async (_where, pill, href) => {
     let answer: (outcome: PositionOutcome) => void = () => {};
     mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const t = await show();
     await tapMark(t, 'Blue Hole, 1 dive');
     await locate(t);
-    await fireEvent.press(labelled(t, 'Open Blue Hole'));
-    expect(router.push).toHaveBeenCalledWith('/site/s1');
+    await fireEvent.press(labelled(t, pill));
+    expect(router.push).toHaveBeenCalledWith(href);
     await act(async () => answer(FOUND));
     expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole')).toBe(true);
   });
