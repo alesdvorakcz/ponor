@@ -88,7 +88,9 @@ export async function keepThisVersion(): Promise<void> {
     const pageUrl = inTheApp(KEPT_PAGE);
     const others = [...kept].filter((url) => !wanted.has(url) && url !== pageUrl);
     const dropOthers = () => Promise.all(others.splice(0).map((url) => cache.delete(url)));
-    // With no page to start them, another version's files only take the room this one's may need.
+    // With no page to start them, another version's files only take the room this one's may need. What the
+    // app kept when it stood at the root (#229) is among them: its page has another address and starts
+    // nothing here, so a first opening that is cut short leaves nothing to open without a network.
     if (!kept.has(pageUrl)) await dropOthers();
     await Promise.all(
       [...wanted].map(async ([url, integrity]) => {

@@ -67,6 +67,7 @@ jobs:
           grep -q 'Cross-Origin-Embedder-Policy: require-corp' dist/_headers
           grep -q 'Service-Worker-Allowed: /app' dist/_headers
           grep -Eq '^/app/\*' dist/_redirects
+          grep -Eq '^/\*' dist/_redirects
           test -f dist/robots.txt
           cmp dist/index.html dist/app/index.html
           test -f dist/app/maplibre-gl-worker.mjs

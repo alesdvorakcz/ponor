@@ -72,6 +72,7 @@ test('gives a deployment that is still spreading three tries', async () => {
 function aFolder() {
   const dir = mkdtempSync(join(tmpdir(), 'ponor-published-'));
   const files = {
+    'robots.txt': 'for crawlers',
     'app/index.html': 'the page',
     'app/a.js': 'a',
     'app/sw.js': 'the service worker',
@@ -86,12 +87,12 @@ function aFolder() {
   return dir;
 }
 
-test('asks for the listed files, the two that lead to them, the mails’, and the page where it must answer', () => {
+test('asks for the listed files, the two that lead to them, the mails’, the crawlers’, and the page where it must answer', () => {
   const dir = aFolder();
   const files = filesToCheck(dir);
   assert.deepEqual(
     Object.keys(files).sort(),
-    [...PAGES, '/app/a.js', '/app/app-files.json', '/app/mail/Archivo.ttf', '/app/mail/icon.png', '/app/sw.js'].sort(),
+    [...PAGES, '/app/a.js', '/app/app-files.json', '/app/mail/Archivo.ttf', '/app/mail/icon.png', '/app/sw.js', '/robots.txt'].sort(),
   );
   assert.equal(files['/app/mail/Archivo.ttf'], hashOf('a font'));
   assert.equal(files['/app/app-files.json'], hashOf(readFileSync(join(dir, 'app/app-files.json'))));
@@ -108,7 +109,8 @@ test('the command fails the run that published a wrong file, and only then', asy
       response.writeHead(302, { Location: '/app/' }).end();
       return;
     }
-    for (const [name, value] of Object.entries(headers[url] ?? {})) response.setHeader(name, value);
+    // The root has headers only by leading to the app, as `public/_headers` has it.
+    for (const [name, value] of Object.entries((url !== '/' && headers[url]) || {})) response.setHeader(name, value);
     try {
       response.end(faults[url] ?? readFileSync(join(dir, PAGES.includes(url) ? 'app/index.html' : url)));
     } catch {
@@ -126,13 +128,16 @@ test('the command fails the run that published a wrong file, and only then', asy
     });
   };
   try {
-    assert.deepEqual(await run(), { code: 0, said: 'All 8 addresses answer with what was built.\n' });
+    assert.deepEqual(await run(), { code: 0, said: 'All 9 addresses answer with what was built.\n' });
     // A deployment that gives the app's page for a file it does not have.
     const asIfTheyWere = NOBODYS.map((address) => `::error::${address} is no file of the app, and was answered as if it were one\n`).sort();
     assert.deepEqual(await run(Object.fromEntries(NOBODYS.map((address) => [address, 'the page']))), { code: 1, said: asIfTheyWere.join('') });
     assert.deepEqual(await run({ '/app/mail/icon.png': 'another' }), { code: 1, said: `::error::${wrong('/app/mail/icon.png')}\n` });
-    // One whose root leads nowhere, and one with no page for the app's own addresses.
-    assert.deepEqual(await run({ '/': 'another page' }), { code: 1, said: `::error::${wrong('/')}\n` });
+    // One whose root leads nowhere and answers with the page's own copy there, which has every byte right and
+    // opens blank; one with another page there; and one with no page for the app's own addresses.
+    const bareRoot = Object.entries(HEADERS['/']).map(([name, value]) => `::error::/ came without its header ${name}: ${value}\n`).sort();
+    assert.deepEqual(await run({ '/': 'the page' }), { code: 1, said: bareRoot.join('') });
+    assert.deepEqual(await run({ '/': 'another page' }), { code: 1, said: [...bareRoot, `::error::${wrong('/')}\n`].join('') });
     assert.deepEqual(await run({ '/app/any/address': 'not found' }), { code: 1, said: `::error::${wrong('/app/any/address')}\n` });
     // One that has every file and none of the headers the app cannot open without.
     headers = {};

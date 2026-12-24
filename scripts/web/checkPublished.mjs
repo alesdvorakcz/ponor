@@ -23,10 +23,11 @@ export const PAGES = ['/', '/app/', '/app/any/address'];
 /**
  * The headers without which the app opens no logbook (the isolation) or no longer opens without a network
  * (the worker's scope). Each address is under a rule of `_redirects` and one of `_headers` at once, and a
- * host that let the first win would publish every file right and the app dead.
+ * host that let the first win would publish every file right and the app dead. **The root has them only by
+ * leading to the app**: the page's copy that stands there has every byte right and opens blank.
  */
 const ISOLATED = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
-export const HEADERS = { '/app/': ISOLATED, '/app/any/address': ISOLATED, '/app/sw.js': { 'Service-Worker-Allowed': '/app' } };
+export const HEADERS = { '/': ISOLATED, '/app/': ISOLATED, '/app/any/address': ISOLATED, '/app/sw.js': { 'Service-Worker-Allowed': '/app' } };
 const AT_ONCE = 8;
 const TRIES = 3;
 
@@ -37,6 +38,8 @@ export function filesToCheck(dir) {
   const others = [join(dir, 'app/sw.js'), join(dir, APP_FILES)];
   // The auth mails' pictures and fonts, which a mail program asks for (`public/_headers`).
   others.push(...filesUnder(join(dir, 'app/mail')));
+  // What a crawler asks for, the one file at the root that leads nowhere (`public/_redirects`).
+  others.push(join(dir, 'robots.txt'));
   for (const file of others) files[`/${file.slice(dir.length + 1)}`] = hashOf(readFileSync(file));
   for (const address of PAGES) files[address] = hashOf(readFileSync(join(dir, 'app/index.html')));
   return files;
