@@ -62,6 +62,9 @@ web app goes out at the merge, and its pull refuses a card without the column.
 \#147 gives every account a username and lets a diver give a name: file 15, `profiles.username`, the closed
 `name_flags` in file 12, and changes to files 10, 12 and 13 that read them; what to paste is
 [Applying #147](#applying-147-to-a-project-that-already-has-files-114).
+\#229 moves the web app to `ponor.app/app`: the address in both mails, in file 12's morning summary and in the
+dashboard's two settings; what to paste, after the merge, is
+[Applying #229](#applying-229-to-a-project-that-already-has-files-115).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -1628,11 +1631,11 @@ lists — and two indexes on `dives` (`site_id`, `center_id`) that the contribut
 who is not in `admins` is refused with `42501`, a guest is refused before that, and the originals in
 files 10 and 12, which Studio still runs, are not granted to anyone. File 12 changes in one place: the
 summary's last line, which said to read the queue in Studio's SQL editor, now says
-`Open them at https://ponor.app/admin`.
+`Open them at https://ponor.app/app/admin` (`ponor.app/admin` until #229).
 
 Nothing else changes on the project, and nothing is switched on in the dashboard. **The link in the
 summary leads nowhere useful until the PR is merged and the web app has deployed** (it deploys from `main`
-through `.github/workflows/web.yml`; until then `ponor.app/admin` answers the app's own page, without
+through `.github/workflows/web.yml`; until then the address answers the app's own page, without
 the area), so a morning mail between the paste and the deploy carries a link that does not work yet.
 Paste, in one
 transaction:
@@ -1712,7 +1715,7 @@ The third is the summary's last line; a function in the SQL editor runs as nobod
 
 ```sql
 select substring(public.admin_summary() ->> 'text' from '[^\n]*$') as last_line;
--- expected: Open them at https://ponor.app/admin
+-- expected: Open them at https://ponor.app/app/admin
 --   (null when nothing waits, and then no mail goes; since #14, when nothing waits but yesterday's
 --   auth mails reached sixty, the line is that count: Yesterday 63 of 100 mails went out.)
 ```
@@ -1827,9 +1830,9 @@ dashboard refuses that address itself (*Please provide a valid URL*: its check t
 slashes). A phone that speaks Czech asks for its links to come back there, and the mail reads its language from that
 address. **Before a build with
 #14 is installed**: an address that is not on the list is not refused, the link goes to the Site URL instead, so
-a Czech phone's link would open the web app, which cannot use it. `https://ponor.app/?lang=cs` needs no entry,
+a Czech phone's link would open the web app, which cannot use it. `https://ponor.app/app/?lang=cs` needs no entry,
 since an address on the Site URL's own host always passes. To sign in from a laptop's export in Czech, add
-`http://localhost:8090/?lang=cs` beside the entry without it.
+`http://localhost:8090/app/?lang=cs` beside the entry without it.
 
 **5. How the two API keys are made.** There are two, each *Sending access* for `ponor.app` alone: one for the auth
 mails (step 6), one for the admin's (step 8), so either can be revoked alone. **Each is made at Resend in the step
@@ -1847,9 +1850,9 @@ into *Reset password* and into *Magic link* ([#176](#applying-176-to-a-project-t
 these subjects:
 
 ```text
-Confirm sign up:  {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Potvrďte svůj e-mail pro Ponor{{ else }}Confirm your email for Ponor{{ end }}
-Reset password:   {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
-Magic link:       {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
+Confirm sign up:  {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/app/?lang=cs" }}Potvrďte svůj e-mail pro Ponor{{ else }}Confirm your email for Ponor{{ end }}
+Reset password:   {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
+Magic link:       {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
 ```
 
 The editor keeps its own copy: a later change to either file is pasted again.
@@ -1905,7 +1908,7 @@ docs; `https://supabase.com/dashboard/project/_/auth/templates`): the whole of `
 body, and this subject:
 
 ```text
-Magic link: {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
+Magic link: {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
 ```
 
 *Reset password* stays as it is: builds before #176 ask for it, the phone's until a new one is installed.
@@ -2085,6 +2088,45 @@ A **false** in `standing`, `queue` or `divers` means a file after file 15 did no
 again, whole. An error on `set_username` means file 15 did not. **false** in `acts` means file 15 is an
 earlier version of this section's, whose *Remove name…* and *New username…* do not take the words the admin
 saw: paste file 15 again, in a `begin … commit` of its own.
+
+### Applying #229 to a project that already has files 1–15
+
+\#229 moves the web app from `ponor.app` to `ponor.app/app`. On the project that is three addresses: the one a
+mail's link comes back to, the one the mails take their picture from, and the one the admin's morning mail links
+to. The tables and the functions a client calls stay as they are. Four steps, **after the merge and the web app's
+deploy**, in any order. Until each is done, what it is about still works, as it says.
+
+**1. The templates** (*Authentication → Emails → Templates*): the whole of `mail/confirm.html` into *Confirm sign
+up*, and the whole of `mail/reset.html` into *Reset password* and into *Magic link*, each with its subject from
+[Applying #14](#applying-14-to-a-project-that-already-has-files-113), step 7. Until then a browser that speaks
+Czech gets its mails in English, because the address its links come back to is not the one the old templates know.
+A phone's mails do not change.
+
+**2. The address the links fall back to** (*Authentication → URL Configuration*): the *Site URL* becomes
+`https://ponor.app/app/`. Until then a link whose own address is not on the list lands on `ponor.app`, which leads
+on to the app and keeps the code for as long as there is no website there.
+
+**3. Redirect URLs**, in the same place: `https://ponor.app/app/` in place of `https://ponor.app/`. An address on
+the Site URL's own host passes without it; the entry is there to be read. The previews'
+`https://*.ponor.pages.dev/**` covers `/app/` on each of them. To sign in from a laptop's export:
+`http://localhost:8090/app/` in place of `http://localhost:8090/`.
+
+**4. The link in the morning mail**, the last line of file 12's `admin_summary`. Until then it says
+`ponor.app/admin`, which leads to `ponor.app/app/admin` for as long as there is no website there.
+
+```sql
+begin;
+-- the whole of migrations/20260902091100_moderation.sql (file 12), pasted here
+commit;
+```
+
+File 12 whole, as every section before pasted it: everything else in it is already as it says. The check reads the
+function itself, since the summary has no text on a morning when nothing waits:
+
+```sql
+select pg_get_functiondef('public.admin_summary()'::regprocedure) like '%https://ponor.app/app/admin%' as link;
+-- expected: true
+```
 
 ### Marking a project as a test project
 

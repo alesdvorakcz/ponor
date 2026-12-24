@@ -293,7 +293,7 @@ do $$ declare v jsonb; begin
             '- no open suggestions\n\n'
             'The oldest, a report, has waited 3 hours.\n\n'
             'Yesterday 63 of 100 mails went out.\n\n'
-            'Open them at https://ponor.app/admin'), format('the summary reads %s', v);
+            'Open them at https://ponor.app/app/admin'), format('the summary reads %s', v);
   perform test.put(1, null);
   assert public.admin_summary() ->> 'text' like E'%\n\nYesterday 0 of 100 mails went out.\n\n%', public.admin_summary() ->> 'text';
 end $$;
@@ -336,7 +336,7 @@ do $$ begin
   assert public.admin_summary() is null, 'a summary of a day without a limit';
   perform test.waits(true);
   assert public.admin_summary() ->> 'text' not like '%mails%', public.admin_summary() ->> 'text';
-  assert public.admin_summary() ->> 'text' like E'%has waited 3 hours.\n\nOpen them at https://ponor.app/admin', public.admin_summary() ->> 'text';
+  assert public.admin_summary() ->> 'text' like E'%has waited 3 hours.\n\nOpen them at https://ponor.app/app/admin', public.admin_summary() ->> 'text';
   delete from public.mail_settings;
   perform test.waits(false);
 end $$;

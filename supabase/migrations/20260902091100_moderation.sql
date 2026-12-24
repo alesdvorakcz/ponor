@@ -916,7 +916,7 @@ begin
            then 'Flagged: a word from the list is in its text.' end,
       case when v_mails is not null then concat(chr(10), v_mails) end,
       '',
-      'Open them at https://ponor.app/admin'));
+      'Open them at https://ponor.app/app/admin'));
 end;
 $$;
 
