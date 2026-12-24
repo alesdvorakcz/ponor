@@ -2094,7 +2094,7 @@ saw: paste file 15 again, in a `begin … commit` of its own.
 \#229 moves the web app from `ponor.app` to `ponor.app/app`. On the project that is three addresses: the one a
 mail's link comes back to, the one the mails take their picture from, and the one the admin's morning mail links
 to. The tables and the functions a client calls stay as they are. Four steps, **after the merge and the web app's
-deploy**, in any order. Until each is done, what it is about still works, as it says.
+deploy**, in any order. The published app works before them too, and each says what is different until it is done.
 
 **1. The templates** (*Authentication → Emails → Templates*): the whole of `mail/confirm.html` into *Confirm sign
 up*, and the whole of `mail/reset.html` into *Reset password* and into *Magic link*, each with its subject from
@@ -2110,7 +2110,8 @@ on to the app and keeps the code for as long as there is no website there.
 the Site URL's own host passes without it; the entry is there to be read. The previews'
 `https://*.ponor.pages.dev/**` covers `/app/` on each of them. To sign in from a laptop's export:
 `http://localhost:8090/app/` in place of `http://localhost:8090/`, and `http://localhost:8090/app/?lang=cs` in
-place of the one with `?lang=cs`, if it is there.
+place of the one with `?lang=cs`, if it is there. Until then a link asked for from a laptop's export lands on
+`ponor.app`, another origin than the one that asked, and cannot be used there.
 
 **4. The link in the morning mail**, the last line of file 12's `admin_summary`. Until then it says
 `ponor.app/admin`, which leads to `ponor.app/app/admin` for as long as there is no website there.
