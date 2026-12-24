@@ -7,8 +7,6 @@ import {
   View,
   useColorScheme,
   type LayoutRectangle,
-  type StyleProp,
-  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -56,6 +54,7 @@ import {
   type MapFocus,
   type MapFocusKind,
 } from '../domain/mapFocus';
+import { type PlaceKind } from '../domain/placePicker';
 import { catalogueSiteIdentity } from '../domain/siteIdentity';
 import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
 import { useWindowLayout } from '../hooks/useWideLayout';
@@ -81,6 +80,7 @@ import { useMapCamera } from '../hooks/useMapCamera';
 import { useOpeningView, useReachingView } from '../hooks/useOpeningView';
 import { leaveTo } from '../navigation/leaveScreen';
 import { mapFocusOrigin } from '../navigation/mapFocusLink';
+import { useLogDive } from '../navigation/useLogDive';
 import { freshRoughPosition } from '../platform/location';
 import { openInMaps } from '../platform/mapsLink';
 import { pressedStyle } from '../theme/pressed';
@@ -310,10 +310,10 @@ function drawnFor(
 }
 
 /**
- * **A pill on this screen that leaves it** — the two directory links under the summary line, the
- * site's page from an open sheet, and since issue #21 a focused map's *Directions*, which leaves
- * for the device's maps app rather than for a catalogue screen. `onPress` rather than an `href` for
- * that reason: one of the four does not navigate inside the app.
+ * **A pill on this screen that leaves it** — the two directory links under the summary line, a
+ * place's page and a new dive there (#157) from an open sheet, and since issue #21 a focused map's
+ * *Directions*, which leaves for the device's maps app rather than for a screen of Ponor's.
+ * `onPress` rather than an `href` for that reason: one of them does not navigate inside the app.
  *
  * §0.6's day-strip action: *"a bordered pill in tracked uppercase, not plain text, so it reads as
  * a control rather than a label"*. One component rather than three copies of a Pressable wrapping
@@ -321,15 +321,14 @@ function drawnFor(
  * point at which a shape becomes a rule (§4.1).
  *
  * The 48 dp box (§0.5) is the Pressable and the pill inside it is smaller — `dayStripAction`'s own
- * "small visible control, generous hidden target" split. `style` is the outer box, because the
- * sheet's copy sits inside a card rather than in the header row and takes that card's padding.
+ * "small visible control, generous hidden target" split.
  *
- * `announce` is for the one link whose label is not what it opens: *All sites* and *All centres*
- * say what they do, and *Site page* is a category, so the sheet's copy announces the place by
- * name. That is Settings' rule for every row that opens something.
+ * `announce` is for a label that does not name what it is about: *All sites* and *All centres*
+ * say what they do, and *Site page* and *+ Log a dive* are about the sheet's place, so there it is
+ * announced by name. That is Settings' rule for every row that opens something.
  *
  * **Each says where it goes** (#5): `mark` puts the line-size › (a page in Ponor) or ↗ (the
- * device's maps) after the words. Held, the pill fills by what it stands on — `surface` over the
+ * device's maps) after the words, and a form has neither. Held, the pill fills by what it stands on — `surface` over the
  * map's ground, `border` in the sheet, which is `surface` itself (`ground`).
  */
 function MapPill({
@@ -338,7 +337,6 @@ function MapPill({
   announce,
   mark,
   ground = 'pill',
-  style,
   scheme,
   styles,
 }: {
@@ -347,13 +345,12 @@ function MapPill({
   announce?: string;
   mark?: 'page' | 'out';
   ground?: 'pill' | 'card';
-  style?: StyleProp<ViewStyle>;
   scheme: ColorScheme;
   styles: Styles;
 }) {
   return (
     <Pressable
-      style={style ?? styles.mapDirectoryAction}
+      style={styles.mapDirectoryAction}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={announce ?? label}
@@ -514,6 +511,19 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     if (focus?.overItsPage === true && focus.kind === kind && focus.id === id) leaveTo(mapFocusOrigin(focus));
     else router.push(href);
   };
+
+  /**
+   * A new dive at the place a sheet is about (#157), where one can be offered (`useLogDive`). It comes
+   * back to this map, with the sheet still open.
+   */
+  const openNewDive = useLogDive();
+  const logDive = (kind: PlaceKind, id: string) =>
+    openNewDive === null
+      ? null
+      : () => {
+          touched();
+          openNewDive(kind, id);
+        };
 
   /**
    * **Switching anything clears the selection, including the two kinds the open sheet is not
@@ -940,7 +950,14 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const chosenMark = selected === null ? undefined : marks.find((mark) => mark.kind === selected.kind && mark.key === selected.key);
   // And it is let go of, or the mark's return would open a sheet nobody pressed for (M2n's rule): a
   // sign-out takes the catalogue, and the next download brings it back.
-  if (selected !== null && chosenMark === undefined) setChosen(null);
+  //
+  // **Unless the site is on the map still, as the diver's own**: its first dive, logged from this very
+  // sheet (#157), turns the catalogue's mark into theirs, and the sheet goes with it.
+  if (selected !== null && chosenMark === undefined) {
+    const own = selected.kind === 'community' ? catalogueSiteIdentity(selected.key) : null;
+    const theirs = own === null ? undefined : marks.find((mark) => mark.kind === 'mine' && mark.key === own);
+    setChosen(theirs === undefined ? null : { kind: theirs.kind, key: theirs.key });
+  }
 
   /**
    * **What a pressed mark does: it opens its sheet, whichever kind it is** (#158, the owner's pick 4 A,
@@ -980,9 +997,19 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         : catalogue.sites.find((each) => (mark.kind === 'mine' ? catalogueSiteIdentity(each.id) : each.id) === mark.key);
     const page =
       center !== undefined
-        ? { label: t('map.centrePage'), name: centreLabel(center), open: () => openPage('center', center.id, `/center/${center.id}`) }
+        ? {
+            label: t('map.centrePage'),
+            name: centreLabel(center),
+            open: () => openPage('center', center.id, `/center/${center.id}`),
+            log: logDive('center', center.id),
+          }
         : row !== undefined
-          ? { label: t('map.sitePage'), name: siteLabel(row), open: () => openPage('site', row.id, `/site/${row.id}`) }
+          ? {
+              label: t('map.sitePage'),
+              name: siteLabel(row),
+              open: () => openPage('site', row.id, `/site/${row.id}`),
+              log: logDive('site', row.id),
+            }
           : null;
     return (
       <PlaceSheet
@@ -999,16 +1026,28 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         text={place === undefined ? ((center ?? row)?.description?.trim() || null) : null}
         action={
           page !== null && (
-            <MapPill
-              label={page.label}
-              onPress={page.open}
-              announce={t('common.open', { name: page.name })}
-              mark="page"
-              ground="card"
-              style={styles.mapSheetAction}
-              scheme={scheme}
-              styles={styles}
-            />
+            <View style={styles.mapSheetActions}>
+              <MapPill
+                label={page.label}
+                onPress={page.open}
+                announce={t('common.open', { name: page.name })}
+                mark="page"
+                ground="card"
+                scheme={scheme}
+                styles={styles}
+              />
+              {/* No ›: it opens a form, not a page to read (#5). */}
+              {page.log !== null && (
+                <MapPill
+                  label={t('map.logDive')}
+                  onPress={page.log}
+                  announce={t('map.logDiveAt', { name: page.name })}
+                  ground="card"
+                  scheme={scheme}
+                  styles={styles}
+                />
+              )}
+            </View>
           )
         }
         footInset={card ? 4 : sheetBottomInset(insets.bottom, 4)}

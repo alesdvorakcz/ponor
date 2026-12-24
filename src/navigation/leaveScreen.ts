@@ -144,8 +144,9 @@ export function backToPlaces(kind: PlaceKind): void {
 
 /**
  * The way out of a page about one place — Edit, Suggest a correction, Report (#177): the place's own
- * page, which is where each is opened from. `null`, or the empty id a route's type allows for, has no
- * page to open, so its directory is.
+ * page, which is where each is opened from — and of a new dive logged from one (#157), which the map
+ * opens too: from there it is the pop that goes back. `null`, or the empty id a route's type allows
+ * for, has no page to open, so its directory is.
  */
 export function backToPlace(kind: PlaceKind, id: string | null): void {
   if (id === null || id === '') backToPlaces(kind);
