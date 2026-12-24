@@ -5069,9 +5069,10 @@ function build(scheme: ColorScheme) {
     // no one value to lead, and pressing a chip is choosing, so throwing the carried answer away
     // needs a control of its own.
     //
-    // From M1h until #156 every carried row ended in this pair. A row that holds a value now has the
-    // mark right before the value, and carry-over puts nothing after it (`formFieldCarried`,
-    // `formCarriedInline`): the 76 pt the pair took kept those values off the edge the others end at.
+    // From M1h until #156 every carried row but the two cylinder ones, whose mark stood after their
+    // label, ended in this pair. A row that holds a value now has the mark right before the value, and
+    // carry-over puts nothing after it (`formFieldCarried`, `formCarriedInline`): the 76 pt the pair
+    // took kept those values off the edge the others end at.
     //
     // No `gap`: `clearFieldControl` below is a 48 dp box around a 20 pt glyph, so it brings 14
     // dp of its own padding to this join, and an explicit gap would draw the two halves apart
