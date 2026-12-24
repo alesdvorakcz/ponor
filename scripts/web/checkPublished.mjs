@@ -6,7 +6,7 @@
 // network takes only files whose hash is the listed one (`app-files.json`), so a file changed on its way
 // would switch that off without a word. And the app is at /app, one folder down, where nothing but this
 // deployment's own rules answers an address of the app that names no file, and leads there from the root
-// (#229; `public/_redirects`). All of it shows here, in the run that published it.
+// (#229; `public/_redirects`); and none of it opens a logbook without its headers. All of it shows here, in the run that published it.
 //
 // It asks the deployment itself (`*.pages.dev`). What Cloudflare's own settings for ponor.app might do to
 // a file on its way there is not seen here.
@@ -20,6 +20,13 @@ import { APP_FILES, filesUnder, hashOf } from './writeAppFiles.mjs';
 export const NOBODYS = ['/app/_expo/static/js/web/no-such-file.js', '/app/assets/no-such-file.ttf'];
 /** What has to answer with the app's page: the root, which leads to it, the app, and any address in it. */
 export const PAGES = ['/', '/app/', '/app/any/address'];
+/**
+ * The headers without which the app opens no logbook (the isolation) or no longer opens without a network
+ * (the worker's scope). Each address is under a rule of `_redirects` and one of `_headers` at once, and a
+ * host that let the first win would publish every file right and the app dead.
+ */
+const ISOLATED = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
+export const HEADERS = { '/app/': ISOLATED, '/app/any/address': ISOLATED, '/app/sw.js': { 'Service-Worker-Allowed': '/app' } };
 const AT_ONCE = 8;
 const TRIES = 3;
 
@@ -37,11 +44,11 @@ export function filesToCheck(dir) {
 
 /**
  * What is wrong with a deployment, one line each: an address of `files` whose bytes are not the ones
- * listed, and one of `nobodys` that is answered at all. `ask` gives an address's status and bytes. A
- * deployment takes some seconds to reach all of Cloudflare's edge, so each is asked up to three times,
- * with `pause` in between.
+ * listed, one of `nobodys` that is answered at all, and one that comes without a header `headers` gives
+ * it. `ask` gives an address's status, bytes and headers. A deployment takes some seconds to reach all of
+ * Cloudflare's edge, so each is asked up to three times, with `pause` in between.
  */
-export async function problems({ files, nobodys = NOBODYS, ask, pause }) {
+export async function problems({ files, nobodys = NOBODYS, headers = {}, ask, pause }) {
   const waiting = [
     ...Object.entries(files).map(([address, hash]) => ({
       address,
@@ -53,6 +60,13 @@ export async function problems({ files, nobodys = NOBODYS, ask, pause }) {
       isRight: ({ status }) => status === 404,
       problem: `${address} is no file of the app, and was answered as if it were one`,
     })),
+    ...Object.entries(headers).flatMap(([address, names]) =>
+      Object.entries(names).map(([name, value]) => ({
+        address,
+        isRight: (answer) => answer.headers.get(name) === value,
+        problem: `${address} came without its header ${name}: ${value}`,
+      })),
+    ),
   ];
   const found = [];
   const work = async () => {
@@ -75,9 +89,9 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const files = filesToCheck(dir.replace(/\/$/, ''));
   const ask = async (address) => {
     const response = await fetch(new URL(address, url));
-    return { status: response.status, bytes: Buffer.from(await response.arrayBuffer()) };
+    return { status: response.status, bytes: Buffer.from(await response.arrayBuffer()), headers: response.headers };
   };
-  const found = await problems({ files, ask, pause: () => new Promise((done) => setTimeout(done, Number(pause))) });
+  const found = await problems({ files, headers: HEADERS, ask, pause: () => new Promise((done) => setTimeout(done, Number(pause))) });
   for (const problem of found) console.log(`::error::${problem}`);
   if (found.length === 0) console.log(`All ${Object.keys(files).length} addresses answer with what was built.`);
   process.exitCode = found.length === 0 ? 0 : 1;

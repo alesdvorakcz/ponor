@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
-import { NOBODYS, PAGES, filesToCheck, problems } from './checkPublished.mjs';
+import { HEADERS, NOBODYS, PAGES, filesToCheck, problems } from './checkPublished.mjs';
 import { hashOf } from './writeAppFiles.mjs';
 
 const LISTED = { '/a.js': hashOf('a'), '/b.wasm': hashOf('b') };
@@ -43,6 +43,21 @@ test('names a file nobody has that was answered with the app’s page', async ()
 test('a file nobody has must be answered as missing, not merely not answered well', async () => {
   const ask = async () => ({ status: 503, bytes: Buffer.from('') });
   assert.equal((await problems({ files: {}, nobodys: ['/none.js'], ask, pause: async () => {} })).length, 1);
+});
+
+test('names a header an address has to carry and came without, or with another value', async () => {
+  const answered = (headers) => async () => ({ status: 200, bytes: Buffer.from('a'), headers: new Headers(headers) });
+  const headers = { '/app/': { 'Cross-Origin-Embedder-Policy': 'require-corp' } };
+  const check = (sent) => problems({ files: {}, nobodys: [], headers, ask: answered(sent), pause: async () => {} });
+  assert.deepEqual(await check({ 'cross-origin-embedder-policy': 'require-corp' }), []);
+  const missing = ['/app/ came without its header Cross-Origin-Embedder-Policy: require-corp'];
+  assert.deepEqual(await check({}), missing);
+  assert.deepEqual(await check({ 'Cross-Origin-Embedder-Policy': 'unsafe-none' }), missing);
+});
+
+test('asks for the headers that `public/_headers` gives', () => {
+  const given = readFileSync(join(import.meta.dirname, '../../public/_headers'), 'utf8');
+  for (const headers of Object.values(HEADERS)) for (const [name, value] of Object.entries(headers)) assert.ok(given.includes(`\n  ${name}: ${value}\n`), name);
 });
 
 test('gives a deployment that is still spreading three tries', async () => {
@@ -87,11 +102,13 @@ test('the command fails the run that published a wrong file, and only then', asy
   const dir = aFolder();
   /** What one deployment answers differently from a right one, by address. */
   let faults = {};
+  let headers = HEADERS;
   const server = createServer(({ url }, response) => {
     if (url === '/' && faults[url] === undefined) {
       response.writeHead(302, { Location: '/app/' }).end();
       return;
     }
+    for (const [name, value] of Object.entries(headers[url] ?? {})) response.setHeader(name, value);
     try {
       response.end(faults[url] ?? readFileSync(join(dir, PAGES.includes(url) ? 'app/index.html' : url)));
     } catch {
@@ -117,6 +134,10 @@ test('the command fails the run that published a wrong file, and only then', asy
     // One whose root leads nowhere, and one with no page for the app's own addresses.
     assert.deepEqual(await run({ '/': 'another page' }), { code: 1, said: `::error::${wrong('/')}\n` });
     assert.deepEqual(await run({ '/app/any/address': 'not found' }), { code: 1, said: `::error::${wrong('/app/any/address')}\n` });
+    // One that has every file and none of the headers the app cannot open without.
+    headers = {};
+    const without = Object.entries(HEADERS).flatMap(([address, names]) => Object.entries(names).map(([name, value]) => `::error::${address} came without its header ${name}: ${value}\n`));
+    assert.deepEqual(await run(), { code: 1, said: without.sort().join('') });
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

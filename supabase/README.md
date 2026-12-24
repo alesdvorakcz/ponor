@@ -2109,7 +2109,8 @@ on to the app and keeps the code for as long as there is no website there.
 **3. Redirect URLs**, in the same place: `https://ponor.app/app/` in place of `https://ponor.app/`. An address on
 the Site URL's own host passes without it; the entry is there to be read. The previews'
 `https://*.ponor.pages.dev/**` covers `/app/` on each of them. To sign in from a laptop's export:
-`http://localhost:8090/app/` in place of `http://localhost:8090/`.
+`http://localhost:8090/app/` in place of `http://localhost:8090/`, and `http://localhost:8090/app/?lang=cs` in
+place of the one with `?lang=cs`, if it is there.
 
 **4. The link in the morning mail**, the last line of file 12's `admin_summary`. Until then it says
 `ponor.app/admin`, which leads to `ponor.app/app/admin` for as long as there is no website there.

@@ -59,7 +59,9 @@ jobs:
       # Without its headers the app cannot open the logbook (public/_headers), and without its redirects
       # ponor.app itself would open a page that finds no app there (public/_redirects). Cloudflare reads
       # both only at the top, so a build that lost them there must not be published. A 404.html above the
-      # two folders of files would take the place of the app's page at every address the app has.
+      # two folders of files would take the place of the app's page at every address the app has. And the
+      # app's own code has to have been told its folder (src/platform/webBase.ts): without it the app
+      # opens as usual, and no longer without a network.
       - name: Check the layout of the build
         run: |
           grep -q 'Cross-Origin-Embedder-Policy: require-corp' dist/_headers
@@ -76,6 +78,7 @@ jobs:
           test -f dist/app/assets/404.html
           test ! -e dist/404.html
           test ! -e dist/app/404.html
+          grep -rqE 'return ?"/app"' dist/app/_expo/static/js/web
 
       # `main` is the Pages project's production branch; a pull request's branch name makes a preview.
       - name: Publish
@@ -98,7 +101,8 @@ jobs:
       # An upload that left a file out looks published. The first preview did exactly that: wrangler
       # skipped assets/node_modules, and the database engine came back as HTML. So every file of the app
       # is asked for here and compared with the one that was built, `/` and the app's own addresses must
-      # answer with its page, and a file nobody has must be a 404 (scripts/web/checkPublished.mjs).
+      # answer with its page and with the headers it cannot open without, and a file nobody has must be a
+      # 404 (scripts/web/checkPublished.mjs).
       #
       # Asked of the deployment's own address, never the branch's alias: for some seconds after a
       # deploy the alias still answers from the previous deployment on part of Cloudflare's edge, so
