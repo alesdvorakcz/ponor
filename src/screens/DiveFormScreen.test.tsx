@@ -6085,11 +6085,11 @@ describe('a place the diver answered, when a newer dive with another place lands
   }
 
   /** Lands the newer dive, and proves it did by a field nothing here touches. */
-  async function landNewer(t: RenderResult, newer: Partial<Dive>) {
-    stubDives({ dives: [dive({ date: '2026-08-21', buddy: 'Ondra', ...newer })] });
+  async function landNewer(t: RenderResult, newer: Partial<Dive>, buddy = 'Ondra') {
+    stubDives({ dives: [dive({ id: buddy, date: '2026-08-21', buddy, ...newer })] });
     await t.rerender(<DiveFormScreen mode="create" />);
     await openGroup(t, 'People');
-    expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Ondra');
+    expect(findTextInput(t, 'Buddy')?.props?.value).toBe(buddy);
   }
 
   const asks = () => (usePreventRemove as jest.Mock).mock.lastCall?.[0] as boolean;
@@ -6116,6 +6116,50 @@ describe('a place the diver answered, when a newer dive with another place lands
     await pressSave(t);
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
     expect(writtenInput()).toMatchObject({ [id]: 'carried', [name]: 'Kotelna' });
+  });
+
+  it.each(PLACES)('keeps $row whole when the newer dive has another place of the same name', async ({ row, id, name }) => {
+    const t = await openOver({ [id]: 'carried', [name]: 'Kotelna' });
+    await pickPlace(t, row, { id: 'carried', name: 'Kotelna' });
+    await landNewer(t, { [id]: 'namesake', [name]: 'Kotelna' });
+
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput()).toMatchObject({ [id]: 'carried', [name]: 'Kotelna' });
+  });
+
+  it.each(PLACES)('keeps $row whole through a second newer dive', async ({ row, id, name }) => {
+    const t = await openOver({ [id]: 'carried', [name]: 'Kotelna' });
+    await pickPlace(t, row, { id: 'carried', name: 'Kotelna' });
+    await landNewer(t, { [id]: 'newer', [name]: 'Silfra' });
+    await landNewer(t, { [id]: 'newest', [name]: 'Zenobia' }, 'Jana');
+
+    expect(shownIn(t, row)).toBe('Kotelna');
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput()).toMatchObject({ [id]: 'carried', [name]: 'Kotelna' });
+  });
+
+  // Edit mode seeds again when the unit preference arrives, from the stored dive as it is by then.
+  it.each(PLACES)('keeps $row whole on a stored dive that a sync moved elsewhere', async ({ row, id, name }) => {
+    mockUpdate.mockResolvedValue(dive());
+    const stored = { id: 'target', date: '2026-08-20', maxDepthM: 30 };
+    stubDives({ dives: [dive({ ...stored, [name]: 'Kotelna' })] });
+    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await pickPlace(t, row, { id: 'picked', name: 'Kotelna' });
+
+    stubDives({ dives: [dive({ ...stored, [id]: 'synced', [name]: 'Silfra' })] });
+    mockUseUnitSystem.mockReturnValue('imperial');
+    await t.rerender(<DiveFormScreen mode="edit" diveId="target" />);
+    expect(findTextInput(t, 'Max depth')?.props?.value).toBe('98');
+
+    expect(shownIn(t, row)).toBe('Kotelna');
+    expect(asks()).toBe(true);
+    await pressSave(t);
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    expect(mockUpdate.mock.calls[0]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ [id]: 'picked', [name]: 'Kotelna' })]),
+    );
   });
 
   // The seed holds the diver's pair by then, so the form no longer differs from it.

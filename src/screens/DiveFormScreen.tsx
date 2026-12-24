@@ -616,8 +616,7 @@ interface SeedState {
  * Values only, and §0.6's mark has nothing to ask of it: every pair is set by a pick or a *Clear*,
  * which has already dropped the mark and recorded the field in `typed`, which no reseed re-marks.
  *
- * `values` is returned unchanged when there is nothing to put back, so the ordinary reseed allocates
- * nothing and `useForm`'s `values` reference is exactly what `seedStateFor` built.
+ * `values` itself is returned when there is nothing to put back.
  */
 function withPairs(
   values: DiveFormInput,
