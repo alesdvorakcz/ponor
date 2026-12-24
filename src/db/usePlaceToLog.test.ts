@@ -104,6 +104,19 @@ it('keeps the place when only the last dive’s own could not be read', async ()
   expect(await settled(HERE, at('far'))).toMatchObject({ pressed: { place: { id: 'here' } }, carriesOther: true });
 });
 
+// Once a form has the place it keeps it, so what the last dive's other place is measured from stays too.
+it.each([
+  ['no longer finds it', async () => null],
+  ['fails', () => Promise.reject(new Error('busy'))],
+])('keeps the place it has read, and measures from it, when a later read %s', async (_what, read) => {
+  const { result, rerender } = await show(HERE, at('near'));
+  await waitFor(() => expect(result.current).toMatchObject({ ready: true, carriesOther: true }));
+  mockGetSite.mockImplementation((client, id) => (id === 'here' ? read() : actual.getDiveSite(client, id)));
+  await rerender({ last: at('far') });
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  expect(result.current).toMatchObject({ pressed: { kind: 'site', place: { id: 'here' } }, carriesOther: false });
+});
+
 it('waits again when the last dive changes, and drops a late answer about the old one', async () => {
   const held = new Map<string, () => void>();
   mockGetSite.mockImplementation(async (client, id) => {

@@ -435,10 +435,10 @@ interface SeedState {
    */
   placeKey: string | null;
   /**
-   * That place, or `null` without one. **Once in, it stays in the seed for good**, whatever the diver
-   * then does to its row: their own pick or clear is kept over it as any gesture is, and a seed that
-   * let go of it would move the rows they left alone. A place that lands after they had already chosen
-   * another never gets in.
+   * That place, or `null` without one. **Once in, it stays in the seed for good** (`usePlaceToLog`
+   * goes on answering it), whatever the diver then does to its row: their own pick or clear is kept over
+   * it as any gesture is, and a seed that let go of it would move the rows they left alone. A place that
+   * lands after they had already chosen another never gets in.
    */
   place: PlaceToLog | null;
   /** This form's starting values, in the diver's own units (`toDisplayUnits`), held rather
@@ -676,14 +676,15 @@ function withPlace(values: DiveFormInput, kind: PlaceKind, place: { id: string; 
  * that is not re-decided here is which dive create mode carries from, which stays
  * `carryOverSource`'s alone.
  *
- * `typed`, `cleared`, `fromSite` and `pressedGear` (#58) are carried in and back out untouched;
- * `typed` and `fromSite` are subtracted from the marks on the way, and `pressedGear` from the gear
- * tiles' marks at render (`carriedGearMarks`): see `SeedState.typed` for the race that closes,
+ * `typed`, `cleared` and `pressedGear` (#58) are carried in and back out untouched, and `fromSite` is
+ * carried in; `typed` and `fromSite` are subtracted from the marks on the way, and `pressedGear` from
+ * the gear tiles' marks at render (`carriedGearMarks`): see `SeedState.typed` for the race that closes,
  * `SeedState.cleared` for why the third state has to outlive a reseed too, and
  * `SeedState.fromSite` for the row the catalogue is answering for. A reseed re-derives
- * everything the SEED decides and nothing the DIVER or the SITE decided. `fromWaterBody` is
- * carried in too, and is the one the seed itself adds to (#53): while no gesture has decided the
- * water body or the salinity, the seed re-derives the salinity from its own water body.
+ * everything the SEED decides and nothing the DIVER or a site they PICKED decided. `fromWaterBody` is
+ * carried in too. The seed itself adds to it and to `fromSite`: while no gesture has decided the
+ * water body or the salinity, it re-derives the salinity from its own water body (#53), and while none
+ * has decided a row the site the dive was opened from speaks for, that site answers it (#157).
  *
  * `pairedNames` and `salinityPin` are the two that change a VALUE rather than a mark — the
  * salinity a gesture wrote, pinned the same way (#53). For `pairedNames` it is the same
@@ -696,7 +697,8 @@ function withPlace(values: DiveFormInput, kind: PlaceKind, place: { id: string; 
  * even where the last dive was there too; the last dive's other place only when `carriesOther`; and
  * from a site, what it knows of its water and way in, by the rule a pick follows
  * (`siteDefaultFills`). Being in the seed, none of it is the diver's work, so leaving asks nothing.
- * `placed` is the place the previous seed held (`SeedState.place`).
+ * `placed` is the place the previous seed held (`SeedState.place`), which tells a place that lands only
+ * after the diver chose their own from one that was in already.
  */
 function seedStateFor(
   mode: 'create' | 'edit',
@@ -761,10 +763,10 @@ function seedStateFor(
       pressedGear,
     };
   }
-  // Once in, the place stays, even if a later read no longer finds it. One the diver chose while this
-  // was still being read is the later gesture: theirs stands, and the form goes on as *+*'s.
+  // One the diver chose while the place was still being read is the later gesture: theirs stands, and
+  // the form goes on as *+*'s.
   const refused = placed === null && at.pressed !== null && typed.has(PLACE_FIELDS[at.pressed.kind].id);
-  const place = refused ? null : (at.pressed ?? placed);
+  const place = refused ? null : at.pressed;
   const inherited = seedValues(initialFormValues(seed, offeredGear));
   const carried =
     place === null || at.carriesOther ? inherited : withPlace(inherited, place.kind === 'site' ? 'center' : 'site', null);
@@ -2196,7 +2198,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   // outlives any of them — see `SeedState.typed` and `SeedState.cleared`. `carried.fromSite`
   // and `carried.pairedNames` go back in for the same reason, one for the site and one for
   // §6's pair, `carried.pressedGear` for the gear tiles the diver pressed (#58), and
-  // `carried.place` so that the place a dive was opened from stays in the seed once it is (#157).
+  // `carried.place` so that a place already in is told from one that comes too late (#157).
   //
   // **The gate still compares scalars only and must go on doing so** (§10): `sourceId` is a
   // string or null, and `units`, `offeredKey` (#58, the offered gear spelled as one string) and

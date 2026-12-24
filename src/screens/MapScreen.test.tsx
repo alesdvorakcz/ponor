@@ -3001,14 +3001,17 @@ describe('Show where I am', () => {
     expect(dot(t)).toBe(true);
   });
 
-  it('a sheet left for its page while the phone looks is there on the way back', async () => {
+  it.each([
+    ['its page', 'Open Blue Hole', '/site/s1'],
+    ['a new dive there', 'Log a dive at Blue Hole', { pathname: '/dive/new', params: { site: 's1' } }],
+  ])('a sheet left for %s while the phone looks is there on the way back', async (_where, pill, href) => {
     let answer: (outcome: PositionOutcome) => void = () => {};
     mockFind.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const t = await show();
     await tapMark(t, 'Blue Hole, 1 dive');
     await locate(t);
-    await fireEvent.press(labelled(t, 'Open Blue Hole'));
-    expect(router.push).toHaveBeenCalledWith('/site/s1');
+    await fireEvent.press(labelled(t, pill));
+    expect(router.push).toHaveBeenCalledWith(href);
     await act(async () => answer(FOUND));
     expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole')).toBe(true);
   });

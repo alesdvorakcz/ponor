@@ -55,19 +55,22 @@ const mockUseDiveCenter = useDiveCenter as jest.Mock;
 const mockOpenPicker = openPlacePicker as jest.Mock;
 
 // ---- The places ----------------------------------------------------------------------------
-// On the equator, where a degree is 111 km: Silfra and Aqua are 89 km from Blue Hole, Far Rock and
-// Far Divers 222 km.
+// On the equator, where a degree is 111 km: Silfra and Aqua are 89 km from Blue Hole; Far Rock, Far
+// Reef and Far Divers 222 km.
 
 const blueHole = publicSite({ id: 's-blue', name: 'Blue Hole', latitude: 0, longitude: 0, entry: ['boat'], salinity: 'salt', waterBody: 'ocean' });
 const silent = publicSite({ id: 's-silent', name: 'Quiet Reef', latitude: 0, longitude: 0 });
 const twoWays = publicSite({ id: 's-two', name: 'Two Ways', latitude: 0, longitude: 0, entry: ['shore', 'boat'], waterBody: 'river' });
+// Its salinity is not what a lake's would be.
+const saltLake = publicSite({ id: 's-lake', name: 'Salt Lake', latitude: 0, longitude: 0, waterBody: 'lake', salinity: 'salt' });
 const silfra = publicSite({ id: 's-silfra', name: 'Silfra', latitude: 0, longitude: 0.8 });
 const farRock = publicSite({ id: 's-far', name: 'Far Rock', latitude: 0, longitude: 2 });
+const farReef = publicSite({ id: 's-reef', name: 'Far Reef', latitude: 0, longitude: 2 });
 const blueDivers = publicCentre({ id: 'c-blue', name: 'Blue Divers', latitude: 0, longitude: 0 });
 const aqua = publicCentre({ id: 'c-aqua', name: 'Aqua', latitude: 0, longitude: 0.8 });
 const farDivers = publicCentre({ id: 'c-far', name: 'Far Divers', latitude: 0, longitude: 2 });
 
-const SITES: Record<string, DiveSite> = Object.fromEntries([blueHole, silent, twoWays, silfra, farRock].map((s) => [s.id, s]));
+const SITES: Record<string, DiveSite> = Object.fromEntries([blueHole, silent, twoWays, saltLake, silfra, farRock, farReef].map((s) => [s.id, s]));
 const CENTRES: Record<string, DiveCenter> = Object.fromEntries([blueDivers, aqua, farDivers].map((c) => [c.id, c]));
 
 const SITE = (id: string): PressedPlace => ({ kind: 'site', id });
@@ -288,15 +291,17 @@ describe('the water and entry', () => {
   });
 
   it('follow a water body tapped at the site, whose own salinity is the first to answer', async () => {
-    // A salt lake: the site's salinity is not what a lake's would be.
-    SITES['s-lake'] = publicSite({ id: 's-lake', name: 'Salt Lake', latitude: 0, longitude: 0, waterBody: 'lake', salinity: 'salt' });
     const t = await open(SITE('s-lake'));
     await openWater(t);
     expect(waterOf(t)).toMatchObject({ salinity: 'salt', waterBody: 'lake ↵' });
     await pressChip(t, 'Water body', WATER_BODY_VALUES.indexOf('river'));
     await pressChip(t, 'Water body', WATER_BODY_VALUES.indexOf('lake'));
     expect(waterOf(t)).toMatchObject({ salinity: 'salt', waterBody: 'lake' });
-    delete SITES['s-lake'];
+    // At another site the salt lake no longer answers for a lake.
+    await pick(t, 'Site', { id: 's-silent', name: 'Quiet Reef' });
+    await pressChip(t, 'Water body', WATER_BODY_VALUES.indexOf('river'));
+    await pressChip(t, 'Water body', WATER_BODY_VALUES.indexOf('lake'));
+    expect(waterOf(t)).toMatchObject({ salinity: 'fresh ↵', waterBody: 'lake' });
   });
 });
 
@@ -359,6 +364,30 @@ describe('when a newer dive lands under the open form', () => {
     expect(row(t, 'Centre')).toBe('Blue Divers, carried');
     expect(row(t, 'Site')).toBe('Blue Hole');
     expect(await save(t)).toMatchObject({ siteId: 's-blue', siteName: 'Blue Hole', entry: 'boat', waterBody: 'ocean' });
+  });
+
+  it('does not carry a far dive’s centre when the place went in the same sync', async () => {
+    stubDives([farDive()]);
+    const t = await open(SITE('s-blue'));
+    expect(row(t, 'Centre')).toBe('Not set');
+    mockGetSite.mockImplementation(async (_db: unknown, id: string) => (id === 's-blue' ? null : (SITES[id] ?? null)));
+    // Another site than the last dive's, as far away, so the places are read again.
+    await landing(t, SITE('s-blue'), farDive({ id: 'newer', date: '2026-08-21', siteId: 's-reef', siteName: 'Far Reef' }));
+    expect(row(t, 'Site')).toBe('Blue Hole');
+    expect(row(t, 'Centre')).toBe('Not set');
+    const written = await save(t);
+    expect(written).toMatchObject({ siteId: 's-blue', siteName: 'Blue Hole' });
+    expect(Object.keys(written)).not.toContain('centerId');
+  });
+
+  it('keeps the salinity a tapped water body brought, and what it says of itself', async () => {
+    const t = await open(SITE('s-lake'));
+    await openWater(t);
+    await pressChip(t, 'Water body', WATER_BODY_VALUES.indexOf('river'));
+    expect(textIn(t)).toContain('from the water body');
+    await landing(t, SITE('s-lake'), newer());
+    expect(waterOf(t)).toMatchObject({ salinity: 'fresh', waterBody: 'river' });
+    expect(textIn(t)).toContain('from the water body');
   });
 
   it('keeps a row the diver set at the site, even once the site is cleared', async () => {

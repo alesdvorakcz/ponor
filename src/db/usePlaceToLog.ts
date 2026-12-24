@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { carriesOtherPlace, lastDiveAt, type PlaceToLog } from '../domain/logFromPlace';
-import { pointOf } from '../domain/mapSites';
+import { pointOf, type MapPoint } from '../domain/mapSites';
 import type { Dive } from '../domain/types';
 import type { PressedPlace } from '../navigation/logDiveLink';
 import { getDiveCenter, getDiveSite } from './catalogue';
@@ -19,16 +19,20 @@ const NO_PLACE: Answer = { pressed: null, carriesOther: true };
 /** A read that failed is a place that is not there: the dive is what is being logged (§1). */
 const orNull = <T>(read: Promise<T | null>): Promise<T | null> => read.catch(() => null);
 
-async function readPlaceToLog(from: PressedPlace, siteId: string | null, centerId: string | null): Promise<Answer> {
-  const [pressed, site, center] = await Promise.all([
+/** The place as this phone holds it now, and where the last dive was. */
+async function readPlaceToLog(
+  from: PressedPlace,
+  siteId: string | null,
+  centerId: string | null,
+): Promise<{ found: PlaceToLog | null; last: MapPoint | null }> {
+  const [found, site, center] = await Promise.all([
     from.kind === 'site'
       ? orNull(getDiveSite(db, from.id)).then((place): PlaceToLog | null => place && { kind: 'site', place })
       : orNull(getDiveCenter(db, from.id)).then((place): PlaceToLog | null => place && { kind: 'center', place }),
     siteId === null ? null : orNull(getDiveSite(db, siteId)),
     centerId === null ? null : orNull(getDiveCenter(db, centerId)),
   ]);
-  if (pressed === null) return NO_PLACE;
-  return { pressed, carriesOther: carriesOtherPlace(lastDiveAt(site, center), pointOf(pressed.place)) };
+  return { found, last: lastDiveAt(site, center) };
 }
 
 /**
@@ -39,6 +43,10 @@ async function readPlaceToLog(from: PressedPlace, siteId: string | null, centerI
  * form must not move it. `last` is the dive the form carries over from, `null` for a diver with none and
  * `undefined` until that is known. `ready` is false until everything has been read **for these ids**, so
  * a newer last dive is waited for again and a late answer about the old one is dropped.
+ *
+ * **Once found, the place stays the answer**, as it was read, even when a later read no longer finds it
+ * or fails: the form is half filled at that place, and what the last dive's other one is measured from
+ * must be the place the form holds.
  */
 export function usePlaceToLog(
   from: PressedPlace | null,
@@ -54,8 +62,13 @@ export function usePlaceToLog(
   useEffect(() => {
     if (asked === null || kind === null || id === null) return;
     let wanted = true;
-    void readPlaceToLog({ kind, id }, siteId, centerId).then((answer) => {
-      if (wanted) setRead({ asked, answer });
+    void readPlaceToLog({ kind, id }, siteId, centerId).then(({ found, last: lastAt }) => {
+      if (!wanted) return;
+      setRead((before) => {
+        const pressed = found ?? before?.answer.pressed ?? null;
+        const answer = pressed === null ? NO_PLACE : { pressed, carriesOther: carriesOtherPlace(lastAt, pointOf(pressed.place)) };
+        return { asked, answer };
+      });
     });
     return () => {
       wanted = false;
