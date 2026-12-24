@@ -615,9 +615,7 @@ function build(scheme: ColorScheme) {
 
   // §0.5's 48 dp floor around one of those pills, on the Map tab — the "small visible control,
   // generous hidden target" split `dayStripAction` already makes, which is why
-  // the pill is nested inside the Pressable rather than being it. One definition for the three
-  // places that box appears on that screen (the two directory pills and the sheet's way to a
-  // site's page), because three copies of five properties is what §4.1 opens with.
+  // the pill is nested inside the Pressable rather than being it.
   const mapAction: ViewStyle = {
     minHeight: 48,
     minWidth: 48,
@@ -2930,26 +2928,20 @@ function build(scheme: ColorScheme) {
     // A row since #5, so the line-size › or ↗ can follow the words (`MapPill`'s `mark`).
     mapDirectoryActionPill: { ...actionPill, flexDirection: 'row', alignItems: 'center' },
     mapDirectoryActionLabel: actionPillLabel,
-    // **The way from a place's sheet to that place's page** (M3f; every sheet's since #158), drawn only
-    // where the catalogue knows the place the sheet is about. Same object as the two above, one screen region down:
-    // the sheet's own card rather than the header row, so it takes the sheet's padding instead of
-    // the content inset.
+    // **What a place's sheet offers about its place** (M3f; every sheet's since #158): the way to its
+    // page, and a new dive there (#157), drawn only where the catalogue knows the place the sheet is
+    // about. The same two pills as `mapDirectoryRow`'s, one screen region down, in the sheet's own card
+    // rather than under the header.
     //
-    // **`alignSelf` is the whole difference, and it was found by looking.** The two pills above sit
-    // in a `flexDirection: 'row'`, which makes them hug their own content at the leading edge; this
-    // one is a direct child of the sheet, which stretches, so `mapAction`'s centring — meant for
-    // the pill inside the 48 dp box — centred the box itself and drew the control in the middle of
-    // a card whose every other line is left-aligned. That is M2f's own finding arriving on a third
-    // screen: *"centred while every other element was left-aligned on the content inset, which is a
-    // second idiom for one control"*. Centring is coherent under a full-width button and nowhere
-    // else.
-    // The `marginHorizontal` is `mapSheet`'s own doing: that card sets no column of its own, so
-    // every child brings the content inset with it (`mapSheetHeader`, `mapSheetSummary` and
-    // `mapSheetFacts` all pad by `CONTENT_INSET`). A padding here would sit inside the tap target
-    // and shrink it; a margin moves the whole 48 dp box, which is what §0.5 is measuring.
-    mapSheetAction: { ...mapAction, alignSelf: 'flex-start', marginHorizontal: CONTENT_INSET - 4 },
-    mapSheetActionPill: actionPill,
-    mapSheetActionLabel: actionPillLabel,
+    // A row, so the pills hug their words at the leading edge: a lone pill as the sheet's direct child
+    // was stretched, and `mapAction`'s centring drew it in the middle of a card whose every other line
+    // is left-aligned. **It wraps**: two pills at a large text size, or in Czech, are wider than a small
+    // phone, and the second goes under the first rather than out of the sheet.
+    //
+    // The inset is the row's because `mapSheet` sets no column of its own (`mapSheetHeader`,
+    // `mapSheetSummary` and `mapSheetFacts` all pad by `CONTENT_INSET`), less the 4 between a pill and
+    // the edge of its 48 dp box, so the pill itself stands on the column.
+    mapSheetActions: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: CONTENT_INSET - 4 },
     // The dive rows inside the sheet. Its bottom padding is composed at the call site from
     // `sheetBottomInset` (this module's own owner of "how far above the bottom edge content
     // may end"), because the sheet's own bottom edge is the display's and the tab bar is in

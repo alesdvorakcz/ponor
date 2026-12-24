@@ -1287,7 +1287,7 @@ describe('the sheet of a place you have not dived', () => {
     expect(closes(t)).toEqual([`Close ${unnamedSite()}`]);
     const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
     const words = sheet?.queryAll((n) => n.type === 'Text').map((n) => n.children.join('')) ?? [];
-    expect(words).toEqual([unnamedSite(), 'Close', 'Site page']);
+    expect(words).toEqual([unnamedSite(), 'Close', 'Site page', '+ Log a dive']);
   });
 
   // Found on the simulator: the line and the way to the page lay under the tab bar. And in a browser
@@ -1367,10 +1367,63 @@ describe('the sheet of a place you have not dived', () => {
       await tapMark(t, 'Aqua Dream, potápěčské centrum');
       expect(textIn(t)).toContain('Kypr · Adonidos 13');
       expect(textIn(t)).toContain('Stránka centra');
+      expect(textIn(t)).toContain('+ Zaznamenat ponor');
+      expect(labelled(t, 'Zaznamenat ponor na místě Aqua Dream')).toBeDefined();
     } finally {
       await cleanup();
       setActiveLanguage('en');
     }
+  });
+
+  // ---- A dive logged from the sheet (#157) ----
+
+  it.each([
+    ['a site', 'Zenobia, dive site', 'Zenobia', { site: 'zenobia' }],
+    ['a centre', 'Aqua Dream, dive centre', 'Aqua Dream', { center: 'aqua' }],
+  ])('logs a dive at %s, after the way to its page', async (_kind, mark, name, params) => {
+    const t = await bay();
+    await tapMark(t, mark);
+    const pills = allNodes(t).filter((n) => [`Open ${name}`, `Log a dive at ${name}`].includes(String(n.props?.accessibilityLabel)));
+    expect(pills.map((n) => n.props.accessibilityLabel)).toEqual([`Open ${name}`, `Log a dive at ${name}`]);
+    // The words alone: › is for a page to read, and this one is a form.
+    expect(pills[1]!.queryAll((n) => n.type === 'Text').flatMap((n) => n.children)).toEqual(['+ Log a dive']);
+    await press(t, `Log a dive at ${name}`);
+    expect((router.push as jest.Mock).mock.calls).toEqual([[{ pathname: '/dive/new', params }]]);
+  });
+
+  it('logs another at a site you have dived, above its dives', async () => {
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 'zenobia', siteName: 'Zenobia' })]));
+    const t = await bay();
+    await tapMark(t, 'Zenobia, 1 dive');
+    await press(t, 'Log a dive at Zenobia');
+    expect((router.push as jest.Mock).mock.calls).toEqual([[{ pathname: '/dive/new', params: { site: 'zenobia' } }]]);
+  });
+
+  it('puts the second pill under the first where both do not fit', async () => {
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    const row = labelled(t, 'Log a dive at Zenobia').parent;
+    expect(StyleSheet.flatten(row?.props.style)).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
+  });
+
+  it('stays open on the site once its first dive is saved, and shows that dive', async () => {
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 'zenobia', siteName: 'Zenobia', maxDepthM: 18.2 })]));
+    await t.rerender(<MapScreen />);
+    expect(markLabels(t)).toContain('Zenobia, 1 dive');
+    expect(closes(t)).toEqual(['Close Zenobia']);
+    expect(textIn(t)).toContain('1 dive · deepest 18.2 m');
+  });
+
+  it('stays the catalogue’s sheet while your dives are off the map', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['community'], resolved: true });
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 'zenobia', siteName: 'Zenobia' })]));
+    await t.rerender(<MapScreen />);
+    expect(markLabels(t)).toContain('Zenobia, dive site');
+    expect(closes(t)).toEqual(['Close Zenobia']);
   });
 
   /** How far is `riseFor`'s (domain/mapFocus.ts) and the map's; this is the screen telling the map how

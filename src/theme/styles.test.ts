@@ -130,10 +130,6 @@ describe('the 48 dp floor a style claims is a floor it keeps', () => {
  * **`hitSlop`.** A prop, not a style. One control still reaches the floor that way; it is
  * named below and has to keep declaring the prop for its exemption to hold.
  *
- * **A style handed in by a caller.** `DirectoryLink` (MapScreen.tsx) takes `style` from its
- * call site and falls back to `mapDirectoryAction`, so the fallback is what is read here. Its
- * one override is `mapSheetAction`, which is a pill and is held to 48 x 48 by the sweep above.
- *
  * **Whether a floor that IS claimed survives.** A negative margin taking it back is the first
  * sweep's business, and the two together are what §0.5 needs: this one says the claim is made,
  * that one says it is kept.
@@ -1345,15 +1341,16 @@ describe('the app content column', () => {
     'mapLabel',
     // The hint floating over a picker's map (issue #30): the padding inside its pill, on the map.
     'pickerMapHint',
-    // The Map's three pills that leave the screen — *All sites* and *All centres* under the
-    // summary line (M3c, M3f) and *Site page* inside an open sheet: the 48 dp target around each
-    // and the pill's own label padding. All of them are distances INSIDE a control —
+    // The Map's pills that leave the screen — *All sites* and *All centres* under the summary line
+    // (M3c, M3f), and *Site page* and *+ Log a dive* inside an open sheet: the 48 dp target around
+    // each and the pill's own label padding. All of them are distances INSIDE a control —
     // `mapDirectoryRow` is the one that says where the row begins, and that is in the column and
-    // asserted below; the sheet's copy takes the sheet's own padding.
+    // asserted below.
     'mapDirectoryAction',
     'mapDirectoryActionPill',
-    'mapSheetAction',
-    'mapSheetActionPill',
+    // The sheet's own row of them: 4 short of the column, which is the 4 between a pill and the edge
+    // of its 48 dp box, so the pill stands on it.
+    'mapSheetActions',
     // *+ Add cylinder* (#44): the pill's own label padding, inside the 48 dp target around it.
     'formAddCylinderPill',
     // The focused field's card (2026-11-14): its padding is a distance inside the card, and its

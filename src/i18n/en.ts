@@ -1436,6 +1436,10 @@ export const en = {
       allCentres: 'All centres',
       sitePage: 'Site page',
       centrePage: 'Centre page',
+      /** Beside the page's pill on a place's sheet (#157): a new dive at that place. The announcement
+       * names it, as the page's does. */
+      logDive: '+ Log a dive',
+      logDiveAt: 'Log a dive at {{name}}',
       /** A focused map's way to the device's maps app (issue #21) — what *Show on map* did before it
        * opened Ponor's own map, kept one tap away. The label is the iOS Maps word for the act;
        * the announcement names the place, because "Directions" alone does not say to where. */

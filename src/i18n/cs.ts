@@ -1207,6 +1207,9 @@ export const cs = {
       allCentres: 'Všechna centra',
       sitePage: 'Stránka lokality',
       centrePage: 'Stránka centra',
+      /** *Na místě* carries the case, so the name after it stays as it is written (§4.1). */
+      logDive: '+ Zaznamenat ponor',
+      logDiveAt: 'Zaznamenat ponor na místě {{name}}',
       /** *Trasa*, the plain Czech word for a route to somewhere. The announcement puts
        * the name after a colon rather than after *do*: the preposition would govern the genitive,
        * and a diver's own site name cannot be declined (§4.1's Czech case-government note). */
