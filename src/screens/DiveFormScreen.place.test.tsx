@@ -263,6 +263,7 @@ describe('the water and entry', () => {
     const t = await open(SITE('s-two'));
     await openWater(t);
     expect(waterOf(t)).toMatchObject({ salinity: 'fresh', waterBody: 'river' });
+    expect(textIn(t)).toContain('from the water body');
     expect(await save(t)).toMatchObject({ salinity: 'fresh', waterBody: 'river' });
   });
 
@@ -317,6 +318,14 @@ describe('when a newer dive lands under the open form', () => {
     expect(row(t, 'Centre')).toBe('Not set');
     await openWater(t);
     expect(waterOf(t)).toMatchObject({ entry: 'boat', waterBody: 'ocean' });
+  });
+
+  it('marks a row the newer dive agrees with the site on, as a form opened after it would', async () => {
+    const t = await open(SITE('s-blue'));
+    await openWater(t);
+    expect(waterOf(t)).toMatchObject({ entry: 'boat', waterBody: 'ocean' });
+    await landing(t, SITE('s-blue'), newer({ entry: 'boat', salinity: 'salt', waterBody: 'ocean' }));
+    expect(waterOf(t)).toMatchObject({ entry: 'boat ↵', waterBody: 'ocean ↵' });
   });
 
   it('takes the other place away when the newer dive is far, and brings it back from a near one', async () => {

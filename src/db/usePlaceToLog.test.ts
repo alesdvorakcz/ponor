@@ -144,4 +144,11 @@ it('waits again when the last dive changes, and drops a late answer about the ol
   expect(result.current).toEqual({ ready: false, pressed: null, carriesOther: true });
   await answer('near');
   await waitFor(() => expect(result.current).toMatchObject({ ready: true, carriesOther: true }));
+
+  // Nor does an old answer that lands only once the new one is in.
+  await rerender({ last: at('far') });
+  await readsLanded();
+  await rerender({ last: at('near') });
+  await answer('far');
+  expect(result.current).toMatchObject({ ready: true, carriesOther: true });
 });

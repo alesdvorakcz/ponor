@@ -776,10 +776,6 @@ function seedStateFor(
   const marked =
     seed === null ? new Set<string>() : shiftTankPaths(computeCarriedPaths(carried), { inserted });
   for (const field of typed) marked.delete(field);
-  // The site's three columns outrank carry-over's (§2.1), so a row the site is answering for
-  // is not a row that came from the diver's last dive — whatever the seed values still say
-  // about it. Second, and after `typed`, because the two can never name the same field.
-  for (const field of fromSite) marked.delete(field);
   let values = seeded;
   const siteAnswered = new Set(fromSite);
   const waterAnswered = new Set(fromWaterBody);
@@ -800,9 +796,14 @@ function seedStateFor(
       else siteAnswered.delete(fill.field);
       if (fill.fromWaterBody) waterAnswered.add(fill.field);
       else waterAnswered.delete(fill.field);
-      if (fill.fromSite || fill.fromWaterBody || !hasCarriedValue(fill.value)) marked.delete(fill.field);
+      if (fill.fromWaterBody || !hasCarriedValue(fill.value)) marked.delete(fill.field);
     }
   }
+  // The site's three columns outrank carry-over's (§2.1), so a row the site is answering for
+  // is not a row that came from the diver's last dive — whatever the seed values still say
+  // about it. Asked only now, when the site the dive was opened from has answered against THIS seed: a
+  // newer dive that agrees with it takes the mark a form opened after it would have (#157).
+  for (const field of siteAnswered) marked.delete(field);
   // §6's pair outranks carry-over's name for the same reason. Its row is already unmarked: the
   // pick that pinned it is in `typed`.
   values = pinPairedNames(values, pairedNames);
