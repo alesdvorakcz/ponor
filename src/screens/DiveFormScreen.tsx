@@ -392,6 +392,13 @@ function computeCarriedPaths(values: DiveFormInput): Set<string> {
   return paths;
 }
 
+/** §6's id and name of one place, as a gesture left them: a pick's own two, or neither after *Clear*
+ * — `null` rather than `''`, which is how a seed spells an absent name. */
+interface PlacePair {
+  id: string | null;
+  name: string | null;
+}
+
 /**
  * Everything this screen derives from the one dive it was seeded by — the dive carry-over
  * came from in create mode, the dive being edited in edit mode — kept together so the three
@@ -534,35 +541,35 @@ interface SeedState {
    */
   fromSite: ReadonlySet<string>;
   /**
-   * **The name each standing pair was made with** — DESIGN.md §6's `site_name` beside the
-   * `site_id` the diver's own gesture set — and the fourth thing that **survives a reseed**.
+   * **Each place the diver answered, as the pair their gesture left** — DESIGN.md §6's id and name,
+   * or neither of them after *Clear* — and the fourth thing that **survives a reseed**.
    *
-   * This one protects a VALUE, which none of the three above does, and it is the only thing
-   * here that has to: `resetOptions.keepDirtyValues` protects everything else the diver moved,
-   * and it cannot protect this. It keeps a field react-hook-form has RECORDED as dirty, and a
-   * write whose value equals the current seed's records nothing at all (`setPairedId`, for the
-   * mechanism read out of 7.87). So the one write that can never be recorded is the one that
-   * spells a name the seed already holds — a pick, on the *Choose a site* page, of the catalogue
-   * row whose name carry-over already put in the row with no id beside it.
-   *
-   * The id half of the pair IS recorded (`setPairedId` flags it), so without this the reseed
-   * kept the id and re-synced the name, and the dive was saved holding one site's id under
-   * another site's name — §10's own autocomplete defect, arriving through a race instead of
-   * through a keystroke. §6's snapshot is a pair or it is nothing, so the two halves have to
-   * cross a reseed together or not at all.
+   * This one protects a VALUE, which none of the three above does, and
+   * `resetOptions.keepDirtyValues` cannot do it: that keeps a field react-hook-form has RECORDED as
+   * dirty, and a write whose value equals the current seed's records nothing at all. So whichever
+   * half the seed happened to hold already was re-synced alone, and the dive was saved holding one
+   * place's id under another's name — §10's own autocomplete defect, arriving through a race instead
+   * of through a keystroke. A pick of the name carry-over had put in the row without an id lost the
+   * name; a pick of the last dive's own place, or a *Clear* over a row that opened empty, lost the
+   * id. §6's snapshot is a pair or it is nothing, so the two halves cross a reseed together.
    *
    * **Substituted into the seed rather than written over the form**, which is what makes it a
-   * member of this state and not an effect: `seedStateFor` puts the pinned name into the
-   * values react-hook-form resets to, so the field is simply seeded with it and no repair has
-   * to race the reset that caused the problem. §0.6's mark needs nothing from it: the pick that
-   * set the pin dropped the mark and recorded the field in `typed`, which no reseed re-marks.
+   * member of this state and not an effect: `seedStateFor` puts the pair into the values
+   * react-hook-form resets to, so no repair has to race the reset that caused the problem. The
+   * price is that the form no longer differs from its seed there, which `pairsOverrule` answers for.
+   * §0.6's mark needs nothing from it: the gesture that set the pair dropped the mark and recorded
+   * the field in `typed`, which no reseed re-marks.
    *
-   * **Revisable, like `fromSite` and unlike `typed`**: every gesture that unsets an id (the
-   * picker's *Clear*, picking again) rewrites this in the same breath, so it can only ever hold the
-   * name of a pair the form is actually holding. `buddy` and `guide` never
-   * appear — they have no id column to pair with (`pairedIdField`).
+   * **Revisable, like `fromSite` and unlike `typed`**: every pick and every *Clear* rewrites it.
+   * `buddy` and `guide` never appear — they have no id column to pair with (`pairedIdField`).
    */
-  pairedNames: ReadonlyMap<SuggestedField, string>;
+  pairs: ReadonlyMap<SuggestedField, PlacePair>;
+  /**
+   * Whether `pairs` put a place into this seed that the seed did not hold. The form then equals its
+   * seed in both halves, so `formState.isDirty` cannot see the diver's place, and the question before
+   * a half-written dive is thrown away reads this beside it.
+   */
+  pairsOverrule: boolean;
   /**
    * **What the dive inherited for the three rows a site speaks for** — the previous dive's values
    * in create mode (never those of the site the dive was opened from, #157, so clearing that site falls
@@ -581,7 +588,7 @@ interface SeedState {
   /**
    * **The salinity a gesture last wrote** — a water-body tap, a site pick, or the diver's own
    * choice (#53) — or `undefined` when none did. Pinned into the seed on a reseed,
-   * the way `pairedNames` pins a site's name: `keepDirtyValues` keeps only a value react-hook-form
+   * the way `pairs` holds a place: `keepDirtyValues` keeps only a value react-hook-form
    * RECORDED as changed, and a gesture's salinity that equals the seed's never is, so without
    * this a newer dive landing (or the unit preference arriving) swapped it for the new seed's.
    */
@@ -602,24 +609,34 @@ interface SeedState {
 }
 
 /**
- * **§6's snapshot names, put back into the seed the form is about to be reset to** — the
- * `SeedState.pairedNames` half of a reseed, and the only place a seed is overruled by
+ * **The places the diver answered, put back into the seed the form is about to be reset to** — the
+ * `SeedState.pairs` half of a reseed, and with `salinityPin` the only place a seed is overruled by
  * something the diver did rather than by something the seed said.
  *
- * Values only, and §0.6's mark has nothing to ask of it: every pin is set by a pick, and the
- * pick has already dropped the mark and recorded the field in `typed`, which no reseed re-marks.
+ * Values only, and §0.6's mark has nothing to ask of it: every pair is set by a pick or a *Clear*,
+ * which has already dropped the mark and recorded the field in `typed`, which no reseed re-marks.
  *
- * `values` is returned unchanged when nothing is pinned, so the ordinary reseed allocates
+ * `values` is returned unchanged when there is nothing to put back, so the ordinary reseed allocates
  * nothing and `useForm`'s `values` reference is exactly what `seedStateFor` built.
  */
-function pinPairedNames(values: DiveFormInput, pairedNames: ReadonlyMap<SuggestedField, string>): DiveFormInput {
-  if (pairedNames.size === 0) return values;
+function withPairs(
+  values: DiveFormInput,
+  pairs: ReadonlyMap<SuggestedField, PlacePair>,
+): { values: DiveFormInput; pairsOverrule: boolean } {
   // A keyed-write `Record`, because these fields are
   // named by a value rather than written literally, and `DiveFormInput` has no index signature
   // to write them through.
-  const pinned = { ...values } as Record<string, unknown>;
-  for (const [field, name] of pairedNames) pinned[field] = name;
-  return pinned as DiveFormInput;
+  const kept = { ...values } as Record<string, unknown>;
+  let pairsOverrule = false;
+  for (const [field, { id, name }] of pairs) {
+    const idField = pairedIdField(field);
+    if (idField === null) continue;
+    if (kept[idField] === id && kept[field] === name) continue;
+    kept[idField] = id;
+    kept[field] = name;
+    pairsOverrule = true;
+  }
+  return { values: pairsOverrule ? (kept as DiveFormInput) : values, pairsOverrule };
 }
 
 /**
@@ -686,11 +703,11 @@ function withPlace(values: DiveFormInput, kind: PlaceKind, place: { id: string; 
  * water body or the salinity, it re-derives the salinity from its own water body (#53), and while none
  * has decided a row the site the dive was opened from speaks for, that site answers it (#157).
  *
- * `pairedNames` and `salinityPin` are the two that change a VALUE rather than a mark — the
- * salinity a gesture wrote, pinned the same way (#53). For `pairedNames` it is the same
- * sentence said about §6's snapshot pair: the name a diver's own gesture paired to an id
- * is not the seed's to re-decide either. `pinPairedNames` below owns what it does; see
- * `SeedState.pairedNames` for why it cannot be a `shouldDirty` flag like everything else the
+ * `pairs` and `salinityPin` are the two that change a VALUE rather than a mark — the
+ * salinity a gesture wrote, pinned the same way (#53). For `pairs` it is the same
+ * sentence said about §6's snapshot pair: the place a diver's own gesture set or cleared
+ * is not the seed's to re-decide either. `withPairs` above owns what it does; see
+ * `SeedState.pairs` for why it cannot be a `shouldDirty` flag like everything else the
  * diver moves.
  *
  * **`at` is the place the dive was opened from** (#157), laid over carry-over: its own pair, unmarked
@@ -710,7 +727,7 @@ function seedStateFor(
   typed: ReadonlySet<string> = new Set<string>(),
   cleared: ReadonlySet<string> = new Set<string>(),
   fromSite: ReadonlySet<string> = new Set<string>(),
-  pairedNames: ReadonlyMap<SuggestedField, string> = new Map<SuggestedField, string>(),
+  pairs: ReadonlyMap<SuggestedField, PlacePair> = new Map<SuggestedField, PlacePair>(),
   fromWaterBody: ReadonlySet<string> = new Set<string>(),
   salinityPin: string | null | undefined = undefined,
   pressedGear: ReadonlySet<string> = new Set<string>(),
@@ -744,7 +761,7 @@ function seedStateFor(
       // or the unit preference changes underneath it, so a diver who corrects a site name on a
       // stored dive and pairs it to a catalogue row can have that pair split by the same race
       // create mode can.
-      values: pinPairedNames(seedValues(seed === null ? blankFormValues() : diveToFormValues(seed)), pairedNames),
+      ...withPairs(seedValues(seed === null ? blankFormValues() : diveToFormValues(seed)), pairs),
       paths: new Set<string>(),
       // **Both diver-side sets pass straight through here, and `cleared` is empty in edit mode
       // by consequence rather than by decree.** It could only gain a member by emptying a carried
@@ -756,7 +773,7 @@ function seedStateFor(
       cleared,
       typed,
       fromSite,
-      pairedNames,
+      pairs,
       inherited: placeColumns(seed === null ? blankFormValues() : diveToFormValues(seed)),
       fromWaterBody,
       salinityPin,
@@ -804,9 +821,10 @@ function seedStateFor(
   // about it. Asked only now, when the site the dive was opened from has answered against THIS seed: a
   // newer dive that agrees with it takes the mark a form opened after it would have (#157).
   for (const field of siteAnswered) marked.delete(field);
-  // §6's pair outranks carry-over's name for the same reason. Its row is already unmarked: the
-  // pick that pinned it is in `typed`.
-  values = pinPairedNames(values, pairedNames);
+  // §6's pair outranks carry-over's, and the place the dive was opened from, for the same reason. Its
+  // row is already unmarked: the gesture that set it is in `typed`.
+  const paired = withPairs(values, pairs);
+  values = paired.values;
   // **The water body sets the salinity** (#53): a last dive that named a lake and no salinity
   // seeds fresh, *from the water body*, and one in the ocean seeds salt behind a hidden row, even
   // over a fresh stored before the rule existed.
@@ -845,7 +863,8 @@ function seedStateFor(
     cleared,
     typed,
     fromSite: siteAnswered,
-    pairedNames,
+    pairs,
+    pairsOverrule: paired.pairsOverrule,
     inherited: placeColumns(seeded),
     fromWaterBody: waterAnswered,
     salinityPin,
@@ -1266,7 +1285,7 @@ interface ControlledPlaceFieldProps {
    * **`name` is the whole pair, not a convenience.** A pick hands over the spelling it is leaving
    * in the row beside the id it is setting, so the screen holds §6's two halves as one fact
    * rather than reading the name back out of the form before the `Controller` has delivered it.
-   * `SeedState.pairedNames` is what it feeds.
+   * `SeedState.pairs` is what it feeds.
    */
   onPairedId: (field: SuggestedField, id: string | null, name: string) => void;
   /** What the picker needs to know about this dive, read at the press — the water and entry a new
@@ -2197,7 +2216,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   // `carried.typed` and `carried.cleared` go back in on every reseed: the seed decides the
   // VALUES and the marks, and the diver's own history of having touched or emptied a field
   // outlives any of them — see `SeedState.typed` and `SeedState.cleared`. `carried.fromSite`
-  // and `carried.pairedNames` go back in for the same reason, one for the site and one for
+  // and `carried.pairs` go back in for the same reason, one for the site and one for
   // §6's pair, `carried.pressedGear` for the gear tiles the diver pressed (#58), and
   // `carried.place` so that a place already in is told from one that comes too late (#157).
   //
@@ -2221,7 +2240,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
     setCarried(
       seedStateFor(
         mode, seedDive, units, offeredGear, at,
-        carried.place, carried.typed, carried.cleared, carried.fromSite, carried.pairedNames, carried.fromWaterBody, carried.salinityPin,
+        carried.place, carried.typed, carried.cleared, carried.fromSite, carried.pairs, carried.fromWaterBody, carried.salinityPin,
         carried.pressedGear,
       ),
     );
@@ -2358,9 +2377,12 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
    * it. That is the failure that would make the guard worse than its absence — a question
    * asked so often it is answered without reading — and it has its own test.
    *
+   * **One thing beside it: a place the diver answered that a reseed then took into the seed**
+   * (`SeedState.pairsOverrule`), which is their work and no longer a difference.
+   *
    * *Fill in* opens on a dive that exists, so it is its changes that would go, as an edit's are.
    */
-  const leaveFreely = useDiscardGuard({ dirty: formState.isDirty, subject: 'dive', editing: mode !== 'create' });
+  const leaveFreely = useDiscardGuard({ dirty: formState.isDirty || carried.pairsOverrule, subject: 'dive', editing: mode !== 'create' });
 
   /** The water body as the form holds it now — whether the Salinity row is drawn (#53). */
   const waterBodyNow = useWatch({ control, name: 'waterBody' });
@@ -2882,31 +2904,17 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   // **`siteId` and `centerId` gain no visible row from this.** They are not fields a diver
   // types — §6 stores them as the app's half of a snapshot — so they are written straight
   // into the form through `setValue`, exactly as `blankFormValues` already seeds them.
-  // `shouldDirty` is what keeps a picked id through a reseed, and the mechanism is narrower
-  // than "the value differs from the seed": `resetOptions.keepDirtyValues` re-syncs every
-  // field react-hook-form has not RECORDED in `dirtyFields`, so a value that merely differs
-  // is overwritten like any other. `useDives()` can resolve after this gesture, and an id has
-  // no `Controller` of its own to record one — a flagged `setValue` is the only thing that
-  // ever can.
+  // `shouldDirty` says it is the diver's work, as the row's `Controller` says of the name.
   //
-  // **Two tests reach this flag, and only one of them can fail on it.** The pick writes the
-  // name through the `Controller` straight after this, and a write that differs from the seed's
-  // on a form this id has just made dirty makes react-hook-form re-derive the whole dirty set
-  // from the values/seed diff instead of recording the one field — which sweeps this id in
-  // behind it. So *keeps a picked paired id when carry-over resolves again afterwards* stays
-  // green with this flag deleted. What pins it is *keeps both halves of the pair when a newer
-  // dive lands on a picked name*: the name it picks is the one the seed already holds, so that
-  // write is pristine, nothing re-derives, and this flag is the only thing holding the id.
-  //
-  // **The name half cannot be kept by a flag at all, and that is what `name` is here for.**
-  // A gesture that spells the name the seed already holds records nothing — the write is
-  // pristine, and the branch above is exactly what makes it so — while the id beside it is
-  // recorded like any other differing value. A reseed then kept the id and re-synced the name,
-  // and the dive was saved holding one site's id under another site's name (§10). So the name
-  // this gesture pairs the id with goes into `SeedState.pairedNames`, which puts it back into
-  // the seed instead of trying to defend it from one; `pinPairedNames` owns the substitution.
-  // Clearing an id clears the pin in the same call, because a pair is what is being recorded
-  // and half of one is nothing.
+  // **Neither half is kept through a reseed by that, and it is why `name` is here.**
+  // `resetOptions.keepDirtyValues` re-syncs every field react-hook-form has not RECORDED in
+  // `dirtyFields`, and a gesture that writes what the seed already holds records nothing. Either
+  // half can be that one: the name, when carry-over held it without an id; the id, after a *Clear*
+  // over a row that opened empty; both, when the pick is the last dive's own place. `useDives()` can
+  // resolve after this gesture, and a newer dive then put its own place into that half alone, so
+  // the dive was saved holding one site's id under another site's name (§10). So the whole pair goes
+  // into `SeedState.pairs`, which puts it back into the seed instead of trying to defend it from
+  // one; `withPairs` owns the substitution.
   //
   // `dropCarried` goes with it so the id leaves the carried set with its name. Nothing draws
   // a chip for an id today (`computeCarriedPaths` marks it, nothing reads that mark), but a
@@ -3092,8 +3100,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
       // and without the flag all three rows go back to carry-over's answers while the diver is
       // looking at the site they picked. `keepDirtyValues` does NOT preserve the union of the
       // fields it was told are dirty and the fields whose value merely differs from the
-      // defaults: 7.87 keeps what is recorded in `dirtyFields` and nothing else — `setPairedId`
-      // above names the re-derivation that reading was seeing.
+      // defaults: 7.87 keeps what is recorded in `dirtyFields` and nothing else.
       for (const fill of fills) setValue(fill.field, fill.value, { shouldDirty: true });
       setCarried((prev) => {
         const paths = new Set(prev.paths);
@@ -3141,20 +3148,15 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
       setValue(idField, id, { shouldDirty: true });
       dropCarried(idField);
       setCarried((prev) => {
-        const pairedNames = new Map(prev.pairedNames);
+        const pairs = new Map(prev.pairs);
         // The name is the caller's rather than `getValues(field)`, because a pick sets the id
         // first and lets the `Controller` deliver the spelling after — so reading the form here
         // would capture the name the row held before the pick.
         //
-        // **The unpairing half is honesty rather than a guard, and no test can falsify it.**
-        // The one gesture that reaches here with a `null` id — *Clear* in the picker — writes `''`
-        // through the `Controller` straight after, and a seed holds an absent name as `null`, so the
-        // field is recorded and `keepDirtyValues` keeps the blank; a stale pin could never win a
-        // reseed. It is deleted because a map that still claimed a pair the form no longer holds
-        // would be wrong in the quiet way `dropCarried` above is deleted for.
-        if (id === null) pairedNames.delete(field);
-        else pairedNames.set(field, name);
-        return { ...prev, pairedNames };
+        // **A *Clear* is an answer like a pick**, and is held like one: neither half, rather than
+        // no pair, or a newer dive would fill the row the diver had just emptied.
+        pairs.set(field, id === null ? { id: null, name: null } : { id, name });
+        return { ...prev, pairs };
       });
       // **Only the site half**, and the asymmetry is §2.3's own, read backwards: a dive knows a
       // great deal about the site it happened at and nothing about the shop on shore, so a new

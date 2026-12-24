@@ -5955,42 +5955,22 @@ it('offers the most-used buddies the moment a carried one is emptied', async () 
 });
 
 /**
- * **The gesture that writes into the form without going through a `Controller`, and the
- * one flag that keeps what it wrote.**
- *
- * `setPairedId` reaches the form through `setValue`, so react-hook-form only knows the diver
- * moved anything because of `{ shouldDirty: true }` — and `resetOptions.keepDirtyValues`
- * protects nothing else. Without the flag the next `values` re-sync replaces it from
- * carry-over: the paired id reverts to the id of a site the diver has already picked over
+ * **The gesture that writes into the form without going through a `Controller`.** `setPairedId`
+ * writes the id through `setValue`, and the next `values` re-sync must not replace it from
+ * carry-over: the paired id would revert to the id of a site the diver has already picked over
  * (`siteName: "Blue Hole"` with `siteId: "site-silfra"`, which is verbatim the defect §10's
- * autocomplete entry was amended for).
- *
- * **Deleting `{ shouldDirty: true }` from the call sites once left all 1155 tests green.** It was
- * read and adjudicated as correct by two reviews before a probe went looking — which is the
- * milestone's own lesson, one layer below where it had been learned: reading cannot tell a
- * guarantee that holds from one that is merely undefended.
+ * autocomplete entry was amended for). `SeedState.pairs` is what holds it.
  *
  * **The second dive must DIFFER from the first, and that is the whole trick.** The gate in
  * this screen reopens on a new `sourceId`, but react-hook-form skips the reset entirely when
  * the new `values` object is deep-equal to the old one — so a probe whose two carry-over
- * sources held identical values passed with the flag removed. The `buddy` below is what makes
+ * sources held identical values passed with nothing holding the id. The `buddy` below is what makes
  * these tests able to fail; it is not scenery.
  *
  * The same race every other re-sync test here models (`useDives()` starts empty and resolves a
  * frame or more later), except that those all exercise TYPING, which a `Controller` marks
  * dirty on its own — so the gesture that bypasses the `Controller` is exactly the one the
  * suite never reached.
- *
- * **The first test below does not pin the flag on its own**, and saying so here is cheaper
- * than the next reader discovering it: a pick writes the name through the row's `Controller`
- * straight after the id, and that write — differing from the seed's, on a form the id has just
- * made dirty — makes react-hook-form re-derive the whole dirty set from the values/seed diff
- * rather than record one field, sweeping `siteId` in whether or not `setPairedId` flagged it.
- * Deleting `shouldDirty` from `setPairedId` therefore leaves this test green.
- *
- * The flag itself is pinned elsewhere: *keeps both halves of the pair when a newer dive lands
- * on a picked name* (below) picks the very name the seed already holds, so the name's write is
- * pristine, nothing re-derives, and the flag is the only thing holding the id.
  */
 
 it('keeps a picked paired id when carry-over resolves again afterwards', async () => {
@@ -6022,15 +6002,14 @@ it('keeps a picked paired id when carry-over resolves again afterwards', async (
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
   // Asserted on the WRITE, because `siteId` has no row of its own — nothing on screen would
-  // ever show the mismatch. The name differs from the seed's, so the pick recorded it and it
-  // survives either way; the id is the half only `shouldDirty` keeps.
+  // ever show the mismatch.
   expect(writtenInput().siteName).toBe('Blue Hole');
   expect(writtenInput().siteId).toBe('site-blue');
 });
 
 /**
- * **§6's pair has to cross a reseed whole, and the half `shouldDirty` can keep is not the half
- * at risk.**
+ * **§6's pair has to cross a reseed whole, and `shouldDirty` cannot keep a half the seed already
+ * held.**
  *
  * Carry-over put `Kotelna` in the row with no id, and the diver picks the catalogue's
  * `Kotelna`. The name the pick writes is EQUAL to the seed's, and a pristine write records
@@ -6039,11 +6018,9 @@ it('keeps a picked paired id when carry-over resolves again afterwards', async (
  * dive was saved as this row's id under the newer source's name: verbatim §10's autocomplete
  * defect, reached through a race, and invisible without the row to show it.
  *
- * `SeedState.pairedNames` is what closes it, by putting the paired name back into the seed the
- * form resets to. Asserted on both the row and the write, because those are two different
- * failures: a form that showed the right name and saved the wrong one would be the worse. It is
- * also the one test that pins `setPairedId`'s own `shouldDirty`: the pristine name write
- * re-derives nothing, so that flag alone holds the id.
+ * `SeedState.pairs` is what closes it, by putting the pair back into the seed the form resets to.
+ * Asserted on both the row and the write, because those are two different failures: a form that
+ * showed the right name and saved the wrong one would be the worse.
  */
 it('keeps both halves of the pair when a newer dive lands on a picked name', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
@@ -6065,10 +6042,8 @@ it('keeps both halves of the pair when a newer dive lands on a picked name', asy
 });
 
 /**
- * **A centre emptied in its picker survives the reseed a newer dive brings.** The empty name goes
- * through the row's `Controller`, which records it against the seed's `null`, so `keepDirtyValues`
- * keeps the blank — and the centre was the diver's own pick, so the row reads *Not set* rather
- * than *Not set · cleared*.
+ * **A centre emptied in its picker survives the reseed a newer dive brings** — and the centre was the
+ * diver's own pick, so the row reads *Not set* rather than *Not set · cleared*.
  */
 it('keeps an emptied centre through a reseed after a pick', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
@@ -6088,6 +6063,78 @@ it('keeps an emptied centre through a reseed after a pick', async () => {
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
   expect(Object.keys(writtenInput())).not.toContain('centerName');
   expect(Object.keys(writtenInput())).not.toContain('centerId');
+});
+
+/**
+ * **The pair is the diver's whole, whichever half of it the seed happened to hold already.** A half
+ * written over an equal seed is recorded by nothing, so a newer dive landing under the open form put
+ * its own place into that half alone: a centre picked and cleared over an empty row came back as
+ * *Unnamed centre*, and the last dive's own place picked again was saved as the newer dive's id under
+ * the name on screen. `SeedState.pairs` holds both halves through the reseed.
+ */
+describe('a place the diver answered, when a newer dive with another place lands', () => {
+  const PLACES = [
+    { row: 'Site', id: 'siteId', name: 'siteName' },
+    { row: 'Centre', id: 'centerId', name: 'centerName' },
+  ] as const;
+
+  async function openOver(last: Partial<Dive>): Promise<RenderResult> {
+    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+    stubDives({ dives: [dive({ date: '2026-08-20', buddy: 'Petr', ...last })] });
+    return render(<DiveFormScreen mode="create" />);
+  }
+
+  /** Lands the newer dive, and proves it did by a field nothing here touches. */
+  async function landNewer(t: RenderResult, newer: Partial<Dive>) {
+    stubDives({ dives: [dive({ date: '2026-08-21', buddy: 'Ondra', ...newer })] });
+    await t.rerender(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'People');
+    expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Ondra');
+  }
+
+  const asks = () => (usePreventRemove as jest.Mock).mock.lastCall?.[0] as boolean;
+
+  it.each(PLACES)('leaves $row empty when it was picked and cleared over an empty row', async ({ row, id, name }) => {
+    const t = await openOver({});
+    await pickPlace(t, row, { id: 'picked', name: 'Blue Hole' });
+    await clearPlace(t, row);
+    await landNewer(t, { [id]: 'newer', [name]: 'Silfra' });
+
+    expect(shownIn(t, row)).toBe('Not set');
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(Object.keys(writtenInput())).not.toContain(id);
+    expect(Object.keys(writtenInput())).not.toContain(name);
+  });
+
+  it.each(PLACES)('keeps $row whole when the pick is the place carried over', async ({ row, id, name }) => {
+    const t = await openOver({ [id]: 'carried', [name]: 'Kotelna' });
+    await pickPlace(t, row, { id: 'carried', name: 'Kotelna' });
+    await landNewer(t, { [id]: 'newer', [name]: 'Silfra' });
+
+    expect(shownIn(t, row)).toBe('Kotelna');
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput()).toMatchObject({ [id]: 'carried', [name]: 'Kotelna' });
+  });
+
+  // The seed holds the diver's pair by then, so the form no longer differs from it.
+  it.each(PLACES)('still asks before a picked $row is thrown away', async ({ row, id, name }) => {
+    const t = await openOver({ [id]: 'carried', [name]: 'Kotelna' });
+    expect(asks()).toBe(false);
+    await pickPlace(t, row, { id: 'picked', name: 'Blue Hole' });
+    expect(asks()).toBe(true);
+    await landNewer(t, { [id]: 'newer', [name]: 'Silfra' });
+    expect(asks()).toBe(true);
+  });
+
+  it.each(PLACES)('still asks before a cleared $row is thrown away', async ({ row, id, name }) => {
+    const t = await openOver({ [id]: 'carried', [name]: 'Kotelna' });
+    await clearPlace(t, row);
+    expect(asks()).toBe(true);
+    await landNewer(t, { [id]: 'newer', [name]: 'Silfra' });
+    expect(asks()).toBe(true);
+  });
 });
 
 // The other gesture that moves §6's snapshot pair: the picker's *Clear*. Picking is pinned on the

@@ -337,6 +337,21 @@ describe('when a newer dive lands under the open form', () => {
     expect(row(t, 'Centre')).toBe('Aqua, carried');
   });
 
+  // A far last dive leaves the other row empty, so the clear writes what the seed already holds.
+  it.each([
+    { from: SITE('s-blue'), other: 'Centre', id: 'centerId', chosen: { id: 'c-blue', name: 'Blue Divers' } },
+    { from: CENTRE('c-blue'), other: 'Site', id: 'siteId', chosen: { id: 's-two', name: 'Two Ways' } },
+  ] as const)('leaves $other empty when the diver picked one and cleared it', async ({ from, other, id, chosen }) => {
+    stubDives([farDive()]);
+    const t = await open(from);
+    expect(row(t, other)).toBe('Not set');
+    await pick(t, other, chosen);
+    await pick(t, other, null);
+    await landing(t, from, newer());
+    expect(row(t, other)).toBe('Not set');
+    expect(Object.keys(await save(t))).not.toContain(id);
+  });
+
   it('does not bring the place back over the one the diver chose, or over none', async () => {
     const t = await open(SITE('s-blue'));
     await pick(t, 'Site', { id: 's-two', name: 'Two Ways' });
