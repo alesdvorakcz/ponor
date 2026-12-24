@@ -344,7 +344,9 @@ it('says nothing about dives once the last one is deleted', async () => {
   expect(textIn(t)).toContain('1 dive · deepest 18.2 m · 21 °C');
   mockUseDives.mockReturnValue(divesState([]));
   await t.rerender(<DiveCenterScreen />);
-  expect(textIn(t).join(' ')).not.toMatch(/dive/);
+  // The button at the foot says the word; nothing above it does.
+  expect(textIn(t).at(-1)).toBe('Log a dive');
+  expect(textIn(t).slice(0, -1).join(' ')).not.toMatch(/dive/);
 });
 
 /**
@@ -793,7 +795,8 @@ it('ends an OpenStreetMap centre’s page with the credit, after its dives', asy
   mockUseDives.mockReturnValue(divesState([dive({ centerId: 'c1', centerName: 'Ponorka' })]));
   const lines = textIn(await show());
   expect(lines).toContain(OSM_CREDIT);
-  expect(lines.at(-1)).toBe(OSM_CREDIT);
+  // The last line of the page itself, above the button fixed under it (#157).
+  expect(lines.slice(-2)).toEqual([OSM_CREDIT, 'Log a dive']);
 });
 
 it('credits nobody on a centre a diver added', async () => {
@@ -1257,6 +1260,7 @@ describe('opened from a pick', () => {
     mockParams.mockReturnValue({ id: 'c1', pick: 'tok', depth: '3' });
     const t = await show();
     expect(textIn(t)).toContain('Use this centre');
+    expect(textIn(t)).not.toContain('Log a dive');
     await fireEvent.press(labelled(t, 'Use this centre'));
     expect(mockComplete).toHaveBeenCalledWith('tok', { id: 'c1', name: 'Ponorka' }, 3);
   });
@@ -1277,14 +1281,54 @@ describe('opened from a pick', () => {
     expect(router.back).not.toHaveBeenCalled();
   });
 
-  it('without a live request it shows no footer', async () => {
+  it('without a live request it is the centre’s own page', async () => {
     mockParams.mockReturnValue({ id: 'c1', pick: 'gone' });
     const t = await show();
     expect(textIn(t)).not.toContain('Use this centre');
+    expect(textIn(t)).toContain('Log a dive');
   });
 
-  it('without a token it shows no footer', async () => {
+  it('without a token it offers nothing to use', async () => {
     const t = await show();
     expect(textIn(t)).not.toContain('Use this centre');
+  });
+});
+
+describe('a dive logged from the page (#157)', () => {
+  const footer = (t: RenderResult) =>
+    allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').formFooter));
+
+  it.each([
+    ['public, to a guest', {}, GUEST],
+    ['public, to a signed-in diver', {}, ME],
+    ['the diver’s own, waiting to be accepted', { createdBy: 'u1', status: 'pending' }, ME],
+    ['the diver’s own, not accepted', { createdBy: 'u1', status: 'private', rejectedAt: '2026-08-16T00:00:00.000Z' }, ME],
+    ['only on this phone', { status: 'private' }, GUEST],
+  ] as const)('offers it at the foot of a centre that is %s', async (_state, over, viewer) => {
+    mockViewer.mockReturnValue(viewer);
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre(over)]));
+    const t = await show();
+    const button = footer(t)?.queryAll((n) => n.props?.accessibilityRole === 'button') ?? [];
+    expect(button.map((n) => n.props.accessibilityLabel)).toEqual(['Log a dive']);
+    await fireEvent.press(button[0]!);
+    expect((router.push as jest.Mock).mock.calls).toEqual([[{ pathname: '/dive/new', params: { center: 'c1' } }]]);
+  });
+
+  it('offers nothing while the catalogue is unread, or when the centre is not in it', async () => {
+    mockUseDiveCenters.mockReturnValue(catalogueState([], { resolved: false }));
+    expect(footer(await show())).toBeUndefined();
+    await cleanup();
+    mockUseDiveCenters.mockReturnValue(catalogueState([]));
+    expect(footer(await show())).toBeUndefined();
+  });
+
+  it('speaks Czech', async () => {
+    setActiveLanguage('cs');
+    try {
+      expect(textIn(await show())).toContain('Zaznamenat ponor');
+    } finally {
+      await cleanup();
+      setActiveLanguage('en');
+    }
   });
 });

@@ -445,7 +445,7 @@ it('draws no entry row for a site that records none', async () => {
 it('names the country under the name, and draws no cluster, when it knows only the place', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: 'CZ' })]));
   const t = await show();
-  expect(textIn(t)).toEqual(['‹ Back', 'Kotelna', 'Czechia']);
+  expect(textIn(t)).toEqual(['‹ Back', 'Kotelna', 'Czechia', 'Log a dive']);
   expect(noteIn(t)).toBeUndefined();
 });
 
@@ -1048,6 +1048,7 @@ describe('opened from a near-match', () => {
   it('offers Use this site, which picks it and closes this page, the create page and the picker', async () => {
     const t = await show();
     expect(textIn(t)).toContain('Use this site');
+    expect(textIn(t)).not.toContain('Log a dive');
     await fireEvent.press(labelled(t, 'Use this site')!);
     expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's1', name: 'Kotelna' }, 3);
   });
@@ -1100,6 +1101,7 @@ describe('opened from a near-match', () => {
     mockRequest.mockReturnValue(null);
     const t = await show();
     expect(textIn(t)).not.toContain('Use this site');
+    expect(textIn(t)).toContain('Log a dive');
   });
 
   it('offers nothing to use when it was not opened from a near-match', async () => {
@@ -1122,6 +1124,45 @@ describe('opened from a near-match', () => {
     try {
       const t = await show();
       expect(textIn(t)).toContain('Použít tuto lokalitu');
+    } finally {
+      await cleanup();
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('a dive logged from the page (#157)', () => {
+  const footer = (t: RenderResult) =>
+    allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').formFooter));
+
+  it.each([
+    ['public, to a guest', {}, GUEST],
+    ['public, to a signed-in diver', {}, ME],
+    ['the diver’s own, waiting to be accepted', { createdBy: 'u1', status: 'pending' }, ME],
+    ['the diver’s own, not accepted', { createdBy: 'u1', status: 'private', rejectedAt: '2026-08-16T00:00:00.000Z' }, ME],
+    ['only on this phone', { status: 'private' }, GUEST],
+  ] as const)('offers it at the foot of a site that is %s', async (_state, over, viewer) => {
+    mockViewer.mockReturnValue(viewer);
+    mockUseDiveSites.mockReturnValue(catalogueState([rock(over)]));
+    const t = await show();
+    const button = footer(t)?.queryAll((n) => n.props?.accessibilityRole === 'button') ?? [];
+    expect(button.map((n) => n.props.accessibilityLabel)).toEqual(['Log a dive']);
+    await fireEvent.press(button[0]!);
+    expect((router.push as jest.Mock).mock.calls).toEqual([[{ pathname: '/dive/new', params: { site: 's1' } }]]);
+  });
+
+  it('offers nothing while the catalogue is unread, or when the site is not in it', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([], { resolved: false }));
+    expect(footer(await show())).toBeUndefined();
+    await cleanup();
+    mockUseDiveSites.mockReturnValue(catalogueState([]));
+    expect(footer(await show())).toBeUndefined();
+  });
+
+  it('speaks Czech', async () => {
+    setActiveLanguage('cs');
+    try {
+      expect(textIn(await show())).toContain('Zaznamenat ponor');
     } finally {
       await cleanup();
       setActiveLanguage('en');

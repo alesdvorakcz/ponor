@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,6 +30,7 @@ import { type DiveCenter } from '../domain/types';
 import { formatCoordinates, formatPlaceTokens, formatRegionLine, formatSiteSummary, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { backToCenters } from '../navigation/leaveScreen';
+import { logDiveHref } from '../navigation/logDiveLink';
 import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
 import { openAddressInMaps } from '../platform/mapsLink';
 import { mailtoUrl, openContactUrl, telUrl } from '../platform/openContact';
@@ -39,7 +40,7 @@ import { RowMark } from '../components/RowMark';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
-import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 
 /**
  * **One dive centre's own page** (`/center/[id]`, M3c) — the screen `dive_centers` never had.
@@ -525,13 +526,10 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           />
         </View>
       </View>
-      {/* The device's own clearance rather than a constant (`screenBottomInset`, theme/styles.ts): this
-          screen is pushed OVER the tab bar, so its scroll runs to the bottom of the display and the last
-          row would otherwise sit under the Liquid Glass. */}
       <ScrollView
         style={styles.centerScroll}
-        // While picking, the footer below clears the home indicator instead.
-        contentContainerStyle={[styles.centerContent, { paddingBottom: picking ? 24 : screenBottomInset(insets.bottom) }]}
+        // The footer below is the one that clears the home indicator, so the content ends in plain air.
+        contentContainerStyle={[styles.centerContent, { paddingBottom: 24 }]}
       >
         {header}
         {/* **Your dives with them** (#166, the owner's call of 2026-12-15): as a site's page ends —
@@ -553,11 +551,14 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             saved copy, so that is the only line it can earn; a diver's own centre draws none. */}
         <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null })} styles={styles} />
       </ScrollView>
-      {picking && (
-        <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
+      {/* **The one thing to do with the place** (#157), as at the foot of a site's page. */}
+      <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
+        {picking ? (
           <ActionButton kind="primary" label={t('picker.useThisCenter')} onPress={pickThisCenter} running={false} />
-        </View>
-      )}
+        ) : (
+          <ActionButton kind="primary" label={t('dives.logDive')} onPress={() => router.push(logDiveHref('center', center.id))} running={false} />
+        )}
+      </View>
     </View>
   );
 }

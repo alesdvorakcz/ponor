@@ -71,6 +71,7 @@ import {
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { t, useT } from '../i18n';
 import { backToSites } from '../navigation/leaveScreen';
+import { logDiveHref } from '../navigation/logDiveLink';
 import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
 import { showOnMap } from '../platform/showOnMap';
 import { type UnitSystem } from '../format/units';
@@ -80,7 +81,6 @@ import { resolveScheme } from '../theme/resolve';
 import {
   liftedBottomInset,
   makeStyles,
-  screenBottomInset,
   screenTopInset,
   SITE_REGION_HIT_SLOP,
   type Styles,
@@ -703,19 +703,20 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           list the page used to be has nothing left to virtualise. */}
       <ScrollView
         style={styles.siteScroll}
-        // The device's own clearance rather than a constant (`screenBottomInset`, theme/styles.ts):
-        // this screen is pushed OVER the tab bar, so its content runs to the bottom of the display
-        // and the credit would otherwise scroll under the Liquid Glass.
-        // While picking, the footer below clears the home indicator instead.
-        contentContainerStyle={[styles.siteContent, { paddingBottom: picking ? 24 : screenBottomInset(insets.bottom) }]}
+        // The footer below is the one that clears the home indicator, so the content ends in plain air.
+        contentContainerStyle={[styles.siteContent, { paddingBottom: 24 }]}
       >
         {header}
       </ScrollView>
-      {picking && (
-        <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
+      {/* **The one thing to do with the place** (#157, the owner's pick 1 B): a dive logged here, or while
+          a dive is being given its site, this one as the answer. */}
+      <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
+        {picking ? (
           <ActionButton kind="primary" label={t('site.useThisSite')} onPress={pickThisSite} running={false} />
-        </View>
-      )}
+        ) : (
+          <ActionButton kind="primary" label={t('dives.logDive')} onPress={() => router.push(logDiveHref('site', site.id))} running={false} />
+        )}
+      </View>
     </View>
   );
 }
