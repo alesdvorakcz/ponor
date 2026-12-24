@@ -490,6 +490,27 @@ export interface PickerWording {
   system: UnitSystem;
 }
 
+/**
+ * **The muted line under a place the dive holds: where its catalogue row lives** — on the form's Site
+ * and Centre rows and on the picker's *Selected* card (#156), which show one place and must not caption
+ * it two ways. **On this phone only** for a guest's row, which nothing pushes until they sign in (§5;
+ * issue #19, where a guest creates rows too); otherwise the row's country as the stored ISO code, the way
+ * `formatCenterRow` shows one; and nothing for a row this device does not hold or that knows no country.
+ *
+ * A signed-in diver's unpushed row reads its country like any other: it is on its way to the
+ * community, and a pending push is §7.5's indicator's to show rather than this line's.
+ */
+export function formatHeldPlace(place: Pick<DiveSite, 'country' | 'dirty'> | null, signedIn: boolean): string | null {
+  if (place === null) return null;
+  if (place.dirty && !signedIn) return t('form.onThisPhoneOnly');
+  return place.country !== null && place.country !== '' ? place.country : null;
+}
+
+/** That line on the picker's card, after the word that says why the place is there: *Selected · HR*. */
+export function formatPickerSelected(place: Pick<DiveSite, 'country' | 'dirty'> | null, signedIn: boolean): string {
+  return metaLine([t('picker.selected'), formatHeldPlace(place, signedIn)]) ?? '';
+}
+
 /** Where a picker row came from, as the diver reads it — `community`, `added by you`, or a
  * guest's `on this phone only · not shared yet`. */
 export function formatPlaceProvenance(provenance: Provenance): string {

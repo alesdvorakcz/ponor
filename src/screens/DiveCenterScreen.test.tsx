@@ -1242,6 +1242,7 @@ describe('opened from a pick', () => {
     selected: null,
     dive: { entry: [], salinity: null, waterBody: null, siteId: null, diveId: null },
     onPick: jest.fn(),
+    onClear: jest.fn(),
   };
   const mockRequest = placePickRequest as jest.MockedFunction<typeof placePickRequest>;
   const mockComplete = completePlacePick as jest.MockedFunction<typeof completePlacePick>;

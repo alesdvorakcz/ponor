@@ -11,13 +11,13 @@ import {
   TextInput,
   View,
   useColorScheme,
+  useWindowDimensions,
   type ColorValue,
-  type StyleProp,
-  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearFieldControl } from '../components/ClearFieldControl';
+import { OutlinePill } from '../components/OutlinePill';
 import { PickerNearRow } from '../components/picker/PickerNearRow';
 import { PlaceCardOverlay } from '../components/picker/PlaceCardOverlay';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
@@ -52,6 +52,7 @@ import {
   formatPickerFigure,
   formatPickerGroupTitle,
   formatPickerMeta,
+  formatPickerSelected,
   unnamedCenter,
   unnamedSite,
   type PickerWording,
@@ -61,6 +62,7 @@ import { usePickerLocation, type PickerLocation } from '../hooks/usePickerLocati
 import { t, useT } from '../i18n';
 import { backToDives } from '../navigation/leaveScreen';
 import {
+  clearPlacePick,
   completePlacePick,
   firstParam,
   forgetPlacePick,
@@ -114,6 +116,18 @@ function mapPageHref(kind: PlaceKind, token: string, chosen?: string): Href {
  * pick stands one deeper and closes one more, so its *Use this site* takes this page with it.
  */
 const PICKER_DEPTH = 1;
+
+/**
+ * The window's height, counted in the diver's own text size, that the *Selected* card needs to stand
+ * over the search. The keyboard is up from the moment the page opens, and in less than this a card
+ * with a long name left the search under it (an iPhone SE at an accessibility text size), so there the
+ * card is the list's first thing instead.
+ *
+ * **Not in a browser**, where the window's height is what the keyboard leaves of it: the card would
+ * change places as the keyboard opened, under the finger that opened it. A browser brings a focused
+ * field into view by itself.
+ */
+const CARD_OVER_SEARCH_HEIGHT = 560;
 
 /**
  * A place's own page, opened from its card (#161) with the form's token as `pick`, so the page offers
@@ -176,16 +190,18 @@ type PickerItem =
  * them was on the dive, and a look costs a second tap. The rows that are not places — *Create*,
  * *Choose on the map*, the row that asks and *Show all N* — keep their own acts.
  *
- * ── The ways off, and the form hears about one ──────────────────────────────────────────────
+ * ── The ways off, and the form hears about two ──────────────────────────────────────────────
  *
  * A pick (the card's *Use*) completes the form's request through `navigation/placePick.ts`,
- * which hands the form the place and closes this page. `‹ Cancel` and swipe-back forget the request
- * and leave the form as it was. *Create* pushes the create page with the same token and the typed
- * name, *Choose on the map* the map page with the same token, and the card's *See its page* and
- * *Show on map* the place's page and the map page opened on it; each of those completes the request
- * itself, closing what was pushed with this page (`depth`). A token the registry no longer knows
- * (a JS reload under an open page) costs only the *Selected* line and the centre picker's
- * *Near [site]*: the list, the search and *Create* work, and a pick simply closes the page.
+ * which hands the form the place and closes this page. *Clear* on the *Selected* card is the
+ * request's other answer (#156): it empties the form's field and closes this page the same way.
+ * `‹ Cancel` and swipe-back forget the request and leave the form as it was. *Create* pushes the
+ * create page with the same token and the typed name, *Choose on the map* the map page with the same
+ * token, and the card's *See its page* and *Show on map* the place's page and the map page opened on
+ * it; each of those completes the request itself, closing what was pushed with this page (`depth`). A
+ * token the registry no longer knows (a JS reload under an open page) costs only the *Selected* card
+ * and the centre picker's *Near [site]*: the list, the search and *Create* work, and a pick simply
+ * closes the page.
  *
  * ── The page never asks where the diver is by itself (#161, §0.6) ───────────────────────────
  *
@@ -208,7 +224,7 @@ export default function PlacePickerScreen({ kind }: { kind: PlaceKind }) {
   const params = useLocalSearchParams<{ token?: string | string[] }>();
   const token = firstParam(params.token) ?? '';
   // Read once: completing the request forgets it, and the page should not lose its *Selected*
-  // line in the moment between the pick and the page closing.
+  // card in the moment between the pick and the page closing.
   const [request] = useState(() => placePickRequest(token));
   return kind === 'site' ? (
     <SitePicker token={token} request={request} />
@@ -289,6 +305,8 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
+  const { height, fontScale } = useWindowDimensions();
+  const cardInList = Platform.OS !== 'web' && height / fontScale < CARD_OVER_SEARCH_HEIGHT;
   const units = useUnitSystem();
   const { dives, resolved: divesResolved } = useDives();
   const { session } = useAuthSession();
@@ -331,7 +349,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   // **The dive under edit is not history**, the form's rule (DiveFormScreen.tsx's `history`)
   // carried here. A diver who paired a dive with the wrong site, their only dive there, and opens
   // it to put that right would otherwise find the wrong site under *Dived here*, counted from the
-  // very pairing they are undoing. The *Selected* line already shows what the dive holds now.
+  // very pairing they are undoing. The *Selected* card already shows what the dive holds now.
   const editingId = request?.dive.diveId ?? null;
   const history = useMemo(
     () => (editingId === null ? dives : dives.filter((d) => d.id !== editingId)),
@@ -379,7 +397,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   // and are not: `‹ Cancel` landing while a pick's dismiss is under way would `back()` past the
   // form, a pick landing while *Create* is pushing would dismiss the create page and leave this one
   // standing on a settled token, and a second *Create* would stack two create pages. So a pick,
-  // `‹ Cancel`, *Create*, *Choose on the map* and the card's *See its page* and *Show on map* each
+  // *Clear*, `‹ Cancel`, *Create*, *Choose on the map* and the card's *See its page* and *Show on map* each
   // claim this before acting and do nothing once it is claimed. Every push is a way off that can
   // come back — `‹ Back` on the page it opened returns here with the query, and any card, as they
   // were — so the claim is released whenever the page is focused again. The location is read again
@@ -489,6 +507,8 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   const selected = request?.selected ?? null;
   const selectedName =
     selected === null ? null : selected.name !== '' ? selected.name : selected.id !== null ? unnamed() : null;
+  // Its catalogue row, for where it lives. A place this device does not hold still has its name.
+  const held = selectedId === null ? null : (places.find((place) => place.id === selectedId) ?? null);
 
   // A tap on a place opens its card rather than picking it (#161): the keyboard, up since the page
   // opened, goes, so the card and the list above it are in view. Closing the card leaves it down —
@@ -504,6 +524,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
       if (request === null) backToDives();
       else completePlacePick(token, { id: row.id, name: row.name ?? '' }, PICKER_DEPTH);
     });
+  // The *Selected* card holds the field's place, and its *Clear* empties the field (#156). It is
+  // drawn only for a request that holds one, so there is always a form to tell.
+  const clear = () => once(() => clearPlacePick(token, PICKER_DEPTH));
   const leave = () =>
     once(() => {
       forgetPlacePick(token);
@@ -513,6 +536,24 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   const openMap = () => once(() => router.push(mapPageHref(kind, token)));
   const openPage = (row: PickerRow) => once(() => router.push(placePageHref(kind, row.id, token)));
   const openMapAt = (row: PickerRow) => once(() => router.push(mapPageHref(kind, token, row.id)));
+
+  const selectedCard =
+    selectedName === null ? null : (
+      <View style={[styles.pickerSelected, cardInList && styles.pickerSelectedInList]}>
+        <View style={styles.pickerSelectedBody}>
+          <Text style={styles.pickerSelectedName}>{selectedName}</Text>
+          <Text style={styles.pickerSelectedMeta}>{formatPickerSelected(held, signedIn)}</Text>
+        </View>
+        <OutlinePill
+          label={t('picker.clear')}
+          announce={t(kind === 'site' ? 'picker.clearSite' : 'picker.clearCenter')}
+          onPress={clear}
+          scheme={scheme}
+        />
+      </View>
+    );
+  // In the list it gives way to what is typed: there is room for the results or for it, not both.
+  const listCard = cardInList && typed === '' ? selectedCard : null;
 
   const renderItem = ({ item }: { item: PickerItem }) => {
     switch (item.type) {
@@ -587,20 +628,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
       <Text style={styles.pickerHeading} accessibilityRole="header">
         {t(kind === 'site' ? 'picker.titleSite' : 'picker.titleCenter')}
       </Text>
-      {selectedName !== null && (
-        <View style={styles.pickerSelected}>
-          <Glyph
-            symbol={PICKED_PLACE_GLYPH}
-            size={12}
-            tint={styles.pickerGlyphMuted.color}
-            style={styles.pickerSelectedCheck}
-          />
-          {/* One `Text`, so the name wraps under *Selected:* rather than beside it — and never clips. */}
-          <Text style={styles.pickerSelectedText}>
-            <Text style={styles.pickerSelectedLabel}>{t('picker.selected')}</Text> {selectedName}
-          </Text>
-        </View>
-      )}
+      {selectedCard !== null && !cardInList && <View style={styles.pageColumn}>{selectedCard}</View>}
       <View style={styles.pageColumn}>
         <SearchField
           scheme={scheme}
@@ -615,8 +643,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
         keyExtractor={(item) => item.key}
         renderItem={renderItem}
         ListHeaderComponent={
-          notes.length === 0 ? undefined : (
+          notes.length === 0 && listCard === null ? undefined : (
             <View>
+              {listCard}
               {notes.map((note) => (
                 <View key={note} style={styles.pickerNote}>
                   <Text style={styles.pickerNoteText}>{note}</Text>
@@ -697,14 +726,12 @@ function Glyph({
   symbol,
   size,
   tint,
-  style,
 }: {
   symbol: PlatformSymbol;
   size: number;
   tint: ColorValue | undefined;
-  style?: StyleProp<ViewStyle>;
 }) {
-  return <SymbolView name={symbolName(symbol)} size={size} tintColor={tint} style={style} />;
+  return <SymbolView name={symbolName(symbol)} size={size} tintColor={tint} />;
 }
 
 /**

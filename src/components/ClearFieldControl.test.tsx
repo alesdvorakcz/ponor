@@ -31,7 +31,7 @@ const noop = () => {};
 // every other assertion here would pass for `xmark` — the bare cross, which is exactly what
 // the two chips drew before this control existed.
 it('draws a real ring symbol, resolved through to the native layer', async () => {
-  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={noop} scheme="dark" />);
+  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Entry" onPress={noop} scheme="dark" />);
   const [symbol] = symbolsIn(t);
   expect(symbol).toBeDefined();
   expect(symbol?.props.name).toBe('xmark.circle');
@@ -42,7 +42,7 @@ it('draws a real ring symbol, resolved through to the native layer', async () =>
 // (§0.5). Written out here rather than read back from an exported constant, so this states the
 // design instead of agreeing with the code about it.
 it('is a 20 pt glyph inside §0.5’s 48 dp box', async () => {
-  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={noop} scheme="dark" />);
+  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Entry" onPress={noop} scheme="dark" />);
   expect(symbolsIn(t)[0]?.props.size).toBe(20);
   const styles = makeStyles('dark');
   expect([buttonOf(t)?.props.style].flat(5).filter(Boolean)).toContain(styles.clearFieldControl);
@@ -52,18 +52,18 @@ it('is a 20 pt glyph inside §0.5’s 48 dp box', async () => {
 
 // The assertion the redesign is. `hitSlop` reaches §0.5's floor invisibly, which means it is
 // free to point anywhere — and in both of this control's ancestors it did, 21 dp INWARD: over
-// the word "carried" in a `FormField`, where tapping the label cleared the field, and over the
+// the word "carried" in a `FormField` (which had this control until #156), where tapping the label cleared the field, and over the
 // picker's own trigger in a `DateTimeField`, where "clear this" was delivered on top of "open
 // this". A box has no direction to get wrong, and this is what keeps it a box.
 it('extends its target nowhere beyond the box a diver can see', async () => {
-  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={noop} scheme="dark" />);
+  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Entry" onPress={noop} scheme="dark" />);
   expect(buttonOf(t)?.props.hitSlop).toBeUndefined();
 });
 
-// The announcement is the caller's, because the two callers are saying two different true
-// things: `FormField` names a carried value being thrown away, `DateTimeField` names an
-// optional field being unset. A control that composed one sentence itself would make one of
-// them wrong.
+// The announcement is the caller's, because the callers are saying different true things:
+// `OptionChips` names a carried value being thrown away, `DateTimeField` an optional field being
+// unset, and the place picker its search. A control that composed one sentence itself would be wrong
+// for some of them.
 it('announces exactly what its caller said, as a button', async () => {
   const t = await render(<ClearFieldControl accessibilityLabel="Clear Time in" onPress={noop} scheme="dark" />);
   expect(buttonOf(t)?.props.accessibilityLabel).toBe('Clear Time in');
@@ -72,14 +72,14 @@ it('announces exactly what its caller said, as a button', async () => {
 
 // #5: everything answers the finger — the ring is a bare glyph, so it dims rather than fills.
 it('dims while it is held', async () => {
-  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={noop} scheme="dark" />);
+  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Entry" onPress={noop} scheme="dark" />);
   expect(heldStyleOf(buttonOf(t)!)).toMatchObject({ opacity: 0.7 });
   expect(heldStyleOf(buttonOf(t)!)).not.toHaveProperty('backgroundColor');
 });
 
 it('reports the press', async () => {
   const onPress = jest.fn();
-  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={onPress} scheme="dark" />);
+  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Entry" onPress={onPress} scheme="dark" />);
   const button = buttonOf(t);
   if (!button) throw new Error('no clear control found');
   await fireEvent.press(button);
@@ -90,12 +90,12 @@ it('reports the press', async () => {
 // than in this file. Both themes, because ink hard-coded to one is invisible on the other's
 // ground and this component takes `scheme` for exactly that.
 it.each(['dark', 'light'] as const)('takes its ink from the %s sheet, never a literal', async (scheme) => {
-  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={noop} scheme={scheme} />);
+  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Entry" onPress={noop} scheme={scheme} />);
   expect(symbolsIn(t)[0]?.props.tintColor).toBe(makeStyles(scheme).clearFieldInk.color);
   expect(makeStyles(scheme).clearFieldInk.color).toBe(themeFor(scheme).fgMuted);
 });
 
 it('draws nothing outside its own treatment (§0.4/§0.1)', async () => {
-  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={noop} scheme="light" />);
+  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Entry" onPress={noop} scheme="light" />);
   expect(unexpectedGraphics(t, 'light')).toHaveLength(0);
 });

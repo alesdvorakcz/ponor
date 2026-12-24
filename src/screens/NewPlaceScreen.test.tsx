@@ -149,6 +149,7 @@ const request = (over: Partial<PlacePickRequest> = {}): PlacePickRequest => ({
   selected: null,
   dive: noDive,
   onPick: jest.fn(),
+  onClear: jest.fn(),
   ...over,
 });
 

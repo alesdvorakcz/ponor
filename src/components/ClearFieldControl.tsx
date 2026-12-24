@@ -22,10 +22,11 @@ export const CLEAR_FIELD_SYMBOL: PlatformSymbol = { ios: 'xmark.circle', android
 export interface ClearFieldControlProps {
   /**
    * What a screen reader hears. Supplied by the caller rather than composed here, because the
-   * two callers are saying two different things and both are true: `Clear carried Buddy` names
-   * the carried value the diver is throwing away, and `Clear Time in` names an optional field
-   * being unset. Composing one sentence here would make one of them wrong, and a flag to pick
-   * between them would put the callers' vocabulary inside a control that has no opinion on it.
+   * callers are saying different things and each is true: `Clear carried Entry` names the carried
+   * value the diver is throwing away, `Clear Time in` an optional field being unset, and
+   * `Clear search` the picker's query. One sentence composed here would be wrong for some of them,
+   * and a flag to pick between them would put the callers' vocabulary inside a control that has no
+   * opinion on it.
    */
   accessibilityLabel: string;
   onPress: () => void;
@@ -36,8 +37,8 @@ export interface ClearFieldControlProps {
  * **A 20 pt ring in a 48 dp box** — the owner's design sheet in as many words, and §0.5's tap
  * floor met by geometry rather than by `hitSlop`.
  *
- * One control, two callers: `FormField`'s carried clear and `DateTimeField`'s optional-picker
- * clear. They were two compact chips with two copies of the same padding, the same mono `×`,
+ * One control for a carried group of chips (`OptionChips`), `DateTimeField`'s optional-picker clear
+ * and the picker's search. The first two were two compact chips with two copies of the same padding, the same mono `×`,
  * and the same exported slop constant holding them to the floor — §4.1's "one rule written in
  * two places, then drifting", with both halves already written twice.
  *
@@ -49,8 +50,8 @@ export interface ClearFieldControlProps {
  * numbers and a worse neighbour: the picker's trigger sits immediately to this control's left,
  * so inward slop drew "clear the field" straight over "open the picker". A box cannot do
  * either — it lays out in its own trailing column, nothing of it reaches back over the value,
- * and what a diver can see is exactly what a diver can press. Both callers' tests assert that
- * this carries no `hitSlop` at all, which is the assertion that keeps it that way.
+ * and what a diver can see is exactly what a diver can press. Its own test and `DateTimeField`'s
+ * assert that this carries no `hitSlop` at all, which is what keeps it that way.
  */
 export function ClearFieldControl({ accessibilityLabel, onPress, scheme }: ClearFieldControlProps) {
   const styles = makeStyles(scheme);

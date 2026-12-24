@@ -1036,6 +1036,7 @@ describe('opened from a near-match', () => {
     selected: null,
     dive: { entry: [], salinity: null, waterBody: null, siteId: null, diveId: null },
     onPick: jest.fn(),
+    onClear: jest.fn(),
   };
   const labelled = (t: RenderResult, label: string) => allNodes(t).find((n) => n.props?.accessibilityLabel === label);
 

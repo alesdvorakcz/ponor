@@ -349,7 +349,7 @@ function prepare(input: PickerInput) {
  * `selected` is a mark on whichever row is the field's value wherever it already qualifies. The
  * selected place is never added to a group it does not belong to — a site created a moment ago
  * has no dives, so with nothing typed it is in no group unless it is near, and the screen's
- * *Selected* line shows it.
+ * *Selected* card shows it.
  *
  * A row *matches* by its name or by any other name it goes by (`browseCatalogue`, #31), and one
  * found only by another name carries that name in `alsoCalled` for its meta line to say. It is

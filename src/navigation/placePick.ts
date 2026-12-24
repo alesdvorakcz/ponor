@@ -18,6 +18,10 @@ import type { Entry, Salinity, WaterBody } from '../domain/types';
  * (`/pick/site/map`, `/pick/center/map`) and a centre's page (`/center/[id]`) opened from a card. Completing calls the form's
  * `onPick` once and closes the screens that were pushed for the pick.
  *
+ * **The picker has a second answer: *Clear*** (#156), on its *Selected* card, which shows the place
+ * the field holds. It calls the form's `onClear` in `onPick`'s place and is one answer with it: whatever
+ * comes first settles the token, and everything below about completing holds for it too.
+ *
  * **The registry is module state on purpose.** A request holds a function and the form's live
  * context, neither of which survives a URL, and it only needs to outlive the few seconds the
  * picker is open. The cost is that a JS reload under an open picker loses it — which is why
@@ -61,16 +65,19 @@ export interface DiveContext {
   diveId: string | null;
 }
 
-/** A chosen place: always a catalogue row. Emptying a field is the form's clear ring, never a
- * pick (#145). */
+/** A chosen place: always a catalogue row. Emptying the field is the request's `onClear`, never a pick
+ * of nothing. */
 export type PlacePick = { id: string; name: string };
 
 export interface PlacePickRequest {
   kind: PlaceKind;
-  /** What the form holds now, so the picker can mark it. */
+  /** What the form holds now, so the picker can show it, mark its row and offer to clear it. */
   selected: { id: string | null; name: string } | null;
   dive: DiveContext;
   onPick: (pick: PlacePick) => void;
+  /** The diver cleared the field from the picker. The form decides what the empty row then says: it
+   * alone knows whether the value was carried. */
+  onClear: () => void;
 }
 
 const requests = new Map<string, PlacePickRequest>();
@@ -137,12 +144,22 @@ export function placePickRequest(token: string): PlacePickRequest | null {
  * when `onPick` throws, so a failure in the form cannot leave the picker standing over it.
  */
 export function completePlacePick(token: string, pick: PlacePick, screensToClose: number): void {
+  answer(token, (request) => request.onPick(pick), screensToClose);
+}
+
+/** Empties the form's field from the picker (#156): `completePlacePick` in every way but the answer. */
+export function clearPlacePick(token: string, screensToClose: number): void {
+  answer(token, (request) => request.onClear(), screensToClose);
+}
+
+/** The one answer a token gets, whichever of the two it is — see `completePlacePick`. */
+function answer(token: string, tell: (request: PlacePickRequest) => void, screensToClose: number): void {
   if (settled.has(token)) return;
   const request = requests.get(token);
   requests.delete(token);
   settled.add(token);
   try {
-    request?.onPick(pick);
+    if (request !== undefined) tell(request);
   } finally {
     router.dismiss(Number.isInteger(screensToClose) && screensToClose >= 1 ? screensToClose : 1);
   }

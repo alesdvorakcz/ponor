@@ -129,7 +129,7 @@ const RENDERED_GLYPHS: readonly (readonly [
     'clear control’s ring',
     CLEAR_FIELD_SYMBOL,
     'highlight_off',
-    () => <ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={() => {}} scheme="dark" />,
+    () => <ClearFieldControl accessibilityLabel="Clear carried Entry" onPress={() => {}} scheme="dark" />,
   ],
   // M3e. The centres glyph is drawn twice on the Map: in the filter capsule, and **inside a dive
   // centre's mark**, which is what lets the map do without a legend at all. The second drawing

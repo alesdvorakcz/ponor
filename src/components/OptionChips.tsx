@@ -89,16 +89,18 @@ export interface OptionChipsProps<T extends string | number> {
    * about that option rather than about the field, and a clear attached to a chip would be a
    * second thing that chip's own press already does.
    *
-   * The mark sits in `formFieldValue` — the same trailing slot `FormField` puts it in, and
-   * for the same reason: this is where a row says what it holds. That the chips themselves
-   * live on the line below (§0.6: "a set of options to read through, not a value to read
-   * off") does not move the state that describes them.
+   * The mark and the clear stand together at the end of the label's line (`formFieldCarryState`); a
+   * row with one value has the mark right before that value instead (#156). That the chips themselves
+   * live on the line below (§0.6: "a set of options to read through, not a value to read off") does
+   * not move the state that describes them.
    */
   carried?: boolean;
   /**
-   * The third state, exactly as `FormField.cleared` is and for the same reason: a chip row a
-   * diver deliberately emptied must not read as one carry-over never filled. See that prop's
-   * own docblock — the state, its owner, and why it is not `carried`'s opposite.
+   * The third state (§0.6, M1h): a chip row a diver deliberately emptied must not read as one
+   * carry-over never filled. Never `carried` at the same time, since clearing drops the mark in the
+   * same gesture; and not its opposite, since a row nothing was carried into is neither. The state is
+   * the caller's (`SeedState.cleared`, DiveFormScreen.tsx): only the caller knows which gesture
+   * emptied the field, and only its copy survives a reseed.
    *
    * **Note this component already had a way to clear itself** — "tapping the already-selected
    * chip clears it back to `''`" — and that gesture is emphatically NOT this one. It hands
@@ -109,10 +111,9 @@ export interface OptionChipsProps<T extends string | number> {
    */
   cleared?: boolean;
   /**
-   * Fired when the diver presses the clear control. No value: unlike `FormField`'s, which
-   * reports the `''` its `TextInput` now holds, there is nothing here for a caller to be told
-   * — the field's value is `''` by definition after this, and passing it would invite a call
-   * site to route this through `onChange` and lose the distinction the tag depends on.
+   * Fired when the diver presses the clear control. No value: there is nothing here for a caller
+   * to be told — the field's value is `''` by definition after this, and passing it would invite a
+   * call site to route this through `onChange` and lose the distinction the tag depends on.
    *
    * Omitted wherever `carried` is false; the control is drawn only for a carried row.
    */
@@ -170,8 +171,7 @@ export interface OptionChipsProps<T extends string | number> {
  */
 export function OptionChips<T extends string | number>({ label, value, options, displayLabel, onChange, scheme, icon, layout = 'chips', columns = 3, carried, cleared, onClear, caption, disabled, quietOptions, assumed, info }: OptionChipsProps<T>) {
   const styles = makeStyles(scheme);
-  // The same guard `FormField` applies to its own tag, for the same reason and against the
-  // same lie: `cleared` is a claim about a gesture, the tag is a claim about what the row
+  // The tag against the row's own value: `cleared` is a claim about a gesture, the tag is a claim about what the row
   // holds, and a tag standing beside a chip the diver has since chosen would say the row is
   // empty while an inverted chip says otherwise. `''` is what this component's own
   // deselection reports and `null`/`undefined` is what a field nobody has touched holds, so
@@ -207,11 +207,11 @@ export function OptionChips<T extends string | number>({ label, value, options, 
     <View style={styles.formField}>
       <View style={styles.formFieldRow}>
         <FieldLabel label={label} scheme={scheme} info={info} chosen={pickedIndex(options, value)} />
-        {/* The tag stands in `formFieldValue`, the same slot a text row puts it in — this row's
-            options live on the line below, so the slot is free and the two components say the
-            third state in the same place. Absent entirely for a field that carried nothing, so
-            every chip row §2.1 marks fresh renders exactly the tree it rendered before this
-            existed: label row, chip row, nothing between them. */}
+        {/* The tag trails the label's line, in `formFieldValue`: this row's options live on the
+            line below, so the slot is free. (A place row says it in its value's own place, before its
+            ›.) Absent entirely for a field that carried nothing, so every chip row §2.1 marks fresh
+            renders exactly the tree it rendered before this existed: label row, chip row, nothing
+            between them. */}
         {showCleared && (
           <View style={styles.formFieldValue}>
             <Text style={styles.formFieldCleared} accessibilityLabel={clearedAnnouncement()}>
@@ -224,11 +224,10 @@ export function OptionChips<T extends string | number>({ label, value, options, 
             <Text style={styles.formFieldCaption}>{caption}</Text>
           </View>
         )}
-        {/* And the mark and its ring as one object at the row's trailing edge —
-            `formFieldCarryState`, byte for byte the arrangement `FormField` draws, because it
-            is one treatment and not two. This is the placement that made the owner's ruling:
-            a chip group has no value to lead, so it always drew its mark here, and moving the
-            text rows to match gave the form one rule instead of two. */}
+        {/* And the mark and its ring as one object at the end of the label's line
+            (`formFieldCarryState`). A group has no one value for the mark to lead, and its chips'
+            own press is choosing, so this is the one kind of row whose carried value has a control
+            of its own to throw it away (#156). */}
         {carried === true && (
           <View style={styles.formFieldCarryState}>
             <CarriedMark scheme={scheme} />

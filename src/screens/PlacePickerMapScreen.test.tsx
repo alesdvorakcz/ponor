@@ -175,6 +175,7 @@ const request = (over: Partial<PlacePickRequest> = {}): PlacePickRequest => ({
   selected: null,
   dive: { entry: [], salinity: null, waterBody: null, siteId: null, diveId: null },
   onPick: jest.fn(),
+  onClear: jest.fn(),
   ...over,
 });
 

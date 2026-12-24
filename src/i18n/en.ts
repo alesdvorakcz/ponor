@@ -1019,7 +1019,7 @@ export const en = {
      * FIELD is called; what a field's *value* reads as is still `format/display.ts`'s and
      * nothing on a screen may look one up.
      *
-     * The five shapes at the top are not field names: they are the sentences a screen reader
+     * The shapes at the top are not field names: they are the sentences a screen reader
      * hears about a field, and they were retyped at eleven call sites for the same reason the
      * labels were.
      */
@@ -1027,6 +1027,10 @@ export const en = {
       labelValue: '{{label}}: {{value}}',
       /** A figure worked out from an assumed size (#44's `≈`), as a screen reader hears it (#46). */
       labelValueAbout: '{{label}}: about {{value}}',
+      /** What a screen reader hears on a row whose value came from the last dive (#156): the drawn
+       * return mark, in a word, on a typed row's input and on a row that opens. */
+      labelCarried: '{{label}}, carried',
+      labelValueCarried: '{{label}}: {{value}}, carried',
       clear: 'Clear {{label}}',
       clearCarried: 'Clear carried {{label}}',
       fillWith: 'Fill {{label}} with {{value}}',
@@ -1653,7 +1657,12 @@ export const en = {
       /** What a screen reader is told `‹ Cancel` does here — nothing is saved on this page, so
        * the form's *Leave without saving* would name the wrong loss. */
       leave: 'Leave without choosing',
-      selected: 'Selected:',
+      /** On the picker's *Selected* card: the place the field holds, *Selected · HR* under its name,
+       * and the way to empty the field (#156). A screen reader hears which one it clears. */
+      selected: 'Selected',
+      clear: 'Clear',
+      clearSite: 'Clear the site',
+      clearCenter: 'Clear the centre',
       searchSites: 'Search sites',
       searchCenters: 'Search centres',
       clearSearch: 'Clear search',

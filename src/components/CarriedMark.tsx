@@ -1,8 +1,8 @@
 import { SymbolView } from 'expo-symbols';
-import { type ColorValue } from 'react-native';
+import { Text, View, useWindowDimensions, type ColorValue, type StyleProp, type TextStyle } from 'react-native';
 
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
+import { CARRIED_MARK_SIZE, makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
@@ -25,12 +25,15 @@ import { symbolName, type PlatformSymbol } from './symbolName';
  * theme/styles.ts) — which is what keeps this from being the legend §0.6 rules out, rather
  * than an assertion that it could not have been one.
  *
- * **The word survives where it was actually load-bearing.** A screen reader never saw the
- * chip's `carried` as a label it could use — it saw a decorative `Text` beside a control — and
- * what it did hear, then and now, is the clear control's own announcement: `Clear carried
- * Buddy`. So the mark is silent here (no `accessibilityLabel`, exactly as the drawn condition
- * icons are silent beside the labels they supplement), and the fact it draws is spoken
- * by the control next to it.
+ * **The word survives where it was actually load-bearing**: out loud. The mark is silent here (no
+ * `accessibilityLabel`, exactly as the drawn condition icons are silent beside the labels they
+ * supplement), and the fact it draws is spoken by the control it stands with: a group of chips by
+ * its clear control, `Clear carried Entry`, and a row that holds a value by its own name since #156
+ * took its ring — `Buddy, carried`, `Site: Silfra, carried`.
+ *
+ * **Where it stands** (#156): right before a value, on a row that holds one — `CarriedValue` below
+ * for a value the row reads back, `FormField`'s own arrangement for one that is typed. A group of
+ * chips holds no single value to lead, so its mark stays on its label's line, beside its ring.
  */
 export const CARRIED_MARK_SYMBOL: PlatformSymbol = { ios: 'return', android: 'keyboard_return' };
 
@@ -63,10 +66,64 @@ export interface CarriedMarkProps {
  * mark that does sit on an inverted ground is a carried tile's (#63), and only ever on a chosen
  * one, so it is a second sheet style (`carriedMarkChosenInk`) chosen by `chosen`, not a colour.
  */
-export function CarriedMark({ scheme, size = 16, chosen = false }: CarriedMarkProps) {
+export function CarriedMark({ scheme, size = CARRIED_MARK_SIZE, chosen = false }: CarriedMarkProps) {
   const styles = makeStyles(scheme);
   const ink = chosen ? styles.carriedMarkChosenInk : styles.carriedMarkInk;
   return <SymbolView name={symbolName(CARRIED_MARK_SYMBOL)} size={size} tintColor={ink.color as ColorValue} />;
+}
+
+/**
+ * **An unseen character on each side of an inline mark, across which a line may not break.** Before it,
+ * because iOS takes a paragraph's alignment and line height from its first character and a drawn box has
+ * neither: a text that opened with one was set from the leading edge with its lines closed up. After it,
+ * because a line may break beside a box: a first word that fitted the line but not the line and the mark
+ * went under it, and left the mark alone (an iPhone SE at a large text size). A browser breaks beside a
+ * box whatever stands there; its text has one size, at which only a word of some 25 letters is that long.
+ */
+export const WORD_JOINER = '\u2060';
+
+/**
+ * **A value read back on a form row, with the return mark right before it while it is carried**
+ * (#156): the Site and Centre names, the closed Cylinder row, an extra cylinder's head. The value ends
+ * where it would without the mark, and the mark reads as the value's rather than the label's.
+ *
+ * **The mark is the first thing on the text's own line**, not a neighbour of the text: a value that
+ * wraps fills the whole width it is given, so a mark beside its box stood at the row's middle, away from
+ * a first line that ends at the trailing edge (seen on a 375 pt phone, where a long name left it by the
+ * label).
+ */
+export function CarriedValue({
+  carried,
+  scheme,
+  style,
+  children,
+}: {
+  carried: boolean;
+  scheme: ColorScheme;
+  style: StyleProp<TextStyle>;
+  children: string;
+}) {
+  const styles = makeStyles(scheme);
+  // The box is as high as the letters at the usual text size. Larger letters have their middle higher,
+  // while the mark keeps its size, as every mark on the form does.
+  const { fontScale } = useWindowDimensions();
+  const bottom = (styles.formCarriedInline.height * fontScale - CARRIED_MARK_SIZE) / 2;
+  return (
+    <Text style={style}>
+      {carried && (
+        <>
+          {WORD_JOINER}
+          <View style={styles.formCarriedInline}>
+            <View style={[styles.formCarriedInlineMark, { bottom }]}>
+              <CarriedMark scheme={scheme} />
+            </View>
+          </View>
+          {WORD_JOINER}
+        </>
+      )}
+      {children}
+    </Text>
+  );
 }
 
 /**
@@ -81,7 +138,7 @@ export function CarriedMark({ scheme, size = 16, chosen = false }: CarriedMarkPr
  *
  * One string rather than a word node and a tag node, because it is one reading, and splitting
  * it would let one half move without the other. A constant rather than a literal in the JSX so
- * the two components that show this state — `FormField` and `OptionChips`, whose chip groups
+ * the rows that show this state — the form's place rows and `OptionChips`, whose chip groups
  * clear as a group — cannot spell it two ways; §4.1's "duplicated field labels" exception
  * covers a *label*, and this is a rule's own vocabulary.
  */
@@ -92,7 +149,7 @@ export function clearedTag(): string {
 /**
  * What that tag says out loud: the same word without the typography.
  *
- * Announced separately (`accessibilityLabel`, at both call sites) because a screen reader
+ * Announced separately (`accessibilityLabel`, at every call site) because a screen reader
  * meeting the string above reads the dot out, and the empty word before it is there to make the
  * row LOOK empty; what a listener needs is the tag.
  */

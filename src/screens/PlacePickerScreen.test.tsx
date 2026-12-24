@@ -1,7 +1,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { BackHandler, Keyboard, Platform } from 'react-native';
+import { BackHandler, Keyboard, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
@@ -21,6 +21,7 @@ import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
 import { usePickerLocation, type PickerLocation } from '../hooks/usePickerLocation';
 import { setActiveLanguage } from '../i18n';
 import {
+  clearPlacePick,
   completePlacePick,
   forgetPlacePick,
   placePickRequest,
@@ -32,6 +33,11 @@ import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import PlacePickerScreen from './PlacePickerScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+// Jest's own window, which a test may make smaller (`windowIs`).
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ width: 750, height: 1334, scale: 2, fontScale: 2 })),
+}));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn() }));
 jest.mock('../db/useDiveSite', () => ({ useDiveSiteRead: jest.fn() }));
@@ -54,6 +60,7 @@ jest.mock('expo-router', () => ({
 // and with what.
 jest.mock('../navigation/placePick', () => ({
   placePickRequest: jest.fn(),
+  clearPlacePick: jest.fn(),
   completePlacePick: jest.fn(),
   forgetPlacePick: jest.fn(),
   firstParam: jest.requireActual('../navigation/placePick').firstParam,
@@ -88,6 +95,7 @@ const mockUseUnitSystem = useUnitSystem as jest.MockedFunction<typeof useUnitSys
 const mockUseAuthSession = useAuthSession as jest.MockedFunction<typeof useAuthSession>;
 const mockRequest = placePickRequest as jest.MockedFunction<typeof placePickRequest>;
 const mockComplete = completePlacePick as jest.MockedFunction<typeof completePlacePick>;
+const mockClear = clearPlacePick as jest.MockedFunction<typeof clearPlacePick>;
 const mockForget = forgetPlacePick as jest.MockedFunction<typeof forgetPlacePick>;
 const mockUsePickerLocation = usePickerLocation as jest.MockedFunction<typeof usePickerLocation>;
 const mockAsk = jest.fn();
@@ -185,6 +193,7 @@ const request = (over: Partial<PlacePickRequest> = {}): PlacePickRequest => ({
   selected: null,
   dive: noDive,
   onPick: jest.fn(),
+  onClear: jest.fn(),
   ...over,
 });
 
@@ -362,8 +371,12 @@ async function type(t: RenderResult, text: string, field = 'Search sites') {
   await fireEvent.changeText(labelled(t, field), text);
 }
 
+/** Presses what reads `text` — a row where the *Selected* card over the list names the same place,
+ * because the card's name is not a control (#156). */
 async function press(t: RenderResult, text: string) {
-  await fireEvent.press(textNode(t, text));
+  const held = hosts(t, styles.pickerSelectedName);
+  const node = allNodes(t).find((n) => n.type === 'Text' && textOf(n) === text && !held.includes(n));
+  await fireEvent.press(node ?? textNode(t, text));
 }
 
 // --- Opening ------------------------------------------------------------------------------------
@@ -445,9 +458,8 @@ it('editing a dive leaves that dive out of Dived here and its counts', async () 
   const t = await showSite();
   expect(rowNames(t)).toEqual([MAP_ROW, 'Alpha']);
   expect(metaOf(rowFor(t, 'Alpha'))).toBe('2 dives · last 18 May 2026');
-  // What the dive holds now is still said, on the Selected line.
-  const [line] = hosts(t, styles.pickerSelectedText);
-  expect(line && textOf(line)).toBe('Selected: Wrong Reef');
+  // What the dive holds now is still said, on the Selected card.
+  expect(selectedCard(t)).toEqual(['Wrong Reef', 'Selected', 'Clear']);
 });
 
 it('editing a dive still counts the others at its site', async () => {
@@ -523,8 +535,8 @@ describe('the prompt', () => {
     expect(textIn(reading)).not.toContain(SITE_PROMPT);
   });
 
-  // The centre picker says it in its own words, and stands alone as the site picker's does: it has
-  // no row that empties the field, which is the form's ring (#145).
+  // The centre picker says it in its own words, and stands alone as the site picker's does: no row
+  // empties the field (#145). The card does, and only while the field holds a centre (#156).
   it('in the centre picker, stands alone', async () => {
     located({ state: 'ask' });
     mockRequest.mockReturnValue(request({ kind: 'center' }));
@@ -537,7 +549,13 @@ describe('the prompt', () => {
   });
 });
 
-it('shows Selected: and the name, and checks that row', async () => {
+/** What the *Selected* card over the search reads, in order (#156). */
+function selectedCard(t: RenderResult): string[] {
+  const card = hosts(t, styles.pickerSelected)[0];
+  return card ? card.queryAll((n) => n.type === 'Text').map(textOf) : [];
+}
+
+it('shows the held place on a card over the search, and checks its row', async () => {
   mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
   mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' }), site({ id: 's-b', name: 'Bravo' })]));
   mockUseDives.mockReturnValue(
@@ -548,8 +566,7 @@ it('shows Selected: and the name, and checks that row', async () => {
   );
   const t = await showSite();
 
-  const [line] = hosts(t, styles.pickerSelectedText);
-  expect(line && textOf(line)).toBe('Selected: Bravo');
+  expect(selectedCard(t)).toEqual(['Bravo', 'Selected', 'Clear']);
 
   const bravo = rowFor(t, 'Bravo');
   expect(symbolsIn(bravo)).toEqual(['checkmark']);
@@ -560,6 +577,107 @@ it('shows Selected: and the name, and checks that row', async () => {
   expect(symbolsIn(alpha)).toEqual([]);
   expect(within(alpha, styles.pickerRowFigure)).toBe('20.0 m');
   expect(alpha.props.accessibilityState).toMatchObject({ selected: false });
+});
+
+// The line under the name says where the place lives, as the form's row under its own name does.
+it('says the held place’s country on the card, or that a guest’s own is on this phone only', async () => {
+  mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-b', name: 'Bravo', country: 'HR' })]));
+  expect(selectedCard(await showSite())).toEqual(['Bravo', 'Selected · HR', 'Clear']);
+  await cleanup();
+
+  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-b', name: 'Bravo', country: 'HR', dirty: true })]));
+  expect(selectedCard(await showSite())).toEqual(['Bravo', 'Selected · on this phone only', 'Clear']);
+  await cleanup();
+
+  // A row with no name is still a place, and one this device does not hold still has its name.
+  mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: '' } }));
+  mockUseDiveSites.mockReturnValue(sitesState([]));
+  expect(selectedCard(await showSite())).toEqual(['Unnamed site', 'Selected', 'Clear']);
+});
+
+it('draws no card while the field holds nothing', async () => {
+  const t = await showSite();
+  expect(selectedCard(t)).toEqual([]);
+  expect(textIn(t)).not.toContain('Clear');
+});
+
+// #156: the field is emptied here, not on the form's row.
+it('Clear on the card empties the field and closes the picker, without a pick', async () => {
+  mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+  const t = await showSite();
+  // A listener hears what is cleared: the word alone could be the search's.
+  await fireEvent.press(labelled(t, 'Clear the site'));
+  expect(mockClear).toHaveBeenCalledTimes(1);
+  expect(mockClear).toHaveBeenCalledWith('tok', 1);
+  expect(mockComplete).not.toHaveBeenCalled();
+});
+
+// Over a tall keyboard and at a large text size the card would push the search under the keyboard, so
+// there it stands under the search, the first thing in the list, and leaves the room to what is typed.
+describe('the card on a screen with little room', () => {
+  const windowIs = (height: number, fontScale: number) =>
+    (useWindowDimensions as jest.Mock).mockReturnValue({ width: 375, height, scale: 2, fontScale });
+  const roomy = { width: 750, height: 1334, scale: 2, fontScale: 2 };
+  afterEach(() => (useWindowDimensions as jest.Mock).mockReturnValue(roomy));
+
+  /** *card* and *search* in the order the page draws them. */
+  const order = (t: RenderResult): string[] =>
+    (t.root ? t.root.queryAll(() => true) : []).flatMap((n) => {
+      if (n.type === 'TextInput') return ['search'];
+      const style = StyleSheet.flatten(n.props.style) as { borderWidth?: number } | undefined;
+      return style?.borderWidth === 1 && n.queryAll((c) => c.children.includes('Selected')).length > 0 ? ['card'] : [];
+    });
+
+  it.each([
+    ['a tall phone at the usual text size', 812, 1, ['card', 'search']],
+    ['an iPhone SE at the usual text size', 667, 1, ['card', 'search']],
+    ['a tall phone at the largest ordinary text', 812, 1.353, ['card', 'search']],
+    ['an iPhone SE at the largest ordinary text', 667, 1.353, ['search', 'card']],
+    ['a tall phone at an accessibility text size', 812, 2.143, ['search', 'card']],
+  ])('on %s', async (_, height, fontScale, expected) => {
+    windowIs(height, fontScale);
+    mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+    const t = await showSite();
+    expect(order(t)).toEqual(expected);
+    await fireEvent.press(labelled(t, 'Clear the site'));
+    expect(mockClear).toHaveBeenCalledWith('tok', 1);
+  });
+
+  // In a browser the window's height shrinks as the keyboard opens, so the card would move under the
+  // diver's finger; and the browser brings a focused field into view by itself.
+  it('stays over the search in a browser, whatever the height', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      windowIs(664, 1);
+      mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+      const t = await showSite();
+      expect(order(t)).toEqual(['card', 'search']);
+      windowIs(370, 1);
+      await type(t, 'vis');
+      expect(order(t)).toEqual(['card', 'search']);
+    } finally {
+      os.restore();
+    }
+  });
+
+  it('gives its place under the search to what is typed, and comes back', async () => {
+    windowIs(667, 2.143);
+    mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+    const t = await showSite();
+    await type(t, 'vis');
+    expect(order(t)).toEqual(['search']);
+    await type(t, '');
+    expect(order(t)).toEqual(['search', 'card']);
+  });
+});
+
+// It stays while the diver types: typing must not take away the way to empty the field.
+it('keeps the card while something is typed', async () => {
+  mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+  const t = await showSite();
+  await type(t, 'vis');
+  expect(selectedCard(t)).toEqual(['Bravo', 'Selected', 'Clear']);
 });
 
 // A value carried from a dive that names its place without pairing it (#161, found on the
@@ -1479,7 +1597,7 @@ it('long names render whole', async () => {
   mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-long' })]));
   const t = await showSite();
   const carrying = allNodes(t).filter((n) => n.type === 'Text' && textOf(n).includes(long));
-  // The row's name and the Selected line, at least.
+  // The row's name and the Selected card's, at least.
   expect(carrying.length).toBeGreaterThanOrEqual(2);
   for (const node of carrying) expect(node.props.numberOfLines).toBeUndefined();
 });
@@ -1545,6 +1663,20 @@ describe('a double tap', () => {
     expect(mockComplete).toHaveBeenCalledTimes(1);
     expect(router.dismiss).toHaveBeenCalledTimes(1);
     expect(router.dismiss).toHaveBeenCalledWith(1);
+  });
+
+  it('on Clear empties once, and a pick after it does nothing', async () => {
+    const held = request({ selected: { id: 's-a', name: 'Alpha' } });
+    mockRequest.mockReturnValue(held);
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-a', name: 'Alpha' })]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 's-a' })]));
+    const t = await showSite();
+    await fireEvent.press(labelled(t, 'Clear the site'));
+    await fireEvent.press(labelled(t, 'Clear the site'));
+    await press(t, 'Alpha');
+    await press(t, 'Use this site');
+    expect(mockClear).toHaveBeenCalledTimes(1);
+    expect(mockComplete).not.toHaveBeenCalled();
   });
 
   it('on Cancel goes back once', async () => {
@@ -1646,5 +1778,13 @@ describe('in Czech', () => {
     await type(t, 'Vis', 'Hledat lokality');
     expect(rowNames(t)).toEqual(['Vytvořit „Vis“']);
     expect(textIn(t)).not.toContain('Choose a site');
+  });
+
+  it('words the Selected card in Czech, and names what it clears', async () => {
+    mockRequest.mockReturnValue(request({ selected: { id: 's-b', name: 'Bravo' } }));
+    mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-b', name: 'Bravo', country: 'HR' })]));
+    const t = await showSite();
+    expect(selectedCard(t)).toEqual(['Bravo', 'Vybráno · HR', 'Vymazat']);
+    expect(labelled(t, 'Vymazat lokalitu')).toBeDefined();
   });
 });
