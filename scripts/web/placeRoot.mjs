@@ -6,7 +6,8 @@
 //   `/robots.txt`. They are moved up.
 // · The app's page is copied up. Pages has one page to answer an address that names no file, the
 //   `index.html` at the top, so without the copy `/app/dives` would answer nothing. The page names
-//   its files by whole paths under `/app`, so it is the same page wherever it is answered from.
+//   its files by whole paths under `/app`, so it is the same page wherever it is answered from. A website
+//   at the root must leave that file the app's (DESIGN.md §10, #229).
 import { copyFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
