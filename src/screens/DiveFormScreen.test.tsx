@@ -5959,7 +5959,11 @@ it('offers the most-used buddies the moment a carried one is emptied', async () 
  * writes the id through `setValue`, and the next `values` re-sync must not replace it from
  * carry-over: the paired id would revert to the id of a site the diver has already picked over
  * (`siteName: "Blue Hole"` with `siteId: "site-silfra"`, which is verbatim the defect §10's
- * autocomplete entry was amended for). `SeedState.pairs` is what holds it.
+ * autocomplete entry was amended for).
+ *
+ * **The first test below pins the outcome, not what holds it**: its id and its name both differ from
+ * the seed's, so `keepDirtyValues` keeps them with `SeedState.pairs` gone, and `pairs` keeps them
+ * without it. The tests after it are the ones that fail when `pairs` does.
  *
  * **The second dive must DIFFER from the first, and that is the whole trick.** The gate in
  * this screen reopens on a new `sourceId`, but react-hook-form skips the reset entirely when
@@ -6078,15 +6082,18 @@ describe('a place the diver answered, when a newer dive with another place lands
     { row: 'Centre', id: 'centerId', name: 'centerName' },
   ] as const;
 
+  /** Stated, so that a site pick assumes no size: that write alone would count as the diver's work. */
+  const cylinder = [tank({ sizeL: 12 })];
+
   async function openOver(last: Partial<Dive>): Promise<RenderResult> {
     mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
-    stubDives({ dives: [dive({ date: '2026-08-20', buddy: 'Petr', ...last })] });
+    stubDives({ dives: [dive({ date: '2026-08-20', buddy: 'Petr', tanks: cylinder, ...last })] });
     return render(<DiveFormScreen mode="create" />);
   }
 
   /** Lands the newer dive, and proves it did by a field nothing here touches. */
   async function landNewer(t: RenderResult, newer: Partial<Dive>, buddy = 'Ondra') {
-    stubDives({ dives: [dive({ id: buddy, date: '2026-08-21', buddy, ...newer })] });
+    stubDives({ dives: [dive({ id: buddy, date: '2026-08-21', buddy, tanks: cylinder, ...newer })] });
     await t.rerender(<DiveFormScreen mode="create" />);
     await openGroup(t, 'People');
     expect(findTextInput(t, 'Buddy')?.props?.value).toBe(buddy);

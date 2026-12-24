@@ -565,9 +565,9 @@ interface SeedState {
    */
   pairs: ReadonlyMap<SuggestedField, PlacePair>;
   /**
-   * Whether `pairs` put a place into this seed that the seed did not hold. The form then equals its
-   * seed in both halves, so `formState.isDirty` cannot see the diver's place, and the question before
-   * a half-written dive is thrown away reads this beside it.
+   * Whether `pairs` changed what this seed holds. After a pick the form then equals its seed in both
+   * halves, so `formState.isDirty` cannot see the diver's place, and the question before a half-written
+   * dive is thrown away reads this beside it.
    */
   pairsOverrule: boolean;
   /**
@@ -756,10 +756,9 @@ function seedStateFor(
       // real dive for the renders before `useDives()` answered. That case no longer reaches
       // this branch: the screen holds a frame instead until `resolved` (M1f, see the render
       // body), so a blank form is now only ever the answer to a dive that is genuinely gone.
-      // Pinned here too, and it is not a formality: edit mode reseeds whenever the dive object
-      // or the unit preference changes underneath it, so a diver who corrects a site name on a
-      // stored dive and pairs it to a catalogue row can have that pair split by the same race
-      // create mode can.
+      // Pinned here too, and it is not a formality: edit mode reseeds when the unit preference
+      // arrives, from the stored dive as it is by then, so a diver who pairs a stored name to a
+      // catalogue row can have that pair split by a sync that moved the dive meanwhile.
       ...withPairs(seedValues(seed === null ? blankFormValues() : diveToFormValues(seed)), pairs),
       paths: new Set<string>(),
       // **Both diver-side sets pass straight through here, and `cleared` is empty in edit mode
