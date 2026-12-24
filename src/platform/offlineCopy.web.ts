@@ -22,20 +22,27 @@
  * screen: keeping can fail at any point, and the next opening takes it up from there.
  */
 
+import { webBase } from './webBase';
 import { withTimeout } from './withTimeout';
 
-/** The cache's name and the page's key in it. `public/sw.js` has the same two; a test compares them. */
+/**
+ * The cache's name, and the name the page has in it, in the app's own folder. `public/sw.js` has the
+ * same two, and stands in that folder; a test compares them.
+ */
 export const APP_CACHE = 'ponor-app';
-export const KEPT_PAGE = '/kept-page';
+export const KEPT_PAGE = 'kept-page';
 /** Every file of this build and its hash, written by `scripts/web/writeAppFiles.mjs`. */
-const APP_FILES = '/app-files.json';
+const APP_FILES = 'app-files.json';
+
+/** The whole address of a file in the app's own folder; of the app's page, for no name. */
+const inTheApp = (name: string) => `${location.origin}${webBase()}/${name}`;
 
 /** How long the logbook waits for the kept page to be let go of. A cache that hangs must not keep it shut. */
 const LET_GO_MS = 4000;
 
 /** The bundles and styles a page starts the app with. Their names carry hashes, so they name the version too. */
 function startOf(page: string): string[] {
-  return [...page.matchAll(/\s(?:src|href)="(\/_expo\/[^"]+)"/g)].map((match) => match[1]!);
+  return [...page.matchAll(/\s(?:src|href)="([^"]*\/_expo\/[^"]+)"/g)].map((match) => match[1]!);
 }
 
 /** Whether `page` starts the version that is running in this tab. */
@@ -51,8 +58,8 @@ function isThisVersion(page: string): boolean {
 export async function letGoOfAnotherVersion(): Promise<void> {
   const letGo = async () => {
     const cache = await caches.open(APP_CACHE);
-    const page = await cache.match(KEPT_PAGE);
-    if (page !== undefined && !isThisVersion(await page.text())) await cache.delete(KEPT_PAGE);
+    const page = await cache.match(inTheApp(KEPT_PAGE));
+    if (page !== undefined && !isThisVersion(await page.text())) await cache.delete(inTheApp(KEPT_PAGE));
   };
   // No cache in this browser, or one that will not open or answer: the migration does not wait on it.
   // Were that other page served after all, `db/client.web.ts` would turn it away.
@@ -64,10 +71,12 @@ export async function keepThisVersion(): Promise<void> {
   // A development server has neither the file list nor bundles whose names change with their content.
   if (__DEV__) return;
   try {
-    await navigator.serviceWorker.register('/sw.js');
+    // The scope is the folder with no slash after it, so that `ponor.app/app`, as it is typed, opens
+    // without a network too. It is more than a worker is given by itself: `public/_headers` allows it.
+    await navigator.serviceWorker.register(`${webBase()}/sw.js`, { scope: webBase() || '/' });
     const [page, list] = await Promise.all([
-      fetch('/', { cache: 'no-store' }),
-      fetch(APP_FILES, { cache: 'no-store' }),
+      fetch(inTheApp(''), { cache: 'no-store' }),
+      fetch(inTheApp(APP_FILES), { cache: 'no-store' }),
     ]);
     const { files } = (await list.json()) as { files: Record<string, string> };
     const text = await page.clone().text();
@@ -76,10 +85,12 @@ export async function keepThisVersion(): Promise<void> {
     const cache = await caches.open(APP_CACHE);
     const wanted = new Map(Object.entries(files).map(([path, hash]) => [new URL(path, location.origin).href, hash]));
     const kept = new Set((await cache.keys()).map((request) => request.url));
-    const pageUrl = new URL(KEPT_PAGE, location.origin).href;
+    const pageUrl = inTheApp(KEPT_PAGE);
     const others = [...kept].filter((url) => !wanted.has(url) && url !== pageUrl);
     const dropOthers = () => Promise.all(others.splice(0).map((url) => cache.delete(url)));
-    // With no page to start them, another version's files only take the room this one's may need.
+    // With no page to start them, another version's files only take the room this one's may need. What the
+    // app kept when it stood at the root (#229) is among them: its page has another address and starts
+    // nothing here, so a first opening that is cut short leaves nothing to open without a network.
     if (!kept.has(pageUrl)) await dropOthers();
     await Promise.all(
       [...wanted].map(async ([url, integrity]) => {
@@ -89,7 +100,7 @@ export async function keepThisVersion(): Promise<void> {
         await cache.put(url, await fetch(url, { cache: 'no-cache', integrity }));
       }),
     );
-    await cache.put(KEPT_PAGE, page);
+    await cache.put(pageUrl, page);
     await dropOthers();
   } catch {
     // No network, no room, or a browser without service workers. The next opening tries again, and

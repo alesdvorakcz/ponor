@@ -12,15 +12,17 @@ import { APP_CACHE, KEPT_PAGE, keepThisVersion, letGoOfAnotherVersion } from './
  */
 const ORIGIN = 'https://ponor.app';
 const href = (key: string) => new URL(key, ORIGIN).href;
+/** The kept page's address: the worker's file and the app stand in one folder, so both reach it by its name. */
+const PAGE = `${ORIGIN}/app/${KEPT_PAGE}`;
 
 const cache = new Map<string, string>();
 /** What was put in the cache and dropped from it, in order. */
 const steps: string[] = [];
 const server = new Map<string, string>();
 const asked: { path: string; init: RequestInit }[] = [];
-const register = jest.fn<Promise<void>, [string]>();
+const register = jest.fn<Promise<void>, [string, RegistrationOptions]>();
 let running: string[] = [];
-const STYLE = '/_expo/static/css/a-0.css';
+const STYLE = '/app/_expo/static/css/a-0.css';
 
 const page = (...bundles: string[]) =>
   `<html><head><link rel="stylesheet" href="${STYLE}"></head><body>${bundles
@@ -46,15 +48,15 @@ function answer(text: string) {
 
 /** The files of one version on the server, its page and its list; the running tab is `version`'s when told. */
 function deploy(version: string, { runs = false } = {}) {
-  const entry = `/_expo/static/js/web/entry-${version}.js`;
-  const common = '/_expo/static/js/web/__common-1.js';
-  server.set('/', page(common, entry));
+  const entry = `/app/_expo/static/js/web/entry-${version}.js`;
+  const common = '/app/_expo/static/js/web/__common-1.js';
+  server.set('/app/', page(common, entry));
   server.set(common, 'shared');
   server.set(STYLE, 'the styles');
   server.set(entry, version);
-  server.set(`/_expo/static/js/web/[id]-${version}.js`, `a page of ${version}`);
-  const files = [STYLE, common, entry, `/_expo/static/js/web/[id]-${version}.js`];
-  server.set('/app-files.json', JSON.stringify({ files: Object.fromEntries(files.map((file) => [file, `hash of ${file}`])) }));
+  server.set(`/app/_expo/static/js/web/[id]-${version}.js`, `a page of ${version}`);
+  const files = [STYLE, common, entry, `/app/_expo/static/js/web/[id]-${version}.js`];
+  server.set('/app/app-files.json', JSON.stringify({ files: Object.fromEntries(files.map((file) => [file, `hash of ${file}`])) }));
   if (runs) running = [STYLE, common, entry];
   return files.map(href);
 }
@@ -63,6 +65,7 @@ const globals = globalThis as unknown as Record<string, unknown>;
 const before = Object.fromEntries(['caches', 'document', 'location', 'navigator', 'fetch', '__DEV__'].map((name) => [name, globals[name]]));
 
 beforeEach(() => {
+  process.env.EXPO_BASE_URL = '/app';
   cache.clear();
   server.clear();
   steps.length = 0;
@@ -111,6 +114,7 @@ beforeEach(() => {
 });
 
 afterAll(() => {
+  delete process.env.EXPO_BASE_URL;
   Object.assign(globals, before);
 });
 
@@ -118,21 +122,30 @@ describe('keepThisVersion (#142)', () => {
   it('keeps every file of the running version, and the page last', async () => {
     const files = deploy('one', { runs: true });
     await keepThisVersion();
-    expect(register).toHaveBeenCalledWith('/sw.js');
-    expect([...cache.keys()].sort()).toEqual([...files, href(KEPT_PAGE)].sort());
-    expect(cache.get(href(KEPT_PAGE))).toBe(server.get('/'));
-    expect(steps.at(-1)).toBe(`put ${href(KEPT_PAGE)}`);
+    // Its scope is `/app`, not the worker's own folder: the address is typed without the slash.
+    expect(register).toHaveBeenCalledWith('/app/sw.js', { scope: '/app' });
+    expect([...cache.keys()].sort()).toEqual([...files, PAGE].sort());
+    expect(cache.get(PAGE)).toBe(server.get('/app/'));
+    expect(steps.at(-1)).toBe(`put ${PAGE}`);
   });
 
   it('has each file checked against its hash, past the browser’s own copy', async () => {
     deploy('one', { runs: true });
     await keepThisVersion();
     // The page and the list always from the server: the browser's own copy may be another version's.
-    for (const always of ['/', '/app-files.json']) {
+    for (const always of ['/app/', '/app/app-files.json']) {
       expect(asked.find(({ path: wanted }) => wanted === always)?.init).toEqual({ cache: 'no-store' });
     }
-    const entry = '/_expo/static/js/web/entry-one.js';
+    const entry = '/app/_expo/static/js/web/entry-one.js';
     expect(asked.find(({ path: wanted }) => wanted === entry)?.init).toEqual({ cache: 'no-cache', integrity: `hash of ${entry}` });
+  });
+
+  it('drops what the app kept when it stood at the root (#229)', async () => {
+    const atTheRoot = ['/kept-page', '/_expo/static/js/web/entry-zero.js', '/maplibre-gl-worker.mjs?v=6.1.0'].map(href);
+    for (const url of atTheRoot) cache.set(url, 'from the root');
+    const files = deploy('one', { runs: true });
+    await keepThisVersion();
+    expect([...cache.keys()].sort()).toEqual([...files, PAGE].sort());
   });
 
   it('asks again for nothing it has', async () => {
@@ -140,7 +153,7 @@ describe('keepThisVersion (#142)', () => {
     await keepThisVersion();
     asked.length = 0;
     await keepThisVersion();
-    expect(asked.map(({ path: wanted }) => wanted)).toEqual(['/', '/app-files.json']);
+    expect(asked.map(({ path: wanted }) => wanted)).toEqual(['/app/', '/app/app-files.json']);
   });
 
   it('replaces another version’s files, once its own are all in', async () => {
@@ -150,9 +163,9 @@ describe('keepThisVersion (#142)', () => {
     const files = deploy('two', { runs: true });
     steps.length = 0;
     await keepThisVersion();
-    expect([...cache.keys()].sort()).toEqual([...files, href(KEPT_PAGE)].sort());
+    expect([...cache.keys()].sort()).toEqual([...files, PAGE].sort());
     const firstDelete = steps.findIndex((step) => step.startsWith('delete'));
-    expect(steps.indexOf(`put ${href(KEPT_PAGE)}`)).toBeLessThan(firstDelete);
+    expect(steps.indexOf(`put ${PAGE}`)).toBeLessThan(firstDelete);
     expect(old.some((url) => !cache.has(url))).toBe(true);
   });
 
@@ -167,20 +180,20 @@ describe('keepThisVersion (#142)', () => {
     const gone = old.filter((url) => !cache.has(url));
     expect(gone).toHaveLength(2);
     expect(steps.slice(0, 2).sort()).toEqual(gone.map((url) => `delete ${url}`).sort());
-    expect(steps.at(-1)).toBe(`put ${href(KEPT_PAGE)}`);
+    expect(steps.at(-1)).toBe(`put ${PAGE}`);
   });
 
   it('keeps no page while a file is missing, and picks up from there the next time', async () => {
     deploy('one', { runs: true });
-    const missing = '/_expo/static/js/web/[id]-one.js';
+    const missing = '/app/_expo/static/js/web/[id]-one.js';
     server.delete(missing);
     await keepThisVersion();
-    expect(cache.has(href(KEPT_PAGE))).toBe(false);
+    expect(cache.has(PAGE)).toBe(false);
     server.set(missing, 'a page of one');
     asked.length = 0;
     await keepThisVersion();
-    expect(cache.has(href(KEPT_PAGE))).toBe(true);
-    expect(asked.map(({ path: wanted }) => wanted)).toEqual(['/', '/app-files.json', missing]);
+    expect(cache.has(PAGE)).toBe(true);
+    expect(asked.map(({ path: wanted }) => wanted)).toEqual(['/app/', '/app/app-files.json', missing]);
   });
 
   it('leaves a version it is not running to the next opening', async () => {
@@ -194,23 +207,23 @@ describe('keepThisVersion (#142)', () => {
 
   it('keeps nothing when the list is another version’s than the page', async () => {
     deploy('two');
-    const list = server.get('/app-files.json')!;
+    const list = server.get('/app/app-files.json')!;
     deploy('one', { runs: true });
-    server.set('/app-files.json', list);
+    server.set('/app/app-files.json', list);
     await keepThisVersion();
     expect(cache.size).toBe(0);
   });
 
   it('keeps nothing when only the styles are another version’s', async () => {
     deploy('one', { runs: true });
-    server.set('/', server.get('/')!.replace(STYLE, '/_expo/static/css/b-0.css'));
+    server.set('/app/', server.get('/app/')!.replace(STYLE, '/app/_expo/static/css/b-0.css'));
     await keepThisVersion();
     expect(cache.size).toBe(0);
   });
 
   it('keeps no page that starts nothing, such as an error’s', async () => {
     deploy('one', { runs: true });
-    server.set('/', '<!doctype html><title>Sorry</title>');
+    server.set('/app/', '<!doctype html><title>Sorry</title>');
     await keepThisVersion();
     expect(cache.size).toBe(0);
   });
@@ -236,21 +249,21 @@ describe('letGoOfAnotherVersion (#142)', () => {
     await keepThisVersion();
     deploy('two', { runs: true });
     await letGoOfAnotherVersion();
-    expect(cache.has(href(KEPT_PAGE))).toBe(false);
+    expect(cache.has(PAGE)).toBe(false);
   });
 
   it('leaves the running version’s own page', async () => {
     deploy('one', { runs: true });
     await keepThisVersion();
     await letGoOfAnotherVersion();
-    expect(cache.has(href(KEPT_PAGE))).toBe(true);
+    expect(cache.has(PAGE)).toBe(true);
   });
 
   it('drops a kept page that starts nothing', async () => {
     deploy('one', { runs: true });
-    cache.set(href(KEPT_PAGE), '<!doctype html><title>Sorry</title>');
+    cache.set(PAGE, '<!doctype html><title>Sorry</title>');
     await letGoOfAnotherVersion();
-    expect(cache.has(href(KEPT_PAGE))).toBe(false);
+    expect(cache.has(PAGE)).toBe(false);
   });
 
   it('does not keep the logbook waiting for a browser’s cache that never answers', async () => {

@@ -105,7 +105,11 @@ function redirects(language: 'en' | 'cs'): string[] {
 }
 
 beforeAll(() => {
+  process.env.EXPO_BASE_URL = '/app';
   Object.assign(globalThis, { window: { ...globalThis.window, location: { origin: 'https://ponor.app' } } });
+});
+afterAll(() => {
+  delete process.env.EXPO_BASE_URL;
 });
 
 /** Every line of supabase/README.md that gives a template's subject to paste. */
@@ -155,16 +159,16 @@ describe.each(KINDS)('the %s mail', (mail) => {
     expect(words(filled(template, 'https://preview.example.com/?lang=cs'))).toContain(SENTENCES.en[mail][1]);
   });
 
-  it('has one link, the one the auth server made, and loads nothing but from ponor.app/mail/', () => {
+  it('has one link, the one the auth server made, and loads nothing but from ponor.app/app/mail/', () => {
     for (const address of [...redirects('en'), ...redirects('cs')]) {
       const html = filled(template, address);
       expect([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1])).toEqual([LINK.replace(/&/g, '&amp;')]);
       const loaded = [...html.matchAll(/https?:\/\/[^"')\s]+/g)].map((match) => match[0]).filter((url) => !url.startsWith('https://example.com/'));
       expect(loaded.length).toBeGreaterThan(0);
-      for (const url of loaded) expect(url).toMatch(/^https:\/\/ponor\.app\/mail\/[A-Za-z-]+\.(png|ttf)$/);
-      for (const url of loaded) expect(readFileSync(join(ROOT, 'public', new URL(url).pathname)).length).toBeGreaterThan(0);
+      for (const url of loaded) expect(url).toMatch(/^https:\/\/ponor\.app\/app\/mail\/[A-Za-z-]+\.(png|ttf)$/);
+      for (const url of loaded) expect(readFileSync(join(ROOT, 'public', new URL(url).pathname.replace('/app/', ''))).length).toBeGreaterThan(0);
       // A blocked picture keeps its place and says the name.
-      expect(html).toMatch(/<img src="https:\/\/ponor\.app\/mail\/icon\.png" width="44" height="44" alt="Ponor"/);
+      expect(html).toMatch(/<img src="https:\/\/ponor\.app\/app\/mail\/icon\.png" width="44" height="44" alt="Ponor"/);
     }
   });
 
@@ -211,6 +215,6 @@ it('the two mails differ in their words and nothing else', () => {
 it('the web app lets a mail program load the mails’ fonts from another origin, and nothing else', () => {
   const rules = read('public/_headers').split(/\n(?=\/)/);
   expect(rules.filter((rule) => rule.includes('Access-Control-Allow-Origin')).map((rule) => rule.trim())).toEqual([
-    '/mail/*\n  Access-Control-Allow-Origin: *',
+    '/app/mail/*\n  Access-Control-Allow-Origin: *',
   ]);
 });

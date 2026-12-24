@@ -107,7 +107,12 @@ const config: ExpoConfig = {
       },
     ],
   ],
-  experiments: { typedRoutes: true },
+  experiments: {
+    typedRoutes: true,
+    // The web export alone stands in a folder, ponor.app/app, and says so itself (scripts/web/export.mjs,
+    // #229). Expo builds a phone's app for the folder too when it is given one, so no other build is.
+    ...(process.env.PONOR_WEB_BASE ? { baseUrl: process.env.PONOR_WEB_BASE } : {}),
+  },
   // The EAS project this app builds under (expo.dev/accounts/alesdvorakcz/projects/ponor).
   // Written here by hand because `eas init` cannot write into a dynamic config — it prints the
   // id and stops. `owner` pins builds to the personal account: an Expo login can belong to

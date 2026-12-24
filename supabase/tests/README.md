@@ -22,7 +22,7 @@ supabase/tests/run.sh fresh supabase/tests/admin.sql
 supabase/tests/run.sh fresh supabase/tests/mail.sql
 supabase/tests/run.sh fresh supabase/tests/start_over.sql
 supabase/tests/run.sh fresh supabase/tests/names.sql
-supabase/tests/run.sh upgrade supabase/tests/names.sql
+supabase/tests/run.sh upgrade supabase/tests/moderation.sql
 ```
 
 **Only the newest section's `upgrade` is current; every `fresh` is.** An upgrade proves a section
@@ -31,11 +31,11 @@ a fresh install of the working tree. Once a later section changes the files, an 
 onto the newer `main` no longer gives that fresh install, and its run fails on the comparison, rightly.
 So the `SECTION=54`, `55`, `56`, `57`, `60` and `14` upgrade runs are records of their PRs (each PR body
 has its run): since #14 added file 14 none of the first five can pass, and once #14 was on `main` its own
-partial paste could no longer be told from the whole. `SECTION=194`'s replaced them, and `SECTION=147`'s
-replaces it: #147 adds file 15.
+partial paste could no longer be told from the whole. `SECTION=194`'s replaced them, `SECTION=147`'s
+replaced it, and `SECTION=229`'s replaces that one: #229 changes the last line of file 12's summary.
 
 Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg14`, the container
-Setup starts) is the throwaway container, and `SECTION` (default `147`, the newest section, so a bare
+Setup starts) is the throwaway container, and `SECTION` (default `229`, the newest section, so a bare
 `upgrade` is the current one) is the issue whose *Applying #<SECTION>* the upgrade pastes. The
 databases and state files are named after it: `ponor<SECTION>_fresh`, `ponor<SECTION>_upgrade`.
 

@@ -1,5 +1,5 @@
-// Lists the app's own files in a web export, each with its hash: `app-files.json` (#142). Run last in
-// `npm run web:export`, once `moveNodeModulesAssets.mjs` has rewritten the bundles' text.
+// Lists the app's own files in a web export, each with its hash: `app/app-files.json` (#142). Run last in
+// `npm run web:export` (`export.mjs`), once `moveNodeModulesAssets.mjs` has rewritten the bundles' text.
 //
 // A browser keeps these files to open the app without a network
 // (`src/platform/offlineCopy.web.ts`), and the list is how it knows which: most of them are pages'
@@ -12,12 +12,11 @@
 // Nor is each folder's `404.html`, the answer for a file that is not there (`public/assets/404.html`).
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-export const APP_FILES = 'app-files.json';
-const MAP_WORKER = 'maplibre-gl-worker.mjs';
-const FOLDERS = ['_expo/static', 'assets'];
+export const APP_FILES = 'app/app-files.json';
+const MAP_WORKER = 'app/maplibre-gl-worker.mjs';
+const FOLDERS = ['app/_expo/static', 'app/assets'];
 const NOT_FOUND = '404.html';
 
 export function* filesUnder(dir) {
@@ -30,7 +29,7 @@ export function* filesUnder(dir) {
 
 export const hashOf = (bytes) => `sha256-${createHash('sha256').update(bytes).digest('base64')}`;
 
-/** Every file of the export in `dir` that the app needs, by its address: `{ '/path': 'sha256-…' }`. */
+/** Every file the app needs of the published folder `dir`, by its address: `{ '/app/…': 'sha256-…' }`. */
 export function appFiles(dir, mapVersion) {
   const files = {};
   for (const folder of FOLDERS) {
@@ -49,10 +48,10 @@ export function appFiles(dir, mapVersion) {
   return files;
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = resolve(process.argv[2] ?? 'dist');
-  const map = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'node_modules', 'maplibre-gl', 'package.json');
+/** Writes the list into the published folder `dir`, and answers how many files are on it. */
+export function writeAppFiles(dir) {
+  const map = join(import.meta.dirname, '..', '..', 'node_modules', 'maplibre-gl', 'package.json');
   const files = appFiles(dir, JSON.parse(readFileSync(map, 'utf8')).version);
   writeFileSync(join(dir, APP_FILES), JSON.stringify({ files }));
-  console.log(`Listed ${Object.keys(files).length} files in ${dir}/${APP_FILES}.`);
+  return Object.keys(files).length;
 }

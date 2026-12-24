@@ -1,6 +1,9 @@
 # The web app's response headers, as Cloudflare Pages reads them (#26). DESIGN.md §9 says why each
 # is here; `scripts/web/serve.mjs` applies this same file when an export is served locally.
 #
+# All of them are for /app, where the app is (#229), and none for the root: a page there that is not the
+# app has no use for the isolation, which would refuse it every picture from elsewhere.
+#
 # · Cross-origin isolation (COOP + COEP): wa-sqlite needs SharedArrayBuffer, which a browser gives
 #   only to an isolated page. Without these two the logbook cannot open at all.
 # · Content-Security-Policy: the signed-in session sits in localStorage (cloud/sessionStore.web.ts),
@@ -8,7 +11,7 @@
 #   wasm for wa-sqlite, the Supabase project for sign-in and sync, OpenFreeMap for the map, and
 #   blob: workers, because Expo starts the database's worker from a blob on an isolated page
 #   (expo/src/async-require/asyncRequireModule.ts, `unstable_createWorker`).
-/*
+/app/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://tiles.openfreemap.org; img-src 'self' data: blob: https://tiles.openfreemap.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
@@ -18,7 +21,7 @@
 
 # Everything Expo puts here carries its content hash in its name, so it never changes in place. A name
 # that is not here is a 404 that Pages lets nothing store, thanks to the folder's own 404.html.
-/_expo/static/*
+/app/_expo/static/*
   Cache-Control: public, max-age=31536000, immutable
 
 # The map's worker keeps to the policy it was answered with, not the page's. The service worker asks the
@@ -26,12 +29,15 @@
 
 # What opens the app without a network (#142): the service worker and the list of files it needs. Both
 # are always asked for anew, so neither the browser nor Cloudflare may answer with an earlier build's.
-/sw.js
+# A worker answers for its own folder, /app/, unless its file's headers let it have more: ponor.app/app,
+# as the address is said and typed, has no slash at the end.
+/app/sw.js
   Cache-Control: no-cache
-/app-files.json
+  Service-Worker-Allowed: /app
+/app/app-files.json
   Cache-Control: no-cache
 
 # The picture and the fonts of the two auth mails (#14, supabase/mail/). A mail program that loads
 # fonts asks for them from its own origin, and a browser engine uses one from elsewhere only with this.
-/mail/*
+/app/mail/*
   Access-Control-Allow-Origin: *
