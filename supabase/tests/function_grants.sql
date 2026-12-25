@@ -25,12 +25,13 @@ end $$;
 grant execute on all functions in schema test to anon, authenticated;
 
 -- What a guest may call (§5: #28's catalogue reads and their helpers, #91's site_details, #14's
--- question whether a mail can still go today), and
+-- question whether a mail can still go today, and what the public website asks, #181), and
 -- what only a signed-in diver may. Every other function in `public` is no client's.
 create function test.guest_calls() returns text[] language sql as $$
   select array['alt_name_similarity', 'alt_names_fold', 'best_alt_name', 'folded_names', 'iso_z',
                'mail_limit_reached', 'name_fold', 'name_match_floor', 'pull_catalogue', 'search_centers', 'search_sites',
-               'similar_sites', 'site_details', 'sync_row', 'sync_site']
+               'similar_sites', 'site_details', 'sync_row', 'sync_site',
+               'website_centre', 'website_index', 'website_places', 'website_search', 'website_site']
 $$;
 create function test.diver_calls() returns text[] language sql as $$
   select array['cap_text_set', 'caller_is_admin', 'caller_is_trusted', 'delete_account', 'file_late_edit',
@@ -70,9 +71,9 @@ do $$ declare f record; begin
     assert has_function_privilege('authenticated', f.oid, 'execute') = (f.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())),
       format('authenticated on %s', f.oid::regprocedure);
   end loop;
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 99,
-    format('%s functions in public, not the 99 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 63,
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 104,
+    format('%s functions in public, not the 104 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 68,
     'a name on the two lists is not a function in public';
 end $$;
 
@@ -115,6 +116,11 @@ do $$ declare answer jsonb; begin
   perform public.search_centers('reef', null, null, null, 5);
   perform public.similar_sites('reef', '[]'::jsonb, 0, 0, 1000, null, 5);
   perform public.site_details('00000000-0000-0000-0000-0000000060b1');
+  assert public.website_index() ? 'sites', 'website_index answered no figures';
+  perform public.website_places();
+  perform public.website_site('0000000060b1');
+  perform public.website_centre('0000000060b1');
+  perform public.website_search('reef');
   perform test.as_owner();
 end $$;
 

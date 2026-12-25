@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: supabase/tests/run.sh fresh|upgrade <test.sql>
 #
-# SECTION (default 229, the newest section) names the issue whose *Applying #<SECTION>* the upgrade
+# SECTION (default 181, the newest section) names the issue whose *Applying #<SECTION>* the upgrade
 # pastes; the databases are ponor<SECTION>_fresh and ponor<SECTION>_upgrade, in the throwaway
 # container named by PONOR_PG_CONTAINER (default ponor-pg14, the one supabase/tests/README.md's
 # Setup starts).
@@ -15,7 +15,8 @@
 #          after the second), then the schema dump compared with fresh's, then the test file. Before
 #          that, the section's queries (its checks) run once more on ponor<SECTION>_partial, built
 #          the same way but with the section pasted partially — the files it pastes whole that the
-#          base has left out — and must answer otherwise.
+#          base has left out, or nothing pasted at all when every file is new — and must answer
+#          otherwise.
 #          For SECTION=54 only, the #54 steps below are added: files 1–9 on the base, the places
 #          seed_upgrade.sql writes, then the blocks of *Applying #54*, in order and as the owner pastes them: a line
 #          `-- the whole of migrations/<file> …` becomes that file, the list query gives the
@@ -37,7 +38,7 @@ if [ -z "$mode" ] || [ -z "$test" ]; then echo "usage: $0 fresh|upgrade <test.sq
 case "$test" in /*) ;; *) test="$PWD/$test" ;; esac
 [ -f "$test" ] || { echo "no such test file: $test" >&2; exit 2; }
 case "$mode" in fresh|upgrade) ;; *) echo "unknown mode: $mode" >&2; exit 2 ;; esac
-section="${SECTION:-229}"
+section="${SECTION:-181}"
 container="${PONOR_PG_CONTAINER:-ponor-pg14}"
 db="ponor${section}_$mode"
 statedir="${PONOR_STATE_DIR:-${TMPDIR:-/tmp}}"; statedir="${statedir%/}"
@@ -194,29 +195,31 @@ else
     # without the files it pastes whole that the base has (a file new in the section stays, as if
     # pasted alone) must answer them otherwise than the whole section does. A database of its own,
     # because putting a file back as the base has it cannot undo what the section revoked (#60).
+    # A section whose every whole file is new (#181) has no such paste: then nothing of it is pasted,
+    # and the checks must tell the project before it from the project after it.
     wholes=$(awk '/^### Applying #'"$section"' /{on=1;next} on&&/^##/{on=0} on&&/^-- the whole of migrations\//{print $5}' "$root/supabase/README.md")
     left_out=()
     for f in $wholes; do
       if git -C "$root" cat-file -e "$base:supabase/$f" 2>/dev/null; then left_out+=("$f"); fi
     done
-    [ ${#left_out[@]} -gt 0 ] || fail "*Applying #$section* pastes no file whole that $base has, so there is no partial paste to show"
     whole=$(cat "${queries[@]}" | psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - 2>&1) || fail "the checks after the whole section" "$whole"
     upgraded="$db"; db="ponor${section}_partial"
-    echo "     a partial paste, on $db: *Applying #$section* without ${left_out[*]}"
+    if [ ${#left_out[@]} -gt 0 ]; then without="${left_out[*]} left out"; else without="nothing of it pasted"; fi
+    echo "     a partial paste, on $db: *Applying #$section*, $without"
     fresh_db
     apply "shim" "$dir/shim.sql"
     build_base
     cut_blocks "$work/partial" "${left_out[*]}" || fail "reading the sql blocks of *Applying #$section* for a partial paste"
     for b in "${blocks[@]}"; do
       p="$work/partial-${b##*/block-}"
-      if printf '%s\n' "${queries[@]}" | grep -qxF "$b"; then continue; fi
+      if [ ${#left_out[@]} -eq 0 ] || printf '%s\n' "${queries[@]}" | grep -qxF "$b"; then continue; fi
       apply "block $(basename "$b" .sql | sed 's/block-//'), partially" "$p"
     done
     partial=$(cat "${queries[@]}" | psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - 2>&1) || fail "the checks after a partial paste" "$partial"
     psqlc -d postgres -c "drop database $db with (force)" >/dev/null
     db="$upgraded"
     [ "$whole" != "$partial" ] || fail "the checks of *Applying #$section* answer a partial paste as they answer the whole one"
-    echo "ok   the checks see a partial paste (${left_out[*]} left out):"
+    echo "ok   the checks see a partial paste ($without):"
     diff <(echo "$whole") <(echo "$partial") | grep '^[<>]' | sed -e 's/^</       whole  /' -e 's/^>/       partial/'
   fi
 fi
