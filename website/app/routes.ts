@@ -1,3 +1,3 @@
-import type { RouteConfig } from '@react-router/dev/routes';
+import { route, type RouteConfig } from '@react-router/dev/routes';
 
-export default [] satisfies RouteConfig;
+export default [route('site/:place', 'routes/site.tsx'), route('*', 'routes/unknown.tsx')] satisfies RouteConfig;

@@ -4,5 +4,8 @@ import { appSources } from './appSources.ts';
 
 export default defineConfig({
   plugins: [appSources()],
-  test: { include: ['app/**/*.test.ts', 'test/**/*.test.ts', '*.test.ts'] },
+  test: {
+    globalSetup: './test/server.ts',
+    include: ['app/**/*.test.ts', 'test/**/*.test.ts', '*.test.ts'],
+  },
 });
