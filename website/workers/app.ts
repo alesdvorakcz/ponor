@@ -7,15 +7,20 @@ import { answerHeaders } from '../app/answerHeaders';
 import type { CatalogueEnv } from '../app/catalogue';
 import { catalogueEnv } from '../app/context';
 
+interface Env extends CatalogueEnv {
+  /** Set on a preview alone. */
+  PREVIEW?: string;
+}
+
 const answer = createRequestHandler(build, import.meta.env.MODE);
 
 export default {
-  async fetch(request: Request, env: CatalogueEnv): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const context = new RouterContextProvider();
     context.set(catalogueEnv, env);
     const answered = await answer(request, context);
     const response = new Response(answered.body, answered);
-    const headers = answerHeaders({ host: new URL(request.url).host, status: response.status });
+    const headers = answerHeaders({ preview: env.PREVIEW !== undefined, status: response.status });
     for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
     return response;
   },

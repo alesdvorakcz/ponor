@@ -11,13 +11,14 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 
 import { NAME_GAP, placeNames } from './placeNames';
 import type { Mark, MarkKind, SiteMapData } from './siteMapData';
+import { afterSeenFor } from './whileSeen';
 
 const STYLE = {
   light: 'https://tiles.openfreemap.org/styles/positron',
   dark: 'https://tiles.openfreemap.org/styles/dark',
 };
 
-/** A map that has not drawn by then is not coming. */
+/** A map that has not drawn by then, in a tab somebody looks at, is not coming. */
 const LONGEST_WAIT_MS = 10_000;
 
 /** Zoomed no nearer than this around a lone site, and no farther than this for the sake of a distant neighbour. */
@@ -48,12 +49,20 @@ function nameElement({ properties: { kind, name, path } }: Mark): HTMLElement {
   return element;
 }
 
+interface Drawing {
+  title: string;
+  dark: boolean;
+  /** How much of the left side the panel lies over, in pixels. It changes with the window. */
+  covered: () => number;
+  /** Takes the map away, drawn or not. */
+  signal: AbortSignal;
+}
+
 /**
- * Draws the map into `element` and answers, when it is drawn, with what takes it away. It is refused
- * where the browser cannot draw it, where the map's server does not answer, and after ten seconds.
- * `covered` is how much of the left side the panel lies over, in pixels.
+ * Draws the map into `element` and answers when it is drawn. It is refused where the browser cannot
+ * draw it, where the map's server does not answer, and after ten seconds.
  */
-export async function drawSiteMap(element: HTMLElement, { center, reach, marks }: SiteMapData, title: string, dark: boolean, covered: number): Promise<() => void> {
+export async function drawSiteMap(element: HTMLElement, { center, reach, marks }: SiteMapData, { title, dark, covered, signal }: Drawing): Promise<void> {
   setWorkerUrl(workerUrl);
   const colours = getComputedStyle(element);
   const colour = (token: string) => colours.getPropertyValue(token).trim();
@@ -74,15 +83,24 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
     locale: { 'Map.Title': title },
   });
 
-  try {
-    map.touchZoomRotate.disableRotation();
-    map.keyboard.disableRotation();
-    map.setPadding({ left: covered, top: 0, right: 0, bottom: 0 });
+  const takeAway = () => map.remove();
+  signal.addEventListener('abort', takeAway, { once: true });
+
+  let left = 0;
+  const frame = () => {
+    left = covered();
+    map.setPadding({ left, top: 0, right: 0, bottom: 0 });
     const fits = map.cameraForBounds([[center[0] - reach[0], center[1] - reach[1]], [center[0] + reach[0], center[1] + reach[1]]], {
       padding: Math.round(element.clientHeight * ROOM),
       maxZoom: NEAREST,
     });
     map.jumpTo({ center, zoom: Math.max(fits?.zoom ?? NEAREST, FARTHEST) });
+  };
+
+  try {
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    frame();
 
     map.on('style.load', () => {
       for (const layer of map.getStyle().layers) {
@@ -113,19 +131,22 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
     });
 
     await new Promise<void>((drawn, failed) => {
-      const waited = setTimeout(() => failed(new Error('the map took too long')), LONGEST_WAIT_MS);
+      const forget = afterSeenFor(document, LONGEST_WAIT_MS, () => failed(new Error('the map took too long')));
       const settle = (how: () => void) => () => {
-        clearTimeout(waited);
+        forget();
         how();
       };
       map.once('load', settle(drawn));
+      signal.addEventListener('abort', settle(() => failed(signal.reason as Error)), { once: true });
       // Without its style there is no map. A square missing later is a hole in one that stands.
       map.on('error', ({ error }) => {
         if (map.getSource('places') === undefined) settle(() => failed(error))();
       });
     });
+    signal.throwIfAborted();
   } catch (error) {
-    map.remove();
+    signal.removeEventListener('abort', takeAway);
+    if (!signal.aborted) takeAway();
     throw error;
   }
 
@@ -135,7 +156,7 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
     return { mark, written, marker, radius: LOOK[mark.properties.kind].radius + LOOK[mark.properties.kind].line };
   });
   const place = () => {
-    const free = { left: covered, top: 0, right: element.clientWidth, bottom: element.clientHeight };
+    const free = { left, top: 0, right: element.clientWidth, bottom: element.clientHeight };
     const sides = placeNames(
       names.map(({ mark, written, radius }) => ({ ...map.project(mark.geometry.coordinates), radius, width: written.offsetWidth, height: written.offsetHeight })),
       free,
@@ -146,8 +167,14 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
       marker.setOffset([side === 'left' ? -(radius + NAME_GAP + written.offsetWidth) : radius + NAME_GAP, 0]);
     });
   };
-  place();
+  // A phone turned, or a window made narrower: the free part is elsewhere, and the site with it.
+  const arrange = () => {
+    // Its page is gone, and the map is about to be told.
+    if (!element.isConnected) return;
+    if (covered() !== left) frame();
+    place();
+  };
+  arrange();
   map.on('moveend', place);
-  map.on('resize', place);
-  return () => map.remove();
+  map.on('resize', arrange);
 }

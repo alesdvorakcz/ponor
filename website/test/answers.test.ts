@@ -24,6 +24,7 @@ const TABLE: [what: string, path: string, status: number, headers: Record<string
   ['a site nobody has', `/site/anything-${ENDS.nobody}`, 404, KEPT],
   ['an address without an end', '/site/ss-kelpstone', 404, KEPT],
   ['an address of nothing', '/nothing', 404, KEPT],
+  ['the front page, which is not built yet', '/', 404, KEPT],
   ['a server that fails', `/site/x-${ENDS.broken}`, 503, NOT_KEPT],
   ['an answer that cannot be read', `/site/x-${ENDS.unreadable}`, 503, NOT_KEPT],
 ];
@@ -36,14 +37,15 @@ describe('what the website answers (#181)', () => {
       ...headers,
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'strict-origin-when-cross-origin',
-      'x-robots-tag': 'noindex',
     });
+    // One kept page serves every address the Worker answers at, so the address asked must not decide this.
+    expect(page.headers.has('x-robots-tag')).toBe(false);
     if (status !== 301) expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
 
-    const inside = await ask(`${path}.data`);
+    const inside = await ask(path === '/' ? '/_root.data' : `${path}.data`);
     // React Router tells a redirect to its own script as 202.
     expect(inside.status).toBe(status === 301 ? 202 : status);
-    expect(Object.fromEntries(inside.headers)).toMatchObject({ ...headers, 'x-robots-tag': 'noindex' });
+    expect(Object.fromEntries(inside.headers)).toMatchObject(headers);
   });
 
   it.each([

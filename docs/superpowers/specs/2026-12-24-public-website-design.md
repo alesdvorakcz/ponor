@@ -332,7 +332,7 @@ app banner with the page's address in it; the app reading that address belongs t
   `activeLanguage` and `decimalSeparator`, always English. Tried too: the app's own lines come out.
 - The website's own sentences live in one file.
 - **A workflow of its own**: on a pull request, tests, build and a preview at a `workers.dev` address, which
-  Cloudflare marks as not for search engines; on `main`, the release. It runs when the shared modules change too,
+  tells search engines to stay away; on `main`, the release. It runs when the shared modules change too,
   so a change in the app that breaks the website is red in that pull request.
 - **Tests:** addresses and redirects; each state of a site's page; escaping; that every script in a page is
   allowed by the policy sent with it and a smuggled one is not, and no page holds a creator's id; the SQL. Then
@@ -386,7 +386,8 @@ the common picture, and where the drawn ones are kept is settled then.
 - A choice between $5 a month and another host, only if the measuring says that the free plan is not enough.
 - Approval of this document, and of the boards still to be drawn.
 - Pasting *Applying #181*.
-- The Cloudflare token allowed to edit Workers and the zone's routes (today it may edit Pages only).
+- A second Cloudflare token, the repository secret `CLOUDFLARE_WORKERS_TOKEN`: for the preview it may edit Workers
+  scripts, for going live the zone's Workers routes too. The one there is may edit Pages only, and stays so.
 - The redirects of `www.ponor.app` and `ponor.online`, and Search Console.
 - The words of the three text pages (#15); a session can draft them. The website is not in v1's milestone, but the
   first pull request is what puts `/privacy` and `/support` at `ponor.app`, so it is worth doing before the release.

@@ -23,6 +23,7 @@ export default async function handleRequest(
   const { html, policy } = await policyFor(await new Response(body).text(), mark);
 
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Content-Security-Policy', policy);
+  // Vite's dev server puts the style sheets into the page itself. A built page has none, and `false` here.
+  headers.set('Content-Security-Policy', import.meta.env.DEV ? policy.replace("style-src 'self'", "$& 'unsafe-inline'") : policy);
   return new Response(html, { status: answered, headers });
 }

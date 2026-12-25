@@ -106,9 +106,11 @@ a {
   font-weight: 600;
   letter-spacing: 0.2em;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .mark {
+  flex: none;
   width: 24px;
   height: 24px;
 }
@@ -344,8 +346,11 @@ a {
   display: none;
 }
 
-.description {
+/* A new line in a text is its author's (DESIGN.md §0.6). */
+.description,
+.history p {
   text-wrap: pretty;
+  white-space: pre-line;
 }
 
 .about section {
@@ -419,7 +424,6 @@ a {
 .history p {
   max-width: 760px;
   line-height: 28px;
-  text-wrap: pretty;
 }
 
 .near {

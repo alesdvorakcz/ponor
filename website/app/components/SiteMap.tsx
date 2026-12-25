@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { SiteMapData } from '../map/siteMapData';
+import { afterSeenFor } from '../map/whileSeen';
 import { text } from '../text';
 
 const DARK = '(prefers-color-scheme: dark)';
@@ -18,31 +19,30 @@ export function SiteMap({ data, name, position }: { data: SiteMapData; name: str
     const element = canvas.current;
     if (element === null) return undefined;
     const scheme = window.matchMedia(DARK);
-    let latest = 0;
-    let takeAway = () => {};
+    let drawing = new AbortController();
     const draw = async () => {
-      const mine = (latest += 1);
-      takeAway();
-      takeAway = () => {};
+      drawing.abort();
+      drawing = new AbortController();
+      const { signal } = drawing;
       setState('waiting');
       try {
-        const { drawSiteMap } = await import('../map/drawSiteMap.client');
-        if (mine !== latest) return;
-        const covered = parseFloat(getComputedStyle(element.parentElement ?? element).paddingLeft);
-        const remove = await drawSiteMap(element, data, text.mapOf(name), scheme.matches, covered);
-        if (mine !== latest) return remove();
-        takeAway = remove;
-        setState('drawn');
+        const [{ drawSiteMap }] = await Promise.all([
+          import('../map/drawSiteMap.client'),
+          new Promise<void>((seen) => void afterSeenFor(document, 0, seen)),
+        ]);
+        signal.throwIfAborted();
+        const covered = () => parseFloat(getComputedStyle(element.parentElement ?? element).paddingLeft);
+        await drawSiteMap(element, data, { title: text.mapOf(name), dark: scheme.matches, covered, signal });
+        if (!signal.aborted) setState('drawn');
       } catch {
-        if (mine === latest) setState('failed');
+        if (!signal.aborted) setState('failed');
       }
     };
     void draw();
     scheme.addEventListener('change', draw);
     return () => {
-      latest += 1;
       scheme.removeEventListener('change', draw);
-      takeAway();
+      drawing.abort();
     };
   }, [data, name]);
 
