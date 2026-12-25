@@ -155,3 +155,12 @@ describe('what a visitor downloads (#181)', () => {
     for (const name of scripts) expect(readFileSync(folder + name, 'utf8')).not.toContain('Check with a local centre');
   });
 });
+
+describe('what the Worker reads at each start (#181)', () => {
+  it('is not the map, which only a browser draws', () => {
+    const folder = fileURLToPath(new URL('../build/server/', import.meta.url));
+    const scripts = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.js'));
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const name of scripts) expect(readFileSync(folder + name, 'utf8')).not.toContain('maplibregl');
+  });
+});

@@ -26,7 +26,7 @@ export function SiteMap({ data, name, position }: { data: SiteMapData; name: str
       takeAway = () => {};
       setState('waiting');
       try {
-        const { drawSiteMap } = await import('../map/drawSiteMap');
+        const { drawSiteMap } = await import('../map/drawSiteMap.client');
         if (mine !== latest) return;
         const covered = parseFloat(getComputedStyle(element.parentElement ?? element).paddingLeft);
         const remove = await drawSiteMap(element, data, text.mapOf(name), scheme.matches, covered);

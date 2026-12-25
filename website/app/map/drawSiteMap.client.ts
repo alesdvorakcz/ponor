@@ -1,5 +1,6 @@
 /**
- * **MapLibre on a site's page** (#181), asked for only in a browser and only once the page stands. The
+ * **MapLibre on a site's page** (#181), asked for only in a browser and only once the page stands:
+ * `.client` keeps its megabyte out of the Worker, which reads its whole code at each start. The
  * cartography is the app's (`src/components/DiveMap.web.tsx` says why these two styles, and why a
  * worker with an address of our own).
  */

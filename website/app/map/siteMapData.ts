@@ -1,6 +1,6 @@
 /**
  * **What the map on a site's page shows** (#181): the site and the places near it. Made by the Worker
- * with the rest of the page; the browser only draws it (`drawSiteMap.ts`).
+ * with the rest of the page; the browser only draws it (`drawSiteMap.client.ts`).
  */
 import { nearestLongitude } from '@app/domain/mapSites';
 import { unnamedSite } from '@app/format/display';
