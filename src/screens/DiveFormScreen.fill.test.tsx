@@ -13,6 +13,7 @@ import { updateDive } from '../db/dives';
 import { useDives } from '../db/useDives';
 import { useDiveSite } from '../db/useDiveSite';
 import { useOpenFormGroups } from '../db/useOpenFormGroups';
+import { useUnitSystem } from '../db/useUnitSystem';
 import { dive } from '../domain/diveFixture';
 import { missingBasics } from '../domain/unfinished';
 import { formatDepth, formatDiveDate } from '../format/display';
@@ -480,6 +481,25 @@ describe('picking a site', () => {
     const [site, water, usual] = positionsOf(t, ['Site', 'Water body', 'You usually add']);
     expect(site).toBeLessThan(water!);
     expect(water).toBeLessThan(usual!);
+  });
+
+  it('stops saying the site set a row once the stored dive says the same', async () => {
+    mockGetSite.mockImplementation((_db: unknown, id: string) =>
+      Promise.resolve(id === 'site-lake' ? catalogued('Lake Reef', 'site-lake', { waterBody: 'lake' }) : null),
+    );
+    const others = habitOf({ rating: 4 });
+    const t = await renderFill(noSite(), others);
+    await pickSite(t, { id: 'site-lake', name: 'Lake Reef' });
+    expect(textIn(t)).toContain('from the site');
+
+    // A sync brings the dive with its water, and the unit preference seeds the form again.
+    stubDives([{ ...noSite(), waterBody: 'lake' }, ...others], [['target', 12]]);
+    (useUnitSystem as jest.Mock).mockReturnValue('imperial');
+    await t.rerender(<DiveFormScreen mode="fill" diveId="target" />);
+    (useUnitSystem as jest.Mock).mockReturnValue('metric');
+
+    expect(findLabelled(t, 'Water body')).toBeDefined();
+    expect(textIn(t)).not.toContain('from the site');
   });
 
   it('keeps an added row when a later pick takes its value away again', async () => {

@@ -10,6 +10,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
+import { useLayoutEffect, useState } from 'react';
 import { Alert, Platform, StyleSheet, TextInput } from 'react-native';
 import { router, useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -6966,12 +6967,11 @@ it('leaves a cleared row cleared when the picked site says nothing about it', as
 /**
  * **The site's answers have to outlive the next reseed, and nothing here reached that.**
  *
- * `applySiteDefaults` writes its three rows with `{ shouldDirty: true }` for the same reason
- * `setPairedId` does — `resetOptions.keepDirtyValues` keeps only what
- * react-hook-form has RECORDED — but every test above this one stops at the fill. Delete that
- * flag and they all stay green while a newer dive landing a second later re-syncs all three
- * rows back to carry-over's answers, which is §2.1's rule undone by a race rather than by a
- * gesture: the diver is looking at the site they picked and the water of the site they left.
+ * Every test above this one stops at the fill. If the rows went back to carry-over's answers when a
+ * newer dive landed a second later, that would be §2.1's rule undone by a race rather than by a
+ * gesture: the diver looking at the site they picked and the water of the site they left. Here the
+ * site says something else than the last dive. Where it says the same, react-hook-form has recorded no
+ * change, and that is *when a newer dive with others lands*, below.
  *
  * The second source repeats the first's three answers, so what is being watched is the RE-SYNC
  * and not a second opinion — and it differs in `buddy`, which is what makes the reset actually
@@ -7276,11 +7276,10 @@ it('applies the site the diver ended on, not the one they passed through', async
  *
  * `useDives()` and `useUnitSystem()` both resolve after this screen's first render, so a diver
  * who picks a site and then has carry-over — or their own unit preference — land underneath it
- * gets `paths` recomputed from the carry-over values. `SeedState.fromSite` is what survives
- * that: without it the marks come straight back onto rows the catalogue is answering for, so
- * the form would offer to clear a site's answer under a caption naming a dive it has never been
- * near. The values are safe either way (`keepDirtyValues`), which is exactly what makes this
- * failure invisible except to a test that looks at the mark.
+ * gets `paths` recomputed from the carry-over values. A row whose value is not the last dive's loses
+ * its mark there (`seedStateFor`): otherwise the marks come straight back onto rows the catalogue is
+ * answering for, and the form offers to clear a site's answer under a caption naming a dive it has
+ * never been near.
  */
 it('keeps a site-filled row unmarked when the form reseeds under it', async () => {
   stubDives({ dives: carriedFromAQuarry() });
@@ -7859,7 +7858,7 @@ it('saves salt for an ocean that carry-over brings after the diver chose a salin
 
 it('keeps a salinity the diver chose when the form reseeds, even one equal to the rule’s', async () => {
   // The seed's Fresh is the rule's; Salt then Fresh by hand leaves a value react-hook-form does
-  // not record as changed, so only the pin can carry it across the reseed.
+  // not record as changed, so only `SeedState.held` can carry it across the reseed.
   stubDives({ dives: [dive({ date: '2026-08-20', waterBody: 'lake', salinity: null })] });
   mockCreate.mockResolvedValue(dive({ date: '2026-08-21' }));
   const t = await render(<DiveFormScreen mode="create" />);
@@ -7929,6 +7928,548 @@ it('hides Salinity for an ocean stored with stray spaces', async () => {
   await openGroup(t, 'Water & entry');
 
   expect(findChip(t, 'Salinity', 0)).toBeUndefined();
+});
+
+/**
+ * **What a gesture put in the three rows stays there when a newer dive lands, and a row that is still the
+ * last dive's follows the newest one.** `keepDirtyValues` keeps only what react-hook-form RECORDED as
+ * changed, and a site that says what the last dive already said, or a chip tapped back to it, records
+ * nothing. So the dive at the picked site was saved with the water of a dive logged somewhere else.
+ */
+describe('the water and entry, when a newer dive with others lands', () => {
+  /** Stated, so that a site pick assumes no size: that write alone would count as the diver's work. */
+  const cylinder = [tank({ sizeL: 12 })];
+  const reef = { siteName: 'Ras Reef', siteId: 'site-ras', entry: 'boat', salinity: 'salt', waterBody: 'ocean' } as const;
+  const pond = { siteName: 'Kotelna', siteId: 'site-kotelna', entry: 'shore', salinity: 'fresh', waterBody: 'lake' } as const;
+
+  async function openOver(last: Partial<Dive>): Promise<RenderResult> {
+    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+    stubDives({ dives: [dive({ id: 'last', date: '2026-08-20', buddy: 'Petr', tanks: cylinder, ...last })] });
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'Water & entry');
+    return t;
+  }
+
+  /** Lands a newer dive, and proves it did by a field nothing here touches. */
+  async function land(t: RenderResult, newer: Partial<Dive>, buddy = 'Ondra') {
+    stubDives({ dives: [dive({ id: buddy, date: '2026-08-21', buddy, tanks: cylinder, ...newer })] });
+    await t.rerender(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'People');
+    expect(findTextInput(t, 'Buddy')?.props?.value).toBe(buddy);
+  }
+
+  /** The three rows, with `↵` where the row says its value is the last dive's. */
+  const marked = (t: RenderResult) => {
+    const { entry, salinity, waterBody } = waterRows(t);
+    const said = (label: string, value: string | undefined) => (isCarried(t, label) ? `${value} ↵` : value);
+    return { entry: said('Entry', entry), salinity: said('Salinity', salinity), waterBody: said('Water body', waterBody) };
+  };
+
+  async function saved(t: RenderResult) {
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    return writtenInput();
+  }
+
+  const asks = () => (usePreventRemove as jest.Mock).mock.lastCall?.[0] as boolean;
+  const tap = (t: RenderResult, label: 'Entry' | 'Salinity' | 'Water body', value: string) => {
+    const values: readonly string[] = { Entry: ENTRY_VALUES, Salinity: SALINITY_VALUES, 'Water body': WATER_BODY_VALUES }[label];
+    return pressChip(t, label, values.indexOf(value));
+  };
+
+  /** Picks a site whose row is read only when the returned function is called. */
+  async function pickUnread(t: RenderResult, name: string, row: DiveSite): Promise<() => void> {
+    let answer: () => void = () => {};
+    mockGetSite.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(row); }));
+    await pickSite(t, name, row.id);
+    return () => answer();
+  }
+
+  it('are the picked site’s, where it says what the last dive said', async () => {
+    stubCatalogueRows({ 'site-blue': siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' }) });
+    const t = await openOver(reef);
+    await pickSite(t, 'Blue Hole', 'site-blue');
+    expect(marked(t)).toEqual({ entry: 'boat ↵', salinity: undefined, waterBody: 'ocean ↵' });
+
+    await land(t, pond);
+    expect(marked(t)).toEqual({ entry: 'boat', salinity: undefined, waterBody: 'ocean' });
+    await land(t, { ...pond, waterBody: 'river' }, 'Jana');
+    expect(marked(t)).toEqual({ entry: 'boat', salinity: undefined, waterBody: 'ocean' });
+    // A dive that agrees with the site gives the mark back: the value is the last dive's again.
+    await land(t, reef, 'Eva');
+    expect(marked(t)).toEqual({ entry: 'boat ↵', salinity: undefined, waterBody: 'ocean ↵' });
+
+    expect(await saved(t)).toMatchObject({ siteId: 'site-blue', entry: 'boat', salinity: 'salt', waterBody: 'ocean' });
+  });
+
+  it('are the picked site’s over what the diver had tapped before it', async () => {
+    stubCatalogueRows({ 'site-blue': siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' }) });
+    const t = await openOver(pond);
+    await tap(t, 'Entry', 'other');
+    await tap(t, 'Water body', 'river');
+    await pickSite(t, 'Blue Hole', 'site-blue');
+    await land(t, { ...pond, waterBody: 'quarry' });
+    expect(marked(t)).toEqual({ entry: 'boat', salinity: undefined, waterBody: 'ocean' });
+    expect(await saved(t)).toMatchObject({ entry: 'boat', salinity: 'salt', waterBody: 'ocean' });
+  });
+
+  it('are saved as the picked site’s', async () => {
+    stubCatalogueRows({ 'site-blue': siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' }) });
+    const t = await openOver(reef);
+    await pickSite(t, 'Blue Hole', 'site-blue');
+    await land(t, pond);
+    expect(await saved(t)).toMatchObject({ siteId: 'site-blue', entry: 'boat', salinity: 'salt', waterBody: 'ocean' });
+  });
+
+  it('are the site’s own salinity, where the last dive’s was the same', async () => {
+    stubCatalogueRows({ 'site-lake': siteSaying('Salt Lake', 'site-lake', { salinity: 'salt', waterBody: 'lake' }) });
+    const t = await openOver({ ...pond, salinity: 'salt' });
+    await pickSite(t, 'Salt Lake', 'site-lake');
+    await land(t, pond);
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'salt', waterBody: 'lake ↵' });
+  });
+
+  it('are the newer dive’s, and marked as its, where the picked site says nothing', async () => {
+    stubCatalogueRows({ 'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}) });
+    const t = await openOver(reef);
+    await pickSite(t, 'Quiet Reef', 'site-quiet');
+    await land(t, pond);
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh ↵', waterBody: 'lake ↵' });
+    expect(await saved(t)).toMatchObject({ siteId: 'site-quiet', entry: 'shore', salinity: 'fresh', waterBody: 'lake' });
+  });
+
+  it.each([
+    { newer: 'the same water, fresh', water: 'lake', salinity: 'fresh', reads: 'fresh ↵', caption: 0 },
+    // Another water's salinity does not follow the dive into this one: the rule answers.
+    { newer: 'another water', water: 'ocean', salinity: 'salt', reads: 'fresh', caption: 1 },
+  ] as const)('leave the salinity to the newer dive when only the water is the site’s: $newer', async ({ water, salinity, reads, caption }) => {
+    stubCatalogueRows({ 'site-lake': siteSaying('Long Lake', 'site-lake', { waterBody: 'lake' }) });
+    const t = await openOver({ ...pond, salinity: 'salt' });
+    await pickSite(t, 'Long Lake', 'site-lake');
+    expect(marked(t)).toMatchObject({ salinity: 'salt ↵', waterBody: 'lake ↵' });
+
+    await land(t, { ...pond, waterBody: water, salinity });
+    expect(marked(t)).toMatchObject({ salinity: reads, waterBody: water === 'lake' ? 'lake ↵' : 'lake' });
+    expect(fromTheWaterBody(t)).toBe(caption);
+    expect(await saved(t)).toMatchObject({ salinity: 'fresh', waterBody: 'lake' });
+  });
+
+  it('stay as they are when the diver picked the last dive’s own site again', async () => {
+    stubCatalogueRows({});
+    const t = await openOver(reef);
+    await pickSite(t, reef.siteName, reef.siteId);
+    expect(marked(t)).toEqual({ entry: 'boat ↵', salinity: undefined, waterBody: 'ocean ↵' });
+    await land(t, pond);
+    expect(marked(t)).toEqual({ entry: 'boat', salinity: undefined, waterBody: 'ocean' });
+    expect(await saved(t)).toMatchObject({ siteId: reef.siteId, entry: 'boat', salinity: 'salt', waterBody: 'ocean' });
+  });
+
+  it('are the newer dive’s again once the picked site is cleared', async () => {
+    stubCatalogueRows({ 'site-blue': siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' }) });
+    const t = await openOver(reef);
+    await pickSite(t, 'Blue Hole', 'site-blue');
+    await clearPlace(t, 'Site');
+    await act(async () => {});
+    await land(t, pond);
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh ↵', waterBody: 'lake ↵' });
+  });
+
+  it('are the newer dive’s again once the last dive’s own site, picked again, is cleared', async () => {
+    const t = await openOver(reef);
+    await pickSite(t, reef.siteName, reef.siteId);
+    await clearPlace(t, 'Site');
+    await act(async () => {});
+    await land(t, pond);
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh ↵', waterBody: 'lake ↵' });
+  });
+
+  it('are the newer dive’s where the site says nothing, however often the diver picked it', async () => {
+    stubCatalogueRows({ 'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}) });
+    const t = await openOver(reef);
+    await pickSite(t, 'Quiet Reef', 'site-quiet');
+    await pickSite(t, 'Quiet Reef', 'site-quiet');
+    await land(t, pond);
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh ↵', waterBody: 'lake ↵' });
+  });
+
+  it('are let go by a site that answered them once the next one says nothing', async () => {
+    stubCatalogueRows({
+      'site-blue': siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' }),
+      'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}),
+    });
+    const t = await openOver(reef);
+    await pickSite(t, 'Blue Hole', 'site-blue');
+    await pickSite(t, 'Quiet Reef', 'site-quiet');
+    await land(t, pond);
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh ↵', waterBody: 'lake ↵' });
+  });
+
+  it('follow every newer dive where the site says nothing, whatever the site before it said', async () => {
+    stubCatalogueRows({
+      'site-blue': siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' }),
+      'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}),
+    });
+    const t = await openOver(pond);
+    await pickSite(t, 'Blue Hole', 'site-blue');
+    await land(t, { ...pond, salinity: 'salt' });
+    await pickSite(t, 'Quiet Reef', 'site-quiet');
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'salt ↵', waterBody: 'lake ↵' });
+    await land(t, { ...pond, entry: 'other', waterBody: 'river' }, 'Jana');
+    expect(marked(t)).toEqual({ entry: 'other ↵', salinity: 'fresh ↵', waterBody: 'river ↵' });
+    await land(t, reef, 'Eva');
+    expect(await saved(t)).toMatchObject({ entry: 'boat', salinity: 'salt', waterBody: 'ocean' });
+  });
+
+  it('take the salinity of a newer dive in the site’s own water, where the last one named none', async () => {
+    stubCatalogueRows({ 'site-lake': siteSaying('Long Lake', 'site-lake', { waterBody: 'lake' }) });
+    const t = await openOver({ ...pond, salinity: null });
+    await pickSite(t, 'Long Lake', 'site-lake');
+    await land(t, { ...pond, salinity: 'salt' });
+    expect(marked(t)).toMatchObject({ salinity: 'salt ↵', waterBody: 'lake ↵' });
+    expect(fromTheWaterBody(t)).toBe(0);
+  });
+
+  it('keep the salinity that came with the water the diver tapped', async () => {
+    stubCatalogueRows({ 'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}) });
+    const t = await openOver({ ...pond, salinity: 'salt', siteName: 'Kotelna', siteId: 'site-kotelna' });
+    await tap(t, 'Water body', 'river');
+    await tap(t, 'Water body', 'lake');
+    expect(marked(t)).toMatchObject({ salinity: 'salt ↵', waterBody: 'lake' });
+    await land(t, pond);
+    expect(marked(t)).toMatchObject({ salinity: 'salt', waterBody: 'lake' });
+    // Neither a cleared site nor one that says nothing has an opinion on either.
+    await clearPlace(t, 'Site');
+    await act(async () => {});
+    expect(marked(t)).toMatchObject({ salinity: 'salt', waterBody: 'lake' });
+  });
+
+  it.each([
+    { brought: 'salt', next: 'fresh' },
+    { brought: 'fresh', next: 'salt' },
+  ] as const)('keep the $brought that came with the tapped water, whatever place is picked or cleared after', async ({ brought, next }) => {
+    stubCatalogueRows({ 'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}) });
+    const t = await openOver({ ...pond, salinity: brought });
+    await tap(t, 'Water body', 'river');
+    await tap(t, 'Water body', 'lake');
+    await land(t, { ...pond, salinity: next });
+    expect(marked(t)).toMatchObject({ salinity: brought, waterBody: 'lake' });
+    await pickSite(t, 'Quiet Reef', 'site-quiet');
+    expect(marked(t)).toMatchObject({ salinity: brought, waterBody: 'lake' });
+    await clearPlace(t, 'Site');
+    await act(async () => {});
+    expect(marked(t)).toMatchObject({ salinity: brought, waterBody: 'lake' });
+  });
+
+  it('keep the salinity that stayed when the diver emptied the water, at a site that says nothing', async () => {
+    stubCatalogueRows({ 'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}) });
+    const t = await openOver({ ...pond, salinity: 'salt' });
+    await pressClear(t, 'Water body');
+    await land(t, pond);
+    await pickSite(t, 'Quiet Reef', 'site-quiet');
+    expect(marked(t)).toMatchObject({ salinity: 'salt', waterBody: undefined });
+  });
+
+  // The site has taken the water over from the tap, and the salinity goes with it.
+  it('give up the salinity that came with the tapped water, once a site names that water itself', async () => {
+    stubCatalogueRows({ 'site-lake': siteSaying('Long Lake', 'site-lake', { waterBody: 'lake' }) });
+    const t = await openOver({ ...pond, salinity: 'salt' });
+    await tap(t, 'Water body', 'river');
+    await tap(t, 'Water body', 'lake');
+    await pickSite(t, 'Long Lake', 'site-lake');
+    expect(marked(t)).toMatchObject({ salinity: 'salt ↵', waterBody: 'lake ↵' });
+    await land(t, pond);
+    expect(marked(t)).toMatchObject({ salinity: 'fresh ↵', waterBody: 'lake ↵' });
+    await clearPlace(t, 'Site');
+    await act(async () => {});
+    await land(t, reef, 'Jana');
+    await land(t, { ...pond, waterBody: 'river' }, 'Eva');
+    expect(marked(t)).toMatchObject({ salinity: 'fresh ↵', waterBody: 'river ↵' });
+    expect(fromTheWaterBody(t)).toBe(0);
+  });
+
+  it('are the newest dive’s salinity, too, where it landed before the site that names the tapped water', async () => {
+    stubCatalogueRows({ 'site-lake': siteSaying('Long Lake', 'site-lake', { waterBody: 'lake' }) });
+    const t = await openOver(reef);
+    await tap(t, 'Water body', 'lake');
+    await land(t, { ...pond, salinity: 'salt' });
+    expect(marked(t)).toMatchObject({ salinity: 'fresh', waterBody: 'lake' });
+    await pickSite(t, 'Long Lake', 'site-lake');
+    expect(marked(t)).toMatchObject({ salinity: 'salt ↵', waterBody: 'lake ↵' });
+  });
+
+  it('keep the salinity of water tapped while the site was still being read, though it names that water', async () => {
+    const t = await openOver({ ...pond, salinity: 'salt' });
+    const read = await pickUnread(t, 'Long Lake', siteSaying('Long Lake', 'site-lake', { waterBody: 'lake' }));
+    await tap(t, 'Water body', 'river');
+    await tap(t, 'Water body', 'lake');
+    await land(t, pond);
+    await act(async () => read());
+    expect(marked(t)).toMatchObject({ salinity: 'salt', waterBody: 'lake' });
+  });
+
+  it('keep a salinity the diver tapped themselves, at a site that names its water', async () => {
+    stubCatalogueRows({ 'site-lake': siteSaying('Long Lake', 'site-lake', { waterBody: 'lake' }) });
+    const t = await openOver(pond);
+    await tap(t, 'Salinity', 'salt');
+    await pickSite(t, 'Long Lake', 'site-lake');
+    await land(t, { ...pond, entry: 'boat' });
+    expect(marked(t)).toEqual({ entry: 'boat ↵', salinity: 'salt', waterBody: 'lake ↵' });
+  });
+
+  it('give up the salinity the site gave the tapped water, once the site goes', async () => {
+    stubCatalogueRows({ 'site-salt': siteSaying('Salt Pan', 'site-salt', { salinity: 'salt' }) });
+    const t = await openOver({ ...pond, salinity: 'salt', waterBody: 'river' });
+    await pickSite(t, 'Salt Pan', 'site-salt');
+    await tap(t, 'Water body', 'lake');
+    expect(marked(t)).toMatchObject({ salinity: 'salt ↵', waterBody: 'lake' });
+    await land(t, { ...pond, waterBody: 'river' });
+    expect(marked(t)).toMatchObject({ salinity: 'salt', waterBody: 'lake' });
+    await clearPlace(t, 'Site');
+    await act(async () => {});
+    expect(marked(t)).toMatchObject({ salinity: 'fresh', waterBody: 'lake' });
+    // It is the lake's from here on, whatever dive lands.
+    await land(t, { ...pond, salinity: 'salt' }, 'Jana');
+    expect(marked(t)).toMatchObject({ salinity: 'fresh', waterBody: 'lake' });
+    expect(fromTheWaterBody(t)).toBe(1);
+  });
+
+  // Salt with no water named is that dive's, and says nothing about the water of another.
+  it('are both the newer dive’s where the last one named a salinity and no water', async () => {
+    const t = await openOver({ ...pond, salinity: 'salt', waterBody: null });
+    await pickSite(t, pond.siteName, pond.siteId);
+    expect(marked(t)).toMatchObject({ salinity: 'salt ↵', waterBody: undefined });
+    await land(t, pond);
+    expect(marked(t)).toMatchObject({ salinity: 'fresh ↵', waterBody: 'lake ↵' });
+  });
+
+  it('keep the tapped water’s salinity at a site that says nothing, too', async () => {
+    stubCatalogueRows({ 'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}) });
+    const t = await openOver({ ...pond, salinity: 'salt' });
+    await tap(t, 'Water body', 'river');
+    await tap(t, 'Water body', 'lake');
+    await pickSite(t, 'Quiet Reef', 'site-quiet');
+    await land(t, reef);
+    expect(marked(t)).toEqual({ entry: 'boat ↵', salinity: 'salt ↵', waterBody: 'lake' });
+    expect(await saved(t)).toMatchObject({ entry: 'boat', salinity: 'salt', waterBody: 'lake' });
+  });
+
+  it('are the diver’s salinity again once an ocean dive that hid it is no longer the last', async () => {
+    const t = await openOver(pond);
+    await tap(t, 'Salinity', 'salt');
+    await tap(t, 'Salinity', 'fresh');
+    await land(t, reef);
+    expect(marked(t)).toEqual({ entry: 'boat ↵', salinity: undefined, waterBody: 'ocean ↵' });
+    await land(t, { ...pond, salinity: 'salt' }, 'Jana');
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh', waterBody: 'lake ↵' });
+    expect(fromTheWaterBody(t)).toBe(0);
+  });
+
+  it('are the last dive’s again, and marked, when its own site was picked and the water tapped away and back', async () => {
+    const t = await openOver({ ...pond, salinity: 'salt' });
+    await pickSite(t, pond.siteName, pond.siteId);
+    await tap(t, 'Water body', 'river');
+    expect(marked(t)).toMatchObject({ salinity: 'fresh', waterBody: 'river' });
+    await tap(t, 'Water body', 'lake');
+    expect(marked(t)).toEqual({ entry: 'shore ↵', salinity: 'salt ↵', waterBody: 'lake' });
+  });
+
+  it('keep what the diver tapped before picking the last dive’s own site again', async () => {
+    const t = await openOver(reef);
+    await tap(t, 'Entry', 'shore');
+    await pickSite(t, reef.siteName, reef.siteId);
+    await land(t, { ...pond, entry: 'other' });
+    expect(marked(t)).toEqual({ entry: 'shore', salinity: undefined, waterBody: 'ocean' });
+  });
+
+  it('keep the salinity the site’s water body chose, and what it says of itself', async () => {
+    stubCatalogueRows({ 'site-lake': siteSaying('Long Lake', 'site-lake', { waterBody: 'lake' }) });
+    const t = await openOver({ ...pond, salinity: null });
+    await pickSite(t, 'Long Lake', 'site-lake');
+    expect(fromTheWaterBody(t)).toBe(1);
+    await land(t, reef);
+    expect(marked(t)).toMatchObject({ salinity: 'fresh', waterBody: 'lake' });
+    expect(fromTheWaterBody(t)).toBe(1);
+  });
+
+  it.each([
+    { row: 'Entry', away: 'shore', back: 'boat', field: 'entry' },
+    { row: 'Water body', away: 'river', back: 'ocean', field: 'waterBody' },
+  ] as const)('keep $row tapped away and back to what the last dive said', async ({ row, away, back, field }) => {
+    const t = await openOver(reef);
+    await tap(t, row, away);
+    await tap(t, row, back);
+    await land(t, pond);
+    expect(marked(t)[field]).toBe(back);
+    expect(await saved(t)).toMatchObject({ [field]: back });
+  });
+
+  it.each([
+    { row: 'Entry', value: 'boat', field: 'entry' },
+    { row: 'Water body', value: 'river', field: 'waterBody' },
+  ] as const)('leave $row empty when it was tapped on and off over an empty row', async ({ row, value, field }) => {
+    const t = await openOver({});
+    await tap(t, row, value);
+    await tap(t, row, value);
+    await land(t, pond);
+    expect(marked(t)[field]).toBeUndefined();
+    expect(Object.keys(await saved(t))).not.toContain(field);
+  });
+
+  it.each([
+    { row: 'Entry', value: 'boat' },
+    { row: 'Water body', value: 'river' },
+    { row: 'Salinity', value: 'salt' },
+  ] as const)('still ask before a tapped $row is thrown away', async ({ row, value }) => {
+    const t = await openOver(pond);
+    expect(asks()).toBe(false);
+    await tap(t, row, value);
+    expect(asks()).toBe(true);
+    await land(t, { ...pond, entry: 'other' });
+    expect(asks()).toBe(true);
+  });
+
+  it('ask nothing when the diver put back what the last dive said', async () => {
+    const unsaid = { ...pond, salinity: null };
+    const t = await openOver(unsaid);
+    await tap(t, 'Water body', 'river');
+    await tap(t, 'Water body', 'lake');
+    expect(asks()).toBe(false);
+    await land(t, unsaid);
+    expect(asks()).toBe(false);
+    await land(t, reef, 'Jana');
+    expect(asks()).toBe(true);
+  });
+
+  it('ask nothing over a form the diver has not touched', async () => {
+    const t = await openOver(reef);
+    await land(t, pond);
+    expect(asks()).toBe(false);
+  });
+
+  // Edit mode seeds again when the unit preference arrives, from the stored dive as it is by then.
+  it('are the picked site’s on a stored dive that a sync changed meanwhile', async () => {
+    mockUpdate.mockResolvedValue(dive());
+    stubCatalogueRows({ 'site-blue': siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' }) });
+    const stored = { id: 'target', date: '2026-08-20', maxDepthM: 30 };
+    stubDives({ dives: [dive({ ...stored, ...reef })] });
+    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await openGroup(t, 'Water & entry');
+    await pickSite(t, 'Blue Hole', 'site-blue');
+
+    stubDives({ dives: [dive({ ...stored, ...pond })] });
+    mockUseUnitSystem.mockReturnValue('imperial');
+    await t.rerender(<DiveFormScreen mode="edit" diveId="target" />);
+    expect(findTextInput(t, 'Max depth')?.props?.value).toBe('98');
+
+    expect(waterRows(t)).toEqual({ entry: 'boat', salinity: undefined, waterBody: 'ocean' });
+    await pressSave(t);
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    expect(writtenPatch()).toMatchObject({ siteId: 'site-blue', entry: 'boat', salinity: 'salt', waterBody: 'ocean' });
+  });
+
+  /**
+   * **A sync lands between two of the diver's gestures, not inside one**, so React may draw the newer dive
+   * and run the effects that reset the form to it a moment later. `inBetween` happens in that moment.
+   */
+  describe('and a gesture falls between the newer dive being drawn and the form being reset to it', () => {
+    const river = { ...pond, entry: 'other', waterBody: 'river' } as const;
+    const acting = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean };
+    let show: (dives: Dive[]) => void;
+    let inBetween: (() => void) | null = null;
+
+    async function openLive(last: Partial<Dive>): Promise<RenderResult> {
+      const first = [dive({ id: 'last', date: '2026-08-20', buddy: 'Petr', tanks: cylinder, ...last })];
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      mockUseDives.mockImplementation(function useLiveDives() {
+        const [dives, setDives] = useState(first);
+        useLayoutEffect(() => {
+          show = setDives;
+          const gesture = inBetween;
+          inBetween = null;
+          if (gesture !== null) queueMicrotask(gesture);
+        }, [dives]);
+        return { dives, numbers: new Map<string, number>(), error: undefined, resolved: true };
+      });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Water & entry');
+      return t;
+    }
+
+    async function landAround(t: RenderResult, newer: Partial<Dive>, gesture: () => void) {
+      inBetween = gesture;
+      acting.IS_REACT_ACT_ENVIRONMENT = false;
+      show([dive({ id: 'newer', date: '2026-08-21', buddy: 'Ondra', tanks: cylinder, ...newer })]);
+      await new Promise((done) => setTimeout(done, 100));
+      acting.IS_REACT_ACT_ENVIRONMENT = true;
+      await act(async () => {});
+      expect(inBetween).toBeNull();
+      await openGroup(t, 'People');
+      expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Ondra');
+    }
+
+    const blue = siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' });
+
+    it.each([
+      { after: 'as the first gesture', last: reef, next: pond, before: false },
+      { after: 'after a site that says nothing', last: pond, next: river, before: true },
+    ])('are the site’s, read in that moment $after', async ({ last, next, before }) => {
+      stubCatalogueRows({ 'site-quiet': siteSaying('Quiet Reef', 'site-quiet', {}) });
+      const t = await openLive(last);
+      if (before) await pickSite(t, 'Quiet Reef', 'site-quiet');
+      const read = await pickUnread(t, 'Blue Hole', blue);
+      await landAround(t, next, read);
+      expect(marked(t)).toEqual({ entry: 'boat', salinity: undefined, waterBody: 'ocean' });
+      expect(await saved(t)).toMatchObject({ siteId: 'site-blue', entry: 'boat', salinity: 'salt', waterBody: 'ocean' });
+    });
+
+    it('are what the diver tapped in that moment', async () => {
+      const t = await openLive(pond);
+      await tap(t, 'Entry', 'other');
+      const boat = findChip(t, 'Entry', ENTRY_VALUES.indexOf('boat'))!;
+      // The press itself: `fireEvent` would run the waiting effects before it.
+      const press = () => boat.props.onClick({ nativeEvent: {}, stopPropagation() {}, preventDefault() {}, persist() {} });
+      await landAround(t, river, press);
+      expect(marked(t)).toEqual({ entry: 'boat', salinity: 'fresh ↵', waterBody: 'river ↵' });
+      expect(await saved(t)).toMatchObject({ entry: 'boat', salinity: 'fresh', waterBody: 'river' });
+    });
+  });
+
+  it('say of a stored dive what its picked site’s water says, once a sync moved it to other water', async () => {
+    stubCatalogueRows({ 'site-lake': siteSaying('Long Lake', 'site-lake', { waterBody: 'lake' }) });
+    const stored = { id: 'target', date: '2026-08-20' };
+    stubDives({ dives: [dive({ ...stored, ...pond })] });
+    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await openGroup(t, 'Water & entry');
+    await pickSite(t, 'Long Lake', 'site-lake');
+
+    stubDives({ dives: [dive({ ...stored, ...reef })] });
+    mockUseUnitSystem.mockReturnValue('imperial');
+    await t.rerender(<DiveFormScreen mode="edit" diveId="target" />);
+    expect(waterRows(t)).toEqual({ entry: 'boat', salinity: 'fresh', waterBody: 'lake' });
+    expect(fromTheWaterBody(t)).toBe(1);
+  });
+
+  // The ocean is salt by the rule, and a dive stored before it keeps what it says until its water is asked for.
+  it.each([
+    { gesture: 'only the entry was tapped', again: false },
+    { gesture: 'its own site was picked again', again: true },
+  ])('leave a stored dive’s water as it says it when $gesture, then the site cleared', async ({ again }) => {
+    mockUpdate.mockResolvedValue(dive());
+    const stored = { id: 'target', date: '2026-08-20', waterBody: 'ocean', salinity: 'fresh', entry: 'boat', siteId: 'site-ras', siteName: 'Ras Reef' } as const;
+    stubDives({ dives: [dive(stored)] });
+    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await openGroup(t, 'Water & entry');
+    await tap(t, 'Entry', 'shore');
+    if (again) await pickSite(t, 'Ras Reef', 'site-ras');
+    await clearPlace(t, 'Site');
+    await act(async () => {});
+    mockUseUnitSystem.mockReturnValue('imperial');
+    await t.rerender(<DiveFormScreen mode="edit" diveId="target" />);
+    await pressSave(t);
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    expect(writtenPatch()).toMatchObject({ siteId: null, entry: 'shore' });
+    expect(Object.keys(writtenPatch())).not.toContain('salinity');
+  });
 });
 
 // --- #44: the back gas — gas chips, one cylinder row, two pressures, the live assumption ---
@@ -9475,9 +10016,9 @@ describe('Water & entry, folded', () => {
   const boatOcean = () => siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' });
   const shoreOrBoat = () => siteSaying('Blue Hole', 'site-blue', { entry: ['boat', 'shore'], waterBody: 'ocean' });
 
-  async function atSite(site: DiveSite, remembered: Record<string, boolean> = {}) {
+  async function atSite(site: DiveSite, remembered: Record<string, boolean> = {}, dives: Dive[] = []) {
     stubOpenGroups(remembered);
-    stubDives({ dives: [] });
+    stubDives({ dives });
     mockUseDiveSites.mockReturnValue({ sites: [site], resolved: true, error: undefined });
     stubCatalogueRows({ [site.id]: site });
     const t = await render(<DiveFormScreen mode="create" />);
@@ -9564,6 +10105,20 @@ describe('Water & entry, folded', () => {
     const t = await render(<DiveFormScreen mode="create" />);
     expect(textIn(t)).not.toContain('from the site');
     expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(true);
+  });
+
+  it('keeps an entry tapped away and back under the closed group when a newer dive lands', async () => {
+    const last = (id: string, over: Partial<Dive>) => dive({ id, date: '2026-08-20', buddy: id, entry: 'boat', waterBody: 'ocean', ...over });
+    const t = await atSite(shoreOrBoat(), {}, [last('Petr', {})]);
+    const press = (way: string) => fireEvent.press(buttonsOf(t).find((n) => String(n.props?.accessibilityLabel ?? '').startsWith(`Entry: ${way}`))!);
+    await press('Shore');
+    await press('Boat');
+
+    stubDives({ dives: [last('Ondra', { date: '2026-08-21', entry: 'shore' })] });
+    await t.rerender(<DiveFormScreen mode="create" />);
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput()).toMatchObject({ buddy: 'Ondra', entry: 'boat' });
   });
 
   it('asks a several-way site its entry under the closed group, once', async () => {
