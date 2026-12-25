@@ -30,4 +30,10 @@ describe('the app’s colours on the website (#181)', () => {
     expect(dark).toContain(`--action-fg: ${tokens.dark.actionFg};`);
     expect(dark).toContain(`--band-1: ${depthScale.dark[0]};`);
   });
+
+  it('is dark in the closing band, whatever the page is', () => {
+    const [, band = ''] = written.split('.on-dark {');
+    expect(band).toContain(`--bg: ${tokens.dark.bg};`);
+    expect(band).toContain(`--band-4: ${depthScale.dark[3]};`);
+  });
 });

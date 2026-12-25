@@ -88,7 +88,7 @@ describe('what the website answers (#181)', () => {
       const answer = await ask(path);
       const html = await answer.text();
       const policy = answer.headers.get('content-security-policy') ?? '';
-      const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? '');
+      const inline = [...html.matchAll(/<script(?![^>]*(?:\ssrc=|ld\+json))[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? '');
       expect(inline.length).toBeGreaterThan(0);
       for (const script of inline.filter((one) => one !== '')) {
         expect(policy).toContain(`'sha256-${createHash('sha256').update(script).digest('base64')}'`);

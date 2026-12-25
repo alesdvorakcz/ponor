@@ -34,6 +34,11 @@ ${properties('light', '  ')}
 ${properties('dark', '    ')}
   }
 }
+
+/* The closing band is dark on a light page too. */
+.on-dark {
+${properties('dark', '  ')}
+}
 `;
 }
 

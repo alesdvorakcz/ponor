@@ -1,4 +1,5 @@
 import { foldForMatching } from '@app/domain/search';
+import { countryName } from '@app/format/display';
 
 /** The website's own address, which canonical links and search engines are given. */
 export const ORIGIN = 'https://ponor.app';
@@ -41,3 +42,14 @@ export function sitePath(place: { end: string; name: string | null }): string {
 export function endFromParam(param: string): string | null {
   return /(?:^|-)([0-9a-f]{12})$/i.exec(param)?.[1]?.toLowerCase() ?? null;
 }
+
+const listPath = (list: string, name: string | null): string | null => {
+  const slug = slugOf(name);
+  return slug === '' ? null : `/${list}/${slug}`;
+};
+
+/** A region's list. Null for a name that leaves an address nothing to be found by. */
+export const regionPath = (name: string): string | null => listPath('region', name);
+
+/** A country's list, by its English name; null for a code nobody knows. */
+export const countryPath = (code: string): string | null => listPath('country', countryName(code));

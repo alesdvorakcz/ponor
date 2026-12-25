@@ -1,10 +1,24 @@
-import { data, redirect } from 'react-router';
+import { data, Link, redirect } from 'react-router';
 
 import { endFromParam, placeEnd, sitePath } from '../address';
 import { askCatalogue, CatalogueUnavailable } from '../catalogue';
+import { ClosingBand } from '../components/ClosingBand';
+import { FactList } from '../components/FactList';
+import { Footer } from '../components/Footer';
+import { Header } from '../components/Header';
+import { NearList } from '../components/NearList';
+import { PlacePanel } from '../components/PlacePanel';
+import { SourceList } from '../components/SourceList';
+import { SourceRefs } from '../components/SourceRefs';
+import { StatePage } from '../components/StatePage';
+import { TextList } from '../components/TextList';
+import { UnavailablePage } from '../components/UnavailablePage';
 import { catalogueEnv } from '../context';
 import { readSiteAnswer } from '../siteAnswer';
+import { sitePageView } from '../sitePage';
+import { text } from '../text';
 import type { Route } from './+types/site';
+import UnknownPage from './unknown';
 
 /**
  * A site, or what became of it. Only the end of the address finds a site; whatever else stands there is
@@ -26,7 +40,7 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
       case 'site': {
         const right = sitePath({ end: placeEnd(answer.site.id), name: answer.site.name });
         // `url`, not `request.url`: a click inside the website asks for the same path with `.data` behind it.
-        return url.pathname === right ? data(answer) : redirect(right, 301);
+        return url.pathname === right ? data({ kind: 'site' as const, view: sitePageView(answer) }) : redirect(right, 301);
       }
     }
   } catch (error) {
@@ -36,13 +50,103 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
   }
 }
 
-/** The page is task 6 of the plan. */
+export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
+  switch (loaderData?.kind) {
+    case 'site': {
+      const { title, summary, address, structured } = loaderData.view;
+      return [
+        { title },
+        { name: 'description', content: summary },
+        { property: 'og:title', content: title },
+        { property: 'og:description', content: summary },
+        { property: 'og:url', content: address },
+        { tagName: 'link', rel: 'canonical', href: address },
+        ...structured.map((one) => ({ 'script:ld+json': one as Record<string, string> })),
+      ];
+    }
+    case 'gone':
+      return [{ title: text.gone.title }];
+    case 'none':
+      return [];
+    default:
+      return [{ title: text.unavailable.title }];
+  }
+}
+
 export default function SitePage({ loaderData }: Route.ComponentProps) {
-  if (loaderData.kind !== 'site') return <h1>{loaderData.kind}</h1>;
+  switch (loaderData.kind) {
+    case 'gone':
+      return (
+        <StatePage title={text.gone.title} text={text.gone.text}>
+          <Link className="button-outline" to="/map">
+            {text.find}
+          </Link>
+        </StatePage>
+      );
+    case 'unavailable':
+      return <UnavailablePage />;
+    case 'none':
+      return <UnknownPage />;
+  }
+
+  const { view } = loaderData;
+  const { description, headings, history } = view;
   return (
-    <main>
-      <h1>{loaderData.site.name}</h1>
-      <p>{loaderData.site.description}</p>
-    </main>
+    <>
+      <Header />
+      <main>
+        <div className={view.position === null ? 'hero hero-without-map' : 'hero'}>
+          {view.position !== null && (
+            <div className="map">
+              <p>{view.position}</p>
+            </div>
+          )}
+          <PlacePanel view={view} />
+        </div>
+
+        <div className="about">
+          {view.onlyPlace && (
+            <p className="description">
+              {text.onlyPlace}
+              <a href={view.inApp}>{text.addInApp}</a>.
+            </p>
+          )}
+          {description !== null && (
+            <p className="description">
+              {description.text}
+              <SourceRefs numbers={description.sources} />
+            </p>
+          )}
+          {view.facts.length > 0 && (
+            <section className="about-facts">
+              <h2>{headings.facts}</h2>
+              <FactList facts={view.facts} />
+              {view.factSources.length > 0 && (
+                <p className="fact-sources">
+                  {headings.sources}
+                  <SourceRefs numbers={view.factSources} />
+                </p>
+              )}
+            </section>
+          )}
+          <TextList heading={headings.highlights} items={view.highlights} />
+          <TextList heading={headings.hazards} items={view.hazards} />
+        </div>
+
+        {history !== null && (
+          <section className="history">
+            <h2>{headings.history}</h2>
+            <p>
+              {history.text}
+              <SourceRefs numbers={history.sources} />
+            </p>
+          </section>
+        )}
+        <NearList places={view.near} />
+        <SourceList view={view} />
+      </main>
+      <ClosingBand />
+      <Footer />
+    </>
   );
 }

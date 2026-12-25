@@ -20,8 +20,11 @@ const root = fileURLToPath(new URL('../', import.meta.url));
  * fake Supabase behind it, both on free ports. Once for the whole run, stopped at its end.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  // Vitest says `test`, and React would come in its developers' build, which is not what is deployed.
+  process.env.NODE_ENV = 'production';
   const builder = await createBuilder({ root, configFile: `${root}vite.config.ts`, logLevel: 'error', mode: 'production' });
   await builder.buildApp();
+  process.env.NODE_ENV = 'test';
 
   const catalogue = await fakeCatalogue();
   const worker = await unstable_startWorker({

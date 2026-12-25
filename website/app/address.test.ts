@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { endFromParam, ORIGIN, placeEnd, sitePath, slugOf } from './address';
+import { countryPath, regionPath, endFromParam, ORIGIN, placeEnd, sitePath, slugOf } from './address';
 
 const END = '0199aa00bbcc';
 const LONG = 'Reef '.repeat(40);
@@ -53,5 +53,17 @@ describe('a place’s address (#181)', () => {
     for (const param of ['', 'ss-thistlegorm', END.slice(1), `reef-${END.slice(1)}`, `reef${END}`, `${END}-`, `${END}/x`, `${END}\n`]) {
       expect(endFromParam(param)).toBeNull();
     }
+  });
+});
+
+describe('the lists a site stands in (#181)', () => {
+  it('are found by their name', () => {
+    expect(regionPath('Red Sea')).toBe('/region/red-sea');
+    expect(countryPath('eg')).toBe('/country/egypt');
+  });
+
+  it('have no address without a name an address can carry', () => {
+    expect(regionPath('東京')).toBeNull();
+    expect(countryPath('XX')).toBeNull();
   });
 });
