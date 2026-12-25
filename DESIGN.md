@@ -738,12 +738,21 @@ Four tabs plus a full-screen dive form. Onboarding is two steps — pick units a
 | Crash reporting | `@sentry/react-native` | Free developer tier; familiar tooling |
 | Builds & CI | EAS Build + GitHub Actions | Free tier quota plus unlimited local builds |
 | Web app — **a testing target from M1, a product since #26** (§9) | `react-native-web` via Expo · `wa-sqlite` in OPFS · MapLibre on OpenFreeMap | Same codebase in the browser, at `ponor.app/app` (#229). The map is MapLibre drawing the phone's own marks on OpenStreetMap's data as OpenFreeMap serves it (#26); hosted free on Cloudflare Pages, which sets the COOP/COEP headers wa-sqlite needs (§9) |
+| Public website — **being built** (#181), beside the web app | React Router with server rendering on a Cloudflare Worker · MapLibre on OpenFreeMap | The catalogue as pages a search engine and a visitor without an account read alike (below) |
 
 **Development builds, not Expo Go:** maps and Sign in with Apple are native modules, so we build with `expo-dev-client` from the start. Slightly more setup in M0, no surprises later.
 
 **The web app** comes from the same codebase — Expo Router already targets the browser. It was built as a testing target from M1 and **became a product with #26** (the owner's call, 2026-11-30: before the store release, with the admin area, #56, inside it): hosted, linked and promised. §9 records why it was pulled forward, what the data layer learned, and what the product needed; that is the authoritative account.
 
 Two platform splits were expected here and one of them turned out backwards, which is worth keeping. Maps split as predicted — MapLibre with free OSM tiles instead of `react-native-maps`, built with #26, though the split is at the cartography only: the marks, their names and which are drawn are one file for both (`components/mapMarks.tsx`). **Storage did not:** this paragraph used to say the browser would start "in online mode against Supabase, a local cache can follow", and the opposite is what shipped — real `wa-sqlite` in OPFS, offline-first exactly as the device is, with no Supabase involved at all. A prediction recorded and then falsified is more useful than a prediction quietly deleted, so it stays.
+
+**The public website is a project of its own, `website/`** (#181), with its own `package.json`, tests and build; the app's Metro, Jest, lint and TypeScript do not walk into it. A Worker reads the five functions of §5 as a guest and answers finished HTML, the same for everybody, which Cloudflare keeps for ten minutes. It is React Router and not React Native for the web, whose pages come empty and fill themselves in; what the two share is rules, not components:
+
+- **The rules and the words of a place come from the app's `src/`** (`@app/domain`, `@app/format`, `@app/i18n`, the colours of `@app/theme`), so a depth range or *Diving prohibited* has one owner for both. A shared module that needs a package is refused by the build, by name (`website/appSources.ts`): a module the website uses stays free of React Native, SQLite and i18next's app setup. The website's own words are in `website/app/text.ts` alone, and its `theme.css` is written from the tokens, with a test that says when it is old.
+- **Only our own scripts run on a page**, by the policy each answer carries, and a page is whole without them; the map is what a script adds.
+- **`.github/workflows/website.yml`** tests and builds it, and gives a pull request a preview that search engines are told to leave alone. Until it takes the root of `ponor.app`, nothing is published from `main`.
+
+The why is in its [design](docs/superpowers/specs/2026-12-24-public-website-design.md) until the website goes live; §9 and §10 get it then.
 
 ### 4.1 One owner per rule
 
