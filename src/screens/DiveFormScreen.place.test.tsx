@@ -380,6 +380,69 @@ describe('when a newer dive lands under the open form', () => {
     expect(await save(t)).toMatchObject({ siteId: 's-blue', siteName: 'Blue Hole', entry: 'boat', waterBody: 'ocean' });
   });
 
+  it('leaves what the place says nothing of to the newer dive, though the diver picked it again', async () => {
+    const t = await open(SITE('s-silent'));
+    await pick(t, 'Site', { id: 's-silent', name: 'Quiet Reef' });
+    await landing(t, SITE('s-silent'), newer({ entry: 'boat', waterBody: 'river' }));
+    await openWater(t);
+    expect(waterOf(t)).toEqual({ entry: 'boat ↵', salinity: 'fresh ↵', waterBody: 'river ↵' });
+  });
+
+  it('keeps the next site’s own water, and says whose the rest is', async () => {
+    const t = await open(SITE('s-blue'));
+    await pick(t, 'Site', { id: 's-two', name: 'Two Ways' });
+    await landing(t, SITE('s-blue'), newer({ entry: 'other', waterBody: 'ocean', salinity: 'salt' }));
+    await openWater(t);
+    expect(waterOf(t)).toEqual({ entry: 'other ↵', salinity: 'fresh', waterBody: 'river' });
+    expect(await save(t)).toMatchObject({ siteId: 's-two', entry: 'other', salinity: 'fresh', waterBody: 'river' });
+  });
+
+  // The place stays in the seed, and its water does not: the dive is somewhere else by then.
+  it.each([
+    { how: 'another that says nothing was picked', next: { id: 's-silent', name: 'Quiet Reef' }, again: false },
+    { how: 'it was cleared', next: null, again: false },
+    { how: 'it was picked again and cleared', next: null, again: true },
+  ])('lets the place’s own water go once $how', async ({ next, again }) => {
+    // The last dive said what the place says, so the pick writes nothing the form would record.
+    stubDives([nearDive({ entry: 'boat', waterBody: 'ocean', salinity: 'salt' })]);
+    const t = await open(SITE('s-blue'));
+    if (again) await pick(t, 'Site', { id: 's-blue', name: 'Blue Hole' });
+    await pick(t, 'Site', next);
+    await landing(t, SITE('s-blue'), newer());
+    await openWater(t);
+    expect(waterOf(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh ↵', waterBody: 'lake ↵' });
+  });
+
+  it('lets a place picked again go whole when it is cleared after a newer dive landed', async () => {
+    stubDives([nearDive({ entry: 'boat', waterBody: 'ocean', salinity: 'salt' })]);
+    const t = await open(SITE('s-lake'));
+    await pick(t, 'Site', { id: 's-lake', name: 'Salt Lake' });
+    await landing(t, SITE('s-lake'), newer());
+    await pick(t, 'Site', null);
+    await openWater(t);
+    expect(waterOf(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh ↵', waterBody: 'lake ↵' });
+  });
+
+  it('keeps the water and salinity of one dive together when the place gave way to a silent one', async () => {
+    stubDives([nearDive({ salinity: 'salt' })]);
+    const t = await open(SITE('s-blue'));
+    await pick(t, 'Site', { id: 's-silent', name: 'Quiet Reef' });
+    await openWater(t);
+    expect(waterOf(t)).toEqual({ entry: 'shore ↵', salinity: 'salt ↵', waterBody: 'lake ↵' });
+    await landing(t, SITE('s-blue'), newer({ waterBody: 'river' }));
+    expect(waterOf(t)).toEqual({ entry: 'shore ↵', salinity: 'fresh ↵', waterBody: 'river ↵' });
+  });
+
+  it('says whose the salinity is the same way, picked again or not', async () => {
+    stubDives([nearDive({ salinity: 'salt' })]);
+    const t = await open(SITE('s-two'));
+    await pick(t, 'Site', { id: 's-two', name: 'Two Ways' });
+    await landing(t, SITE('s-two'), newer({ waterBody: 'river', salinity: 'salt' }));
+    await openWater(t);
+    expect(waterOf(t)).toEqual({ entry: 'shore ↵', salinity: 'salt ↵', waterBody: 'river ↵' });
+    expect(textIn(t)).not.toContain('from the water body');
+  });
+
   it('keeps the place even if this phone no longer holds it by then', async () => {
     const t = await open(SITE('s-blue'));
     mockGetSite.mockImplementation(async (_db: unknown, id: string) => (id === 's-blue' ? null : (SITES[id] ?? null)));
