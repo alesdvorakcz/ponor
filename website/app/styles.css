@@ -147,14 +147,86 @@ a {
 /* The map and the panel */
 
 .map {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   height: 300px;
-  border-bottom: 1px solid var(--border);
+  /* The marks and the names stand over one another, and never over the panel. */
+  isolation: isolate;
+  overflow: hidden;
   background: var(--surface);
   color: var(--fg-muted);
-  font: 400 15px/23px var(--mono);
+  text-align: center;
+}
+
+/* The line under it is not a part of its height, so that nothing moves when the map comes. */
+.map::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+}
+
+.map p {
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.map-position {
+  font-family: var(--mono);
+}
+
+/* MapLibre's own sheet comes later, with its code, so ours names one class more. */
+.map > .map-canvas {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  font: 400 14px/20px var(--sans);
+}
+
+.map-drawn > .map-canvas {
+  visibility: visible;
+}
+
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin: 0 10px 8px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font: 400 12px/16px var(--sans);
+}
+
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+/* A phone's map is too small for names. */
+.map-name {
+  display: none;
+  box-sizing: border-box;
+  height: 24px;
+  max-width: 220px;
+  padding: 0 9px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--map-label);
+  color: var(--map-label-fg);
+  font: 500 13px/24px var(--sans);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-name-here {
+  background: var(--action);
+  color: var(--action-fg);
+}
+
+.map-name-without-room {
+  visibility: hidden;
 }
 
 .panel {
@@ -710,9 +782,16 @@ a {
 
   .map {
     height: auto;
-    /* Its words stand in the part the panel leaves free. */
-    padding-left: 534px;
-    border-bottom: 0;
+    /* The part the panel leaves free: its words stand there, and the site in the middle of it. */
+    padding-left: calc(var(--side) + 470px);
+  }
+
+  .map::after {
+    content: none;
+  }
+
+  .map-name {
+    display: block;
   }
 
   .panel {

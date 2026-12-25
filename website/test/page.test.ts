@@ -44,7 +44,7 @@ describe('a site’s page, as it is sent (#181)', () => {
   it.each(SITES)('has every word of what there is to say: %s', async (end) => {
     const page = await pageAt(pathOf(end));
     const view = viewOf(end);
-    const said = saidIn({ ...view, position: null });
+    const said = saidIn({ ...view, position: null, map: null });
     expect(said.length).toBeGreaterThan(0);
     for (const one of said) expect(page.words).toContain(one.replace(/\s+/g, ' '));
     expect(page.body.match(/<h1/g)).toHaveLength(1);

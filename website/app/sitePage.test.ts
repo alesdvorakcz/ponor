@@ -29,6 +29,7 @@ describe('what a site’s page says (#181, board b181)', () => {
     expect(view.name).toBe('SS Kelpstone');
     expect(view.depth).toEqual({ lead: null, figure: '17–30 m' });
     expect(view.lines).toEqual(['Wreck, sunk 1941 · by boat', 'strong current · experienced']);
+    expect(view.map?.marks.features.map(({ properties }) => properties.kind)).toEqual(['here', 'confirmed', 'confirmed', 'other']);
     expect(view.notices).toEqual([{ title: 'Grave or memorial', text: 'A made-up grave.', sources: [1, 3] }]);
     expect(view.logDive).toBe(`/app/dive/new?site=${idOf(ENDS.full)}`);
     expect(view.onlyPlace).toBe(false);

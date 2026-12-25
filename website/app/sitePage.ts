@@ -45,6 +45,7 @@ import {
 import { countryPath, ORIGIN, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
 import { t } from './i18n';
+import { siteMapData, type SiteMapData } from './map/siteMapData';
 import type { SiteAnswer } from './siteAnswer';
 import { text } from './text';
 
@@ -84,6 +85,7 @@ export interface SitePageView {
   /** The site in the app. */
   inApp: string;
   position: string | null;
+  map: SiteMapData | null;
 
   /** Nothing is known but the name and the position, and the page says so. */
   onlyPlace: boolean;
@@ -264,6 +266,7 @@ export function sitePageView({ site, region, details, near }: Extract<SiteAnswer
     logDive: site.notice === 'prohibited' ? null : appLinks.logDive(site.id),
     inApp: appLinks.site(site.id),
     position,
+    map: siteMapData(site, near),
 
     onlyPlace,
     description,

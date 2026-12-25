@@ -8,6 +8,7 @@ import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { NearList } from '../components/NearList';
 import { PlacePanel } from '../components/PlacePanel';
+import { SiteMap } from '../components/SiteMap';
 import { SourceList } from '../components/SourceList';
 import { SourceRefs } from '../components/SourceRefs';
 import { StatePage } from '../components/StatePage';
@@ -95,12 +96,8 @@ export default function SitePage({ loaderData }: Route.ComponentProps) {
     <>
       <Header />
       <main>
-        <div className={view.position === null ? 'hero hero-without-map' : 'hero'}>
-          {view.position !== null && (
-            <div className="map">
-              <p>{view.position}</p>
-            </div>
-          )}
+        <div className={view.map === null ? 'hero hero-without-map' : 'hero'}>
+          {view.map !== null && <SiteMap key={view.address} data={view.map} name={view.name} position={view.position} />}
           <PlacePanel view={view} />
         </div>
 

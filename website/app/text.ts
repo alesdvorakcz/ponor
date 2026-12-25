@@ -32,6 +32,8 @@ export const text = {
   addInApp: 'add what you know in the app',
   logDive: 'Log a dive here',
   near: 'Near here',
+  mapOf: (name: string) => `Map of the dive sites around ${name}`,
+  noMap: 'The map could not be loaded.',
   researched: (date: string, sources: number) => `Researched ${date} from ${sources} ${sources === 1 ? 'source' : 'sources'}.`,
   wrong: 'Something wrong?',
   correct: 'Suggest a correction in the app.',
