@@ -6,7 +6,7 @@
 
 **Architecture:** a folder `website/` with React Router rendering on a Cloudflare Worker. The Worker asks one Supabase function per page, and Cloudflare keeps the finished page for 10 minutes. Rules and words come from the app's `src/domain`, `src/format` and `src/i18n/en`; the website adds only its look and its own sentences.
 
-**Tech stack:** React Router 8.5 (framework mode), React 19.3, Vite 8, `@cloudflare/vite-plugin` 2, wrangler 4, MapLibre 6, i18next 26, TypeScript 6, Vitest 5. Server: Postgres functions, file 16.
+**Tech stack:** React Router 8.5 (framework mode), React 19.3, Vite 8, `@cloudflare/vite-plugin` 1.72 (2 no longer reads `wrangler.jsonc`), wrangler 4, MapLibre 6, i18next 26, TypeScript 6, Vitest 5. Server: Postgres functions, file 16.
 
 **Spec:** `docs/superpowers/specs/2026-12-24-public-website-design.md`
 

@@ -1,0 +1,37 @@
+{
+  "name": "ponor-website",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "react-router dev",
+    "build": "react-router build",
+    "test": "vitest run",
+    "typecheck": "react-router typegen && tsc",
+    "theme": "node scripts/writeThemeCss.mjs"
+  },
+  "dependencies": {
+    "@fontsource/archivo": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "i18next": "^26.4.2",
+    "isbot": "^5.2.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-router": "8.5.5"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.72.4",
+    "@react-router/dev": "8.5.5",
+    "@types/node": "~22",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
+    "typescript": "~6.0.3",
+    "vite": "8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

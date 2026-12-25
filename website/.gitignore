@@ -1,0 +1,7 @@
+# What the build and the tools write.
+build/
+.react-router/
+.wrangler/
+
+# The catalogue's address and key for a local run. `.env*` is the root .gitignore's.
+.dev.vars*

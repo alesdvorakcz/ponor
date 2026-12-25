@@ -1,3 +1,5 @@
+const path = require('node:path');
+
 const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
@@ -57,5 +59,14 @@ config.resolver.sourceExts.push('sql');
 // message and DESIGN.md §9 all described a repo state that did not exist. If a comment tells
 // you something is verified, check that the code under it is there.
 config.resolver.assetExts.push('wasm');
+
+// `website/` is the public website (#181), a project of its own with its own packages, a second
+// React among them. Metro crawls this whole folder, so it is told to pass that one by: anchored at
+// this checkout, since a `website` anywhere else in the tree is not it.
+const website = path.join(__dirname, 'website') + path.sep;
+config.resolver.blockList = [
+  ...[config.resolver.blockList ?? []].flat(),
+  new RegExp(`^${website.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}`),
+];
 
 module.exports = config;

@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"],
+    // As the app has them: its files are read by this program too.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowJs": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    // Vite reads its config with Node's own TypeScript, which wants the whole file name.
+    "allowImportingTsExtensions": true,
+    "paths": { "@app/*": ["../src/*"] },
+    "rootDirs": [".", "./.react-router/types"]
+  },
+  "include": ["app", "test", "workers", "scripts/*.d.mts", "*.ts", ".react-router/types/**/*"]
+}
