@@ -14,9 +14,9 @@ function anExport() {
   mkdirSync(join(dir, '_expo/static/js/web'), { recursive: true });
   writeFileSync(
     join(dir, '_expo/static/js/web/worker-1.js'),
-    'i.exports="/assets/node_modules/expo-sqlite/web/wa-sqlite/wa-sqlite.abc.wasm";a="/assets/node_modules/x"',
+    'i.exports="/app/assets/node_modules/expo-sqlite/web/wa-sqlite/wa-sqlite.abc.wasm";a="/app/assets/node_modules/x"',
   );
-  writeFileSync(join(dir, 'index.html'), '<script src="/_expo/static/js/web/worker-1.js"></script>');
+  writeFileSync(join(dir, 'index.html'), '<script src="/app/_expo/static/js/web/worker-1.js"></script>');
   writeFileSync(join(dir, 'assets/logo.png'), '/assets/node_modules/ in a binary is left alone');
   return dir;
 }
@@ -28,7 +28,7 @@ test('moves the folder out of node_modules and rewrites the bundles that name it
   assert.equal(readFileSync(join(dir, 'assets/npm/expo-sqlite/web/wa-sqlite/wa-sqlite.abc.wasm'), 'utf8'), 'WASM');
   assert.equal(
     readFileSync(join(dir, '_expo/static/js/web/worker-1.js'), 'utf8'),
-    'i.exports="/assets/npm/expo-sqlite/web/wa-sqlite/wa-sqlite.abc.wasm";a="/assets/npm/x"',
+    'i.exports="/app/assets/npm/expo-sqlite/web/wa-sqlite/wa-sqlite.abc.wasm";a="/app/assets/npm/x"',
   );
   assert.equal(readFileSync(join(dir, 'assets/logo.png'), 'utf8'), '/assets/node_modules/ in a binary is left alone');
 });

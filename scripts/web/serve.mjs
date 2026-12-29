@@ -1,14 +1,18 @@
-// Serves a web export the way Cloudflare Pages will (#26): the headers in `public/_headers`, and for a
-// path that is not a file, the nearest `404.html` above it with a 404 that nothing stores, or, where
-// there is none, `index.html`, as the single-page app needs. Usage:
+// Serves a web export the way Cloudflare Pages will (#26): the rules in `public/_redirects` and the
+// headers in `public/_headers`, and for a path that is not a file, the nearest `404.html` above it with
+// a 404 that nothing stores, or, where there is none, the `index.html` at the top, as the single-page
+// app needs. Usage:
 //
 //   npm run web:export && node scripts/web/serve.mjs [dir=dist] [port=8090]
 //
+// The app is then at http://localhost:8090/app/, and the address without `/app/` leads there (#229).
+//
 // The headers are the point. Without cross-origin isolation wa-sqlite cannot open the logbook, and
 // `expo start --web` does not send them, so this is how the browser build is run and checked on a
-// laptop. Dependency-free on purpose. It reads only what `_headers` uses here: a path, or a path
-// ending in `*`, then indented `Name: value` lines; a later rule adds to an earlier one, as on
-// Cloudflare.
+// laptop. Dependency-free on purpose. It reads only what the two files use here. In `_headers`: a path,
+// or a path ending in `*`, then indented `Name: value` lines; a later rule adds to an earlier one. In
+// `_redirects`: a path or one ending in `*`, where it leads (`:splat` is what the `*` stood for) and a
+// status; the first that fits is followed, 200 meaning that nobody is sent anywhere.
 import { readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -49,9 +53,26 @@ function readRules(file) {
   return rules;
 }
 
+/** `_redirects` as a list of rules, in their order. */
+function readRedirects(file) {
+  const lines = readFileSync(file, 'utf8').split('\n').map((line) => line.trim());
+  return lines
+    .filter((line) => line !== '' && !line.startsWith('#'))
+    .map((line) => line.split(/\s+/))
+    .map(([from, to, status]) => ({ from, to, status: Number(status) }));
+}
+
 const matches = (pattern, path) => (pattern.endsWith('*') ? path.startsWith(pattern.slice(0, -1)) : path === pattern);
 
 const rules = readRules(join(root, '_headers'));
+const redirects = readRedirects(join(root, '_redirects'));
+
+/** Where the first rule that fits `path` leads, and with what status; the path itself where none does. */
+function redirected(path) {
+  const rule = redirects.find(({ from }) => matches(from, path));
+  if (rule === undefined) return { path, status: 200 };
+  return { path: rule.to.replace(':splat', path.slice(rule.from.length - 1)), status: rule.status };
+}
 
 const isFile = (file) => {
   try {
@@ -83,9 +104,14 @@ function fileFor(path) {
   return { file: join(root, 'index.html'), status: 200 };
 }
 
-createServer((request, response) => {
-  const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-  const found = fileFor(path);
+const server = createServer((request, response) => {
+  const { pathname: path, search } = new URL(request.url ?? '/', 'http://localhost');
+  const to = redirected(path);
+  if (to.status !== 200) {
+    response.writeHead(to.status, { Location: `${to.path}${search}` }).end();
+    return;
+  }
+  const found = fileFor(to.path);
   if (found === null) {
     response.writeHead(400).end();
     return;
@@ -100,5 +126,6 @@ createServer((request, response) => {
   response.end(readFileSync(file));
   // This machine only: it serves a build with the owner's Supabase address in it.
 }).listen(port, '127.0.0.1', () => {
-  console.log(`Serving ${root} at http://localhost:${port}`);
+  // The port asked for, or the free one the system gave for 0.
+  console.log(`Serving ${root} at http://localhost:${server.address().port}`);
 });

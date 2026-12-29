@@ -244,7 +244,7 @@ const { renderMailIconPng } = require('../../scripts/renderMailIcon.cjs') as {
   renderMailIconPng: (markSvg: string) => Promise<Buffer>;
 };
 
-describe('what the mails load from ponor.app/mail/', () => {
+describe('what the mails load from ponor.app/app/mail/', () => {
   const root = path.join(__dirname, '..', '..');
   const mail = path.join(root, 'public', 'mail');
 

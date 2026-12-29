@@ -1,0 +1,13 @@
+# Where the addresses of ponor.app lead, as Cloudflare Pages reads this file (#229). The app is at /app;
+# what is at the root is a website of its own, and until that exists every other address goes to the
+# same one in the app, its query with it: a mail's link that lands at the root keeps its code.
+# `scripts/web/serve.mjs` applies this same file when an export is served locally.
+#
+# · The first rule that fits is followed, and it is asked before any file is looked for.
+# · 302, never 301: a browser remembers a 301 for good, and would go past the website later.
+# · A rule that leads to its own address with 200 only stops the ones after it. The answer is then what
+#   it would have been: the file, a folder's 404.html, or the app's page.
+/app         /app/              302
+/robots.txt  /robots.txt        200
+/app/*       /app/:splat        200
+/*           /app/:splat        302

@@ -1199,7 +1199,7 @@ do $$ declare d2 uuid := '00000000-0000-0000-0000-0000000057d2'; d3 uuid := '000
             'The oldest, a place in review, has waited 3 days.\n'
             'Flagged: a word from the list is in its text.\n\n'
             'Yesterday 0 of 100 mails went out.\n\n'
-            'Open them at https://ponor.app/admin'),
+            'Open them at https://ponor.app/app/admin'),
     format('the summary reads %s', v);
 
   -- One thing waiting, nothing flagged: the words are singular, the others say no, and the flagged
@@ -1215,7 +1215,7 @@ do $$ declare d2 uuid := '00000000-0000-0000-0000-0000000057d2'; d3 uuid := '000
             '- 1 open suggestion\n\n'
             'The oldest, a suggestion, has waited 2 hours.\n\n'
             'Yesterday 0 of 100 mails went out.\n\n'
-            'Open them at https://ponor.app/admin'),
+            'Open them at https://ponor.app/app/admin'),
     format('one suggestion is summed up as %s', v);
 
   -- How long, in the words a morning mail needs.

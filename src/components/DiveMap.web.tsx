@@ -8,6 +8,7 @@ import { riseFor } from '../domain/mapFocus';
 import { markAtPress, markMeant, type MapSize } from '../domain/mapLabels';
 import { t } from '../i18n';
 import { nearestLongitude, normaliseLongitude, settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { webBase } from '../platform/webBase';
 import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DroppedPinDrawing } from './DroppedPin';
@@ -72,7 +73,7 @@ const BASEMAP: Record<ColorScheme, string> = {
  * kept, not on the server, which reads nothing after the `?`: a page older than the published app gets
  * the published worker while there is a network.
  */
-setWorkerUrl(`/maplibre-gl-worker.mjs?v=${getVersion()}`);
+setWorkerUrl(`${webBase()}/maplibre-gl-worker.mjs?v=${getVersion()}`);
 
 /**
  * How long a press on the map waits for a second click, in milliseconds: a double click zooms, and
