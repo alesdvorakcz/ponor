@@ -96,6 +96,22 @@ answered from the cache in these runs. Computing in ms, as Cloudflare reports it
   404 alike; after its time a page is made anew; with the server down the kept page comes back (`STALE`); a 503 is
   not kept. The scripts' fingerprints pass in Chrome and in WebKit, on a kept page too, with no complaint.
 
+**Measured again on 2026-12-29**, on the first pull request's preview: the finished site's page, over the real
+catalogue, each time another site and none answered from the cache.
+
+| Run | Requests | Median | 90 % within | Highest | Refused |
+|---|---|---|---|---|---|
+| 300 sites, five at once | 300 | 10 | 20 | 66 | 0 |
+| 20 sites, one every 3 s, as a search engine walks | 20 | 7 | 14 | 18 | 0 |
+| The redirects from an old name, in both runs | 320 | 1 | 3 | 20 | 0 |
+
+- **The real page costs what the trial's did**: about four in ten pages go over 10 ms, and nothing was refused. The
+  bar on paper is still not met, and Cloudflare still promises nothing above it.
+- An answer that has to be made takes 0.12 s in the middle and 0.18 s for 90 % of the pages. The second request is
+  a `HIT`, a 404's too.
+- **On a slow phone** (a processor four times slower, 1.6 Mb/s, 150 ms) the first text stands after 0.5 to 0.8 s and
+  the map after 6 to 7 s. The bar was 2 s; the browser app takes 11 to 21 s to show the same words.
+
 If it still does not fit, there are two ways, chosen with the numbers in hand: the $5 plan, or **another host
 for the same code**, since React Router is not tied to Cloudflare. Compared on 2026-12-24: Vercel's free plan
 counts computing by the month (4 hours) rather than by the request, stops when they are used up, and is for
