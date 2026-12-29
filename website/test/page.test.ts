@@ -129,6 +129,16 @@ describe('the pages that are not a place (#181, strip 2)', () => {
     expect(page.html).toContain('<title>This place is no longer here</title>');
   });
 
+  it.each(['/nothing', '/site/ss-kelpstone', `/site/anything-${ENDS.nobody}`, '/'])('says that nothing is at %s, and leads to the places', async (path) => {
+    const page = await pageAt(path);
+    expect(page.words).toContain('There is nothing at this address');
+    expect(page.words).toContain('The link may be old, or a letter in it may be missing. The map shows every place we know.');
+    expect(page.body).toMatch(/<a class="button-outline" href="\/map"[^>]*>Find a dive site<\/a>/);
+    expect(page.body.match(/<h1/g)).toHaveLength(1);
+    expect(page.words).toContain(CREDIT);
+    expect(page.html.match(/<title>[^<]*<\/title>/g)).toEqual(['<title>There is nothing at this address</title>']);
+  });
+
   it('says that the catalogue does not answer, and tries again at the same address', async () => {
     const page = await pageAt(`/site/x-${ENDS.broken}`);
     expect(page.words).toContain('The dive sites can’t be read right now');

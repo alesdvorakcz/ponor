@@ -362,7 +362,8 @@ A visit to any page also keeps the free Supabase project from falling asleep (#1
    `/app/settings` and every other address of the app. The Worker answers `/` before it. In approach B the
    website's front page needs another name and a rule of its own for `/`.
 4. What #229 leaves outside `/app` is listed on that day, and whatever a mail or a browser still asks for keeps
-   answering. A browser that opened the app at `/` before #229 keeps its old offline worker over the whole
+   answering: `/mail/*`, the picture and the fonts of mails sent before #229, and `/admin`, the link in the morning
+   mails of that time, both lead to the same address under `/app`. A browser that opened the app at `/` before #229 keeps its old offline worker over the whole
    address, and could show the old app when the website fails. Those browsers are the owner's own; clearing the
    site's data once is enough (#229), and nothing is built for it.
 5. `www.ponor.app` and `ponor.online` redirect to `ponor.app`.

@@ -43,6 +43,10 @@ export const text = {
     title: 'This place is no longer here',
     text: 'We took it down. The map shows every place we still have.',
   },
+  unknown: {
+    title: 'There is nothing at this address',
+    text: 'The link may be old, or a letter in it may be missing. The map shows every place we know.',
+  },
   unavailable: {
     title: 'The dive sites can’t be read right now',
     text: 'The trouble is on our side. Try again in a minute. Your logbook in the app works without us.',

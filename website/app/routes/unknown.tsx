@@ -1,11 +1,13 @@
 import { data } from 'react-router';
 
+import { UnknownPage } from '../components/UnknownPage';
+import { text } from '../text';
+
 /** Every address nobody has. */
 export function loader() {
   return data(null, { status: 404 });
 }
 
-/** The page is task 6 of the plan. */
-export default function UnknownPage() {
-  return <h1>none</h1>;
-}
+export const meta = () => [{ title: text.unknown.title }];
+
+export default UnknownPage;

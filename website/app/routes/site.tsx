@@ -14,12 +14,12 @@ import { SourceRefs } from '../components/SourceRefs';
 import { StatePage } from '../components/StatePage';
 import { TextList } from '../components/TextList';
 import { UnavailablePage } from '../components/UnavailablePage';
+import { UnknownPage } from '../components/UnknownPage';
 import { catalogueEnv } from '../context';
 import { readSiteAnswer } from '../siteAnswer';
 import { sitePageView } from '../sitePage';
 import { text } from '../text';
 import type { Route } from './+types/site';
-import UnknownPage from './unknown';
 
 /**
  * A site, or what became of it. Only the end of the address finds a site; whatever else stands there is
@@ -68,7 +68,7 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
     case 'gone':
       return [{ title: text.gone.title }];
     case 'none':
-      return [];
+      return [{ title: text.unknown.title }];
     default:
       return [{ title: text.unavailable.title }];
   }
