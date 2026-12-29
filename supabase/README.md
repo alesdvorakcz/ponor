@@ -2842,4 +2842,8 @@ then with its seventh answer, said as the section says: **0, true, true, true, t
 **The twenty-fifth run, 2026-12-29 (#229).** [Applying #229](#applying-229-to-a-project-that-already-has-files-115),
 done by the owner after its PR merged and the app stood at `/app`: the templates, the Site URL and the Redirect
 URLs in the dashboard, and file 12 alone in a transaction of its own. The check answered as the section says:
-**true**. A reset asked for in Czech at ponor.app then came in Czech.
+**true**. A reset asked for in Czech at ponor.app then came in Czech, and its link came back to `/app`.
+
+**The twenty-sixth run, 2026-12-29 (#181).** [Applying #181](#applying-181-to-a-project-that-already-has-files-115),
+pasted by the owner before its PR was opened: file 16 in one transaction, built from the PR's branch. The check
+answered as the section says: **5, 0**.
