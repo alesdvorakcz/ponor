@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   Controller,
   useForm,
@@ -64,7 +64,10 @@ import {
   type TankFormInput,
   withCourseOnlyForTraining,
 } from '../domain/diveFormSchema';
-import { isOcean, salinityFor, siteDefaultFills, stated, type InheritedValues, type SiteDefaults } from '../domain/siteDefaults';
+import {
+  isOcean, salinityFor, SITE_DEFAULT_FIELDS, siteDefaultFills, stated,
+  type InheritedValues, type SiteDefaultField, type SiteDefaultFill, type SiteDefaults,
+} from '../domain/siteDefaults';
 import { nightAt } from '../domain/sun';
 import { pairedIdField, type SuggestedField } from '../domain/suggest';
 import { isFilled, missingBasics, usualExtras, type Basic, type UsualExtra } from '../domain/unfinished';
@@ -519,13 +522,10 @@ interface SeedState {
    * — §2.1's site defaults (`domain/siteDefaults.ts`), and the third thing that **survives a
    * reseed**.
    *
-   * It exists for one job: a row the site filled must not wear §0.6's return mark, and
-   * `paths` is re-derived from the carry-over values on every reseed. Without this set the
-   * mark would come back the moment `useDives()` or `useUnitSystem()` resolved — a value the
-   * catalogue supplied, wearing a mark that says it came from the diver's last dive, under a
-   * caption naming a dive it has never been near. Subtracted from the marks in `seedStateFor`
-   * exactly as `typed` is, and for the same reason: the seed decides the values and the marks,
-   * and neither the diver nor the site is the seed's to re-decide.
+   * Drawn as *from the site* at the row's end on the *Fill in* page. Only a row where the site said
+   * something the last dive did not: where the two agree, the value is still the last dive's, and
+   * wears §0.6's return mark. `seedStateFor` asks the site again on every reseed (`answering`), so the
+   * two are never said of one row.
    *
    * **It is not a member of `typed` and must never become one**, which is the distinction the
    * whole rule turns on. `typed` is permanent — having been typed is a fact that does not
@@ -586,13 +586,21 @@ interface SeedState {
    */
   fromWaterBody: ReadonlySet<string>;
   /**
-   * **The salinity a gesture last wrote** — a water-body tap, a site pick, or the diver's own
-   * choice (#53) — or `undefined` when none did. Pinned into the seed on a reseed,
-   * the way `pairs` holds a place: `keepDirtyValues` keeps only a value react-hook-form
-   * RECORDED as changed, and a gesture's salinity that equals the seed's never is, so without
-   * this a newer dive landing (or the unit preference arriving) swapped it for the new seed's.
+   * **The site whose water the last gesture brought** (#53), or `null` while no gesture has said:
+   * then it is the site the dive was opened from (`place`), if any. `site` is `null` after a *Clear*,
+   * and when the catalogue had nothing to read. `siteAnswering` reads the two together.
+   *
+   * With `held` this is everything the three rows a site speaks for are made of beside the last dive,
+   * so they are worked out again over every seed (`answersOver`) instead of trusting the form to have
+   * kept them.
    */
-  salinityPin: string | null | undefined;
+  answering: { readonly site: SiteDefaults | null } | null;
+  /**
+   * **What the diver's own taps put in those three rows**, `null` for one they emptied. A tapped water
+   * body holds the salinity it brought as well, since the two are one answer, unless that is the site's
+   * (`holdBrought`). A site that knows a row takes it out of here (#53).
+   */
+  held: ReadonlyMap<SiteDefaultField, string | null>;
   /**
    * **The *My gear* tiles the diver has pressed on this form, either way** (#58) — the per-tile
    * half of what `typed` is for a row, and like it **permanent and carried through every reseed**.
@@ -608,9 +616,50 @@ interface SeedState {
   pressedGear: ReadonlySet<string>;
 }
 
+/** The three rows a site speaks for, as the form holds them. */
+type SiteAnswers = Pick<DiveFormInput, SiteDefaultField>;
+
+/** The site that answers for the dive's water and entry now: the one the last gesture brought, or until
+ * there is one, the site the dive was opened from (#157). */
+function siteAnswering({ answering, place }: Pick<SeedState, 'answering' | 'place'>): SiteDefaults | null {
+  if (answering !== null) return answering.site;
+  return place?.kind === 'site' ? place.place : null;
+}
+
+/**
+ * What the site and the last dive say of the rows the diver did not tap. `held` is what they tapped
+ * since, so it is passed as kept and the site overrides none of it. In edit mode, nothing until the
+ * diver brings another site: a stored dive's water is its own record until then.
+ */
+function fillsBeside(
+  mode: 'create' | 'edit',
+  { answering, place, held, inherited }: Pick<SeedState, 'answering' | 'place' | 'held' | 'inherited'>,
+): readonly SiteDefaultFill[] {
+  if (mode === 'edit' && answering === null) return [];
+  const tapped = new Set<string>(held.keys());
+  return siteDefaultFills(siteAnswering({ answering, place }), inherited, tapped, Object.fromEntries(held), tapped).fills;
+}
+
+/** `values`' three rows with the answers laid over them. */
+function answersOver(values: DiveFormInput, held: SeedState['held'], fills: readonly SiteDefaultFill[]): SiteAnswers {
+  const said = new Map([...held, ...fills.map((fill) => [fill.field, fill.value] as const)]);
+  const row = (field: SiteDefaultField) => (said.has(field) ? said.get(field) : values[field]);
+  return { entry: row('entry'), salinity: row('salinity'), waterBody: row('waterBody') };
+}
+
+/**
+ * **Holds a salinity with the water body the diver tapped, where that water brings it by itself.** One
+ * only the site gives it is the site's, and goes when the site does.
+ */
+function holdBrought(held: Map<SiteDefaultField, string | null>, salinity: string | null, inherited: InheritedValues): void {
+  const own = salinityFor({ waterBody: held.get('waterBody'), typed: undefined, site: null, inherited });
+  if (own.value === salinity) held.set('salinity', salinity);
+  else held.delete('salinity');
+}
+
 /**
  * **The places the diver answered, put back into the seed the form is about to be reset to** — the
- * `SeedState.pairs` half of a reseed, and with `salinityPin` the only place a seed is overruled by
+ * `SeedState.pairs` half of a reseed, and the only place a seed is overruled by
  * something the diver did rather than by something the seed said.
  *
  * Values only, and §0.6's mark has nothing to ask of it: every pair is set by a pick or a *Clear*,
@@ -692,20 +741,20 @@ function withPlace(values: DiveFormInput, kind: PlaceKind, place: { id: string; 
  * that is not re-decided here is which dive create mode carries from, which stays
  * `carryOverSource`'s alone.
  *
- * `typed`, `cleared` and `pressedGear` (#58) are carried in and back out untouched, and `fromSite` is
- * carried in; `typed` and `fromSite` are subtracted from the marks on the way, and `pressedGear` from
+ * `typed`, `cleared` and `pressedGear` (#58) are carried in and back out untouched; `typed` is
+ * subtracted from the marks on the way, and `pressedGear` from
  * the gear tiles' marks at render (`carriedGearMarks`): see `SeedState.typed` for the race that closes,
- * `SeedState.cleared` for why the third state has to outlive a reseed too, and
- * `SeedState.fromSite` for the row the catalogue is answering for. A reseed re-derives
- * everything the SEED decides and nothing the DIVER or a site they PICKED decided. `fromWaterBody` is
- * carried in too. The seed itself adds to it and to `fromSite`: while no gesture has decided the
- * water body or the salinity, it re-derives the salinity from its own water body (#53), and while none
- * has decided a row the site the dive was opened from speaks for, that site answers it (#157).
+ * and `SeedState.cleared` for why the third state has to outlive a reseed too. A reseed re-derives
+ * everything the SEED decides and nothing the DIVER or a site they PICKED decided.
  *
- * `pairs` and `salinityPin` are the two that change a VALUE rather than a mark — the
- * salinity a gesture wrote, pinned the same way (#53). For `pairs` it is the same
- * sentence said about §6's snapshot pair: the place a diver's own gesture set or cleared
- * is not the seed's to re-decide either. `withPairs` above owns what it does; see
+ * **The water, the salinity and the entry are worked out here by the rule a pick follows**
+ * (`siteDefaultFills`), against THIS seed: once with only the place the dive was opened from, which is
+ * the seed's own `values`, and once with what the diver's gestures left (`answering`, `held`), which the
+ * form writes over them. So a row the site says nothing of follows a newer dive, a row it answers does
+ * not, and the values, the marks, `fromSite` and `fromWaterBody` come out of one answer.
+ *
+ * `pairs` changes a VALUE of the seed rather than a mark: §6's snapshot pair, since the place a diver's
+ * own gesture set or cleared is not the seed's to re-decide. `withPairs` above owns what it does; see
  * `SeedState.pairs` for why it cannot be a `shouldDirty` flag like everything else the
  * diver moves.
  *
@@ -728,7 +777,8 @@ function seedStateFor(
   fromSite: ReadonlySet<string> = new Set<string>(),
   pairs: ReadonlyMap<SuggestedField, PlacePair> = new Map<SuggestedField, PlacePair>(),
   fromWaterBody: ReadonlySet<string> = new Set<string>(),
-  salinityPin: string | null | undefined = undefined,
+  answering: SeedState['answering'] = null,
+  held: SeedState['held'] = new Map<SiteDefaultField, string | null>(),
   pressedGear: ReadonlySet<string> = new Set<string>(),
 ): SeedState {
   const sourceId = seed?.id ?? null;
@@ -740,7 +790,19 @@ function seedStateFor(
   // the two call sites below, so neither branch can forget it — a create-mode form seeded in
   // metres under `ft` labels and an edit-mode one are the same bug.
   const seedValues = (values: DiveFormInput): DiveFormInput => toDisplayUnits(values, units);
+  const siteAnswered = new Set(fromSite);
+  // Not of a salinity the diver tapped, which an ocean dive may have hidden behind its own for a while.
+  const waterAnswered = new Set([...fromWaterBody].filter((field) => !typed.has(field)));
+  const noteSource = ({ field, fromSite: site, fromWaterBody: water }: SiteDefaultFill) => {
+    if (site) siteAnswered.add(field);
+    else siteAnswered.delete(field);
+    if (water) waterAnswered.add(field);
+    else waterAnswered.delete(field);
+  };
   if (mode === 'edit') {
+    const values = seedValues(seed === null ? blankFormValues() : diveToFormValues(seed));
+    const inherited = placeColumns(seed === null ? blankFormValues() : diveToFormValues(seed));
+    fillsBeside('edit', { answering, place: null, held, inherited }).forEach(noteSource);
     return {
       sourceId,
       units,
@@ -759,7 +821,7 @@ function seedStateFor(
       // Pinned here too, and it is not a formality: edit mode reseeds when the unit preference
       // arrives, from the stored dive as it is by then, so a diver who pairs a stored name to a
       // catalogue row can have that pair split by a sync that moved the dive meanwhile.
-      ...withPairs(seedValues(seed === null ? blankFormValues() : diveToFormValues(seed)), pairs),
+      ...withPairs(values, pairs),
       paths: new Set<string>(),
       // **Both diver-side sets pass straight through here, and `cleared` is empty in edit mode
       // by consequence rather than by decree.** It could only gain a member by emptying a carried
@@ -770,11 +832,12 @@ function seedStateFor(
       // rather than to defend it.)
       cleared,
       typed,
-      fromSite,
+      fromSite: siteAnswered,
       pairs,
-      inherited: placeColumns(seed === null ? blankFormValues() : diveToFormValues(seed)),
-      fromWaterBody,
-      salinityPin,
+      inherited,
+      fromWaterBody: waterAnswered,
+      answering,
+      held,
       pressedGear,
     };
   }
@@ -792,63 +855,29 @@ function seedStateFor(
     seed === null ? new Set<string>() : shiftTankPaths(computeCarriedPaths(carried), { inserted });
   for (const field of typed) marked.delete(field);
   let values = seeded;
-  const siteAnswered = new Set(fromSite);
-  const waterAnswered = new Set(fromWaterBody);
   if (place !== null) {
     values = withPlace(values, place.kind, place.place);
     marked.delete(PLACE_FIELDS[place.kind].id);
     marked.delete(PLACE_FIELDS[place.kind].name);
   }
-  if (place?.kind === 'site') {
-    // The values go in whatever the diver has touched, so a reseed never moves a row they left alone.
-    // Where a row came from is said only for the ones no gesture has decided: after another pick, or a
-    // tap on the row itself, that is the gesture's to say, and it came in with `fromSite` and the rest.
-    for (const fill of siteDefaultFills(place.place, placeColumns(seeded), new Set<string>()).fills) {
-      values = { ...values, [fill.field]: fill.value };
-      const touched = ['siteId', fill.field, ...(fill.field === 'salinity' ? ['waterBody'] : [])];
-      if (touched.some((field) => typed.has(field))) continue;
-      if (fill.fromSite) siteAnswered.add(fill.field);
-      else siteAnswered.delete(fill.field);
-      if (fill.fromWaterBody) waterAnswered.add(fill.field);
-      else waterAnswered.delete(fill.field);
-      if (fill.fromWaterBody || !hasCarriedValue(fill.value)) marked.delete(fill.field);
-    }
-  }
-  // The site's three columns outrank carry-over's (§2.1), so a row the site is answering for
-  // is not a row that came from the diver's last dive — whatever the seed values still say
-  // about it. Asked only now, when the site the dive was opened from has answered against THIS seed: a
-  // newer dive that agrees with it takes the mark a form opened after it would have (#157).
-  for (const field of siteAnswered) marked.delete(field);
-  // §6's pair outranks carry-over's, and the place the dive was opened from, for the same reason. Its
-  // row is already unmarked: the gesture that set it is in `typed`.
-  const paired = withPairs(values, pairs);
-  values = paired.values;
   // **The water body sets the salinity** (#53): a last dive that named a lake and no salinity
   // seeds fresh, *from the water body*, and one in the ocean seeds salt behind a hidden row, even
-  // over a fresh stored before the rule existed.
-  //
-  // **Re-derived on every seed while no gesture has decided either row** — so the unit preference
-  // arriving late, or a newer dive landing, answers from the seed it brings rather than keeping
-  // the last one's answer. Once a gesture has decided one (a water body tapped, a site that
-  // answered, a salinity chosen), the salinity that gesture wrote is pinned into the seed instead
-  // (`salinityPin`), and its caption survives through `fromWaterBody`. Trusting `keepDirtyValues`
-  // for either was the final review's first finding: it keeps only what react-hook-form RECORDED
-  // as changed, and the rule's value often equals the seed's.
-  //
-  // A site the dive was opened from has answered for both already, by the same rule (#157).
-  const decided =
-    place?.kind === 'site' || ['salinity', 'waterBody'].some((field) => typed.has(field) || fromSite.has(field));
-  if (!decided) {
-    const answer = salinityFor({ waterBody: seeded.waterBody, typed: undefined, site: null, inherited: placeColumns(seeded) });
-    waterAnswered.delete('salinity');
-    if (answer.source === 'waterBody') {
-      values = { ...values, salinity: answer.value };
-      marked.delete('salinity');
-      waterAnswered.add('salinity');
-    }
-  } else {
-    if (salinityPin !== undefined) values = { ...values, salinity: salinityPin };
-    if (waterAnswered.has('salinity')) marked.delete('salinity');
+  // over a fresh stored before the rule existed. The site the dive was opened from answers here too.
+  const last = placeColumns(seeded);
+  const opened = { answering: null, place, held: new Map<SiteDefaultField, string | null>(), inherited: last };
+  values = { ...values, ...answersOver(values, opened.held, fillsBeside('create', opened)) };
+  // §6's pair outranks carry-over's, and the place the dive was opened from. Its row is already
+  // unmarked: the gesture that set it is in `typed`.
+  const paired = withPairs(values, pairs);
+  values = paired.values;
+  const fills = fillsBeside('create', { answering, place, held, inherited: last });
+  fills.forEach(noteSource);
+  const rows = answersOver(values, held, fills);
+  // **A mark says the value is THIS last dive's**, so it is asked of the rows as they stand, against
+  // this seed: a site's row that a newer dive agrees with takes the mark a form opened after it would
+  // have, and one it does not agree with loses it (#157).
+  for (const field of SITE_DEFAULT_FIELDS) {
+    if (waterAnswered.has(field) || stated(rows[field]) !== stated(seeded[field])) marked.delete(field);
   }
   return {
     sourceId,
@@ -863,9 +892,10 @@ function seedStateFor(
     fromSite: siteAnswered,
     pairs,
     pairsOverrule: paired.pairsOverrule,
-    inherited: placeColumns(seeded),
+    inherited: last,
     fromWaterBody: waterAnswered,
-    salinityPin,
+    answering,
+    held,
     pressedGear,
   };
 }
@@ -2213,9 +2243,9 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   //
   // `carried.typed` and `carried.cleared` go back in on every reseed: the seed decides the
   // VALUES and the marks, and the diver's own history of having touched or emptied a field
-  // outlives any of them — see `SeedState.typed` and `SeedState.cleared`. `carried.fromSite`
-  // and `carried.pairs` go back in for the same reason, one for the site and one for
-  // §6's pair, `carried.pressedGear` for the gear tiles the diver pressed (#58), and
+  // outlives any of them — see `SeedState.typed` and `SeedState.cleared`. `carried.answering`,
+  // `carried.held` and `carried.pairs` go back in for the same reason, two for the site's rows and one
+  // for §6's pair, `carried.pressedGear` for the gear tiles the diver pressed (#58), and
   // `carried.place` so that a place already in is told from one that comes too late (#157).
   //
   // **The gate still compares scalars only and must go on doing so** (§10): `sourceId` is a
@@ -2238,8 +2268,8 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
     setCarried(
       seedStateFor(
         mode, seedDive, units, offeredGear, at,
-        carried.place, carried.typed, carried.cleared, carried.fromSite, carried.pairs, carried.fromWaterBody, carried.salinityPin,
-        carried.pressedGear,
+        carried.place, carried.typed, carried.cleared, carried.fromSite, carried.pairs, carried.fromWaterBody,
+        carried.answering, carried.held, carried.pressedGear,
       ),
     );
   }
@@ -2299,20 +2329,13 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
    *
    * Written in an effect rather than in the render body, so nothing here can be read as a
    * render that depends on it: this is only ever read from an event handler, and every await it
-   * sits behind resolves after a commit.
+   * sits behind resolves after a commit. **A layout effect**, because one can resolve right after the
+   * commit that drew a newer dive, before the other effects have run, and must answer over that dive.
    */
   const carriedRef = useRef(carried);
-  useEffect(() => {
+  useLayoutEffect(() => {
     carriedRef.current = carried;
   });
-
-  /**
-   * The site the last pick answered with (#53), or `null` when the dive is unpaired or the
-   * catalogue had nothing — what a water-body tap asks for the site's own salinity. Set only by
-   * `applySiteDefaults`, so a site carry-over brought (never read, by design) counts as none. The site
-   * the dive was opened from was read, and stands in the seed instead (`SeedState.place`, #157).
-   */
-  const pairedSiteRef = useRef<SiteDefaults | null>(null);
 
   /**
    * The rows the diver touched since the last site pick began (#53). The pick reads its site
@@ -2363,6 +2386,36 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
     // nothing has touched yet is safe to re-sync.
     resetOptions: { keepDirtyValues: true },
   });
+
+  /**
+   * **The three rows a site speaks for, as they stand once a gesture has had a say in them**, or `null`
+   * while none has and `carried.values` is the whole answer. Written over the form after every reseed,
+   * because `keepDirtyValues` can do neither half of it: a value equal to the seed's was never RECORDED
+   * as changed, so the next seed replaced it, and a dive at a picked ocean site was saved as a lake dive
+   * once one logged at a lake synced in; and a recorded one stays for good, so a row the site says
+   * nothing of went on holding a dive that is no longer the last.
+   *
+   * **Beside the seed rather than in it, unlike `pairs`**: the form then differs from its seed exactly
+   * where the diver changed something, which is what the question before leaving asks.
+   *
+   * **Derived, not stored with the seed**, so a gesture that lands between a newer dive being drawn and
+   * the form being reset to it brings its own answer, written after that reset.
+   */
+  const { answering, held, place: openedFrom, inherited: lastSaid, values: seedValues } = carried;
+  const answers = useMemo(
+    () =>
+      answering === null && held.size === 0
+        ? null
+        : answersOver(seedValues, held, fillsBeside(mode, { answering, place: openedFrom, held, inherited: lastSaid })),
+    [mode, answering, held, openedFrom, lastSaid, seedValues],
+  );
+  // Declared after `useForm`, so it runs right after the reset it corrects, in the same pass.
+  // `shouldDirty` settles both ways: it records a row that differs from the new seed and forgets one
+  // that no longer does.
+  useEffect(() => {
+    if (answers === null) return;
+    for (const field of SITE_DEFAULT_FIELDS) setValue(field, answers[field], { shouldDirty: true });
+  }, [answers, setValue]);
 
   /**
    * Asking before a half-written dive is thrown away (`useDiscardGuard`).
@@ -2754,8 +2807,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
       fromSite.delete(name);
       const fromWaterBody = new Set(prev.fromWaterBody);
       fromWaterBody.delete(name);
-      const salinityPin = name === 'salinity' ? undefined : prev.salinityPin;
-      return { ...prev, paths, cleared, typed, fromSite, fromWaterBody, salinityPin };
+      return { ...prev, paths, cleared, typed, fromSite, fromWaterBody };
     });
     touchedSincePickRef.current.add(name);
   }, []);
@@ -2829,20 +2881,22 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
    * cleared the water body, so the salinity follows it — salt behind a hidden row for the ocean;
    * the paired site's or the inherited salinity when it was for this same water; otherwise fresh,
    * *from the water body*. A salinity set by hand was about the water the dive was in before, so it
-   * goes too. `salinityFor` owns the order; this owns the write and the marks.
+   * goes too. `salinityFor` owns the order; this owns the write and the marks, and holds the two rows
+   * together against a reseed (`SeedState.held`).
    */
   const onWaterBodyPicked = useCallback(
     (previous: unknown, chosen: unknown) => {
       const word = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
       if (word(previous) === word(chosen)) return;
-      const { place } = carriedRef.current;
-      const openedHere = place?.kind === 'site' && place.place.id === getValues('siteId');
+      const { inherited } = carriedRef.current;
       const answer = salinityFor({
         waterBody: chosen,
         typed: undefined,
-        site: openedHere ? place.place : pairedSiteRef.current,
-        inherited: carriedRef.current.inherited,
+        site: siteAnswering(carriedRef.current),
+        inherited,
       });
+      // As for a pick: a site that says what the last dive said has overwritten nothing.
+      const agrees = answer.value === stated(inherited.salinity);
       setValue('salinity', answer.value, { shouldDirty: true });
       setCarried((prev) => {
         const typed = new Set(prev.typed);
@@ -2851,24 +2905,25 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         const fromSite = new Set(prev.fromSite);
         const fromWaterBody = new Set(prev.fromWaterBody);
         for (const set of [typed, cleared, paths, fromSite, fromWaterBody]) set.delete('salinity');
-        if (answer.source === 'site') fromSite.add('salinity');
-        else if (answer.source === 'waterBody') fromWaterBody.add('salinity');
-        else if (answer.source === 'inherited' && mode === 'create' && hasCarriedValue(answer.value)) paths.add('salinity');
-        return { ...prev, typed, cleared, paths, fromSite, fromWaterBody, salinityPin: answer.value };
+        if (answer.source === 'waterBody') fromWaterBody.add('salinity');
+        else if (answer.source === 'site' && !agrees) fromSite.add('salinity');
+        else if (mode === 'create' && hasCarriedValue(answer.value)) paths.add('salinity');
+        const held = new Map(prev.held).set('waterBody', stated(chosen));
+        holdBrought(held, answer.value, inherited);
+        return { ...prev, typed, cleared, paths, fromSite, fromWaterBody, held };
       });
     },
-    [mode, getValues, setValue],
+    [mode, setValue],
   );
 
   /**
-   * **A salinity the diver chose is pinned too** (PR #80's review): a choice equal to the seed's
-   * value is never recorded as changed, so `keepDirtyValues` would let a reseed drop it — the
-   * diver who tapped Salt and then Fresh over a lake's Fresh would have watched the row empty.
-   * Runs after `noteTouched`, which clears the pin for the touch, so this is the value that stays.
+   * **A salinity or an entry the diver chose is held too** (PR #80's review, `SeedState.held`): a
+   * choice equal to the seed's value is never recorded as changed, so `keepDirtyValues` would let a
+   * reseed drop it — the diver who tapped Salt and then Fresh over a lake's Fresh would have watched the
+   * row empty.
    */
-  const pinSalinity = useCallback((_previous: unknown, chosen: unknown) => {
-    const value = typeof chosen === 'string' && chosen.trim() !== '' ? chosen : null;
-    setCarried((prev) => (prev.salinityPin === value ? prev : { ...prev, salinityPin: value }));
+  const holdRow = useCallback((field: 'entry' | 'salinity', chosen: unknown) => {
+    setCarried((prev) => ({ ...prev, held: new Map(prev.held).set(field, stated(chosen)) }));
   }, []);
 
   const tanksMoved = useCallback((move: TankMove) => {
@@ -3058,20 +3113,16 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
     async (id: string | null) => {
       // Unpairing is the same rule with nothing in the site's tier, so it needs no branch of its
       // own — but there is nothing to recompute once no site is answering for anything, which is
-      // the case whenever the diver clears a site carry-over brought. A narrowing, not a rule:
-      // removing it writes the same values.
-      if (id === null && carriedRef.current.fromSite.size === 0) {
-        pairedSiteRef.current = null;
-        return;
-      }
+      // the case whenever the diver clears a site carry-over brought, or a stored dive's own: its water
+      // stays its own record.
+      if (id === null && siteAnswering(carriedRef.current) === null) return;
       touchedSincePickRef.current = new Set<string>();
       const site = id === null ? null : await pairedSite(id);
       // The diver moved on while the read was out — picked another site, or emptied the row,
       // which is `siteId` back to null. Either way this answer is about a site the dive is no
       // longer at.
       if (toInputString(getValues('siteId')).trim() !== (id ?? '')) return;
-      pairedSiteRef.current = site;
-      const { typed, inherited } = carriedRef.current;
+      const { typed, held: tapped, inherited } = carriedRef.current;
       // What the form holds NOW, read after the await: a water body tapped while the read was out
       // is the one the salinity has to follow (#53).
       const current: InheritedValues = {
@@ -3079,7 +3130,11 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         salinity: getValues('salinity'),
         waterBody: getValues('waterBody'),
       };
-      const { fills, released } = siteDefaultFills(site, inherited, typed, current, touchedSincePickRef.current);
+      // The salinity a tapped water body brought counts as set by hand, so it stays with that water. Not
+      // where this site names the water itself: that is the site's answer now, and its salinity with it.
+      const namesWater = site !== null && stated(site.waterBody) !== null && !touchedSincePickRef.current.has('waterBody');
+      const handSet = namesWater ? typed : new Set<string>([...typed, ...tapped.keys()]);
+      const { fills, released } = siteDefaultFills(site, inherited, handSet, current, touchedSincePickRef.current);
       // The rows this pick changed, for the *Fill in* page to add under its *Site* row (`siteRows`):
       // a write of the value a row already held changed nothing, and adds nothing.
       if (page === 'fill') {
@@ -3087,18 +3142,9 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
           fills.filter((fill) => stated(fill.value) !== stated(current[fill.field])).map((fill) => fill.field),
         );
       }
-      // `shouldDirty`, the same declaration `setPairedId` makes: this write is
-      // the gesture's, not the seed's, so `resetOptions.keepDirtyValues` must keep it when
-      // `useDives()` or `useUnitSystem()` resolves underneath it.
-      //
-      // **The mutation that drops it left the suite green until this milestone, and that was a
-      // hole in the suite rather than a flag doing nothing.** *keeps the site's answers when
-      // carry-over resolves again afterwards* is the reseed nothing here used to perform: pick
-      // a site whose entry and salinity differ from the carried ones, let a newer dive land,
-      // and without the flag all three rows go back to carry-over's answers while the diver is
-      // looking at the site they picked. `keepDirtyValues` does NOT preserve the union of the
-      // fields it was told are dirty and the fields whose value merely differs from the
-      // defaults: 7.87 keeps what is recorded in `dirtyFields` and nothing else.
+      // `shouldDirty`, so that the question before leaving follows what the rows say. What keeps these
+      // three through a reseed is `answering` below, not this: react-hook-form keeps what it has recorded
+      // in `dirtyFields` and nothing else, and a site that says what the seed says records nothing.
       for (const fill of fills) setValue(fill.field, fill.value, { shouldDirty: true });
       setCarried((prev) => {
         const paths = new Set(prev.paths);
@@ -3125,9 +3171,13 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
           // its "carry-over" is the dive's own stored value.
           else if (mode === 'create' && hasCarriedValue(fill.value)) paths.add(fill.field);
         }
-        const salinityFill = fills.find((fill) => fill.field === 'salinity');
-        const salinityPin = salinityFill === undefined ? prev.salinityPin : salinityFill.value;
-        return { ...prev, paths, fromSite, fromWaterBody, typed: typedNow, cleared, salinityPin };
+        const held = new Map(prev.held);
+        for (const fill of fills) held.delete(fill.field);
+        // Over a water body the diver tapped and this site did not answer, a salinity the last site took
+        // with it is that water's again.
+        const salinity = fills.find((fill) => fill.field === 'salinity');
+        if (held.has('waterBody') && salinity !== undefined) holdBrought(held, salinity.value, inherited);
+        return { ...prev, paths, fromSite, fromWaterBody, typed: typedNow, cleared, held, answering: { site } };
       });
     },
     [page, mode, getValues, setValue, noteSiteRows],
@@ -3143,6 +3193,15 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
       // nothing** (#53, PR #80's review) — a stored dive opened and paired to its own site again
       // keeps its record of the water, and a new dive keeps what the diver set by hand.
       const sameSite = idField === 'siteId' && toInputString(getValues('siteId')).trim() === (id ?? '');
+      // **The last dive's own site, picked by the diver, is answered for by what that dive recorded**, so
+      // a newer one logged somewhere else changes nothing it said. Its salinity only with its water: one
+      // recorded without the other says nothing about the water of another dive. Only the first time:
+      // after that, and at a place the dive was opened from, the site has answered already. Never in edit
+      // mode, whose seed is the dive itself.
+      const { typed, place, inherited } = carriedRef.current;
+      const asLastDive = mode === 'create' && sameSite && id !== null && !typed.has('siteId') && place?.kind !== 'site';
+      const dived = siteFactsFrom(name, inherited as DiveFormInput);
+      const said = dived.waterBody === null ? { ...dived, salinity: null } : dived;
       setValue(idField, id, { shouldDirty: true });
       dropCarried(idField);
       setCarried((prev) => {
@@ -3154,7 +3213,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         // **A *Clear* is an answer like a pick**, and is held like one: neither half, rather than
         // no pair, or a newer dive would fill the row the diver had just emptied.
         pairs.set(field, id === null ? { id: null, name: null } : { id, name });
-        return { ...prev, pairs };
+        return asLastDive ? { ...prev, pairs, answering: { site: said } } : { ...prev, pairs };
       });
       // **Only the site half**, and the asymmetry is §2.3's own, read backwards: a dive knows a
       // great deal about the site it happened at and nothing about the shop on shore, so a new
@@ -3168,7 +3227,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         void applySiteDefaults(id);
       }
     },
-    [page, getValues, setValue, dropCarried, applySiteDefaults],
+    [mode, page, getValues, setValue, dropCarried, applySiteDefaults],
   );
 
   /**
@@ -3515,7 +3574,10 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         icon={drawnIcon('entry')}
         caption={fromTheSite('entry')}
         // Each row in *Water & entry* keeps the open group open (#63's review).
-        onPicked={keepWaterOpen}
+        onPicked={(_previous, chosen) => {
+          keepWaterOpen();
+          holdRow('entry', chosen);
+        }}
       />
     ),
     waterBody: (
@@ -3552,9 +3614,9 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         displayLabel={(option) => formatSalinity(option) ?? option}
         scheme={scheme}
         caption={carried.fromWaterBody.has('salinity') ? t('field.fromWaterBody') : fromTheSite('salinity')}
-        onPicked={(previous, chosen) => {
+        onPicked={(_previous, chosen) => {
           keepWaterOpen();
-          pinSalinity(previous, chosen);
+          holdRow('salinity', chosen);
         }}
       />
     ),
@@ -3866,6 +3928,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
               layout="tiles"
               icon={drawnIcon('entry')}
               caption={t('field.siteWaysIn')}
+              onPicked={(_previous, chosen) => holdRow('entry', chosen)}
             />
           </View>
         )}
