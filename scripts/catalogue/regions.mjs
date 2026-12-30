@@ -102,7 +102,8 @@ export const distanceKm = (a, latitude, longitude) => {
   return 2 * EARTH_KM * Math.asin(Math.sqrt(h));
 };
 
-const holds = (area, location, country) => {
+/** Whether an area, a box or a circle, holds a location. */
+export const holds = (area, location, country) => {
   if (area.countries !== undefined && !area.countries.includes(country)) return false;
   if (area.box !== undefined) {
     const [south, west, north, east] = area.box;
