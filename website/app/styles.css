@@ -1,0 +1,992 @@
+/* The website's look (#181, board b181). Colours are the app's tokens (theme.css), never literals.
+   Written for a phone first; from 900 px the page is a laptop's. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --side: 16px;
+  --sans: Archivo, system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* The foot of a short page is at the foot of the window. */
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 17px/27px var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+
+main {
+  flex: 1 0 auto;
+}
+
+h1, h2, p, ul, ol, dl, dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul, ol {
+  list-style: none;
+}
+
+h1, h2 {
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: -0.7px;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+/* Given the focus to be read out (`NewPageFocus`), and nothing to press. */
+h1:focus-visible {
+  outline: none;
+}
+
+.button-primary,
+.button-outline {
+  display: inline-flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 24px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.button-primary {
+  background: var(--action);
+  color: var(--action-fg);
+}
+
+.button-outline {
+  border: 1px solid var(--fg-muted);
+  font-weight: 500;
+}
+
+/* The header */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 60px;
+  padding: 0 8px 0 var(--side);
+  border-bottom: 1px solid var(--border);
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-right: auto;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.lens {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+
+.header-pages,
+.header-search {
+  display: none;
+}
+
+.header-app {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--fg-muted);
+  border-radius: 18px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 34px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.header-lens {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+}
+
+/* The map and the panel */
+
+.map {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 300px;
+  /* The marks and the names stand over one another, and never over the panel. */
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--fg-muted);
+  text-align: center;
+}
+
+/* The line under it is not a part of its height, so that nothing moves when the map comes. */
+.map::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+}
+
+.map p {
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.map-position {
+  font-family: var(--mono);
+}
+
+/* MapLibre's own sheet comes later, with its code, so ours names one class more. */
+.map > .map-canvas {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  font: 400 14px/20px var(--sans);
+}
+
+.map-drawn > .map-canvas {
+  visibility: visible;
+}
+
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin: 0 10px 8px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font: 400 12px/16px var(--sans);
+}
+
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+/* A phone's map is too small for names. */
+.map-name {
+  display: none;
+  box-sizing: border-box;
+  height: 24px;
+  max-width: 220px;
+  padding: 0 9px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--map-label);
+  color: var(--map-label-fg);
+  font: 500 13px/24px var(--sans);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-name-here {
+  background: var(--action);
+  color: var(--action-fg);
+}
+
+.map-name-without-room {
+  visibility: hidden;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px var(--side) 28px;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.crumbs a {
+  text-decoration-color: var(--border);
+}
+
+/* A phone begins with the region: the lists are at the foot of its page. */
+.crumbs li:first-child:not(:last-child) {
+  display: none;
+}
+
+.crumbs li + li::before {
+  content: '/';
+  margin: 0 9px;
+}
+
+.crumbs li:first-child + li::before {
+  content: none;
+}
+
+.panel h1,
+.state h1 {
+  font-size: 46px;
+  line-height: 47px;
+  letter-spacing: -0.036em;
+  text-wrap: balance;
+}
+
+.panel-depth {
+  font: 500 34px/37px var(--mono);
+  letter-spacing: -0.03em;
+}
+
+.panel-depth span {
+  color: var(--fg-muted);
+  font-size: 0.55em;
+  letter-spacing: 0;
+}
+
+.panel-lines {
+  display: flex;
+  flex-direction: column;
+  font: 400 14.5px/22px var(--mono);
+}
+
+.panel .button-primary {
+  align-self: stretch;
+  justify-content: center;
+}
+
+.notice {
+  align-self: stretch;
+  max-width: 640px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--fg);
+  border-radius: 12px;
+  font-size: 16px;
+  line-height: 24px;
+  text-wrap: pretty;
+}
+
+.notice strong {
+  display: block;
+  font-weight: 700;
+  line-height: 22px;
+}
+
+.notice p {
+  margin-top: 4px;
+}
+
+.refs {
+  margin-left: 4px;
+  color: var(--fg-muted);
+  font: 400 11px/1 var(--mono);
+  vertical-align: 4px;
+  white-space: nowrap;
+}
+
+.refs a {
+  padding: 4px 2px;
+  text-decoration: none;
+}
+
+.refs a:hover {
+  color: var(--fg);
+}
+
+/* What there is to read */
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  padding: 0 var(--side) 36px;
+}
+
+.about:empty {
+  display: none;
+}
+
+/* A new line in a text is its author's (DESIGN.md §0.6). */
+.description,
+.history p {
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+
+.about section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.facts {
+  border-top: 1px solid var(--border);
+}
+
+.facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.facts dt {
+  flex: none;
+  width: 112px;
+  color: var(--fg-muted);
+  font-size: 15px;
+}
+
+.facts dd {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+
+.facts small {
+  display: block;
+  margin-top: 3px;
+  color: var(--fg-muted);
+  font-size: 13.5px;
+  line-height: 19px;
+  text-wrap: pretty;
+}
+
+.figure {
+  font-family: var(--mono);
+}
+
+.fact-sources {
+  color: var(--fg-muted);
+  font-size: 13.5px;
+  line-height: 19px;
+}
+
+.texts li {
+  padding: 13px 0;
+  border-top: 1px solid var(--border);
+  font-size: 16px;
+  line-height: 26px;
+  text-wrap: pretty;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 36px var(--side);
+  background: var(--surface);
+}
+
+.history p {
+  max-width: 760px;
+  line-height: 28px;
+}
+
+.near {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 36px var(--side) 20px;
+}
+
+.near a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--border);
+  text-decoration: none;
+}
+
+.near a:hover strong {
+  text-decoration: underline;
+}
+
+.near-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.near-name strong,
+.near-name > span {
+  display: block;
+}
+
+.near-name strong {
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 23px;
+}
+
+.near-depth {
+  font: 400 15px/20px var(--mono);
+  white-space: nowrap;
+}
+
+.near-distance {
+  display: none;
+}
+
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px var(--side) 40px;
+}
+
+.sources li {
+  display: flex;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  font-size: 15.5px;
+  line-height: 22px;
+}
+
+.sources li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.sources li a {
+  text-decoration: none;
+}
+
+.sources li a:hover {
+  text-decoration: underline;
+}
+
+/* As on the board, a step under the page's other headings on a phone. */
+.sources h2 {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+.leaves {
+  width: 11px;
+  height: 11px;
+}
+
+.source-number {
+  flex: none;
+  min-width: 14px;
+  color: var(--fg-muted);
+  font: 400 13px/22px var(--mono);
+}
+
+.sources small {
+  display: block;
+  color: var(--fg-muted);
+  font-size: 13.5px;
+  line-height: 19px;
+}
+
+.sources > p {
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+/* The end of a page */
+
+.band {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 40px var(--side) 44px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.band-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.band h2 {
+  font-size: 30px;
+  line-height: 34px;
+  letter-spacing: -1px;
+  text-wrap: balance;
+}
+
+.band p {
+  max-width: 520px;
+  font-size: 16px;
+  line-height: 25px;
+  text-wrap: pretty;
+}
+
+.band .button-primary {
+  margin-top: 6px;
+}
+
+.band-dives li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.band-dives li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.band-dives div {
+  flex: 1;
+  color: var(--fg-muted);
+  font: 400 12.5px/17px var(--mono);
+}
+
+.band-dives strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--fg);
+  font: 500 17px/22px var(--sans);
+}
+
+.band-depth {
+  font: 500 22px/28px var(--mono);
+}
+
+.depth-2 {
+  color: var(--band-2);
+}
+
+.depth-3 {
+  color: var(--band-3);
+}
+
+.depth-4 {
+  color: var(--band-4);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px var(--side) 36px;
+  border-top: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  color: var(--fg);
+}
+
+.footer a {
+  text-decoration: none;
+}
+
+.footer a:hover {
+  text-decoration: underline;
+}
+
+/* A page with no place to show */
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 56px var(--side);
+}
+
+.state h1 {
+  font-size: 40px;
+  line-height: 41px;
+}
+
+.state p {
+  max-width: 640px;
+  text-wrap: pretty;
+}
+
+@media (prefers-color-scheme: dark) {
+  .band {
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .band + .footer {
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (min-width: 900px) {
+  :root {
+    /* 64 px on a laptop, less on a narrow window; a very wide one keeps the text in the middle. */
+    --side: max(clamp(32px, 5vw, 64px), calc(50% - 576px));
+  }
+
+  h2,
+  .sources h2 {
+    font-size: 30px;
+    line-height: 36px;
+  }
+
+  .header {
+    gap: clamp(16px, 2.5vw, 32px);
+    height: 76px;
+    padding: 0 var(--side);
+  }
+
+  .wordmark {
+    margin-right: 0;
+    font-size: 17px;
+  }
+
+  .mark {
+    width: 27px;
+    height: 27px;
+  }
+
+  .header-lens,
+  .phone-only {
+    display: none;
+  }
+
+  .header-pages {
+    display: flex;
+    flex: 1;
+    font-weight: 500;
+    gap: clamp(14px, 2vw, 26px);
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .header-pages a {
+    text-decoration: none;
+  }
+
+  .header-pages a:hover {
+    text-decoration: underline;
+  }
+
+  .header-search {
+    display: flex;
+    flex: 0 1 250px;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface);
+    color: var(--fg-muted);
+  }
+
+  .header-search:focus-within {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+  }
+
+  .header-search .lens {
+    width: 17px;
+    height: 17px;
+  }
+
+  .header-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--fg);
+    font: 400 15px/20px var(--sans);
+    appearance: none;
+  }
+
+  .header-search input::placeholder {
+    color: var(--fg-muted);
+    opacity: 1;
+  }
+
+  .header-app {
+    height: 44px;
+    padding: 0 18px;
+    border-radius: 22px;
+    font-size: 15px;
+    line-height: 42px;
+  }
+
+  /* One cell for both: the map is as tall as the panel, and 640 px at the least. */
+  .hero {
+    display: grid;
+    grid-template-rows: minmax(640px, auto);
+  }
+
+  .hero-without-map {
+    grid-template-rows: auto;
+  }
+
+  .map,
+  .panel {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .map {
+    height: auto;
+    /* The part the panel leaves free: its words stand there, and the site in the middle of it. */
+    padding-left: calc(var(--side) + 470px);
+  }
+
+  .map::after {
+    content: none;
+  }
+
+  .map-name {
+    display: block;
+  }
+
+  .panel {
+    position: relative;
+    align-self: start;
+    width: 470px;
+    margin: 44px 0 44px var(--side);
+    padding: 30px 32px 32px;
+    gap: 16px;
+    border: 1px solid transparent;
+    border-radius: 16px;
+    background: var(--bg);
+    box-shadow: 0 10px 40px rgb(0 0 0 / 22%);
+  }
+
+  .hero-without-map .panel {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .crumbs li:first-child:not(:last-child) {
+    display: list-item;
+  }
+
+  .crumbs li:first-child + li::before {
+    content: '/';
+  }
+
+  .panel .button-primary {
+    align-self: flex-start;
+  }
+
+  .panel h1 {
+    font-size: 52px;
+    line-height: 53px;
+  }
+
+  .panel-depth {
+    font-size: 40px;
+    line-height: 44px;
+  }
+
+  .panel-lines {
+    font-size: 15.5px;
+    line-height: 23px;
+  }
+
+  .about {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 372px;
+    align-items: start;
+    column-gap: clamp(40px, 7vw, 88px);
+    row-gap: 52px;
+    padding: 64px var(--side);
+  }
+
+  .about > * {
+    grid-column: 1;
+  }
+
+  .about section {
+    gap: 14px;
+  }
+
+  /* Beside everything else, however many texts there are. */
+  .about > .about-facts {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+
+  /* With nothing to stand beside, it is the page's text. */
+  .about > .about-facts:only-child {
+    grid-column: 1;
+  }
+
+  .description {
+    font-size: 20px;
+    line-height: 33px;
+  }
+
+  .texts li {
+    font-size: 17px;
+    line-height: 27px;
+  }
+
+  .history {
+    flex-direction: row;
+    gap: clamp(40px, 7vw, 88px);
+    padding: 72px var(--side);
+  }
+
+  .history h2 {
+    flex: none;
+    width: 240px;
+    font-size: 44px;
+    line-height: 48px;
+    letter-spacing: -1.4px;
+  }
+
+  .history p {
+    font-size: 21px;
+    line-height: 35px;
+  }
+
+  .near {
+    gap: 14px;
+    padding: 72px var(--side) 56px;
+  }
+
+  .near a {
+    gap: 24px;
+    padding: 15px 0;
+  }
+
+  .near-name strong {
+    font-size: 17px;
+  }
+
+  .near-depth {
+    width: 92px;
+    text-align: right;
+  }
+
+  .near-distance {
+    display: block;
+    width: 70px;
+    color: var(--fg-muted);
+    font: 400 14px/20px var(--mono);
+    text-align: right;
+  }
+
+  .sources {
+    padding: 0 var(--side) 72px;
+  }
+
+  .sources ol {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 56px;
+  }
+
+  .band {
+    flex-direction: row;
+    align-items: center;
+    gap: 80px;
+    padding: 72px var(--side);
+  }
+
+  .band-words {
+    gap: 20px;
+  }
+
+  .band h2 {
+    font-size: 44px;
+    line-height: 48px;
+  }
+
+  .band p {
+    font-size: 18px;
+    line-height: 29px;
+  }
+
+  .band-dives {
+    flex: 0 1 470px;
+  }
+
+  .footer {
+    flex-direction: row;
+    gap: 40px;
+    padding: 36px var(--side) 44px;
+  }
+
+  .footer p {
+    flex: 1;
+  }
+
+  .footer ul {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 900px) and (prefers-color-scheme: dark) {
+  .panel {
+    border-color: var(--border);
+  }
+}

@@ -22,7 +22,8 @@ supabase/tests/run.sh fresh supabase/tests/admin.sql
 supabase/tests/run.sh fresh supabase/tests/mail.sql
 supabase/tests/run.sh fresh supabase/tests/start_over.sql
 supabase/tests/run.sh fresh supabase/tests/names.sql
-supabase/tests/run.sh upgrade supabase/tests/moderation.sql
+supabase/tests/run.sh fresh supabase/tests/website.sql
+supabase/tests/run.sh upgrade supabase/tests/website.sql
 ```
 
 **Only the newest section's `upgrade` is current; every `fresh` is.** An upgrade proves a section
@@ -32,10 +33,10 @@ onto the newer `main` no longer gives that fresh install, and its run fails on t
 So the `SECTION=54`, `55`, `56`, `57`, `60` and `14` upgrade runs are records of their PRs (each PR body
 has its run): since #14 added file 14 none of the first five can pass, and once #14 was on `main` its own
 partial paste could no longer be told from the whole. `SECTION=194`'s replaced them, `SECTION=147`'s
-replaced it, and `SECTION=229`'s replaces that one: #229 changes the last line of file 12's summary.
+replaced it, `SECTION=229`'s replaced that one, and `SECTION=181`'s replaces it in turn: #181 adds file 16.
 
 Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg14`, the container
-Setup starts) is the throwaway container, and `SECTION` (default `229`, the newest section, so a bare
+Setup starts) is the throwaway container, and `SECTION` (default `181`, the newest section, so a bare
 `upgrade` is the current one) is the issue whose *Applying #<SECTION>* the upgrade pastes. The
 databases and state files are named after it: `ponor<SECTION>_fresh`, `ponor<SECTION>_upgrade`.
 
@@ -57,7 +58,8 @@ shown; any other must be one transaction (`begin;` … `commit;`) and is pasted 
 and `snapshot.sql` show the second changed no row and nothing in the schema. The section's queries
 — its checks — then run once more after a partial paste, on a database of their own,
 `ponor<SECTION>_partial`, built the same way but with the section's blocks pasted without the files
-they paste whole that the base has (a file new in the section stays, as if pasted alone). The checks
+they paste whole that the base has (a file new in the section stays, as if pasted alone; when every
+file is new, as in #181, nothing of the section is pasted there). The checks
 must answer otherwise than after the whole section, so a check that cannot tell a partial paste fails
 the run. (Until #60 the partial paste put those files back as the base has them on the upgraded
 database, rolled back; that cannot undo a revoke, since an older file's `revoke … from public`

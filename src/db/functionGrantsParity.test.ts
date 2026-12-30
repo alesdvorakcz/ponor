@@ -31,8 +31,9 @@ const REVOKED_FROM = 'from public, anon, authenticated';
 /**
  * **What a guest may call** (§5, #28 and #91), in file order: file 4's catalogue download and the
  * three functions it renders rows with, file 6's three catalogue reads and the six helpers they
- * call as the invoker, file 9's `site_details`, and file 14's `mail_limit_reached` (#14): whoever
- * makes an account or asks for a new password is signed in to nothing yet. Everything else is a
+ * call as the invoker, file 9's `site_details`, file 14's `mail_limit_reached` (#14): whoever
+ * makes an account or asks for a new password is signed in to nothing yet, and file 16's five
+ * `website_*` (#181), which the public website asks without a session. Everything else is a
  * signed-in diver's or the server's own.
  */
 const GUEST_CALLABLE = [
@@ -51,6 +52,11 @@ const GUEST_CALLABLE = [
   'public.similar_sites',
   'public.site_details',
   'public.mail_limit_reached',
+  'public.website_index',
+  'public.website_places',
+  'public.website_site',
+  'public.website_centre',
+  'public.website_search',
 ];
 
 interface Declared {

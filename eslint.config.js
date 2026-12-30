@@ -17,6 +17,9 @@ module.exports = defineConfig([
     "public/maplibre-gl-worker.mjs",
     ".claude/worktrees/**",
     ".superpowers/**",
+    // The public website (#181) is a project of its own beside the app; this config's globals and
+    // rules are React Native's.
+    "website/**",
     // Written here, and not ignored by git: a Workflow script is a body Claude Code's Workflow runtime
     // wraps in a function. Its top-level `return` is valid only there, and is a parse error to ESLint.
     ".claude/workflows/**",

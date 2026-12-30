@@ -16,8 +16,11 @@ module.exports = {
   //
   // `scripts/` holds Node tools whose tests are plain `node:test` ES modules (`scripts/osm`, #76).
   // Jest cannot load them as CommonJS, and CI runs them with `node --test` in a step of its own.
-  testPathIgnorePatterns: ['/node_modules/', '/ios/', '/android/', '/.superpowers/', '<rootDir>/\\.claude/', '<rootDir>/scripts/'],
-  modulePathIgnorePatterns: ['<rootDir>/\\.claude/'],
+  //
+  // `website/` is the public website (#181): its own packages, its own React and its own test runner
+  // (`npm test` there), so it leaves the module map as well, for the reason `.claude/` does.
+  testPathIgnorePatterns: ['/node_modules/', '/ios/', '/android/', '/.superpowers/', '<rootDir>/\\.claude/', '<rootDir>/scripts/', '<rootDir>/website/'],
+  modulePathIgnorePatterns: ['<rootDir>/\\.claude/', '<rootDir>/website/'],
   // Watchman's daemon cannot start on this machine, and Metro/Jest's probe
   // for it has no timeout, so it hangs indefinitely and crashes Jest with
   // an unhandled 'error' event. Not in the brief; added because Jest is

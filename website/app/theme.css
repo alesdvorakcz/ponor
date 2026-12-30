@@ -1,0 +1,59 @@
+/* Written by `npm run theme` from src/theme/tokens.js. Change the colours there. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #EDEEEA;
+  --surface: #FFFFFF;
+  --border: #CDD3CC;
+  --fg: #0D1216;
+  --fg-muted: #5A6670;
+  --action: #0D1216;
+  --action-fg: #EDEEEA;
+  --map-label: #5A6670;
+  --map-label-fg: #FFFFFF;
+  --band-1: #E04A28;
+  --band-2: #C2600A;
+  --band-3: #8F7000;
+  --band-4: #0E9F6E;
+  --band-5: #0B76B8;
+  --band-6: #3A49C0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #080B0F;
+    --surface: #111820;
+    --border: #212D38;
+    --fg: #F0F5F8;
+    --fg-muted: #7C8D9A;
+    --action: #F0F5F8;
+    --action-fg: #080B0F;
+    --map-label: #3A4651;
+    --map-label-fg: #F0F5F8;
+    --band-1: #FF6B4A;
+    --band-2: #FF9F43;
+    --band-3: #F5CE3E;
+    --band-4: #3FCB94;
+    --band-5: #2E9BE0;
+    --band-6: #6673E4;
+  }
+}
+
+/* The closing band is dark on a light page too. */
+.on-dark {
+  --bg: #080B0F;
+  --surface: #111820;
+  --border: #212D38;
+  --fg: #F0F5F8;
+  --fg-muted: #7C8D9A;
+  --action: #F0F5F8;
+  --action-fg: #080B0F;
+  --map-label: #3A4651;
+  --map-label-fg: #F0F5F8;
+  --band-1: #FF6B4A;
+  --band-2: #FF9F43;
+  --band-3: #F5CE3E;
+  --band-4: #3FCB94;
+  --band-5: #2E9BE0;
+  --band-6: #6673E4;
+}

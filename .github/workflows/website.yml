@@ -1,0 +1,107 @@
+name: Website
+
+# The public website (#181, `website/`): checked and built whenever it, or a part of the app it is made
+# of, changes. A pull request also gets a preview, the Worker `ponor-website-preview` at its own
+# workers.dev address. It is put up with PREVIEW, which tells search engines to stay away
+# (website/app/answerHeaders.ts). There is one preview, and the pull request built last has it. Nothing
+# is published from `main` yet: `ponor.app` is the browser app's until the website takes its root
+# (DESIGN.md §4).
+#
+# The preview needs the secrets web.yml has and one more, which only the owner can make:
+# CLOUDFLARE_WORKERS_TOKEN, a token that may edit Workers scripts and nothing else (web.yml's may edit
+# Pages alone). Until it exists, and on a fork's pull request, everything but the preview runs.
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'website/**'
+      - 'src/domain/**'
+      - 'src/format/**'
+      - 'src/i18n/**'
+      - 'src/theme/**'
+      - 'assets/images/favicon.png'
+      - 'package-lock.json'
+      - '.github/workflows/website.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    env:
+      PREVIEW: ${{ github.event_name == 'pull_request' && secrets.CLOUDFLARE_WORKERS_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            website/package-lock.json
+
+      - name: Install the website
+        run: npm ci
+        working-directory: website
+
+      # Before the app's packages are here: a shared module that needs one of them is refused by the
+      # build (website/appSources.ts), and on a developer's machine it would be found.
+      - name: Test
+        run: npm test
+        working-directory: website
+
+      - name: Build
+        run: npm run build
+        working-directory: website
+
+      # The shared modules' types name the app's packages.
+      - name: Install the app
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+        working-directory: website
+
+      # The address and the key are public by design, as in the apps. They go in as the Worker's secrets, so
+      # that wrangler does not print them, and through a file, so that they are in no command.
+      - name: Publish the preview
+        id: publish
+        if: env.PREVIEW == 'true'
+        run: |
+          set -o pipefail
+          jq -n '{SUPABASE_URL: env.SUPABASE_URL, SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY}' > "$RUNNER_TEMP/secrets.json"
+          npx wrangler deploy --config build/server/wrangler.json --name ponor-website-preview --var PREVIEW:1 --secrets-file "$RUNNER_TEMP/secrets.json" | tee publish.log
+          rm "$RUNNER_TEMP/secrets.json"
+          url=$(grep -Eo 'https://[^ ]+\.workers\.dev' publish.log | head -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
+        working-directory: website
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+
+      # An address nobody has needs no database. A Worker's first answer can take some seconds to come.
+      - name: Check that the preview answers, and is kept from search engines
+        if: env.PREVIEW == 'true'
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            status=$(curl -s -o /dev/null -D headers.txt -w '%{http_code}' "$URL/nobody-has-this") || true
+            if [ "$status" = 404 ] && grep -qi '^x-robots-tag: noindex' headers.txt; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::$URL/nobody-has-this answered $status"
+          cat headers.txt
+          exit 1
+        env:
+          URL: ${{ steps.publish.outputs.url }}

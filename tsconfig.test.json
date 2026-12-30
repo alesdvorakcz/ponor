@@ -21,6 +21,7 @@
   // across extends); node_modules must still be listed once any "exclude" is set at all,
   // since the implicit default exclusion only applies when a config has none.
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "website"
   ]
 }

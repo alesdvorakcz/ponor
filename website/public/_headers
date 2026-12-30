@@ -1,0 +1,5 @@
+# The website's files, which Cloudflare hands out without running the Worker. Their names change with
+# what is in them, so a browser may keep them for good.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff

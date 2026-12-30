@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Fifteen files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Sixteen files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -65,6 +65,8 @@ web app goes out at the merge, and its pull refuses a card without the column.
 \#229 moves the web app to `ponor.app/app`: the address in both mails, in file 12's morning summary and in the
 dashboard's two settings; what to paste, after the merge, is
 [Applying #229](#applying-229-to-a-project-that-already-has-files-115).
+\#181 answers the public website: file 16, five functions that read the catalogue for everybody, one question
+per page; what to paste is [Applying #181](#applying-181-to-a-project-that-already-has-files-115).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -91,8 +93,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search — newest first when nothing is typed — and divers, with a diver's own places and suggestions), and two indexes on `dives` |
 | 14 | `migrations/20260902091300_mail.sql` | #14's daily limit of mails: `mail_settings` and `mail_days`, the trigger on `auth.users` that counts each auth mail as it goes, `mail_limit_reached`, the one question a guest asks, and the admin's warning with its schedule |
 | 15 | `migrations/20260902091400_names.sql` | #147's username and name: `username_fold` and the unique index over it, the made-up username, the guard that keeps a username from every write but `set_username`, `profiles_flag`, which writes file 12's `name_flags`, the trigger on `auth.users` that gives a new account its profile and the call that gives one to every account without it, `set_username` and `set_name`, and the admin's three acts on a listed name |
+| 16 | `migrations/20260902091500_website.sql` | #181's public website: `website_index`, `website_places`, `website_site`, `website_centre` and `website_search`, each run as the caller, open to a guest, and answering with public places alone |
 
-Order matters fourteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters fifteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -111,6 +114,8 @@ File 13's wrappers call file 10's and file 12's functions, its reads name their 
 File 15 indexes `profiles.username` (file 2), puts two triggers on `profiles` and one on `auth.users`, adds a
 function to file 12's `moderation` schema, and its last statement writes a profile for every account, which
 runs file 12's filter and writes its `name_flags`: so it comes after file 12.
+File 16's functions read file 2's catalogue and call `iso_z` (file 4), `name_fold` and `folded_names` (file 6)
+and `site_details` (file 9), and Postgres looks those up when it creates them.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
 **File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12 and 15: the backward arrows here.**
@@ -2130,6 +2135,34 @@ select pg_get_functiondef('public.admin_summary()'::regprocedure) like '%https:/
 -- expected: true
 ```
 
+### Applying #181 to a project that already has files 1–15
+
+\#181 puts a public website at `ponor.app`, and each of its pages asks the server one question. File 16 is new:
+five functions that answer with public sites and centres, for a caller with no session. It adds them and changes
+nothing that exists, so no build of the app notices, and it can go up at any time **before the website's preview is
+opened on this project**. One paste:
+
+```sql
+begin;
+-- the whole of migrations/20260902091500_website.sql (file 16), pasted here
+commit;
+```
+
+`create or replace function`, the revokes and the grants can all be pasted again: a second paste changes nothing.
+
+One check, a query run on its own. It counts how many of the five a guest may call, and how many run as their
+owner instead of the caller:
+
+```sql
+select count(*) filter (where has_function_privilege('anon', to_regprocedure(f), 'execute')) as guest,
+       count(*) filter (where (select prosecdef from pg_proc where oid = to_regprocedure(f))) as definer
+  from unnest(array['public.website_index()', 'public.website_places(uuid, text)', 'public.website_site(text)',
+                    'public.website_centre(text)', 'public.website_search(text)']) as f;
+-- expected: 5, 0
+```
+
+Fewer than **5** in `guest` means the file did not go up whole: paste the block again.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -2805,3 +2838,12 @@ true, false**.
 **The twenty-fourth run, 2026-12-22 (#147).** File 15 alone, in a transaction of its own, pasted by the owner
 before the PR merged: its second review gave two of the admin's functions the words he was shown. The check, by
 then with its seventh answer, said as the section says: **0, true, true, true, true, false, true**.
+
+**The twenty-fifth run, 2026-12-29 (#229).** [Applying #229](#applying-229-to-a-project-that-already-has-files-115),
+done by the owner after its PR merged and the app stood at `/app`: the templates, the Site URL and the Redirect
+URLs in the dashboard, and file 12 alone in a transaction of its own. The check answered as the section says:
+**true**. A reset asked for in Czech at ponor.app then came in Czech, and its link came back to `/app`.
+
+**The twenty-sixth run, 2026-12-29 (#181).** [Applying #181](#applying-181-to-a-project-that-already-has-files-115),
+pasted by the owner before its PR was opened: file 16 in one transaction, built from the PR's branch. The check
+answered as the section says: **5, 0**.
