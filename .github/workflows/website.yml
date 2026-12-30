@@ -69,6 +69,23 @@ jobs:
         env:
           CLOUDFLARE_ENV: ${{ github.event_name == 'pull_request' && 'preview' || '' }}
 
+      # The token below may write any Worker of the account, since Cloudflare has none for one Worker alone.
+      # So a pull request goes no further with a build that has the live Worker's name or an address of
+      # ponor.app, nor `main` with a preview.
+      - name: Check that the build is for where it goes
+        run: |
+          case "$EVENT" in
+            pull_request) right='.name == "ponor-website-preview" and .workers_dev and (.routes // []) == [] and (has("route") | not) and .vars.PREVIEW == "1"' ;;
+            *) right='.name == "ponor-website" and (.workers_dev | not) and (.vars | has("PREVIEW") | not)' ;;
+          esac
+          if jq -e "$right" build/server/wrangler.json > /dev/null; then exit 0; fi
+          echo "::error::The build is not the one a $EVENT publishes"
+          jq '{name, workers_dev, routes, vars}' build/server/wrangler.json
+          exit 1
+        working-directory: website
+        env:
+          EVENT: ${{ github.event_name }}
+
       # The shared modules' types name the app's packages.
       - name: Install the app
         run: npm ci
