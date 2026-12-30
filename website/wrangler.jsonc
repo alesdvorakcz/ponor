@@ -5,6 +5,16 @@
   "compatibility_date": "2026-12-20",
   "compatibility_flags": ["nodejs_compat"],
   // Cloudflare keeps finished pages and answers with them itself, without running the Worker.
-  "cache": { "enabled": true }
-  // No `routes`: ponor.app is the browser app's until the switch (#181).
+  "cache": { "enabled": true },
+  // What the website has of ponor.app so far: the pages of words and its own files. Every other address
+  // is still the browser app's (public/_redirects), until the website takes the root (#181). A pattern
+  // without the star would leave the same address with a `?` after it to the app.
+  // Wrangler only adds routes. One that is taken out here has to be taken off at Cloudflare as well.
+  "routes": ["ponor.app/about*", "ponor.app/support*", "ponor.app/privacy*", "ponor.app/cs/*", "ponor.app/assets/*"],
+  "workers_dev": false,
+  "env": {
+    // A pull request's preview: `CLOUDFLARE_ENV=preview` where it is built. PREVIEW tells search engines
+    // to stay away (app/answerHeaders.ts).
+    "preview": { "routes": [], "workers_dev": true, "vars": { "PREVIEW": "1" } }
+  }
 }

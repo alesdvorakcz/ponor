@@ -371,6 +371,9 @@ A visit to any page also keeps the free Supabase project from falling asleep (#1
 2. Proof: one address is routed to the Worker, and `/app/` still opens. It is `/privacy` if its words are
    ready, else one that means nothing, such as `/website-check`. If Pages wins over the route, we take approach B
    of *How they share one address*. After it, each text page can have its own route as soon as it has its words.
+   *2026-12-30: all three are ready, so all of them are the proof, in both languages, with `/assets/*` for their
+   files. The header and the foot lead only to pages that are there; the map, the lists and the search of board
+   b181 come back with those pages, from `website/app/components/Header.tsx` as it was in `2cc2367b`.*
 3. The switch: `ponor.app/*` goes to the Worker, `ponor.app/app` and `ponor.app/app/*` to none. `/app?…` still
    reaches the Worker, which redirects it to `/app/?…` with everything after the `?` kept, because sign-in links
    carry their code there.

@@ -10,37 +10,24 @@ const Mark = () => (
   </svg>
 );
 
-const Lens = () => (
-  <svg className="lens" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-    <circle cx="8.5" cy="8.5" r="5.5" />
-    <path d="M12.7 12.7 17 17" />
-  </svg>
-);
-
-/** A phone has the lens in place of the field, and the lists at the foot of the page. */
+/**
+ * Leads to the pages there are. The map, the regions, the countries and the search join them with their
+ * own pages (board b181).
+ */
 export function Header() {
   return (
     <header className="header">
-      <Link className="wordmark" to="/" aria-label={text.home}>
+      {/* Not a `Link`: the root is still the browser app's, and only ponor.app can say so. */}
+      <a className="wordmark" href="/" aria-label={text.home}>
         <Mark />
         <span>PONOR</span>
-      </Link>
+      </a>
       <nav className="header-pages" aria-label={text.mainPages}>
-        <Link to="/map">{text.map}</Link>
-        <Link to="/regions">{text.regions}</Link>
-        <Link to="/countries">{text.countries}</Link>
         <Link to="/about">{text.about}</Link>
       </nav>
-      <form className="header-search" action="/search" role="search">
-        <Lens />
-        <input type="search" name="q" placeholder={text.find} aria-label={text.find} autoComplete="off" />
-      </form>
       <a className="header-app" href={appLinks.home}>
         {text.openApp}
       </a>
-      <Link className="header-lens" to="/search" aria-label={text.find}>
-        <Lens />
-      </Link>
     </header>
   );
 }

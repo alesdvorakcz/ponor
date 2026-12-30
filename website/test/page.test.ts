@@ -78,7 +78,7 @@ describe('a site’s page, as it is sent (#181)', () => {
   it('leads to the lists, the places near it, the app and the sources', async () => {
     const view = viewOf(ENDS.full);
     const { links } = await pageAt(pathOf(ENDS.full));
-    for (const link of [...view.crumbs.map((crumb) => crumb.path), ...view.near.map((place) => place.path), view.logDive, view.inApp, 'https://example.com/book-1', '/map', '/regions', '/countries', '/about', '/support', '/privacy', '/app/']) {
+    for (const link of [...view.crumbs.map((crumb) => crumb.path), ...view.near.map((place) => place.path), view.logDive, view.inApp, 'https://example.com/book-1', '/about', '/support', '/privacy', '/app/']) {
       expect(links).toContain(link);
     }
   });

@@ -6,6 +6,6 @@ export default defineConfig({
   plugins: [appSources()],
   test: {
     globalSetup: './test/server.ts',
-    include: ['app/**/*.test.ts', 'test/**/*.test.ts', '*.test.ts'],
+    include: ['app/**/*.test.ts', 'test/**/*.test.ts', 'scripts/**/*.test.ts', '*.test.ts'],
   },
 });
