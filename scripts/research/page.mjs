@@ -266,11 +266,15 @@ function siteLinks(html, finalUrl, shared) {
   // Any page of the website is on its host or below it, which is told without reading the address further.
   const [home] = site.split('/');
   const isNear = (host) => host === home || host.endsWith(`.${home}`);
+  const found = new Map();
   const addressOf = (href) => {
     try {
       const url = new URL(href, from);
-      if (!['http:', 'https:'].includes(url.protocol) || !isNear(hostOf(url.href))) return null;
+      if (!['http:', 'https:'].includes(url.protocol)) return null;
       url.hash = '';
+      // Once no more can be taken, a link only matters for the words of one that is there.
+      if (found.size >= MAX_LINKS) return found.has(url.href) ? url.href : null;
+      if (!isNear(hostOf(url.href))) return null;
       if (NO_PAGE.test(url.pathname) || url.href === self || url.href.length > MAX_LINK_URL || UNSAFE_URL.test(url.href)) return null;
       return tenantOf(url.href, shared) === site ? url.href : null;
     } catch {
@@ -279,7 +283,6 @@ function siteLinks(html, finalUrl, shared) {
   };
   // The page decides how many links it has, so each is read once, and none when no more can be taken.
   const read = new Map();
-  const found = new Map();
   let wordless = 0;
   for (const { href, text } of links) {
     if (found.size >= MAX_LINKS && wordless === 0) break;

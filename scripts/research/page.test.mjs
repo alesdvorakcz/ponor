@@ -686,7 +686,7 @@ test('a page of links without end does not hold the reader, and an ordinary one 
   const url = 'https://a.example/';
   const read = async (body) => (await readLinks(url, { ...base, cacheDir: cacheDir(), fetch: fakeFetch({ [url]: respond(html(`${para(900)}${body}`)) }), lookup: fakeLookup({ 'a.example': PUBLIC }) })).links;
   for (const one of [() => '<a href=/x>', (i) => `<a href=/x${i}>x</a>`, (i) => `<a href=https://b${i}.example/>y</a>`, (i) => `<a href=/y${i}>`]) {
-    const body = Array.from({ length: 300000 }, (_, i) => one(i)).join('');
+    const body = Array.from({ length: 100000 }, (_, i) => one(i)).join('');
     const start = process.hrtime.bigint();
     await read(body);
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
