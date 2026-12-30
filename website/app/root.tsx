@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
 
 import favicon from '../../assets/images/favicon.png';
+import { NewPageFocus } from './components/NewPageFocus';
 import { UnavailablePage } from './components/UnavailablePage';
 import { text } from './text';
 
@@ -40,7 +41,12 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export default function Root() {
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <NewPageFocus />
+    </>
+  );
 }
 
 /** Something of ours broke. The server's log has what; a visitor is told that it is not them. */

@@ -5,6 +5,7 @@ import { describe, expect, inject, it } from 'vitest';
 import { ENDS, FAKE_KEY, HOSTILE, idOf } from './fakeCatalogue';
 
 const website = inject('website');
+const preview = inject('preview');
 const catalogue = inject('catalogue');
 
 const ask = (path: string, init: RequestInit = {}) => fetch(website + path, { redirect: 'manual', ...init });
@@ -46,6 +47,12 @@ describe('what the website answers (#181)', () => {
     // React Router tells a redirect to its own script as 202.
     expect(inside.status).toBe(status === 301 ? 202 : status);
     expect(Object.fromEntries(inside.headers)).toMatchObject(headers);
+  });
+
+  it.each(TABLE)('keeps search engines away from a preview: %s', async (_what, path, status) => {
+    const page = await fetch(preview + path, { redirect: 'manual' });
+    expect(page.status).toBe(status);
+    expect(page.headers.get('x-robots-tag')).toBe('noindex');
   });
 
   it.each([

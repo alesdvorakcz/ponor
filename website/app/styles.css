@@ -64,6 +64,11 @@ a {
   outline-offset: 2px;
 }
 
+/* Given the focus to be read out (`NewPageFocus`), and nothing to press. */
+h1:focus-visible {
+  outline: none;
+}
+
 .button-primary,
 .button-outline {
   display: inline-flex;

@@ -9,6 +9,8 @@ import { FAKE_KEY, fakeCatalogue } from './fakeCatalogue';
 declare module 'vitest' {
   export interface ProvidedContext {
     website: string;
+    /** The same Worker as a pull request's preview is put up (`.github/workflows/website.yml`). */
+    preview: string;
     catalogue: string;
   }
 }
@@ -27,20 +29,26 @@ export default async function setup(project: TestProject): Promise<() => Promise
   process.env.NODE_ENV = 'test';
 
   const catalogue = await fakeCatalogue();
-  const worker = await unstable_startWorker({
-    config: `${root}build/server/wrangler.json`,
-    bindings: {
-      SUPABASE_URL: { type: 'plain_text', value: catalogue.url },
-      SUPABASE_ANON_KEY: { type: 'plain_text', value: FAKE_KEY },
-    },
-    dev: { server: { port: 0 }, inspector: false, watch: false, logLevel: 'error' },
-  });
-  await worker.ready;
+  const start = (more: Record<string, string>) =>
+    unstable_startWorker({
+      config: `${root}build/server/wrangler.json`,
+      bindings: Object.fromEntries(
+        Object.entries({ SUPABASE_URL: catalogue.url, SUPABASE_ANON_KEY: FAKE_KEY, ...more }).map(([name, value]) => [name, { type: 'plain_text' as const, value }]),
+      ),
+      // Nothing is written to a folder, which both would write into at once.
+      dev: { server: { port: 0 }, inspector: false, watch: false, logLevel: 'error', persist: false },
+    });
+  const website = await start({});
+  await website.ready;
+  const preview = await start({ PREVIEW: '1' });
+  await preview.ready;
 
-  project.provide('website', (await worker.url).origin);
+  project.provide('website', (await website.url).origin);
+  project.provide('preview', (await preview.url).origin);
   project.provide('catalogue', catalogue.url);
   return async () => {
-    await worker.dispose();
+    await preview.dispose();
+    await website.dispose();
     await catalogue.stop();
   };
 }

@@ -128,6 +128,16 @@ describe('what a site’s page says (#181, board b181)', () => {
     expect(viewOf(ENDS.onlyUnclear)).toMatchObject({ onlyPlace: true, notices: [UNCONFIRMED], lines: ['27.8200, 33.9200'], facts: [] });
   });
 
+  it('counts what the kind rests on among the sources of *The site*, as the app does', () => {
+    const answer = structuredClone(answers[ENDS.prohibited]) as { details: object };
+    Object.assign(answer.details, { field_sources: { max_depth_m: [1], site_types: [2] }, sources: [{ n: 1, title: 'One' }, { n: 2, title: 'Two' }] });
+    const read = readSiteAnswer(answer);
+    if (read.kind !== 'site') throw new Error(read.kind);
+    expect(sitePageView(read).factSources).toEqual([1, 2]);
+    // Of a site whose kind is not told, nothing is.
+    expect(sitePageView({ ...read, site: { ...read.site, siteTypes: [] } }).factSources).toEqual([1]);
+  });
+
   it('has no empty row for a site that says nothing at all', () => {
     expect(viewOf(ENDS.nothing)).toMatchObject({
       name: 'Unnamed site', crumbs: [{ text: 'Dive sites', path: '/map' }], depth: null, lines: [], notices: [], onlyPlace: false,

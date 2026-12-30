@@ -276,7 +276,8 @@ export function sitePageView({ site, region, details, near }: Extract<SiteAnswer
     highlights,
     hazards,
     facts: facts.map(({ fact }) => fact),
-    factSources: sectionSources(details?.fieldSources, facts.flatMap(({ from }) => (from === null ? [] : [from])), known),
+    // The kinds are in the panel, which has no line of sources: what they rest on is counted here, as in the app.
+    factSources: sectionSources(details?.fieldSources, [...(kinds.length === 0 ? [] : ['siteTypes' as const]), ...facts.flatMap(({ from }) => (from === null ? [] : [from]))], known),
     history,
     near: near.map((place) => {
       const mark = listMark(place);
