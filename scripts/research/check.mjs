@@ -13,7 +13,7 @@ import { findEntry } from './state.mjs';
 import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
 import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
 
-const VOCAB = {
+export const VOCAB = {
   current: ['none', 'mild', 'moderate', 'strong', 'variable'],
   water_body: ['ocean', 'lake', 'river', 'quarry', 'cave', 'pool'],
   site_types: ['wreck', 'reef', 'wall', 'pinnacle', 'canyon', 'swim_through', 'muck', 'drift', 'blue_water'],
@@ -25,7 +25,7 @@ const SOURCE_KINDS = ['dive_centre', 'wikipedia', 'wikivoyage', 'official', 'art
 const REVIEW_KINDS = ['identity', 'position', 'name', 'conflict'];
 const SCOPES = ['site', 'area'];
 const MAX_TEXT = 255;
-const MAX_EVIDENCE_WORDS = 25;
+export const MAX_EVIDENCE_WORDS = 25;
 // A verdict rests on one sentence, not a keyword: "diving" alone proves nothing either way.
 const VERDICT_FIELDS = ['is_dive_site', 'notice'];
 const MIN_VERDICT_WORDS = 5;
@@ -124,7 +124,8 @@ function textError(field, value) {
   return normalise(value) === '' ? 'must hold a letter or a digit' : null;
 }
 
-function valueError(field, value) {
+/** What is wrong with a fact's value, or null. centre-check.mjs holds a centre's names, texts and depths to the same rules. */
+export function valueError(field, value) {
   if (FIELDS.number.includes(field)) return numberError(field, value);
   if (field === 'best_months') return Number.isInteger(value) && value >= 1 && value <= 12 ? null : 'must be a month 1-12';
   if (VOCAB[field]) return VOCAB[field].includes(value) ? null : `must be one of ${VOCAB[field].join('/')}`;
@@ -277,7 +278,8 @@ function osmPart(entry, nextN, today) {
   return { source, facts };
 }
 
-async function checkSources(draft, pageOf, lists) {
+/** Each source with the page it is read from, by its number: what the publishing rules judge. */
+export async function checkSources(draft, pageOf, lists) {
   const pages = new Map();
   const readOnce = (url) => {
     if (!pages.has(url)) pages.set(url, pageOf(url));

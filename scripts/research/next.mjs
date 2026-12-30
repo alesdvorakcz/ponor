@@ -9,15 +9,16 @@ import { claimNext, readState, uncommittedSites } from './state.mjs';
 
 const DEFAULT_COUNT = 4;
 
-function parseCount(argv) {
+/** The number after `--count`, `byDefault` without one, or null when it is not a positive whole number. */
+export function parseCount(argv, byDefault) {
   const i = argv.indexOf('--count');
-  if (i < 0) return DEFAULT_COUNT;
+  if (i < 0) return byDefault;
   const value = argv[i + 1];
   return value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : null;
 }
 
 async function main(argv) {
-  const count = parseCount(argv);
+  const count = parseCount(argv, DEFAULT_COUNT);
   if (count === null) {
     console.error('usage: node scripts/research/next.mjs [--count N] [--repo DIR]  (N is a positive integer)');
     return 2;

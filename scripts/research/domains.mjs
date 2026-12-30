@@ -9,10 +9,10 @@ const SUFFIX_2 = /^(co|com|org|net|gov|ac|edu|or|ne)\.[a-z]{2}$/;
 export const FIXED_REASONS = ['robots', 'bot-protection', 'robots-unavailable', 'no-text'];
 
 export function loadDomainLists() {
-  const { blocked, directory, closed = {} } = JSON.parse(
+  const { blocked, directory, social = [], closed = {} } = JSON.parse(
     readFileSync(new URL('./domains.json', import.meta.url), 'utf8'),
   );
-  return { blocked, directory, closed };
+  return { blocked, directory, social, closed };
 }
 
 // The host a URL names, in lower case and without its www.

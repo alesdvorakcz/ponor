@@ -1,6 +1,7 @@
 // What the research workflow remembers between batches: which sites are done, claimed by a batch
 // that is still running, drafted, or have failed. It is all plain files in the research repo, so a
-// batch killed by a usage limit leaves nothing to clean up.
+// batch killed by a usage limit leaves nothing to clean up. The same holds for the centres (#235), which
+// are a lane of their own: every function that takes a `lane` means the sites when none is given.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -8,7 +9,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
-import { fileOf, repoPaths } from './paths.mjs';
+import { CENTRES, SITES, fileOf, lanePaths, repoPaths } from './paths.mjs';
 import { queueEntry } from './queue.mjs';
 
 export const CLAIM_HOURS = 6;
@@ -42,28 +43,31 @@ export function readMarked(repo) {
 const markedEntry = (entry, queued) => (queued === undefined ? entry : { ...queued, lat: entry.lat, lon: entry.lon, tier: entry.tier, marked_at: entry.marked_at, loaded_at: entry.loaded_at });
 
 /** Says so when this is no research repo with a queue in it, which is what a wrong folder looks like. */
-export function requireQueue(repo) {
-  if (!existsSync(repoPaths(repo).queue)) {
-    throw new Error('queue.jsonl is missing: run `node scripts/research/queue.mjs` first');
+export function requireQueue(repo, lane = SITES) {
+  const { queue } = lanePaths(repo, lane);
+  if (!existsSync(queue)) {
+    throw new Error(`${path.basename(queue)} is missing: run \`node scripts/research/${lane.builder}\` first`);
   }
 }
 
 /** The marked sites, then the queue without them. Reads no other file of work/, which changes under a running batch. */
-export function readQueue(repo) {
-  requireQueue(repo);
-  const entries = readJsonLines(repoPaths(repo).queue).map((line) => queueEntry(JSON.parse(line)));
+export function readQueue(repo, lane = SITES) {
+  requireQueue(repo, lane);
+  const entries = readJsonLines(lanePaths(repo, lane).queue).map((line) => queueEntry(JSON.parse(line)));
+  // The admin marks sites only.
+  if (lane !== SITES) return entries;
   const marked = readMarked(repo);
   const keys = new Set(marked.map((entry) => entry.key));
   const queued = new Map(entries.filter((entry) => keys.has(entry.key)).map((entry) => [entry.key, entry]));
   return [...marked.map((entry) => markedEntry(entry, queued.get(entry.key))), ...entries.filter((entry) => !keys.has(entry.key))];
 }
 
-const claimFile = (repo, key) => path.join(repoPaths(repo).work, `${fileOf(key)}.claim.json`);
+const claimFile = (repo, key, lane) => path.join(lanePaths(repo, lane).work, `${fileOf(key)}.claim.json`);
 
 /** The entry a batch was handed with its claim, or null. */
-function claimedEntry(repo, key) {
+function claimedEntry(repo, key, lane) {
   try {
-    const { entry } = JSON.parse(readFileSync(claimFile(repo, key), 'utf8'));
+    const { entry } = JSON.parse(readFileSync(claimFile(repo, key, lane), 'utf8'));
     return entry?.key === key ? entry : null;
   } catch {
     return null;
@@ -75,17 +79,18 @@ function claimedEntry(repo, key) {
  * has made of the marked list since (a mark taken back takes the site out of it), else the lists'. Null
  * when neither has it.
  */
-export const findEntry = (repo, key) => claimedEntry(repo, key) ?? readQueue(repo).find((entry) => entry.key === key) ?? null;
+export const findEntry = (repo, key, lane = SITES) =>
+  claimedEntry(repo, key, lane) ?? readQueue(repo, lane).find((entry) => entry.key === key) ?? null;
 
-/** Every finished result, in the order of its file name; none when there is no `sites/` yet. */
-export function readResults(repo) {
-  const { sites } = repoPaths(repo);
-  if (!existsSync(sites)) return [];
+/** Every finished result, in the order of its file name; none when there is no `sites/` (`centres/`) yet. */
+export function readResults(repo, lane = SITES) {
+  const { results: folder } = lanePaths(repo, lane);
+  if (!existsSync(folder)) return [];
   const results = [];
-  for (const file of readdirSync(sites).sort()) {
+  for (const file of readdirSync(folder).sort()) {
     if (!file.endsWith('.json')) continue;
     try {
-      results.push(JSON.parse(readFileSync(path.join(sites, file), 'utf8')));
+      results.push(JSON.parse(readFileSync(path.join(folder, file), 'utf8')));
     } catch {
       // An unreadable result is the validator's problem, not that of a script that lists them.
     }
@@ -104,10 +109,10 @@ function answersMark(file, loadedAt) {
   }
 }
 
-export function readState(repo) {
-  const paths = repoPaths(repo);
-  const queue = readQueue(repo);
-  const inSites = names(paths.sites);
+export function readState(repo, lane = SITES) {
+  const paths = lanePaths(repo, lane);
+  const queue = readQueue(repo, lane);
+  const finished = names(paths.results);
   const inWork = names(paths.work);
 
   const done = new Set();
@@ -116,7 +121,7 @@ export function readState(repo) {
   const drafted = new Set();
   for (const entry of queue) {
     const file = fileOf(entry.key);
-    if (inSites.has(`${file}.json`) && (entry.tier !== MARKED_TIER || answersMark(path.join(paths.sites, `${file}.json`), entry.loaded_at))) {
+    if (finished.has(`${file}.json`) && (entry.tier !== MARKED_TIER || answersMark(path.join(paths.results, `${file}.json`), entry.loaded_at))) {
       done.add(entry.key);
     }
     if (inWork.has(`${file}.claim.json`)) {
@@ -153,7 +158,18 @@ export function readState(repo) {
       }
     }
   }
-  return { queue, done, failures, claims, checked, drafted };
+  return { lane, queue, done, failures, claims, checked, drafted };
+}
+
+// The researcher starts from the whole entry; the workflow can only pass on what it is handed.
+function handed(entry, state) {
+  const { key, name, lat, lon, tier, kind } = entry;
+  const file = fileOf(key);
+  const tags = entry.tags ?? {};
+  // A centre has one step, so no stage to resume at.
+  if (state.lane === CENTRES) return { key, file, name, lat, lon, country: entry.country ?? null, kind, tier, held: entry.held ?? {}, tags };
+  const stage = state.checked.has(key) ? 'write' : 'research';
+  return { key, file, stage, name, lat, lon, tier, kind, from_dive_links: entry.from_dive_links === true, tags };
 }
 
 export function pickNext(state, { count, now }) {
@@ -164,19 +180,7 @@ export function pickNext(state, { count, now }) {
     if ((state.failures.get(entry.key) ?? 0) >= MAX_FAILURES) continue;
     const expires = state.claims.get(entry.key);
     if (expires && expires.getTime() > now.getTime()) continue;
-    picks.push({
-      key: entry.key,
-      file: fileOf(entry.key),
-      stage: state.checked.has(entry.key) ? 'write' : 'research',
-      name: entry.name,
-      lat: entry.lat,
-      lon: entry.lon,
-      tier: entry.tier,
-      kind: entry.kind,
-      // The researcher starts from the whole entry; the workflow can only pass on what it is handed.
-      from_dive_links: entry.from_dive_links === true,
-      tags: entry.tags ?? {},
-    });
+    picks.push(handed(entry, state));
   }
   return picks;
 }
@@ -242,8 +246,8 @@ function setAsideIfExpired(file, now, { beforeMove = () => {} } = {}) {
 }
 
 /** Claims each pick that no live claim holds; returns the picks this batch got. */
-export function claim(repo, picks, now, hooks = {}) {
-  const { work } = repoPaths(repo);
+export function claim(repo, picks, now, hooks = {}, lane = SITES) {
+  const { work } = lanePaths(repo, lane);
   mkdirSync(work, { recursive: true });
   const expires = new Date(now.getTime() + CLAIM_HOURS * HOUR_MS);
   return picks.filter((pick) => claimOne(work, pick, now, expires, hooks));
@@ -254,7 +258,7 @@ export function claim(repo, picks, now, hooks = {}) {
  * was read is skipped and the next one in the queue taken instead, so a batch still gets its count.
  */
 export function claimNext(repo, state, { count, now }) {
-  const { work } = repoPaths(repo);
+  const { work } = lanePaths(repo, state.lane ?? SITES);
   mkdirSync(work, { recursive: true });
   const expires = new Date(now.getTime() + CLAIM_HOURS * HOUR_MS);
   const claimed = [];
@@ -265,9 +269,9 @@ export function claimNext(repo, state, { count, now }) {
   return claimed;
 }
 
-export function recordFailure(repo, key, reason, now) {
-  const paths = repoPaths(repo);
-  mkdirSync(paths.state, { recursive: true });
+export function recordFailure(repo, key, reason, now, lane = SITES) {
+  const paths = lanePaths(repo, lane);
+  mkdirSync(path.dirname(paths.failures), { recursive: true });
   appendFileSync(paths.failures, JSON.stringify({ key, at: now.toISOString(), reason }) + '\n');
   try {
     unlinkSync(path.join(paths.work, `${fileOf(key)}.claim.json`));
@@ -282,15 +286,15 @@ export function recordFailure(repo, key, reason, now) {
  * the claim may by now be another batch's, when this one's ran out: a claim names no batch, and an
  * agent still at work after CLAIM_HOURS is not worth a name in every command.
  */
-export function releaseSite(repo, key) {
-  const { work } = repoPaths(repo);
+export function releaseSite(repo, key, lane = SITES) {
+  const { work } = lanePaths(repo, lane);
   for (const kind of ['claim', 'checked']) rmSync(path.join(work, `${fileOf(key)}.${kind}.json`), { force: true });
 }
 
-/** Site files not yet committed (each new file counts, not its folder), or null when git cannot say. */
-export function uncommittedSites(repo) {
+/** Files of a folder not yet committed (each new file counts, not its folder), or null when git cannot say. */
+export function uncommittedFiles(repo, folder) {
   try {
-    const out = execFileSync('git', ['-C', repo, 'status', '--porcelain', '--untracked-files=all', '--', 'sites'], {
+    const out = execFileSync('git', ['-C', repo, 'status', '--porcelain', '--untracked-files=all', '--', folder], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     });
@@ -299,3 +303,6 @@ export function uncommittedSites(repo) {
     return null;
   }
 }
+
+/** The finished results of a lane that wait to be committed. */
+export const uncommittedSites = (repo, lane = SITES) => uncommittedFiles(repo, path.basename(lanePaths(repo, lane).results));

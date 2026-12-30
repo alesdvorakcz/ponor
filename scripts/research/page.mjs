@@ -11,7 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { closedDomain, isListed, loadDomainLists, siteOf } from './domains.mjs';
-import { SITE_KEY, readsFile, repoPaths, researchRepo } from './paths.mjs';
+import { SITE_KEY, lanePaths, laneOf, readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { pdfToText } from './pdf.mjs';
 import { parseRobots, robotsVerdict } from './robots.mjs';
 import { anchors, htmlToText, normalise } from './text.mjs';
@@ -517,7 +517,7 @@ function parseArgs(argv) {
 async function main(argv) {
   const opts = parseArgs(argv);
   if (!opts.url) {
-    console.error('usage: node scripts/research/page.mjs <url> [--part n] [--find "words"] [--links] [--site key] [--repo dir]');
+    console.error('usage: node scripts/research/page.mjs <url> [--part n] [--find "words"] [--links] [--site key [--centre]] [--repo dir]');
     return 2;
   }
   if (opts.links && opts.find !== null) {
@@ -528,12 +528,13 @@ async function main(argv) {
     console.error('--site must be a queue key like osm:node/123');
     return 2;
   }
-  const paths = repoPaths(researchRepo({ argv, env: process.env, cwd: process.cwd() }));
-  mkdirSync(paths.cache, { recursive: true });
-  const { page, links } = await readBoth(opts.url, opts.links, { cacheDir: paths.cache });
+  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  const { cache } = repoPaths(repo);
+  mkdirSync(cache, { recursive: true });
+  const { page, links } = await readBoth(opts.url, opts.links, { cacheDir: cache });
   if (page.unreadable) {
     // Kept with the site, so a page closed today can be tried again once its site opens (#129).
-    if (opts.site !== null) logUnreadable(paths.work, opts.site, { url: opts.url, reason: page.unreadable });
+    if (opts.site !== null) logUnreadable(lanePaths(repo, laneOf(argv)).work, opts.site, { url: opts.url, reason: page.unreadable });
     console.log(`UNREADABLE: ${page.unreadable}`);
     return 0;
   }

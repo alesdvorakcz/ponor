@@ -120,15 +120,16 @@ function textsToGuard(texts) {
 
 // Eight words in a row is more than a coincidence of vocabulary: it is the source's own sentence.
 export function copyGuard(texts, quotes, pages) {
-  const haystacks = [...quotes, ...pages].map((s) => ` ${normalise(s)} `);
-  const errors = [];
-  for (const [where, text] of textsToGuard(texts)) {
-    for (const run of wordRuns(text, COPY_RUN_WORDS)) {
-      if (haystacks.some((h) => h.includes(` ${run} `))) errors.push(`${where}: "${run}"`);
-    }
-  }
-  return errors;
+  const haystacks = [...quotes, ...pages].map(asHaystack);
+  return textsToGuard(texts).flatMap(([where, text]) => copiedRuns(text, haystacks).map((run) => `${where}: "${run}"`));
 }
+
+/** A source's words as `copiedRuns` searches them. */
+export const asHaystack = (text) => ` ${normalise(text)} `;
+
+/** The runs of COPY_RUN_WORDS words a text of ours shares with a source. */
+export const copiedRuns = (text, haystacks) =>
+  [...wordRuns(text, COPY_RUN_WORDS)].filter((run) => haystacks.some((h) => h.includes(` ${run} `)));
 
 // ---- the result -----------------------------------------------------------------------------
 
