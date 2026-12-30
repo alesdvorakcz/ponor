@@ -168,3 +168,48 @@ test('a failed push says how to finish it, and the next run pushes what waits', 
   assert.equal(pushed(), head());
   assert.match(run(repo).stdout, /^Nothing to commit\.$/m);
 });
+
+// ---- centres, finds and places (#235) ---------------------------------------------------------
+
+test('commitMessage says what else is there after the sites, whose wording stays', () => {
+  const sites = [{ tier: 1 }, { tier: 1 }];
+  assert.equal(commitMessage(sites, 0, {}), 'Research: 2 sites (tier 1: 2)');
+  assert.equal(commitMessage([], 0, { centres: 20 }), 'Research: 20 centres');
+  assert.equal(commitMessage([], 0, { centres: 1 }), 'Research: 1 centre');
+  assert.equal(commitMessage([], 0, { linked: 3 }), 'Research: 3 places linked');
+  assert.equal(commitMessage([], 0, { places: 1, linked: 1 }), 'Research: 1 new place without a position, 1 place linked');
+  assert.equal(commitMessage(sites, 1, { centres: 20, finds: ['CZ', 'MU'], places: 41, linked: 3 }), 'Research: 2 sites (tier 1: 2), 20 centres, centres found in CZ and MU, 41 new places without a position, 3 places linked; 1 removed');
+  assert.equal(commitMessage([], 2, { centres: 1 }), 'Research: 1 centre; 2 removed');
+});
+
+test('commit.mjs commits the centres, the finds, the places and the centres\' queue, and counts a link once', () => {
+  const { repo } = makeRepo();
+  const put = (file, data) => {
+    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    writeFileSync(path.join(repo, file), JSON.stringify(data));
+  };
+  const place = (n, status) => put(`places/019b0000-0000-7000-8000-00000000000${n}.json`, { id: `${n}`, status });
+  put('centre-queue.jsonl', {});
+  put('centres/osm_node_1.json', {});
+  put('centres/osm_node_2.json', {});
+  put('finds/CZ.json', {});
+  place(1, 'open');
+  place(2, 'open');
+  place(3, 'linked');
+  const first = run(repo);
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /^Research: 2 centres, centres found in CZ, 3 new places without a position, 1 place linked$/m);
+  assert.equal(git(repo, 'status', '--porcelain').trim(), '');
+
+  // A place that changes without being linked anew says only that something changed.
+  put('places/019b0000-0000-7000-8000-000000000003.json', { id: '3', status: 'linked', more: true });
+  assert.match(run(repo).stdout, /^Research: update state$/m);
+  place(1, 'linked');
+  assert.match(run(repo).stdout, /^Research: 1 place linked$/m);
+
+  rmSync(path.join(repo, 'centres', 'osm_node_2.json'));
+  writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{}');
+  const both = run(repo);
+  assert.match(both.stdout, /^Research: 1 site \(tier 1: 1\); 1 removed$/m);
+  assert.match(both.stdout, /^Removed: centres\/osm_node_2$/m);
+});

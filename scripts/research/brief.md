@@ -87,6 +87,12 @@ facts.
    tags do not count as facts. `tier` 0 is a site the admin marked *Research first*. When its key
    starts with `site:`, a diver added it: `tags` is empty, and the name is what that diver typed, so
    whether the web knows a dive site here by that name is part of the question.
+
+   **Your prompt may also give `leads`**, when dive centres named this place before anyone had it on a
+   map: the `names` they use, the `pages` that name it and `where` they say it lies. They are pages to
+   read first, through the reader like any other, and names to search by. They are never facts by
+   themselves: only what you read and quote counts, and whether a page means the place at this pin is
+   still yours to decide (the match was made by name and distance).
 2. **If `<repo>/work/<file>.draft.json` exists**, an interrupted run left it. Read it (and
    `<repo>/work/<file>.checked.json`, if there is one), keep its sources and facts, and carry on
    from there instead of starting again. Its effort counts are yours to continue too.

@@ -398,3 +398,42 @@ test('a fresh claim another batch writes while this one sets the expired claim a
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+// ---- leads: a place somebody named without a position, once it is linked to a site (#235) --------
+
+const linkedPlace = (key, extra = {}) => ({
+  id: '019b0000-0000-7000-8000-000000000001',
+  names: [{ name: 'Three Caves', by: ['osm:node/90'] }],
+  named_by: [{ centre: 'osm:node/90', centre_name: 'Blue Dive', lat: 1, lon: 2, name: 'Three Caves', url: 'https://blue.example/sites', quote: 'Three Caves (18 m)', where: 'north of the island' }],
+  area: [], status: 'linked', link: { key, name: 'Site 2', lat: 1, lon: 2, how: 'auto', at: NOW.toISOString(), against: 'queue' }, not: [], ...extra,
+});
+
+test('next.mjs gives a picked site the leads of the place linked to it, and no other site any', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1), entry(2)]);
+    mkdirSync(path.join(repo, 'places'));
+    const place = linkedPlace('osm:node/2');
+    writeFileSync(path.join(repo, 'places', `${place.id}.json`), JSON.stringify(place));
+    const { sites } = JSON.parse(run('next.mjs', ['--count', '2'], repo).stdout);
+    assert.equal('leads' in sites[0], false);
+    assert.deepEqual(sites[1].leads, { names: ['Three Caves'], pages: ['https://blue.example/sites'], where: ['north of the island'] });
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('next.mjs claims nothing when a place cannot be read, and names the file', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1)]);
+    mkdirSync(path.join(repo, 'places'));
+    writeFileSync(path.join(repo, 'places', 'broken.json'), '{');
+    const result = run('next.mjs', [], repo);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /broken\.json.*Nothing was claimed/s);
+    assert.equal(existsSync(path.join(repo, 'work', 'osm_node_1.claim.json')), false);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

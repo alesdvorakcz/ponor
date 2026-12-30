@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { leadsFor, readPlaces } from './leads.mjs';
 import { markedNote, refreshMarks } from './marked.mjs';
 import { researchRepo } from './paths.mjs';
 import { preflight, regionListProblem } from './preflight.mjs';
@@ -35,6 +36,13 @@ async function main(argv) {
     console.error(`${badList} Nothing was claimed.`);
     return 1;
   }
+  let places;
+  try {
+    places = readPlaces(repo);
+  } catch (error) {
+    console.error(`${error.message}. Nothing was claimed.`);
+    return 1;
+  }
   const now = new Date();
   let state;
   let marks;
@@ -45,7 +53,11 @@ async function main(argv) {
     console.error(error.message);
     return 1;
   }
-  const sites = claimNext(repo, state, { count, now });
+  // A site a centre named before anyone placed it brings the pages that name it (#235).
+  const sites = claimNext(repo, state, { count, now }).map((site) => {
+    const leads = leadsFor(places, site.key);
+    return leads === null ? site : { ...site, leads };
+  });
   // Absolute, because the workflow hands it to agents that may run from another folder.
   console.log(JSON.stringify({ repo: path.resolve(repo), sites, uncommitted: uncommittedSites(repo), marked: markedNote(state, marks) }, null, 2));
   return 0;
