@@ -1,5 +1,5 @@
 // The comparison itself is tested where it came from, through the lists of review.test.mjs. This holds
-// what the places without a position (#235) rest on. Every name here is made up or OpenStreetMap's.
+// what the places without a position (#235) rest on. The names are made up or those of real dive sites.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
