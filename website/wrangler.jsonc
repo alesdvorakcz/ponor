@@ -9,8 +9,10 @@
   // What the website has of ponor.app so far: the pages of words and its own files. Every other address
   // is still the browser app's (public/_redirects), until the website takes the root (#181). A pattern
   // without the star would leave the same address with a `?` after it to the app.
-  // Wrangler only adds routes. One that is taken out here has to be taken off at Cloudflare as well.
-  "routes": ["ponor.app/about*", "ponor.app/support*", "ponor.app/privacy*", "ponor.app/cs/*", "ponor.app/assets/*"],
+  // Wrangler only adds routes, one by one in this order, so the files go first: a deploy cut short leaves no
+  // page without them. One that is to go is taken out here first and then taken off at Cloudflare; taken
+  // off there alone, the next deploy puts it back.
+  "routes": ["ponor.app/assets/*", "ponor.app/about*", "ponor.app/support*", "ponor.app/privacy*", "ponor.app/cs/*"],
   "workers_dev": false,
   "env": {
     // A pull request's preview: `CLOUDFLARE_ENV=preview` where it is built. PREVIEW tells search engines

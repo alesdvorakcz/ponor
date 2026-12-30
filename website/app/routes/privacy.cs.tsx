@@ -43,12 +43,12 @@ export default function PrivacyPageInCzech() {
       <h2>Jak dlouho je uchováváme</h2>
       <ul>
         <li><strong>Účet a deník:</strong> dokud je nesmažete.</li>
-        <li><strong>Smazaný ponor:</strong> zmizí ze všech vašich zařízení. Na serveru zůstane skrytý, se vším, co v něm bylo, aby se o smazání dozvědělo i zařízení, které bylo zrovna offline. Vymaže se, když smažete účet. <em>Začít znovu</em> udělá totéž se všemi ponory, certifikacemi a výbavou.</li>
+        <li><strong>Co z deníku smažete:</strong> ponor, certifikace i výbava zmizí z deníku ve všech vašich zařízeních. Na serveru zůstanou skryté, se vším, co v nich bylo, aby se o smazání dozvědělo i zařízení, které bylo zrovna offline. Vymažou se, když smažete účet. <em>Začít znovu</em> udělá totéž se všemi najednou a také s tím, co jste si na sdílených místech změnili jen pro sebe.</li>
         <li><strong>Když smažete účet:</strong> účet, deník i místa, která nikdy nikdo jiný neviděl, se hned vymažou. Místa, která jste sdíleli, v katalogu zůstanou, i ta, která jsou ještě v kontrole. Zůstanou i vaše opravy a hlášení s tím, co jste do nich napsali, ale už bez vazby na vás.</li>
         <li><strong>Pošta, kterou nám pošlete:</strong> nejvýš rok od poslední zprávy mezi námi.</li>
       </ul>
       <h2>Co je ve vašem zařízení</h2>
-      <p>Aplikace má deník i přihlášení uložené ve vašem zařízení, v prohlížeči v jeho vlastním úložišti. Když se odhlásíte, deník ze zařízení zmizí a zůstane ve vašem účtu. Zmizí i tehdy, když aplikaci smažete nebo v prohlížeči vymažete data webu. Bez účtu je to jediná kopie, ledaže by další byla v záloze vašeho telefonu.</p>
+      <p>Aplikace má deník i přihlášení uložené ve vašem zařízení, v prohlížeči v jeho vlastním úložišti. Skryté tam zůstává i to, co z deníku smažete, dokud ze zařízení nezmizí celý deník. Když se odhlásíte, deník ze zařízení zmizí a zůstane ve vašem účtu. Zmizí i tehdy, když aplikaci smažete nebo v prohlížeči vymažete data webu. Bez účtu je to jediná kopie, ledaže by další byla v záloze vašeho telefonu.</p>
       <h2>Co sdílíte se všemi</h2>
       <p>Lokality a centra, která přidáte pro všechny, zveřejňujeme pod licencí <a href="https://opendatacommons.org/licenses/odbl/">Open Database License</a>, stejnou, jakou má OpenStreetMap. Kdokoli je smí použít, když uvede, odkud jsou, a to, co z nich vytvoří, bude sdílet za stejných podmínek. Nepište do nich prosím osobní údaje jiných lidí.</p>
       <h2>Vaše práva</h2>

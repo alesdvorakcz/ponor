@@ -388,7 +388,8 @@ A visit to any page also keeps the free Supabase project from falling asleep (#1
 5. `www.ponor.app` and `ponor.online` redirect to `ponor.app`.
 6. The sitemap goes to Google Search Console.
 
-**Going back** is removing the route: the app's project then answers `/` with the way to `/app/` again.
+**Going back** is removing the route, in `website/wrangler.jsonc` on `main` first and then at Cloudflare, since a
+deploy puts back what the file still names: the app's project then answers `/` with the way to `/app/` again.
 
 **In pull requests**, as #76 did it; only the last closes #181: (1) the SQL and a site's page with all its
 states, on a preview address, with the computing measured; (2) the other pages, the switch, and what both change

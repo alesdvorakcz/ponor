@@ -4,7 +4,8 @@ name: Web
 # build is red here and not found in a browser later; and published to Cloudflare Pages, `main` as
 # ponor.app and each pull request's branch as a preview at its own address (a branch with no pull
 # request is built only when it reaches main). On both the app stands at /app, and every other address
-# leads to it (#229). DESIGN.md §9 has the why.
+# leads to it (#229), but for those of ponor.app that are the website's (#181, website.yml). DESIGN.md §9
+# has the why.
 #
 # Publishing needs four repository secrets, which only the owner can make (DESIGN.md §9 lists
 # them): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, EXPO_PUBLIC_SUPABASE_URL and

@@ -43,12 +43,12 @@ export default function PrivacyPage() {
       <h2>How long we keep it</h2>
       <ul>
         <li><strong>Your account and logbook:</strong> until you delete them.</li>
-        <li><strong>A dive you delete:</strong> it disappears from all your devices. The server keeps it hidden, with everything in it, so that a device that was offline can learn that it is gone. It is erased when you delete your account. <em>Start over</em> does the same with every dive, certification and item of gear.</li>
+        <li><strong>What you delete from your logbook:</strong> a dive, a certification or an item of gear disappears from the logbook on all your devices. The server keeps it hidden, with everything in it, so that a device that was offline can learn that it is gone. It is erased when you delete your account. <em>Start over</em> does the same with all of them at once, and with what you changed on shared places just for you.</li>
         <li><strong>When you delete your account:</strong> the account, the logbook and the places nobody else ever saw are erased at once. Places you shared stay in the catalogue, those still in review too, and so do your corrections and reports with what you wrote in them, no longer tied to you.</li>
         <li><strong>Mail you send us:</strong> at most a year after we last wrote to each other.</li>
       </ul>
       <h2>What is on your device</h2>
-      <p>The app keeps your logbook and your sign-in on your device, in a browser in that browser’s own storage. Signing out takes the logbook off the device and leaves it in your account. Deleting the app, or clearing the website’s data in the browser, takes it off too. Without an account that is the only copy, unless your phone’s own backup has another.</p>
+      <p>The app keeps your logbook and your sign-in on your device, in a browser in that browser’s own storage. What you delete from the logbook stays there too, hidden, until the whole logbook goes. Signing out takes the logbook off the device and leaves it in your account. Deleting the app, or clearing the website’s data in the browser, takes it off too. Without an account that is the only copy, unless your phone’s own backup has another.</p>
       <h2>What you share with everyone</h2>
       <p>Dive sites and centres you add for everyone are published under the <a href="https://opendatacommons.org/licenses/odbl/">Open Database License</a>, the same one OpenStreetMap uses. Anybody may use them if they say where they come from and share what they make of them in the same way. Please don’t write other people’s personal details into them.</p>
       <h2>Your rights</h2>

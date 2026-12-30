@@ -44,6 +44,11 @@ describe('the part of ponor.app that is the website’s so far (#181)', () => {
     expect(body).not.toMatch(/href="\/(?:regions|countries|search)|action="/);
   });
 
+  // Wrangler adds the routes one by one, so a deploy cut short must not leave a page without its files.
+  it('gets its files before its pages', () => {
+    expect(live.routes?.[0]).toBe('ponor.app/assets/*');
+  });
+
   it('has one address for its pages, and a preview has its own and none of ponor.app', () => {
     expect([live.name, live.workers_dev, live.vars]).toEqual(['ponor-website', false, {}]);
     expect([preview.name, preview.workers_dev, preview.vars, preview.routes]).toEqual(['ponor-website-preview', true, { PREVIEW: '1' }, []]);
