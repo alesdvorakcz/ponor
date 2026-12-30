@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { leadsFor, readPlaces } from './leads.mjs';
-import { answer, collect, knownSites, match, matchReport, placedFromQueue, placedFromResults, readPlacedFile } from './places.mjs';
+import { answer, collect, gatherSites, match, matchReport, readPlacedFile } from './places.mjs';
 
 const NOW = '2026-12-30T10:00:00.000Z';
 // So many kilometres north of 10° N, 20° E.
@@ -27,8 +27,12 @@ let ids = 0;
 const newId = () => `019b0000-0000-7000-8000-${String((ids += 1)).padStart(12, '0')}`;
 const collected = (results, places = []) => collect(results, places, { newId });
 const namesOf = (places) => places.map((place) => place.names.map(({ name }) => name));
-const placed = (key, name, km, extra = {}) => ({ key, names: [name], lat: north(km), lon: 20, max_depth_m: null, types: [], ...extra });
-const matched = (places, sites, known) => match(places, sites, { at: NOW, against: 'queue', known });
+const placed = (key, name, km, extra = {}) => ({ key, names: [name], lat: north(km), lon: 20, max_depth_m: null, types: [], isNone: false, isOffered: true, ...extra });
+// Sites of the set at hand, and those only the queue or the results have.
+const matched = (places, sites, known = []) => {
+  const { places: after, linked, confirm } = match(places, [...sites, ...known.map((one) => ({ ...one, isOffered: false }))], { at: NOW, against: 'queue' });
+  return { places: after, linked, confirm };
+};
 const refusal = ({ key, names, lat, lon }) => ({ key, name: names[0], lat, lon });
 const S = (n) => `osm:node/${n}`;
 
@@ -248,8 +252,7 @@ test('a site of the name in the queue or the results stands in the way, whatever
   const { linked, confirm } = matched(places, file, [placed(S(1), 'Texas', 5), placed(S(2), 'Texas', 9)]);
   assert.deepEqual(linked, []);
   assert.deepEqual(confirm.map(({ candidates, why }) => [candidates.map((c) => c.site.key), why]), [[[S(1), S(2), 'catalogue:texas'], ['3 sites fit']]]);
-  // One key is one site, and a place that nothing in the set fits is not listed for what is known already.
-  assert.equal(matched(places, [placed(S(1), 'Texas', 5)], [placed(S(1), 'Texas', 5)]).linked.length, 1);
+  // A place that nothing in the set fits is not listed for what is known already.
   assert.deepEqual(matched(places, [placed('catalogue:other', 'Other', 5)], [placed(S(1), 'Texas', 5)]).confirm, []);
   // Near one centre and not near them all counts as well.
   const two = collected([centre(1, 0, ['Texas']), centre(2, 42, ['Texas'])]).places;
@@ -270,27 +273,83 @@ test('the list to confirm gives the distances, both sides and the command', () =
 
 // ---- the placed sites -----------------------------------------------------------------------
 
-test('what the queue and the results know is one list: a result speaks for its queue entry, and a place that is no dive site is in neither', () => {
-  const queue = [queued(1, 'Texas', 5), queued(2, 'Lighthouse', 6), queued(3, 'Old Pier', 7), queued(4, 'Waiting', 8)];
-  const result = (n, name, verdict, notice = null) => ({
-    key: S(n), osm: { name, lat: north(n + 4), lon: 20, tags: { name } }, verdict, notice, compact: { name: null, alt_names: [`${name} Reef`], max_depth_m: 12, site_types: ['reef'] },
-  });
-  const results = [result(1, 'Texas', 'verified'), result(2, 'Lighthouse', 'no'), result(3, 'Old Pier', 'no', 'prohibited'), result(9, 'Gone', 'verified')];
-  assert.deepEqual(placedFromQueue(queue, results).map(({ key }) => key), [S(1), S(3), S(4)]);
-  const known = knownSites(queue, results);
-  assert.deepEqual(known.map(({ key }) => key).sort(), [S(1), S(3), S(4), S(9)]);
-  assert.deepEqual(known.find(({ key }) => key === S(1)).names, ['Texas', 'Texas Reef']);
+const result = (n, km, { name = `Site ${n}`, verdict = 'verified', notice = null, compact = {}, facts = [] } = {}) => ({
+  key: S(n), osm: { name, lat: north(km), lon: 20, tags: { name } }, verdict, notice, facts, compact: { name: null, alt_names: [], max_depth_m: null, site_types: [], ...compact },
 });
 
-test('the queue and the results give their sites with every name they go by', () => {
-  const tags = { name: 'شعب', 'name:en': 'Texas', alt_name: 'Teksas', 'scuba_diving:maxdepth': '30', 'scuba_diving:type:wall': 'yes' };
-  assert.deepEqual(placedFromQueue([{ key: S(1), name: 'Texas', lat: 1, lon: 2, tags }]), [{ key: S(1), names: ['Texas', 'شعب', 'Teksas'], lat: 1, lon: 2, max_depth_m: 30, types: ['wall'] }]);
-  const result = (n, verdict, notice = null) => ({
-    key: S(n), osm: { name: 'Teksas', lat: 1, lon: 2, tags: {} }, verdict, notice, compact: { name: 'Texas', alt_names: ['The Texas Wall'], max_depth_m: 12, site_types: ['wall'] },
-  });
-  const from = placedFromResults([result(1, 'verified'), result(2, 'no'), result(3, 'no', 'prohibited')]);
-  assert.deepEqual(from.map((s) => s.key), [S(1), S(3)], 'a place that is no dive site places none');
-  assert.deepEqual(from[0], { key: S(1), names: ['Texas', 'Teksas', 'The Texas Wall'], lat: 1, lon: 2, max_depth_m: 12, types: ['wall'] });
+test('a site is one by its key, with every name the queue, the results and a list have for it', () => {
+  const tags = { name: 'شعب', 'name:en': 'Texas', alt_name: 'Teksas;Punta Nera', 'scuba_diving:maxdepth': '30', 'scuba_diving:type:wall': 'yes' };
+  const queue = [{ key: S(1), name: 'Texas', lat: north(5), lon: 20, tags }, queued(4, 'Waiting', 8)];
+  const named = (value, published = true) => ({ field: 'alt_name', value, published });
+  const results = [result(1, 5.2, { name: 'Texas', compact: { name: 'Texas Wall', alt_names: ['The Drop'], max_depth_m: 12, site_types: ['reef'] }, facts: [named('Big T'), named('Not Proven', false), { field: 'max_depth_m', value: 12, published: true }] }), result(9, 9)];
+  const rows = [{ key: S(1), name: 'Row Name', alt_names: ['Texas'], lat: north(6), lon: 20 }, { key: 'catalogue:x', name: 'X', lat: 1, lon: 2 }];
+  const sites = gatherSites({ queue, results, rows: readPlacedFile(JSON.stringify(rows)) }, 'rows');
+  assert.deepEqual(sites.map(({ key, isOffered }) => [key, isOffered]), [[S(1), true], [S(4), false], [S(9), false], ['catalogue:x', true]]);
+  const [first] = sites;
+  // The position is the queue's, as it is OpenStreetMap's newest; the figures are the research's.
+  assert.deepEqual(first, { key: S(1), names: ['Texas Wall', 'Texas', 'شعب', 'Teksas', 'Punta Nera', 'The Drop', 'Big T', 'Row Name'], lat: north(5), lon: 20, max_depth_m: 12, types: ['reef'], isNone: false, isOffered: true });
+  assert.deepEqual(gatherSites({ queue, results }, 'queue').filter(({ isOffered }) => isOffered).map(({ key }) => key), [S(1), S(4)]);
+  assert.deepEqual(gatherSites({ queue, results }, 'results').filter(({ isOffered }) => isOffered).map(({ key }) => key), [S(1), S(9)]);
+  assert.equal(gatherSites({ queue, results }, null).every(({ isOffered }) => isOffered), true);
+});
+
+test('a site that has the name only in its result stands in the way of the one that has it in the queue', () => {
+  const { places } = collected([centre(1, 0, ['Zebra Reef'])]);
+  const queue = [queued(1, 'Zebra Reef', 11), queued(2, 'Site 12', 6)];
+  const results = [result(2, 6, { name: 'Site 12', compact: { alt_names: ['Zebra Reef'] } })];
+  for (const offered of ['queue', 'results']) {
+    const { linked, confirm } = match(places, gatherSites({ queue, results }, offered), { at: NOW, against: offered });
+    assert.deepEqual([linked.length, confirm[0].why], [0, ['2 sites fit']], offered);
+  }
+});
+
+test('a site whose research says that it is none is no candidate from any list, and one of its name beside it is asked about', () => {
+  const { places } = collected([centre(1, 0, ['Texas'])]);
+  const of = (extra, rows) => match(places, gatherSites({ queue: [queued(1, 'Texas', 5)], results: [result(1, 5, { name: 'Texas', ...extra })], rows }, rows ? 'rows' : 'queue'), { at: NOW, against: 'x' });
+  assert.deepEqual([of({ verdict: 'no' }).linked, of({ verdict: 'no' }).confirm], [[], []]);
+  assert.equal(of({ verdict: 'no', notice: 'prohibited' }).linked.length, 1, 'where diving is banned is still the site');
+  const row = (key, km) => [{ key, names: ['Texas'], lat: north(km), lon: 20, max_depth_m: null, types: [] }];
+  assert.deepEqual(of({ verdict: 'no' }, row(S(1), 5)).confirm, [], 'a list with its key does not bring it back');
+  assert.deepEqual(of({ verdict: 'no' }, row('catalogue:texas', 5.3)).confirm.map(({ why }) => why), [['research found no dive site there']]);
+  assert.equal(of({ verdict: 'no' }, row('catalogue:texas', 7)).linked.length, 1);
+});
+
+test('a link is looked at again once the research says that its site is none, or the site is gone', () => {
+  const { places } = collected([centre(1, 0, ['Texas'])]);
+  const queue = [queued(1, 'Texas', 5)];
+  const go = (given, sources, against = 'queue') => match(given, gatherSites(sources, against === 'queue' ? 'queue' : 'rows'), { at: NOW, against });
+  const auto = go(places, { queue }).places;
+  assert.equal(auto[0].link.how, 'auto');
+  const none = { queue, results: [result(1, 5, { name: 'Texas', verdict: 'no' })] };
+  const reopened = go(auto, none);
+  assert.deepEqual([reopened.places[0].status, reopened.places[0].link, reopened.reopened.map(({ why }) => why)], ['open', null, ['its research says that it is no dive site']]);
+  assert.deepEqual(go(reopened.places, none).reopened, [], 'once');
+  assert.deepEqual(go(auto, { queue: [], results: [] }).reopened.map(({ why }) => why), ['it is in no source any more']);
+  // OpenStreetMap drew it anew: open again, and linked again in the same run.
+  const anew = go(auto, { queue: [queued(7, 'Texas', 5)] });
+  assert.deepEqual([anew.reopened.length, anew.places[0].link.key], [1, S(7)]);
+  // A person's word is told, not undone.
+  const confirmed = [answer(places[0], placed(S(1), 'Texas', 5), 'yes', { at: NOW, against: 'queue' })];
+  const told = go(confirmed, none);
+  assert.deepEqual([told.places, told.reopened, told.doubtful.map(({ why }) => why)], [confirmed, [], ['its research says that it is no dive site']]);
+  const text = matchReport(told, {});
+  assert.ok(text.includes(`Texas is linked to Texas (osm:node/1) by your word, and its research says that it is no dive site:`), text);
+  assert.ok(text.includes(`  node scripts/research/places.mjs answer '${places[0].id}' 'osm:node/1' no`));
+  assert.ok(matchReport(reopened, {}).includes('Texas was linked to Texas (osm:node/1), and its research says that it is no dive site: it is open again.'));
+  // A list that is not at hand, or a place a diver added, says nothing by not being there.
+  const linkedBy = (key, against) => [{ ...auto[0], link: { ...auto[0].link, key, against } }];
+  assert.deepEqual(go(linkedBy('catalogue:x', 'list.json'), { queue }).reopened, []);
+  assert.deepEqual(go(linkedBy('catalogue:x', 'list.json'), { queue, rows: [] }, 'list.json').reopened.length, 1);
+  assert.deepEqual(go(linkedBy('site:019ad000-0000-7000-8000-000000000001', 'queue'), { queue: [] }).reopened, []);
+});
+
+test('collecting and matching grow with the sites and not with their square', () => {
+  const centres = Array.from({ length: 1500 }, (_, i) => ({ ...centre(i, 0, [1, 2, 3, 4].map((n) => `Name ${i} x${n}`)), osm: { name: `Centre ${i}`, lat: -40 + (i % 80), lon: -170 + ((i * 7) % 340), tags: {} } }));
+  const start = process.hrtime.bigint();
+  const { places } = collected(centres);
+  assert.equal(places.length, 6000);
+  const ms = Number(process.hrtime.bigint() - start) / 1e6;
+  assert.ok(ms < 3000, `${ms.toFixed(0)} ms`);
 });
 
 test('a file of placed sites is JSON or JSON lines, and a row that is none is refused', () => {
@@ -402,8 +461,13 @@ test('the default match leaves out a site whose research says that it is none', 
   cli('collect');
   write({});
   assert.match(cli('match').stdout, /0 linked now, 0 to confirm/);
+  assert.match(cli('answer', readPlaces(repo)[0].id, S(1), 'yes').stderr, /its research says that it is no dive site/);
   write({ notice: 'prohibited' });
   assert.match(cli('match').stdout, /1 linked now/);
+  // And the other way round: linked first, then researched.
+  write({});
+  assert.match(cli('match').stdout, /it is open again/);
+  assert.equal(readPlaces(repo)[0].status, 'open');
 });
 
 test('a wrong command, id, key or file is refused, and a place that cannot be read stops the run', () => {
