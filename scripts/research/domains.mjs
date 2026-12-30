@@ -34,14 +34,20 @@ export function siteOf(url) {
 // folder (`sites.google.com/*/*`).
 function sharedFolders(url, shared) {
   const host = hostOf(url);
-  for (const entry of shared ?? []) {
-    const [domain, ...folders] = entry.split('/');
-    const isIts = domain.endsWith('.*')
-      ? new RegExp(`(?:^|\\.)${domain.slice(0, -2)}(?:\\.[a-z]{2,}){1,2}$`).test(host)
-      : host === domain || host.endsWith(`.${domain}`);
-    if (isIts) return folders.length;
+  return hostsOf(shared ?? []).find(({ isIts }) => isIts(host))?.folders ?? null;
+}
+
+// Each list read once: a page may hold a million links to ask about.
+const readLists = new WeakMap();
+function hostsOf(shared) {
+  if (!readLists.has(shared)) {
+    readLists.set(shared, shared.map((entry) => {
+      const [domain, ...folders] = entry.split('/');
+      const pattern = domain.endsWith('.*') ? new RegExp(`(?:^|\\.)${domain.slice(0, -2)}(?:\\.[a-z]{2,}){1,2}$`) : null;
+      return { folders: folders.length, isIts: (host) => (pattern ? pattern.test(host) : host === domain || host.endsWith(`.${domain}`)) };
+    }));
   }
-  return null;
+  return readLists.get(shared);
 }
 
 /**

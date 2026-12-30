@@ -15,22 +15,27 @@ import { uuidv7 } from 'uuidv7';
 
 import { distanceKm, holds } from '../catalogue/regions.mjs';
 import { altNames, maxDepthM, nameOf, siteTypesOf } from '../osm/map.mjs';
+import { REACH_KM } from './centre-values.mjs';
 import { readPlaces } from './leads.mjs';
 import { folded, isSharedName, oneName } from './names.mjs';
 import { CENTRES, repoPaths, researchRepo } from './paths.mjs';
 import { clean, distance, plural } from './print.mjs';
 import { readQueue, readResults } from './state.mjs';
 
-/** How far from a centre the sites it goes to may lie. Trips farther off are `abroad` in its result. */
-export const REACH_KM = 50;
 const MAX_CANDIDATES = 5;
+// This near to a site somebody refused, one of the same name is most likely that site again: every
+// catalogue has it under a key of its own and puts its pin a little elsewhere.
+const REFUSED_KM = 1;
+const KM_PER_DEGREE = 111;
 const PLACE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** A placed site's key: the queue's, or one of another catalogue's in the same form. It goes into shell commands. */
 const PLACED_KEY = /^[a-z][a-z0-9]*:[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 
 const sameName = (a, b) => folded(a).plain === folded(b).plain;
 const kmBetween = (a, b) => distanceKm({ latitude: a.lat, longitude: a.lon }, b.lat, b.lon);
-const inArea = (area, at) => holds(area, { latitude: at.lat, longitude: at.lon }, null);
+// A place is held against every site there is, so a circle far to the north or the south is told by its latitude.
+const isFar = ({ circle }, at) => circle !== undefined && Math.abs(circle[0] - at.lat) * KM_PER_DEGREE > circle[2] + 1;
+const inArea = (area, at) => !isFar(area, at) && holds(area, { latitude: at.lat, longitude: at.lon }, null);
 // Every area has to hold it: a place named by two centres lies within reach of both.
 const within = (place, at) => place.area.every((area) => inArea(area, at));
 const near = (place, at) => place.area.some((area) => inArea(area, at));
@@ -73,13 +78,26 @@ function placeToJoin(places, said) {
   return fits.sort((a, b) => nearestKm(a, said) - nearestKm(b, said))[0];
 }
 
+// What a place has to lie within: the reach of each centre that names it, from where that centre is now,
+// and whatever another source gave.
+function areaOf({ area, named_by: said }) {
+  const circles = new Map(said.filter(({ centre }) => centre).map(({ centre, lat, lon }) => [centre, { circle: [lat, lon, REACH_KM], centre }]));
+  return [...area.filter(({ centre }) => centre === undefined), ...circles.values()];
+}
+
 /**
  * The places with every site in the centres' results that has no position and is not on a trip far away.
- * A site joins the place it is, or starts one. What a centre said before is brought up to date, and what
- * it says no longer stays: another source may still place it. Changes nothing it is given.
+ * A site joins the place it is, or starts one. What a centre said before is brought up to date, its own
+ * position too, and what it says no longer stays: another source may still place it. Changes nothing it is
+ * given.
  */
 export function collect(results, places, { newId = uuidv7 } = {}) {
   const out = structuredClone(places);
+  const pins = new Map(results.map(({ key, osm }) => [key, { centre_name: osm.name, lat: osm.lat, lon: osm.lon }]));
+  for (const place of out) {
+    for (const said of place.named_by) Object.assign(said, pins.get(said.centre));
+    place.area = areaOf(place);
+  }
   const touched = new Set();
   let added = 0;
   let joined = 0;
@@ -102,8 +120,7 @@ export function collect(results, places, { newId = uuidv7 } = {}) {
         place.named_by.push(said);
         touched.add(place.id);
       }
-      const area = { circle: [said.lat, said.lon, REACH_KM] };
-      if (!place.area.some((one) => isSame(one, area))) place.area.push(area);
+      place.area = areaOf(place);
       place.names = namesIn(place.named_by);
     }
   }
@@ -131,9 +148,11 @@ function byName(place, site) {
   return found;
 }
 
+const isRefused = (place, site) => place.not.some(({ key }) => key === site.key);
+
 function candidatesOf(place, sites) {
   return sites
-    .filter((site) => !place.not.includes(site.key) && within(place, site))
+    .filter((site) => !isRefused(place, site) && within(place, site))
     .map((site) => ({ site, name: byName(place, site), km: nearestKm(place, site) }))
     .filter(({ name }) => name !== null)
     .sort((a, b) => (a.name === 'alike') - (b.name === 'alike') || a.km - b.km);
@@ -142,19 +161,23 @@ function candidatesOf(place, sites) {
 // The sites of the very same name that lie near one of the centres and not near them all. Beside one that
 // fits, they say that the centres may mean two places.
 const rivalsOf = (place, sites) =>
-  sites.filter((site) => !place.not.includes(site.key) && near(place, site) && !within(place, site) && ['same', 'shared'].includes(byName(place, site)));
+  sites.filter((site) => !isRefused(place, site) && near(place, site) && !within(place, site) && ['same', 'shared'].includes(byName(place, site)));
 
 const linkTo = (site, how, { at, against }) => ({ key: site.key, name: site.names[0], lat: site.lat, lon: site.lon, how, at, against });
 
 /**
  * Compares the open places with placed sites. A place is linked by itself only when one site within reach
  * has its very name, no other site of that name lies near any of its centres, few places share that name,
- * and no other place of that name fits the site or is linked to it. A site whose name is only like it (*Outer Photographer's Reef* beside *Photographer's
- * Reef*) stands in no link's way, but links nothing. All else that fits is for a person, and an answer
- * given before is neither asked again nor undone.
+ * no other place of that name fits the site or is linked to it, and nobody refused a site there. The other
+ * sites are the set's and the `known` ones, those of the queue and the results: a list with one Texas in it
+ * does not make that the only one. A site whose name is only like it (*Outer Photographer's Reef*
+ * beside *Photographer's Reef*) stands in no link's way, but links nothing. All else that fits is for a
+ * person, and an answer given before is neither asked again nor undone.
  */
-export function match(places, sites, { at, against }) {
-  const open = places.filter((place) => place.status === 'open').map((place) => ({ place, candidates: candidatesOf(place, sites) }));
+export function match(places, sites, { at, against, known = [] }) {
+  const keys = new Set(sites.map(({ key }) => key));
+  const all = [...sites, ...known.filter(({ key }) => !keys.has(key))];
+  const open = places.filter((place) => place.status === 'open').map((place) => ({ place, candidates: candidatesOf(place, all) }));
   const wanted = new Map();
   const named = (candidates) => candidates.filter(({ name }) => name !== 'alike');
   for (const { place, candidates } of open) for (const { site } of named(candidates)) wanted.set(site.key, [...(wanted.get(site.key) ?? []), place.id]);
@@ -163,30 +186,36 @@ export function match(places, sites, { at, against }) {
   const linked = [];
   const confirm = [];
   for (const { place, candidates } of open) {
-    if (candidates.length === 0) continue;
+    // What only the queue and the results have is theirs to match.
+    if (!candidates.some(({ site }) => keys.has(site.key))) continue;
     // Those of the same name come first.
     const [first] = candidates;
     const fit = named(candidates);
     const why = [];
     if (fit.length === 0) why.push('the names are only alike');
     if (fit.length > 1) why.push(`${fit.length} sites fit`);
+    if (fit.length === 1 && !keys.has(first.site.key)) why.push('only the queue or the results have a site of this very name');
     if (first.name === 'shared') why.push('many places share the name');
     if (fit.length < 2 && (wanted.get(first.site.key) ?? []).some((id) => id !== place.id)) why.push('another place fits it too');
-    const rivals = rivalsOf(place, sites);
+    if (fit.some(({ site }) => place.not.some((refused) => kmBetween(refused, site) <= REFUSED_KM))) why.push('a site there was refused before');
+    const rivals = rivalsOf(place, all);
     if (rivals.length > 0) why.push('another site of the name lies near one of its centres');
     if (why.length === 0) linked.push({ place: { ...place, status: 'linked', link: linkTo(first.site, 'auto', { at, against }) }, ...first });
-    else confirm.push({ place, candidates, rivals, why });
+    else confirm.push({ place, candidates: candidates.map((one) => ({ ...one, isOurs: !keys.has(one.site.key) })), rivals, why });
   }
   const now = new Map(linked.map(({ place }) => [place.id, place]));
   return { places: places.map((place) => now.get(place.id) ?? place), linked, confirm };
 }
 
-/** The place with a person's answer: `yes` links it to the site, `no` says that it is another one, for good. */
+/**
+ * The place with a person's answer: `yes` links it to the site, `no` says that it is another one, for good.
+ * A `no` keeps where the site lies, as it is about the site and not about the key one list has it under.
+ */
 export function answer(place, site, word, { at, against }) {
-  const not = place.not.filter((key) => key !== site.key);
+  const not = place.not.filter(({ key }) => key !== site.key);
   if (word === 'no') {
     const wasIt = place.link?.key === site.key;
-    return { ...place, ...(wasIt ? { status: 'open', link: null } : {}), not: [...not, site.key] };
+    return { ...place, ...(wasIt ? { status: 'open', link: null } : {}), not: [...not, { key: site.key, name: site.names[0], lat: site.lat, lon: site.lon }] };
   }
   if (place.link !== null && place.link.key !== site.key) {
     throw new Error(`${place.id} is linked to ${place.link.key} (${place.link.how}): answer that one no first`);
@@ -209,16 +238,16 @@ export function matchReport({ places, linked, confirm }, { against = null, repo 
   const out = [`${plural(places.length, 'place')}: ${places.length - open} linked, ${open} open. ${linked.length} linked now, ${confirm.length} to confirm.`, ''];
   for (const { place, site } of linked) out.push(`${nameOfPlace(place)} → ${[clean(site.names[0]), site.key, ...from(place, site)].join(' · ')}`);
   if (linked.length > 0) out.push('');
-  // What the match was told, the answer has to be told too.
-  const where = [['--against', against], ['--repo', repo]].filter(([, value]) => value !== null).map(([flag, value]) => ` ${flag} ${q(value)}`).join('');
+  // What the match was told, the answer has to be told too; the queue and the results it knows by itself.
+  const where = (isOurs) => [['--against', isOurs ? null : against], ['--repo', repo]].filter(([, value]) => value !== null).map(([flag, value]) => ` ${flag} ${q(value)}`).join('');
   for (const { place, candidates, rivals, why } of confirm) {
     const depth = deepest(place);
     const types = [...new Set(place.named_by.flatMap((one) => one.types ?? []))];
     const named = new Set(place.named_by.map((one) => one.centre ?? one.source)).size;
     out.push([nameOfPlace(place), place.id, `named by ${plural(named, 'centre')}`, ...facts(depth < 0 ? null : depth, types)].join(' · '), `  why: ${why.join(', ')}`);
-    for (const { site } of candidates.slice(0, MAX_CANDIDATES)) {
+    for (const { site, isOurs } of candidates.slice(0, MAX_CANDIDATES)) {
       out.push(`  ${[site.names.map(clean).join(' / '), site.key, ...from(place, site), ...facts(site.max_depth_m, site.types)].join(' · ')}`);
-      out.push(`  node scripts/research/places.mjs answer ${q(place.id)} ${q(site.key)} yes${where}`);
+      out.push(`  node scripts/research/places.mjs answer ${q(place.id)} ${q(site.key)} yes${where(isOurs)}`);
     }
     if (candidates.length > MAX_CANDIDATES) out.push(`  and ${candidates.length - MAX_CANDIDATES} more`);
     for (const site of rivals.slice(0, MAX_CANDIDATES)) out.push(`  not within reach of all: ${[site.names.map(clean).join(' / '), site.key, ...from(place, site)].join(' · ')}`);
@@ -231,13 +260,20 @@ export function matchReport({ places, linked, confirm }, { against = null, repo 
 
 const allNames = (...names) => [...new Set(names.flatMap((name) => (name ?? '').split(';')).map((name) => name.trim()).filter(Boolean))];
 
-export const placedFromQueue = (queue) =>
-  queue.map(({ key, name, lat, lon, tags = {} }) => ({ key, names: allNames(name, ...altNames(tags)), lat, lon, max_depth_m: maxDepthM(tags)?.value ?? null, types: siteTypesOf(tags).value }));
+// A place that turned out to be no dive site places none: a lighthouse is not the *Lighthouse* a centre
+// dives. One where diving is banned is still the site.
+const isNoSite = (result) => result.verdict === 'no' && result.notice !== 'prohibited';
 
-/** The finished results, but for a place that turned out to be no dive site: a lighthouse is not the *Lighthouse* a centre dives. */
+/** The queue's sites, but for those whose result says that they are none. */
+export function placedFromQueue(queue, results = []) {
+  const none = new Set(results.filter(isNoSite).map(({ key }) => key));
+  return queue.filter(({ key }) => !none.has(key)).map(({ key, name, lat, lon, tags = {} }) => ({ key, names: allNames(name, ...altNames(tags)), lat, lon, max_depth_m: maxDepthM(tags)?.value ?? null, types: siteTypesOf(tags).value }));
+}
+
+/** The finished results' sites, by the same rule. */
 export const placedFromResults = (results) =>
   results
-    .filter((result) => result.verdict !== 'no' || result.notice === 'prohibited')
+    .filter((result) => !isNoSite(result))
     .map(({ key, osm, compact }) => ({
       key,
       names: allNames(compact.name, nameOf(osm.tags ?? {}), osm.name, ...altNames(osm.tags ?? {}), ...compact.alt_names),
@@ -246,6 +282,13 @@ export const placedFromResults = (results) =>
       max_depth_m: compact.max_depth_m,
       types: compact.site_types,
     }));
+
+/** Every site we know of, once: a finished result, else its queue entry. */
+export function knownSites(queue, results) {
+  const finished = placedFromResults(results);
+  const keys = new Set(finished.map(({ key }) => key));
+  return [...finished, ...placedFromQueue(queue, results).filter(({ key }) => !keys.has(key))];
+}
 
 function placedRow(row, i) {
   const wrong = (field, what) => new Error(`row ${i + 1}: ${field} ${what}`);
@@ -290,11 +333,15 @@ function save(repo, places) {
   }
 }
 
+// The set a match is against, and what the queue and the results know whatever that is.
 function placedIn(repo, against) {
-  if (against === 'queue') return placedFromQueue(readQueue(repo));
-  if (against === 'results') return placedFromResults(readResults(repo));
+  const [queue, results] = [readQueue(repo), readResults(repo)];
+  const known = knownSites(queue, results);
+  if (against === null) return { sites: known, known };
+  if (against === 'queue') return { sites: placedFromQueue(queue, results), known };
+  if (against === 'results') return { sites: placedFromResults(results), known };
   try {
-    return readPlacedFile(readFileSync(against, 'utf8'));
+    return { sites: readPlacedFile(readFileSync(against, 'utf8')), known };
   } catch (error) {
     throw new Error(`${against}: ${error.message}`, { cause: error });
   }
@@ -312,7 +359,8 @@ function runCollect(repo) {
 }
 
 function runMatch(repo, against, given) {
-  const result = match(readPlaces(repo), placedIn(repo, against), { at: new Date().toISOString(), against: sourceName(against) });
+  const { sites, known } = placedIn(repo, against);
+  const result = match(readPlaces(repo), sites, { at: new Date().toISOString(), against: sourceName(against), known });
   save(repo, result.linked.map(({ place }) => place));
   console.log(matchReport(result, { against: against === 'queue' ? null : against, repo: given }));
   return 0;
@@ -321,19 +369,11 @@ function runMatch(repo, against, given) {
 function runAnswer(repo, { id, key, word, against }) {
   const place = readPlaces(repo).find((one) => one.id === id);
   if (!place) throw new Error(`there is no place ${id} in ${repoPaths(repo).places}`);
-  let site = { key };
-  let from = against ?? 'queue';
-  if (word === 'yes') {
-    for (const set of against === null ? ['queue', 'results'] : [against]) {
-      const found = placedIn(repo, set).find((one) => one.key === key);
-      if (!found) continue;
-      site = found;
-      from = set;
-      break;
-    }
-    if (!site.names) throw new Error(`${key} is in ${against === null ? 'neither the queue nor the results' : `no row of ${against}`}: name what has it with --against`);
-  }
-  const answered = answer(place, site, word, { at: new Date().toISOString(), against: sourceName(from) });
+  // A link holds what a `no` to it has to keep.
+  const isLink = word === 'no' && place.link?.key === key;
+  const site = isLink ? { ...place.link, names: [place.link.name] } : placedIn(repo, against).sites.find((one) => one.key === key);
+  if (!site) throw new Error(`${key} is in ${against === null ? 'neither the queue nor the results' : `no row of ${against}`}: name what has it with --against`);
+  const answered = answer(place, site, word, { at: new Date().toISOString(), against: against === null ? 'known' : sourceName(against) });
   save(repo, [answered]);
   console.log(word === 'yes' ? `${nameOfPlace(answered)} is linked to ${clean(answered.link.name)} (${key}).` : `${nameOfPlace(answered)} is not ${key}; it is not asked again.`);
   return 0;

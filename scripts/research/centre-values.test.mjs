@@ -131,8 +131,13 @@ test('an e-mail address and a website are found whole, never as a part of a long
   assert.ok(!urlIn('https://blue.example/en/', 'See www.blue.example for more'));
 });
 
-test('urlKey keeps the host and the path', () => {
-  assert.equal(urlKey('http://www.Blue.example/En/?x=1#a'), 'blue.example/En');
+test('urlKey keeps the host, the path and the query', () => {
+  assert.equal(urlKey('http://www.Blue.example/En/#a'), 'blue.example/En');
+  // A query may be all that tells two shops of a chain apart; what counts the visitors tells nothing.
+  assert.equal(urlKey('https://blue.example/shop.php?id=2&utm_source=osm&fbclid=x&gclid=y'), 'blue.example/shop.php?id=2');
+  assert.equal(urlKey('https://blue.example/?utm_campaign=osm'), 'blue.example');
+  assert.notEqual(urlKey('https://blue.example/shop.php?id=1'), urlKey('https://blue.example/shop.php?id=2'));
+  assert.ok(urlIn('https://blue.example/shop.php?id=2', 'www.blue.example/shop.php?id=2'));
   assert.equal(urlKey('https://blue.example'), 'blue.example');
 });
 
@@ -163,6 +168,7 @@ test('what the pages say otherwise than we hold is told, with both sides', () =>
 test('the same value written another way, one of several, or a field we hold nothing in contradicts nothing', () => {
   assert.deepEqual(contradictions(entry, facts(
     ['website', 'https://www.blue.example'],
+    ['website', 'https://www.blue.example/?utm_source=osm'],
     ['phone', '051 555 021'], ['phone', '051 555 099'], // a second number beside one we hold
     ['email', 'INFO@blue.example'],
     ['address', 'izmišljena 1  51000 RIJEKA'],

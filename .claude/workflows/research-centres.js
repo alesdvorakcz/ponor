@@ -94,6 +94,7 @@ const FIND_SCHEMA = {
     found: COUNT,
     already_held: ERRORS,
     leads: COUNT,
+    unpublished: ERRORS,
     pages_unreadable: COUNT,
     uncommitted: { type: ['integer', 'null'] },
   },
@@ -255,13 +256,14 @@ if (opts.find !== undefined) {
     ...model,
   })
   const failed = problemOf(result, 'stopped before the end; its draft waits for the next run')
-  const { found = null, already_held = [], leads = null, pages_unreadable = null, uncommitted = null } = failed ? {} : result
+  const { found = null, already_held = [], leads = null, unpublished = [], pages_unreadable = null, uncommitted = null } = failed ? {} : result
   return {
     done: failed ? 0 : 1,
     country: opts.find,
     found,
     already_held,
     leads,
+    unpublished,
     failed,
     table: [
       '| Country | New centres | Held already | Leads | Pages unreadable | Failure |',

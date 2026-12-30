@@ -38,9 +38,12 @@ centre's queue key (such as `osm:node/123`) and `<file>` its file stem (such as 
 ### Only the centre's own pages count
 
 - **A fact comes from the centre's own website**, and from nowhere else. The check knows which website
-  that is: the one we hold, wherever it redirects, or the one you record as the `website` fact, with a
-  quote from that very website that names the centre. A quote from any other page is not published
-  (`not_own_page`).
+  that is: the one we hold, wherever its address redirects, or the one you record as the `website` fact,
+  with a quote from that very website that names the centre. A quote from any other page is not published
+  (`not_own_page`), and neither is one from a page of the centre's that leads on to somebody else's.
+- **A centre we hold as *Dive Center*, *Tauchschule* or the like has no name of its own**, and many websites
+  would fit it. There the name proves nothing (`general_name`): one of the contacts we hold, or its town,
+  has to stand on a page of that website you cite, so cite the contact page.
 - **A page on a social network is no website of its own**, and neither is another customer's page on a host
   many share (wixsite.com, jimdofree.com, sites.google.com and the like): only the centre's own part is.
 - **Directories, booking sites and the agencies' centre pages (PADI, SSI and the like) are leads.** They
@@ -86,8 +89,9 @@ beyond what you saw.
 
 - **`--links` prints the page's links to its own website** instead of its text, between the same
   fences, one a line: the URL, a tab, the link's words. The page's text leaves out its menu, header and
-  footer, and on a shared host other customers' pages, so this is how you get from a home page to *Dive sites*, *Contact* or *Courses*. It costs no
-  request when the page was read already, and it does not count as a page.
+  footer, so this is how you get from a home page to *Dive sites*, *Contact* or *Courses*. Other customers'
+  pages on a shared host are left out. It costs no request when the page was read already, and it does not
+  count as a page. `LINKS UNREADABLE: …` means that only the links cannot be had now: read the page itself.
 - A long page comes in parts of 20,000 characters (`Part n of total` in the header), and so do long
   lists of links. `--find` prints up to 20 lines that hold all of the words, each with its neighbours.
 - The reader may answer `UNREADABLE: <reason>` instead: `robots`, `bot-protection`, `blocked-domain`,
@@ -105,7 +109,8 @@ The check ignores case, accents, punctuation and line breaks, and nothing else, 
   `Title:`, a link's words, a search snippet or your memory.
 - **One unbroken run of words**, at most **25 words**. No `…`, no words left out, nothing stitched from
   two places, no typo corrected, no number changed. Never translate.
-- **Choose the shortest run that states the value.**
+- **Choose the shortest run that states the value.** Where a language puts no spaces between words
+  (Japanese, Chinese, Thai), a quote runs from one punctuation mark or line to the next.
 
 ### Signs, and never that a centre is open
 
@@ -120,9 +125,10 @@ what the pages do show, as `signs`:
 
 - One `activity` sign is enough: the latest you came across. Do not look for one, and a copyright year in
   a footer is none. Closed for the season is not `closed`.
-- `dead_website` without a quote is for the answers `network`, `timeout`, `robots-unavailable`,
-  `too-many-redirects` and `http-…`. A website that refuses us (`robots`, `bot-protection`) or has no
-  text for us is not dead.
+- `dead_website` is only for the website in `held`, at the address we hold or its home page. A page of it
+  that is gone, or another website, is not published as one (`not_the_held_website`).
+- Without a quote it is for the answers `network`, `timeout`, `robots-unavailable`, `too-many-redirects` and
+  `http-…`. A website that refuses us (`robots`, `bot-protection`) or has no text for us is not dead.
 
 ## One centre
 
@@ -188,10 +194,10 @@ set such as `services` has one fact for each member, and two phone numbers are t
 |---|---|
 | `name` | the centre's name as it writes it itself, **only when ours is another name**, a longer or a shorter one included. Its quote holds it |
 | `website` | the address of its own website. Record it when we hold none, or another one. **Its quote, from that website, holds the centre's name**: ours, or the one you record as `name` from the same website. Give the home page: a longer address is kept only when you read that page or a page prints it |
-| `phone` | one number, **whole, as the page prints it**: every digit, and the country code when the page has it. You may add the code of the centre's country when the page has none |
+| `phone` | one number, **whole, as the page prints it**: every digit, 15 at most, and no slash. You may add or leave out the code of the centre's own country; any other code has to be on the page. A number the page runs together with other digits cannot be published: leave it as it is |
 | `email` | one address, as printed on the page |
-| `address` | the postal address, **as the page writes it**: the value is a part of its quote |
-| `opening_hours` | the opening times, **as the page writes them**: the value is a part of its quote. A long week may be several facts, a line each. Not one day's exception |
+| `address` | the postal address, **as the page writes it**: the value is a part of its quote, with the page's own commas and dashes |
+| `opening_hours` | the opening times, **as the page writes them**, marks included (*Mo–Fr* is not *Mo, Fr*): the value is a part of its quote. A long week may be several facts, a line each. Not one day's exception |
 | `services` | `air` · `nitrox` · `trimix` (it fills them) · `rental` (it rents gear out) · `courses` (it teaches) · `boat` (it takes divers out by boat) · `shore` (it guides shore dives) · `repair` (it services gear) |
 | `agencies` | `padi` · `ssi` · `cmas` · `naui` · `sdi_tdi` · `raid` · `gue` · `bsac` · `iantd` · `other`: the agency it teaches by |
 | `about` | one plain fact worth knowing, in one short English sentence **of your own**: since when it dives, the languages it speaks, that it runs its own house reef. At most 5, no praise, nothing the page only claims about being the best |
@@ -208,9 +214,9 @@ set such as `services` has one fact for each member, and two phone numbers are t
 **One record per site** the centre's pages name, up to every one of a list of sites:
 
 - `name`: **exactly as the page spells it**, accents included, and in its quote; otherwise it is not
-  published (`value_not_in_quote`). When the page writes one site two ways,
-  take the way of its own heading. No number the page only counts with (*12. Blue Hole* is *Blue Hole*),
-  but *Aquarium II* keeps its *II*, and *North Wall* its *North*: they tell two sites apart.
+  published (`value_not_in_quote`). When the page writes one site two ways, take the way of its own
+  heading. No number the page only counts with (*12. Blue Hole* is *Blue Hole*), but *Aquarium II* keeps
+  its *II*, and *North Wall* its *North*: they tell two sites apart.
 - **A site, not an area or a phrase.** Not a whole island, town, bay full of sites, lake or sea (a lake
   with one place to dive is a site), and nothing generic: *our house reef* without a name, *wreck dives*,
   *the best spots*, *night dive*.
@@ -219,13 +225,17 @@ set such as `services` has one fact for each member, and two phone numbers are t
 - `abroad`: `true` when it is on a trip far away, in another country or a day's journey off, so not near
   the centre.
 - `max_depth_m`: the depth the page gives, in metres (feet × 0.3048, to one decimal), and `depth_quote`:
-  the words with that figure in digits. The deeper end of a range. `null` for both when it gives none.
+  the words with that figure in digits **and its metres or feet right after it**. The deeper end of a range.
+  The quote holds the site's name, or stands after it on the page and before the next site you record;
+  otherwise the depth is somebody else's and is left out (`not_this_site`). `null` for both when it gives
+  none.
 - `types`: any of `wreck`, `reef`, `wall`, `pinnacle`, `canyon`, `swim_through`, `muck`, `drift`,
   `blue_water`, `cave` that the page says, else `[]`.
 - `where`: what the page says of where it lies, in a few words of the page or your own (*north of Coin de
   Mire*, *10 minutes by boat*), else `null`.
 - `coordinates`: only when the page **prints** them: `{ "lat": …, "lon": …, "quote": … }` in decimal
-  degrees, the quote being the printed figures. Never from a map, never estimated. Else `null`.
+  degrees, the quote being the printed figures. Never from a map, never estimated, and not the position of
+  the centre itself. Else `null`.
 
 ### The draft
 
@@ -276,7 +286,11 @@ draft:
 | `not_found` | the quote is not on its page: find it again with `--find` and copy it, or take the fact out |
 | `value_not_in_quote` | the quote is there but does not give this value, or the page writes the number or the name another way: quote the words that do, or correct the value |
 | `not_own_page`, `directory`, `blocked_source` | the page is not the centre's own: take the fact out, or find it on the centre's page. When it *is* the centre's website, its `website` fact is missing or its quote does not name the centre |
+| `general_name` | our name for the centre is one many have: cite a page of that website with a contact we hold or the town, or leave it |
 | `path_not_seen` | nobody read or printed that page of the website, so only its start is kept: leave it, or read the page |
+| `not_this_site` | the depth stands with another site: quote the one of this site, or give `null` |
+| `out_of_reach`, `centre_itself` | the printed position lies over 50 km away, or it is the centre's own: give `null`, or mark a trip far away as `abroad` |
+| `not_dead`, `not_the_held_website` | the website answered or refused us; or the address is not the one we hold: take the sign out |
 | `unchecked` | the page cannot be read now: leave it |
 
 **With `--dry` it files nothing**, so mend the draft and run it once more. **Without `--dry` it files the
@@ -301,8 +315,9 @@ that names it.
    lists that turn up: they are leads. At most **18 WebSearch calls** and **30 pages read**.
 3. For each centre that is not on our list, **open its own website** and take from it a quote that holds
    its name as you record it. A centre whose own page you cannot open or find is a **lead**, not a find.
-4. **Write the draft, then run the check** and mend what it reports. It files the country and takes the
-   draft away.
+4. **Write the draft, then run the check.** When the draft does not pass, mend each error and run it again.
+   When it passes, the check files the country and takes the draft away; `unpublished` says what it left out
+   of a find, by the reasons above.
 5. **Return** the JSON line of its last run, as is.
 
 When a web search answers *Web search was not performed*, search no more. Save your draft, run no check,
@@ -332,7 +347,8 @@ and return `{ "country": "<CC>", "failed": "the web search was refused; the draf
 - `town`: where it is, one name. `address`: as the page writes it, or `null`.
 - `quote`: words of its own page that hold its `name`; without it the draft does not pass.
 - A chain's branch that has a page of its own gets that page as its `website`, not the chain's home page: by
-  the home page it is taken for the centre of the chain that we hold.
+  the home page it is taken for the centre of the chain that we hold. Read that page, or a page that prints
+  its address: an address nobody saw is cut to the start of the website (`path_not_seen`).
 - `leads`: one short line each, for the owner: the name, the town, what named it and why it is not
   confirmed. No phone numbers or e-mail addresses.
 - Many small centres are run from a hotel or a club: take the page that is about the diving.

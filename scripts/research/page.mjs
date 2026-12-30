@@ -10,7 +10,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { closedDomain, isListed, loadDomainLists, tenantOf } from './domains.mjs';
+import { closedDomain, hostOf, isListed, loadDomainLists, tenantOf } from './domains.mjs';
 import { SITE_KEY, lanePaths, laneOf, readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { pdfToText } from './pdf.mjs';
 import { parseRobots, robotsVerdict } from './robots.mjs';
@@ -263,21 +263,34 @@ function siteLinks(html, finalUrl, shared) {
   } catch { /* a broken base is no base */ }
   const site = tenantOf(finalUrl, shared);
   const self = finalUrl.replace(/#.*$/, '');
-  const found = new Map();
-  for (const { href, text } of links) {
-    let url;
+  // Any page of the website is on its host or below it, which is told without reading the address further.
+  const [home] = site.split('/');
+  const isNear = (host) => host === home || host.endsWith(`.${home}`);
+  const addressOf = (href) => {
     try {
-      url = new URL(href, from);
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+      const url = new URL(href, from);
+      if (!['http:', 'https:'].includes(url.protocol) || !isNear(hostOf(url.href))) return null;
       url.hash = '';
-      if (tenantOf(url.href, shared) !== site || NO_PAGE.test(url.pathname)) continue;
+      if (NO_PAGE.test(url.pathname) || url.href === self || url.href.length > MAX_LINK_URL || UNSAFE_URL.test(url.href)) return null;
+      return tenantOf(url.href, shared) === site ? url.href : null;
     } catch {
-      continue;
+      return null;
     }
-    if (url.href === self || url.href.length > MAX_LINK_URL || UNSAFE_URL.test(url.href)) continue;
-    const held = found.get(url.href);
-    if (held === undefined && found.size >= MAX_LINKS) continue;
-    if (!held) found.set(url.href, cut(text, MAX_LINK_TEXT));
+  };
+  // The page decides how many links it has, so each is read once, and none when no more can be taken.
+  const read = new Map();
+  const found = new Map();
+  let wordless = 0;
+  for (const { href, text } of links) {
+    if (found.size >= MAX_LINKS && wordless === 0) break;
+    if (!read.has(href)) read.set(href, addressOf(href));
+    const url = read.get(href);
+    if (url === null) continue;
+    const held = found.get(url);
+    if (held === undefined ? found.size >= MAX_LINKS : held !== '') continue;
+    if (held === undefined && text === '') wordless += 1;
+    if (held === '' && text !== '') wordless -= 1;
+    found.set(url, cut(text, MAX_LINK_TEXT));
   }
   return [...found].map(([url, text]) => ({ url, text }));
 }
@@ -424,7 +437,7 @@ async function readBoth(url, wantLinks, {
   } catch (err) {
     if (!(err instanceof Refuse)) throw err;
     page = { url, unreadable: err.reason };
-    if (kept) return { page, links };
+    if (kept) return { page: kept.page, links, linksUnreadable: err.reason };
   }
   if (kept) page = kept.page;
   mkdirSync(cacheDir, { recursive: true });
@@ -436,7 +449,10 @@ export async function readPage(url, options) {
   return (await readBoth(url, false, options)).page;
 }
 
-/** The page as `readPage` gives it, and its links to its own website; none when it is unreadable or no HTML. */
+/**
+ * The page as `readPage` gives it, and its links to its own website; none when it is unreadable or no HTML.
+ * `linksUnreadable` is why there are none of a page that only an old copy still holds.
+ */
 export function readLinks(url, options) {
   return readBoth(url, true, options);
 }
@@ -531,11 +547,16 @@ async function main(argv) {
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
   const { cache } = repoPaths(repo);
   mkdirSync(cache, { recursive: true });
-  const { page, links } = await readBoth(opts.url, opts.links, { cacheDir: cache });
+  const { page, links, linksUnreadable } = await readBoth(opts.url, opts.links, { cacheDir: cache });
   if (page.unreadable) {
     // Kept with the site, so a page closed today can be tried again once its site opens (#129).
     if (opts.site !== null) logUnreadable(lanePaths(repo, laneOf(argv)).work, opts.site, { url: opts.url, reason: page.unreadable });
     console.log(`UNREADABLE: ${page.unreadable}`);
+    return 0;
+  }
+  // The page itself is no unreadable one, so nothing is kept with the site.
+  if (linksUnreadable) {
+    console.log(`LINKS UNREADABLE: ${linksUnreadable}. The text of the page can still be read: ask for it without --links.`);
     return 0;
   }
   // The page chooses its title and where it redirects, so neither may be long.

@@ -8,9 +8,14 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CAPS } from '../catalogue/caps.mjs';
+import { callingCodeOf } from '../catalogue/country.mjs';
+import { distanceKm } from '../catalogue/regions.mjs';
 import { altNames } from '../osm/map.mjs';
 import { websitesIn } from './centre-queue.mjs';
-import { AGENCIES, CENTRE_FIELDS, SERVICES, agencyIn, contradictions, emailIn, phoneIn, urlIn, urlKey, websiteIn } from './centre-values.mjs';
+import {
+  AGENCIES, CENTRE_FIELDS, REACH_KM, SERVICES, agencyIn, contradictions, emailIn, holdsName, isDepthIn, isGeneralName, isPhone, phoneIn, placesOf, spellsName, urlIn, urlKey,
+  websiteIn,
+} from './centre-values.mjs';
 import { MAX_EVIDENCE_WORDS, VOCAB, checkSources, quotedFigures, valueError } from './check.mjs';
 import { homeOf, isListed, loadDomainLists, tenantOf } from './domains.mjs';
 import { asHaystack, copiedRuns, readUnreadable } from './finish.mjs';
@@ -19,7 +24,7 @@ import { cachedPage, readPage } from './page.mjs';
 import { CENTRES, SITE_KEY, fileOf, lanePaths, readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { positionsIn } from './review.mjs';
 import { findEntry, uncommittedSites } from './state.mjs';
-import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
+import { countWords, normalise, quoteFound } from './text.mjs';
 import { round } from './values.mjs';
 
 export const RESEARCH_VERSION = 1;
@@ -29,6 +34,8 @@ export const SIGNS = ['activity', 'closed', 'dead_website'];
 // A site's types as the catalogue has them, and a cave, which there is a kind of water.
 const SITE_TYPES = [...VOCAB.site_types, 'cave'];
 const SETS = { services: SERVICES, agencies: AGENCIES };
+// Within this of the centre's pin a printed position is the centre's own.
+const CENTRE_ITSELF_KM = 0.05;
 // About a hundred metres: a page rounds what it prints in one place and not in another.
 const SAME_POSITION_DEG = 0.001;
 // The reader's answers that mean a website is not there. A refusal (robots, a bot wall) means that it is.
@@ -71,7 +78,7 @@ function centreValueError(field, value) {
   if (problem) return problem;
   const cap = CAPS.dive_centers[field]?.text;
   if (cap !== undefined && value.length > cap) return `must be at most ${cap} characters`;
-  if (field === 'phone' && !(/^[+(\d][\d\s()./–-]+$/.test(value) && value.replace(/\D/g, '').length >= 6)) return 'must be one phone number';
+  if (field === 'phone' && !isPhone(value)) return 'must be one phone number, of 6 to 15 digits and with no slash';
   if (field === 'email' && !/^[^\s@<>"'`]+@[^\s@<>"'`]+\.[^\s@<>"'`.]+$/.test(value)) return 'must be one e-mail address';
   if (field === 'website' && !isUrl(value)) return 'must be an http(s) URL';
   return null;
@@ -113,7 +120,7 @@ function siteErrors(site, at, seen) {
   }
   const quoteProblem = quoteError(site.quote);
   if (quoteProblem) errors.push(`${at}.quote ${quoteProblem}`);
-  else if (!nameProblem && !holdsWords(site.quote, site.name)) errors.push(`${at}.name "${site.name}" is not in its quote`);
+  else if (!nameProblem && !holdsName(site.quote, site.name)) errors.push(`${at}.name "${site.name}" is not in its quote`);
   if (!isUrl(site.url)) errors.push(`${at}.url must be an http(s) URL`);
   for (const flag of ['goes_there', 'abroad']) if (typeof site[flag] !== 'boolean') errors.push(`${at}.${flag} must be true or false`);
   if (!Array.isArray(site.types) || !site.types.every((type) => SITE_TYPES.includes(type))) errors.push(`${at}.types must be a list of ${SITE_TYPES.join('/')}`);
@@ -131,6 +138,7 @@ function siteErrors(site, at, seen) {
     if (problem) errors.push(`${at}.max_depth_m ${problem}`);
     if (quoteWrong) errors.push(`${at}.depth_quote ${quoteWrong}`);
     if (!problem && !quoteWrong && !quotedFigures(depthQuote).has(round(depth))) errors.push(`${at}.max_depth_m ${depth} is not a figure of depth_quote`);
+    else if (!problem && !quoteWrong && !isDepthIn(depthQuote, depth)) errors.push(`${at}.max_depth_m ${depth} has no metres or feet after it in depth_quote: quote it with its unit, or give null`);
   }
   const position = site.coordinates ?? null;
   if (position !== null) {
@@ -142,8 +150,6 @@ function siteErrors(site, at, seen) {
   }
   return errors;
 }
-
-export const holdsWords = (text, words) => ` ${normalise(text)} `.includes(` ${normalise(words)} `);
 
 export function validateCentreDraft(draft, entry) {
   if (!isObject(draft)) return ['the draft is not a JSON object'];
@@ -195,60 +201,129 @@ export function validateCentreDraft(draft, entry) {
 // ---- what is published ----------------------------------------------------------------------
 
 // A quote on the page of a name fact gives the name, spelled as the page has it.
-const givesName = (f, info) => info.text !== null && quoteFound(f.quote, info.text) === 'exact' && holdsWords(f.quote, f.value) && spelledIn(f.value, info.raw);
+const givesName = (f, info) => info.text !== null && quoteFound(f.quote, info.text) === 'exact' && holdsName(f.quote, f.value) && spellsName(info.raw, f.value);
+
+const isListedIn = (url, lists) => [lists.directory, lists.blocked, lists.social].some((list) => isListed(url, list));
 
 /**
- * The websites that are the centre's own: the one we hold and where it leads, and one the draft gives when
- * its quote, on that very website, names the centre by a name we know or one that website gives it. A page
- * anywhere else is a lead, however good. A page on a social network is no website, and on a host many
- * customers share only the centre's own part counts (`tenantOf`).
+ * Where a website stands: its own part of the web (`tenantOf`), and the one it leads to when its address
+ * redirects. None when it is a directory's, a blocked one or a page on a social network, and never such a
+ * page it leads to.
  */
-function ownSites(draft, entry, sourceOf, lists) {
-  const listed = (url) => [lists.directory, lists.blocked, lists.social].some((list) => isListed(url, list));
+export async function homesOf(website, pageOf, lists) {
+  if (isListedIn(website, lists)) return [];
+  const { finalUrl } = await pageOf(website);
+  return [website, ...(finalUrl && !isListedIn(finalUrl, lists) ? [finalUrl] : [])].map((url) => tenantOf(url, lists.shared));
+}
+
+// Whether something we hold of the centre stands on one of these pages: a number, an e-mail or postal
+// address, or its town.
+function isKnownOn(pages, { held = {}, tags = {}, country }) {
+  const code = callingCodeOf(country ?? null);
+  const words = [held.address, tags['addr:city']].filter(Boolean);
+  const emails = (held.email ?? '').split(';').map((one) => one.trim()).filter(Boolean);
+  return pages.some((raw) => (held.phone && phoneIn(held.phone, raw, code)) || emails.some((one) => emailIn(one, raw)) || words.some((one) => holdsName(raw, one)));
+}
+
+/**
+ * Whose website a page is on: `own` for the centre's, `general` when only a name many centres have speaks
+ * for it, else `other`. The centre's own are the website we hold, and one the draft gives when its quote, on
+ * that very website, names the centre, by a name we know or one that website gives it. Where that name is
+ * nothing but general words (*Dive Center*), something else we hold of the centre has to stand there too.
+ * Each counts with where its address leads, and no page it links to does. A page anywhere else is a lead,
+ * however good.
+ */
+async function ownership({ draft, entry, sourceOf, pageOf, lists }) {
   const tenant = (url) => tenantOf(url, lists.shared);
-  const own = new Set(websitesIn(entry.held?.website).filter((url) => !listed(url)).map(tenant));
+  const own = new Set();
+  const general = new Set();
+  for (const url of websitesIn(entry.held?.website)) for (const home of await homesOf(url, pageOf, lists)) own.add(home);
+
   const facts = draft.facts.filter((f) => !f.person);
+  const infos = [...new Set([...facts, ...draft.sites].map((x) => x.url))].map(sourceOf).filter(({ text }) => text !== null);
+  const known = [entry.name, ...altNames(entry.tags ?? {})];
+  const proper = known.filter((name) => !isGeneralName(name));
   for (const f of facts) {
-    const { source, text } = sourceOf(f.url);
-    if (f.field !== 'website' || text === null || listed(f.value) || tenant(source.final_url) !== tenant(f.value)) continue;
-    const given = facts.filter((one) => one.field === 'name' && givesName(one, sourceOf(one.url)) && tenant(sourceOf(one.url).source.final_url) === tenant(f.value));
-    const names = [entry.name, ...altNames(entry.tags ?? {}), ...given.map((one) => one.value)];
-    if (quoteFound(f.quote, text) === 'exact' && names.some((name) => holdsWords(f.quote, name))) own.add(tenant(f.value));
+    const { text, source } = sourceOf(f.url);
+    if (f.field !== 'website' || text === null || quoteFound(f.quote, text) !== 'exact') continue;
+    const homes = await homesOf(f.value, pageOf, lists);
+    if (!homes.includes(tenant(source.final_url))) continue;
+    const given = facts.filter((one) => one.field === 'name' && givesName(one, sourceOf(one.url)) && homes.includes(tenant(sourceOf(one.url).source.final_url))).map((one) => one.value);
+    const speaks = (names) => names.some((name) => holdsName(f.quote, name));
+    const isProven = speaks(proper) || (proper.length > 0 && speaks(given.filter((name) => !isGeneralName(name))));
+    if (!isProven && !speaks([...known, ...given])) continue;
+    const pages = infos.filter((info) => homes.includes(tenant(info.source.final_url))).map((info) => info.raw);
+    for (const home of homes) (isProven || isKnownOn(pages, entry) ? own : general).add(home);
   }
-  for (const url of new Set([...facts, ...draft.sites].map((x) => x.url))) {
-    const { source } = sourceOf(url);
-    if (own.has(tenant(url)) && source.final_url !== null && !listed(source.final_url)) own.add(tenant(source.final_url));
-  }
-  return { has: (url) => own.has(tenant(url)) };
+  return (url) => (own.has(tenant(url)) ? 'own' : general.has(tenant(url)) ? 'general' : 'other');
 }
 
 // The quote is on its page; whether it, or for a contact the page around it, gives the value.
-function stated(f, info, lists) {
+function stated(f, info, lists, code) {
   switch (f.field) {
     // The page, not the quote: a quote may stop in the middle of a number.
-    case 'phone': return phoneIn(f.value, info.raw);
+    case 'phone': return phoneIn(f.value, info.raw, code);
     case 'email': return emailIn(f.value, info.raw);
     case 'website': return websiteIn(f.value, info.raw, [info.source.url, info.source.final_url], lists.shared);
     // As the page writes them, so the value is a part of the quote.
+    // The page's own marks as well, as Mo–Fr is not Mo, Fr.
     case 'address':
-    case 'opening_hours': return holdsWords(f.quote, f.value);
+    case 'opening_hours': return holdsName(f.quote, f.value) && spellsName(info.raw, f.value);
     case 'name': return givesName(f, info);
     case 'agencies': return agencyIn(f.value, f.quote);
     default: return true;
   }
 }
 
-function judge(quote, info, own, isStated) {
+function judge(quote, info, whose, isStated) {
   if (info.blocked) return { evidence_check: 'unchecked', because: 'blocked_source' };
   if (info.text === null) return { evidence_check: 'unchecked', because: 'unchecked' };
   // Only an exact match counts, as for a site: a near one can be a changed number.
   if (quoteFound(quote, info.text) !== 'exact') return { evidence_check: 'not_found', because: 'not_found' };
-  const { kind, url, final_url: finalUrl } = info.source;
+  // By the page the reader ended on: an address of the centre's may lead to anybody.
+  const owner = whose(info.source.final_url);
   let because = null;
-  if (kind === 'directory') because = 'directory';
-  else if (!own.has(finalUrl) && !own.has(url)) because = 'not_own_page';
+  if (info.source.kind === 'directory') because = 'directory';
+  else if (owner !== 'own') because = owner === 'general' ? 'general_name' : 'not_own_page';
   else if (!isStated()) because = 'value_not_in_quote';
   return { evidence_check: 'found', because };
+}
+
+/**
+ * Whose depth a page gives with a quote: the site's when the quote names it, or when the quote stands after
+ * its name and before the next site the draft names. A longer name is a site of its own (*Deep Wall North*),
+ * not the shorter one once more.
+ */
+function depthReader(sites, sourceOf) {
+  const named = new Map();
+  const namesOn = (url, text) => {
+    if (!named.has(url)) {
+      const all = sites.filter((site) => site.url === url).flatMap((site) => {
+        const name = normalise(site.name);
+        return [...placesOf(name, text)].map((start) => ({ site, start, end: start + name.length }));
+      });
+      named.set(url, all.filter((one) => !all.some((other) => other.site !== one.site && other.start <= one.start && other.end >= one.end && other.end - other.start > one.end - one.start)));
+    }
+    return named.get(url);
+  };
+  return (site) => {
+    if (holdsName(site.depth_quote, site.name)) return true;
+    const { text } = sourceOf(site.url);
+    const quote = normalise(site.depth_quote);
+    return [...placesOf(quote, text)].some((at) => {
+      const before = namesOn(site.url, text).filter(({ start }) => start < at + quote.length);
+      return before.length > 0 && before.reduce((last, one) => (one.start > last.start ? one : last)).site === site;
+    });
+  };
+}
+
+// Why a printed position is not the site's, or null: it lies beyond the reach of the centre, or it is the
+// centre's own, which a page prints far more often. A trip abroad may go anywhere.
+function positionProblem({ lat, lon }, entry, abroad) {
+  if (abroad) return null;
+  const km = distanceKm({ latitude: entry.lat, longitude: entry.lon }, lat, lon);
+  if (km > REACH_KM) return 'out_of_reach';
+  return km <= CENTRE_ITSELF_KM ? 'centre_itself' : null;
 }
 
 const sourceShape = ({ source }) => ({ url: source.url, final_url: source.final_url, read_at: source.read_at });
@@ -261,9 +336,17 @@ export async function readSources(quoted, pageOf, lists) {
   return (url) => infos.get(url);
 }
 
-/** A sign with what the check says of it: its quote found, or a website that does not answer. */
-export async function checkSign(sign, sourceOf, pageOf) {
+/**
+ * A sign with what the check says of it, and why it is none (`problem`) or null: its quote found, or a
+ * website that does not answer. A dead website is the one we hold (`website`), at its address or its home
+ * page: another page that is gone says nothing of it.
+ */
+export async function checkSign(sign, { sourceOf, pageOf, website, lists }) {
   const out = { kind: sign.kind, date: sign.date ?? null, quote: sign.quote ?? null, url: sign.url, evidence_check: 'not_found', reason: null };
+  if (sign.kind === 'dead_website') {
+    const addresses = websitesIn(website).flatMap((url) => [url, homeOf(url, lists.shared)]).map(urlKey);
+    if (!addresses.includes(urlKey(sign.url))) return { sign: out, problem: 'not_the_held_website' };
+  }
   if (out.quote !== null) {
     const { text } = sourceOf(sign.url);
     out.evidence_check = text === null ? 'unchecked' : quoteFound(sign.quote, text) === 'exact' ? 'found' : 'not_found';
@@ -271,7 +354,18 @@ export async function checkSign(sign, sourceOf, pageOf) {
     out.reason = (await pageOf(sign.url)).unreadable ?? null;
     if (GONE.test(out.reason ?? '')) out.evidence_check = 'found';
   }
-  return out;
+  return { sign: out, problem: out.evidence_check === 'found' ? null : out.quote === null ? 'not_dead' : out.evidence_check };
+}
+
+/**
+ * A website's address as somebody saw it: a path nobody read (`cited`, `wasRead`) and the page does not
+ * print may not be there at all, but its website is, so that is what is left. `isCut` says so.
+ */
+export function seenWebsite(value, { cited, raw, wasRead, lists }) {
+  const home = homeOf(value, lists.shared);
+  const key = urlKey(value);
+  const isSeen = key === urlKey(home) || cited.some((url) => urlKey(url) === key) || urlIn(value, raw) || wasRead(value);
+  return isSeen ? { website: value, isCut: false } : { website: home, isCut: true };
 }
 
 /**
@@ -280,39 +374,37 @@ export async function checkSign(sign, sourceOf, pageOf) {
  */
 export async function checkCentre({ draft, entry, pageOf, lists, wasRead = () => false }) {
   const sourceOf = await readSources([...draft.facts, ...draft.sites, ...draft.signs.filter((sign) => sign.quote)], pageOf, lists);
-  const own = ownSites(draft, entry, sourceOf, lists);
+  const whose = await ownership({ draft, entry, sourceOf, pageOf, lists });
+  const code = callingCodeOf(entry.country ?? null);
+  const hasItsDepth = depthReader(draft.sites, sourceOf);
   const errors = [];
   const unpublished = [];
 
-  // A page nobody read and no page prints may not be there at all, but its website is.
-  const seenAddress = (value, info) => {
-    const key = urlKey(value);
-    const cited = draft.facts.map((f) => sourceOf(f.url)).filter(({ text }) => text !== null);
-    return cited.some(({ source }) => [source.url, source.final_url].some((url) => urlKey(url) === key)) || urlIn(value, info.raw ?? '') || wasRead(value);
-  };
+  const cited = draft.facts.map((f) => sourceOf(f.url)).filter(({ text }) => text !== null).flatMap(({ source }) => [source.url, source.final_url]);
 
   // A number or an address of a person's own is not kept at all, not even as unpublished.
   const facts = [];
   draft.facts.forEach((f, i) => {
     if (f.person) return;
     const info = sourceOf(f.url);
-    const { evidence_check, because } = judge(f.quote, info, own, () => stated(f, info, lists));
+    const { evidence_check, because } = judge(f.quote, info, whose, () => stated(f, info, lists, code));
     if (because) unpublished.push(`facts[${i}]: ${because}`);
     if (f.field === 'about') {
       const [run] = copiedRuns(f.value, [f.quote, info.raw ?? ''].map(asHaystack));
       if (run) errors.push(`facts[${i}].value for about repeats its page, "${run}": say it in your own words`);
     }
     let { value } = f;
-    if (f.field === 'website' && because === null && urlKey(value) !== urlKey(homeOf(value, lists.shared)) && !seenAddress(value, info)) {
-      value = homeOf(value, lists.shared);
-      unpublished.push(`facts[${i}].value: path_not_seen`);
+    if (f.field === 'website' && because === null) {
+      const { website, isCut } = seenWebsite(value, { cited, raw: info.raw, wasRead, lists });
+      value = website;
+      if (isCut) unpublished.push(`facts[${i}].value: path_not_seen`);
     }
     facts.push({ field: f.field, value, quote: f.quote, source: sourceShape(info), evidence_check, published: because === null, unpublished_because: because });
   });
 
   const sites = draft.sites.map((site, i) => {
     const info = sourceOf(site.url);
-    const { evidence_check, because } = judge(site.quote, info, own, () => spelledIn(site.name, info.raw));
+    const { evidence_check, because } = judge(site.quote, info, whose, () => spellsName(info.raw, site.name));
     if (because) unpublished.push(`sites[${i}]: ${because}`);
     const onPage = (quote) => info.text !== null && quoteFound(quote, info.text) === 'exact';
     const out = {
@@ -330,20 +422,30 @@ export async function checkCentre({ draft, entry, pageOf, lists, wasRead = () =>
       published: because === null,
       unpublished_because: because,
     };
-    // A site stands without its depth or its position when only their quote is not there.
-    if (because === null && out.depth_quote !== null && !onPage(out.depth_quote)) {
-      Object.assign(out, { max_depth_m: null, depth_quote: null });
-      unpublished.push(`sites[${i}].max_depth_m: not_found`);
+    // A site stands without its depth or its position when only those are not proven.
+    if (because === null && out.depth_quote !== null) {
+      const problem = !onPage(out.depth_quote) ? 'not_found' : hasItsDepth(site) ? null : 'not_this_site';
+      if (problem) {
+        Object.assign(out, { max_depth_m: null, depth_quote: null });
+        unpublished.push(`sites[${i}].max_depth_m: ${problem}`);
+      }
     }
-    if (because === null && out.coordinates !== null && !onPage(out.coordinates.quote)) {
-      out.coordinates = null;
-      unpublished.push(`sites[${i}].coordinates: not_found`);
+    if (because === null && out.coordinates !== null) {
+      const problem = !onPage(out.coordinates.quote) ? 'not_found' : positionProblem(out.coordinates, entry, site.abroad);
+      if (problem) {
+        out.coordinates = null;
+        unpublished.push(`sites[${i}].coordinates: ${problem}`);
+      }
     }
     return out;
   });
 
   const signs = [];
-  for (const sign of draft.signs) signs.push(await checkSign(sign, sourceOf, pageOf));
+  for (const [i, sign] of draft.signs.entries()) {
+    const { sign: checked, problem } = await checkSign(sign, { sourceOf, pageOf, website: entry.held?.website, lists });
+    signs.push(checked);
+    if (problem) unpublished.push(`signs[${i}]: ${problem}`);
+  }
 
   return {
     entry,
@@ -383,6 +485,9 @@ export function centreResult(checked, { researchedAt, unreadable }) {
 
 // ---- CLI ------------------------------------------------------------------------------------
 
+/** Whether the reader has read a page into this cache, whichever way its last slash is written. */
+export const readBefore = (cache) => (url) => [url, url.replace(/\/$/, ''), `${url}/`].some((one) => cachedPage(one, cache)?.text !== undefined);
+
 const USAGE = 'usage: node scripts/research/centre-check.mjs <key> [--dry] [--repo DIR]';
 
 async function checkAndFile(key, repo, dry, fail) {
@@ -402,8 +507,7 @@ async function checkAndFile(key, repo, dry, fail) {
   if (errors.length) return fail(errors);
 
   const pageOf = async (url) => cachedPage(url, cache) ?? readPage(url, { cacheDir: cache });
-  const wasRead = (url) => [url, url.replace(/\/$/, ''), `${url}/`].some((one) => cachedPage(one, cache)?.text !== undefined);
-  const checked = await checkCentre({ draft, entry, pageOf, lists: loadDomainLists(), wasRead });
+  const checked = await checkCentre({ draft, entry, pageOf, lists: loadDomainLists(), wasRead: readBefore(cache) });
   if (checked.errors.length) return fail(checked.errors);
   const reads = readsFile(work, key);
   const result = centreResult(checked, { researchedAt: new Date().toISOString(), unreadable: readUnreadable(reads) });

@@ -102,12 +102,43 @@ test('an address whose quote is not on the page is left out, a sign is kept with
   const address = { value: 'Vymyšlená 1, Brno', quote: 'Najdete nás: Vymyšlená 1, Brno', url: 'https://modrotec.example/' };
   const signs = [{ kind: 'activity', date: '2026-06', quote: 'Kurz 12. 5. 2026', url: 'https://modrotec.example/' }];
   const centre = found('Modrotec', { address, signs });
-  const { finds } = await run([centre], [], { [centre.url]: 'Welcome to Modrotec' });
+  const { finds, unpublished } = await run([centre], [], { [centre.url]: 'Welcome to Modrotec' });
+  assert.deepEqual(unpublished, ['centres[0].address: not_found', 'centres[0].signs[0]: not_found']);
   assert.equal(finds.centres[0].address, null);
   assert.equal(finds.centres[0].signs[0].evidence_check, 'not_found');
   const kept = await run([centre], [], { [centre.url]: 'Welcome to Modrotec. Najdete nás: Vymyšlená 1, Brno. Kurz 12. 5. 2026' });
   assert.deepEqual(kept.finds.centres[0].address, address);
   assert.equal(kept.finds.centres[0].signs[0].evidence_check, 'found');
+  assert.deepEqual(kept.unpublished, []);
+  // An address from somebody else's page is not its own either.
+  const away = found('Modrotec', { address: { ...address, url: 'https://tourism.example/brno' } });
+  assert.deepEqual((await run([away], [], { [away.url]: away.quote, 'https://tourism.example/brno': address.quote })).unpublished, ['centres[0].address: not_own_page']);
+});
+
+test('a page of the website that leads to somebody else proves no find, and the website\'s own move does', async () => {
+  const centre = found('Modrotec', { url: 'https://modrotec.example/go' });
+  const lead = (map) => checkFinds({ draft: draftWith([centre]), known: [], earlier: null, lists, today: '2026-12-30', pageOf: async (url) => (map[url] ? { url, title: 'T', readAt: '2026-12-30', kind: 'html', ...map[url] } : { url, unreadable: 'network' }) });
+  const away = { finalUrl: 'https://stranger.example/', text: centre.quote };
+  assert.deepEqual((await lead({ [centre.url]: away })).finds.leads, ['Modrotec, Brno (https://modrotec.example/): its page is not on its own website']);
+  assert.equal((await lead({ [centre.url]: away, [centre.website]: { finalUrl: 'https://stranger.example/', text: 'x' } })).finds.centres.length, 1);
+});
+
+test('a website address nobody saw is cut to the start of the website before it is compared with what we hold', async () => {
+  const home = 'https://modrotec.example/';
+  const at = (website, extra = {}) => found('Modrotec', { website, url: home, ...extra });
+  const of = (centre, known = [], options = {}) => checkFinds({ draft: draftWith([centre]), known, earlier: null, lists, today: '2026-12-30', pageOf: pages({ [home]: `${centre.quote}. See modrotec.example/brno` }), ...options });
+  const made = await of(at(`${home}made-up-branch`));
+  assert.deepEqual([made.finds.centres[0].website, made.unpublished], [home, ['centres[0].website: path_not_seen']]);
+  assert.equal((await of(at(`${home}brno`))).finds.centres[0].website, `${home}brno`, 'a page prints it');
+  assert.equal((await of(at(`${home}made-up-branch`), [], { wasRead: () => true })).finds.centres[0].website, `${home}made-up-branch`, 'somebody read it');
+  const held = [{ key: 'osm:node/1', name: 'Chain', town: 'Praha', address: null, website: home }];
+  assert.equal((await of(at(`${home}made-up-branch`), held)).finds.already_held[0].held_as, 'osm:node/1');
+});
+
+test('two centres told apart by the query of one address are two', () => {
+  const known = [{ key: 'osm:node/1', name: 'Green', town: null, address: null, website: 'https://chain.example/shop.php?id=1' }];
+  assert.equal(heldBy(found('Red', { website: 'https://chain.example/shop.php?id=2' }), known), null);
+  assert.equal(heldBy(found('Red', { website: 'https://chain.example/shop.php?id=1&utm_source=x' }), known).key, 'osm:node/1');
 });
 
 test('a second look at a country adds to the first and repeats nothing', async () => {
@@ -186,7 +217,7 @@ test('check files finds/<CC>.json and takes the draft away; a broken draft stays
   writeFileSync(draft, JSON.stringify(draftWith([centre], { leads: ['A lead'] })));
   const ok = cli('check', 'CZ');
   assert.equal(ok.status, 0, ok.stdout);
-  assert.deepEqual(JSON.parse(ok.stdout), { country: 'CZ', filed: true, found: 1, already_held: [], leads: 1, pages_unreadable: 1, uncommitted: null });
+  assert.deepEqual(JSON.parse(ok.stdout), { country: 'CZ', filed: true, found: 1, already_held: [], leads: 1, unpublished: [], pages_unreadable: 1, uncommitted: null });
   assert.equal(JSON.parse(readFileSync(path.join(repo, 'finds', 'CZ.json'), 'utf8')).centres[0].name, 'Modrotec');
   assert.deepEqual(readdirSync(work), []);
 });

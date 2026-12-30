@@ -10,9 +10,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { isCountryCode } from '../catalogue/fields.mjs';
-import { KINDS, checkSign, holdsWords, isUrl, quoteError, readSources, signErrors } from './centre-check.mjs';
+import { KINDS, checkSign, homesOf, isUrl, quoteError, readBefore, readSources, seenWebsite, signErrors } from './centre-check.mjs';
 import { websitesIn } from './centre-queue.mjs';
-import { urlKey } from './centre-values.mjs';
+import { holdsName, urlKey } from './centre-values.mjs';
 import { valueError } from './check.mjs';
 import { isListed, loadDomainLists, tenantOf } from './domains.mjs';
 import { fold } from './names.mjs';
@@ -41,7 +41,7 @@ export function knownCentres(country, queue, earlier) {
   ];
 }
 
-const inTown = (town, held) => [held.town, held.address].some((text) => text !== null && holdsWords(text, town));
+const inTown = (town, held) => [held.town, held.address].some((text) => text !== null && holdsName(text, town));
 
 /** The centre we hold that this one is, and by what, or null. */
 export function heldBy({ name, town, website }, known) {
@@ -77,9 +77,9 @@ export function validateFindDraft(draft, country) {
     for (const field of ['website', 'url']) if (!isUrl(centre[field])) errors.push(`${at}.${field} must be an http(s) URL`);
     const quoteProblem = quoteError(centre.quote);
     if (quoteProblem) errors.push(`${at}.quote ${quoteProblem}`);
-    else if (isText(centre.name) && !holdsWords(centre.quote, centre.name)) errors.push(`${at}.name "${centre.name}" is not in its quote`);
+    else if (isText(centre.name) && !holdsName(centre.quote, centre.name)) errors.push(`${at}.name "${centre.name}" is not in its quote`);
     const address = centre.address ?? null;
-    if (address !== null && !(isObject(address) && valueError('name', address.value) === null && quoteError(address.quote) === null && isUrl(address.url) && holdsWords(address.quote, address.value))) {
+    if (address !== null && !(isObject(address) && valueError('name', address.value) === null && quoteError(address.quote) === null && isUrl(address.url) && holdsName(address.quote, address.value))) {
       errors.push(`${at}.address must be { value, quote, url } with the value in its quote, or null`);
     }
     if (!Array.isArray(centre.signs)) errors.push(`${at}.signs must be an array`);
@@ -94,7 +94,7 @@ export function validateFindDraft(draft, country) {
  * centre we hold is kept and says which: the same name where we know no town, or a page of its own on the
  * same website.
  */
-export async function checkFinds({ draft, known, earlier, pageOf, lists, today }) {
+export async function checkFinds({ draft, known, earlier, pageOf, lists, today, wasRead = () => false }) {
   const pages = new Map();
   const readOnce = (url) => {
     if (!pages.has(url)) pages.set(url, pageOf(url));
@@ -103,14 +103,15 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today }
   const quoted = draft.centres.flatMap((c) => [c, ...(c.address ? [c.address] : []), ...c.signs.filter((sign) => sign.quote)]);
   const sourceOf = await readSources(quoted, readOnce, lists);
   const onPage = ({ url, quote }) => sourceOf(url).text !== null && quoteFound(quote, sourceOf(url).text) === 'exact';
-  const isOwn = (url, website) => [url, sourceOf(url).source.final_url ?? url].some((one) => tenantOf(one, lists.shared) === tenantOf(website, lists.shared));
+  // By the page the reader ended on, as for a centre we hold.
+  const isOwn = async (url, website) => (await homesOf(website, readOnce, lists)).includes(tenantOf(sourceOf(url).source.final_url ?? url, lists.shared));
 
   const problemOf = async (centre) => {
     const { source, text, blocked } = sourceOf(centre.url);
     if (source.kind === 'directory' || blocked) return "its page is a directory's";
     if (isListed(centre.website, lists.social)) return 'a page on a social network is no website of its own';
     if (text === null) return `its page cannot be read (${(await readOnce(centre.url)).unreadable})`;
-    if (!isOwn(centre.url, centre.website)) return 'its page is not on its own website';
+    if (!(await isOwn(centre.url, centre.website))) return 'its page is not on its own website';
     return onPage(centre) ? null : 'the quote is not on its page';
   };
 
@@ -119,7 +120,13 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today }
   const leads = new Set([...(earlier?.leads ?? []), ...draft.leads]);
   const alreadyHeld = [...(earlier?.already_held ?? [])];
   const dropped = [];
-  for (const centre of draft.centres) {
+  const unpublished = [];
+  for (const [i, drafted] of draft.centres.entries()) {
+    // Before it is compared with what we hold: an address made up beside a held one is that one.
+    const { source, raw } = sourceOf(drafted.url);
+    const { website: seen, isCut } = raw === null ? { website: drafted.website, isCut: false } : seenWebsite(drafted.website, { cited: [source.url, source.final_url], raw, wasRead, lists });
+    const centre = { ...drafted, website: seen };
+    if (isCut) unpublished.push(`centres[${i}].website: path_not_seen`);
     const same = heldBy(centre, held);
     if (same) {
       const { name, town, website } = centre;
@@ -135,15 +142,22 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today }
       continue;
     }
     const { name, kind, town, website, quote, url, address, found_through } = centre;
+    const addressProblem = address ? (sourceOf(address.url).text === null ? 'unchecked' : !onPage(address) ? 'not_found' : (await isOwn(address.url, website)) ? null : 'not_own_page') : null;
+    if (addressProblem) unpublished.push(`centres[${i}].address: ${addressProblem}`);
+    const keptAddress = address && !addressProblem ? { value: address.value, quote: address.quote, url: address.url } : null;
     const signs = [];
-    for (const sign of centre.signs) signs.push(await checkSign(sign, sourceOf, readOnce));
-    const keptAddress = address && onPage(address) && isOwn(address.url, website) ? { value: address.value, quote: address.quote, url: address.url } : null;
+    for (const [j, sign] of centre.signs.entries()) {
+      // Nobody holds its website yet, so none of its signs is that one being dead.
+      const { sign: checked, problem: wrong } = await checkSign(sign, { sourceOf, pageOf: readOnce, website: null, lists });
+      signs.push(checked);
+      if (wrong) unpublished.push(`centres[${i}].signs[${j}]: ${wrong}`);
+    }
     const like = held.find((one) => one.key !== null && one.town === null && one.address === null && fold(one.name) === fold(name));
     const shares = held.find((one) => websitesIn(one.website).some((url) => !isListed(url, lists.social) && tenantOf(url, lists.shared) === tenantOf(website, lists.shared)));
     centres.push({ name, kind, town, website, quote, url, address: keptAddress, signs, found_through, found_at: today, same_name_as: like?.key ?? null, shares_website_with: shares ? (shares.key ?? shares.name) : null });
     held.push({ key: null, name, town, address: keptAddress?.value ?? null, website });
   }
-  return { finds: { country: draft.country, centres, already_held: alreadyHeld, leads: [...leads] }, dropped };
+  return { finds: { country: draft.country, centres, already_held: alreadyHeld, leads: [...leads] }, dropped, unpublished };
 }
 
 // ---- CLI ------------------------------------------------------------------------------------
@@ -201,7 +215,7 @@ async function checkAndFile({ country, repo, draftFile, findsFile }) {
     const earlier = readEarlier(findsFile);
     const pageOf = async (url) => cachedPage(url, cache) ?? readPage(url, { cacheDir: cache });
     const known = knownCentres(country, readQueue(repo, CENTRES), earlier);
-    const { finds, dropped } = await checkFinds({ draft, known, earlier, pageOf, lists: loadDomainLists(), today: new Date().toISOString().slice(0, 10) });
+    const { finds, dropped, unpublished } = await checkFinds({ draft, known, earlier, pageOf, lists: loadDomainLists(), today: new Date().toISOString().slice(0, 10), wasRead: readBefore(cache) });
     mkdirSync(folder, { recursive: true });
     const temp = `${findsFile}.${process.pid}.tmp`;
     writeFileSync(temp, JSON.stringify(finds, null, 2) + '\n');
@@ -214,6 +228,7 @@ async function checkAndFile({ country, repo, draftFile, findsFile }) {
       found: finds.centres.length - before.centres,
       already_held: dropped,
       leads: finds.leads.length - before.leads,
+      unpublished,
       pages_unreadable: draft.effort.pages_unreadable,
       uncommitted: uncommittedFiles(repo, 'finds'),
     }));

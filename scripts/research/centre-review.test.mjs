@@ -52,7 +52,7 @@ test('centres with one website are listed with each other, whichever of us says 
   const held = result({ tags: { website: 'http://www.blue.example' } });
   const published = result({ facts: [fact('website', 'https://blue.example/')] });
   const unpublished = result({ facts: [fact('website', 'https://blue.example/', { published: false })] });
-  const branch = result({ tags: { website: 'https://blue.example/split' } });
+  const branch = result({ tags: { website: 'https://blue.example/?shop=split' } });
   // What its page says stands before what we hold.
   const moved = result({ tags: { website: 'https://blue.example' }, facts: [fact('website', 'https://moved.example/')] });
   const all = [held, published, unpublished, branch, moved];

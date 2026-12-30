@@ -153,8 +153,18 @@ export const agencyIn = (value, quote) => value === 'other' || AGENCY_NAMES[valu
 export const emailIn = (value, text) =>
   new RegExp(`(?<!${WORD}|[._%+\\-])${escaped(value.toLowerCase())}(?!${WORD}|-|\\.${WORD})`, 'v').test(text.toLowerCase());
 
-/** A web address by its host and path: the scheme, `www.`, a query and a last slash tell no two websites apart. */
-export const urlKey = (url) => `${hostOf(url)}${new URL(url).pathname.replace(/\/+$/, '')}`;
+// What a link carries to count where its visitors came from.
+const TRACKING = /^(?:utm_.*|fbclid|gclid)$/i;
+
+/**
+ * A web address by its host, its path and its query, which may be all that tells two shops of a chain apart
+ * (`shop.php?id=2`). The scheme, `www.`, a last slash and what counts the visitors tell no two pages apart.
+ */
+export function urlKey(url) {
+  const { pathname, search } = new URL(url);
+  const query = search.slice(1).split('&').filter((pair) => pair !== '' && !TRACKING.test(pair.split('=')[0])).join('&');
+  return `${hostOf(url)}${pathname.replace(/\/+$/, '')}${query === '' ? '' : `?${query}`}`;
+}
 
 // An address as pages print it, with or without its scheme and `www.`, and never as a part of a longer one.
 const printed = (address, text) =>

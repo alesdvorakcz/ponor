@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { linkSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -652,9 +652,9 @@ test('a page cached before links were kept is fetched again for them, and keeps 
   const entry = path.join(dir, `${createHash('sha1').update(url).digest('hex')}.json`);
   writeFileSync(entry, JSON.stringify({ cachedAt: new Date('2026-11-28T10:00:00Z').getTime(), page: old }));
   const lookup = fakeLookup({ 'a.example': PUBLIC });
-  // The website is down now: the copy a draft may quote stays, and the answer is the refusal.
+  // The website is down now: the page can still be read from the copy, only its links cannot.
   const gone = await readLinks(url, { ...base, cacheDir: dir, lookup, fetch: fakeFetch({}) });
-  assert.deepEqual(gone, { page: { url, unreadable: 'http-404' }, links: [] });
+  assert.deepEqual(gone, { page: old, links: [], linksUnreadable: 'http-404' });
   assert.deepEqual(cachedPage(url, dir), old);
 
   const f = fakeFetch({ [url]: respond(linked('<a href="/b">B</a>')) });
@@ -664,6 +664,39 @@ test('a page cached before links were kept is fetched again for them, and keeps 
   const requests = f.calls.length;
   await readLinks(url, opts);
   assert.equal(f.calls.length, requests, 'asked for once');
+});
+
+test('the CLI says that only the links cannot be read, and does not log the page as unreadable', () => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'page-old-'));
+  const dir = path.join(repo, '.cache', 'pages');
+  mkdirSync(dir, { recursive: true });
+  // A name that never resolves, so no request leaves the machine.
+  const url = 'https://blue-dive.invalid/';
+  const page = { url, finalUrl: url, title: 'Old', readAt: '2026-12-28', kind: 'html', text: 'The text a draft quotes.' };
+  writeFileSync(path.join(dir, `${createHash('sha1').update(url).digest('hex')}.json`), JSON.stringify({ cachedAt: Date.now(), page }));
+  const run = (...args) => spawnSync(process.execPath, [new URL('./page.mjs', import.meta.url).pathname, url, ...args, '--site', 'osm:node/1', '--repo', repo], { encoding: 'utf8' });
+  const links = run('--links');
+  assert.equal(links.status, 0, links.stderr);
+  assert.equal(links.stdout, 'LINKS UNREADABLE: network. The text of the page can still be read: ask for it without --links.\n');
+  assert.match(run().stdout, /The text a draft quotes\./);
+  assert.equal(existsSync(path.join(repo, 'work')), false, 'nothing is logged');
+});
+
+test('a page of links without end does not hold the reader, and an ordinary one reads the same', async () => {
+  const url = 'https://a.example/';
+  const read = async (body) => (await readLinks(url, { ...base, cacheDir: cacheDir(), fetch: fakeFetch({ [url]: respond(html(`${para(900)}${body}`)) }), lookup: fakeLookup({ 'a.example': PUBLIC }) })).links;
+  for (const one of [() => '<a href=/x>', (i) => `<a href=/x${i}>x</a>`, (i) => `<a href=https://b${i}.example/>y</a>`, (i) => `<a href=/y${i}>`]) {
+    const body = Array.from({ length: 300000 }, (_, i) => one(i)).join('');
+    const start = process.hrtime.bigint();
+    await read(body);
+    const ms = Number(process.hrtime.bigint() - start) / 1e6;
+    assert.ok(ms < 2500, `${one(1)}: ${ms.toFixed(0)} ms`);
+  }
+  // The 300 are full, and the first still waits for its words.
+  const many = Array.from({ length: 299 }, (_, i) => `<a href="/p${i}">${i}</a>`).join('');
+  const links = await read(`<a href="/logo"><img></a>${many}<a href="/late">Late</a><a href="/logo">Home</a>`);
+  assert.equal(links.length, 300);
+  assert.deepEqual(links[0], { url: 'https://a.example/logo', text: 'Home' });
 });
 
 test('a page that is no HTML has no links, and an unreadable one is not asked for again', async () => {

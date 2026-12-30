@@ -140,7 +140,7 @@
   "$defs": {
     "url": { "type": "string", "pattern": "^https?://" },
     "evidenceCheck": { "enum": ["found", "not_found", "unchecked"] },
-    "unpublishedBecause": { "enum": ["blocked_source", "directory", "unchecked", "not_found", "not_own_page", "value_not_in_quote", null] },
+    "unpublishedBecause": { "enum": ["blocked_source", "directory", "unchecked", "not_found", "not_own_page", "general_name", "value_not_in_quote", null] },
     "side": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }] }
   }
 }

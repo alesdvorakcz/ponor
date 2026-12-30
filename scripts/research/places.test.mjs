@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { leadsFor, readPlaces } from './leads.mjs';
-import { answer, collect, match, matchReport, placedFromQueue, placedFromResults, readPlacedFile } from './places.mjs';
+import { answer, collect, knownSites, match, matchReport, placedFromQueue, placedFromResults, readPlacedFile } from './places.mjs';
 
 const NOW = '2026-12-30T10:00:00.000Z';
 // So many kilometres north of 10° N, 20° E.
@@ -28,7 +28,8 @@ const newId = () => `019b0000-0000-7000-8000-${String((ids += 1)).padStart(12, '
 const collected = (results, places = []) => collect(results, places, { newId });
 const namesOf = (places) => places.map((place) => place.names.map(({ name }) => name));
 const placed = (key, name, km, extra = {}) => ({ key, names: [name], lat: north(km), lon: 20, max_depth_m: null, types: [], ...extra });
-const matched = (places, sites) => match(places, sites, { at: NOW, against: 'queue' });
+const matched = (places, sites, known) => match(places, sites, { at: NOW, against: 'queue', known });
+const refusal = ({ key, names, lat, lon }) => ({ key, name: names[0], lat, lon });
 const S = (n) => `osm:node/${n}`;
 
 // ---- collect --------------------------------------------------------------------------------
@@ -50,7 +51,7 @@ test('every published site with no position becomes a place that says who names 
       centre: 'osm:node/1', centre_name: 'Centre 1', lat: 10, lon: 20, name: 'Three Caves', url: 'https://blue.example/sites', quote: 'We dive Three Caves',
       goes_there: true, max_depth_m: 16, depth_quote: 'Three Caves (16 m)', types: ['cave'], where: 'north of the island',
     }],
-    area: [{ circle: [10, 20, 50] }],
+    area: [{ circle: [10, 20, 50], centre: 'osm:node/1' }],
     status: 'open',
     link: null,
     not: [],
@@ -82,6 +83,17 @@ test('collecting again changes nothing, and a centre read anew updates what it s
   // What it no longer says stays: another source may still place it.
   assert.deepEqual(namesOf(anew.places), [['Texas'], ['Black Hole']]);
   assert.deepEqual(first[0].named_by[0].max_depth_m, null, 'the places given are not written over');
+});
+
+test('a centre whose pin was put right brings its circle along, and an area of another source stays', () => {
+  const own = { box: [9, 19, 12, 21] };
+  const [place] = collected([centre(1, 0, ['Texas', 'Old Pier'])]).places;
+  // The second time its website names one site of the two: the pin is right for both.
+  const { places, changed } = collected([centre(1, 150, ['Texas'])], [{ ...place, area: [own, ...place.area] }, ...collected([centre(1, 0, ['Old Pier'])]).places]);
+  assert.equal(changed.length, 2);
+  assert.deepEqual(places.map(({ area }) => area), [[own, { circle: [north(150), 20, 50], centre: 'osm:node/1' }], [{ circle: [north(150), 20, 50], centre: 'osm:node/1' }]]);
+  assert.equal(matched(places, [placed(S(1), 'Texas', 155)]).linked.length, 1);
+  assert.deepEqual(collected([centre(1, 150, ['Texas'])], places).changed, []);
 });
 
 test('no centre joins a place that somebody or the match has judged: it starts one of its own for the match', () => {
@@ -192,7 +204,7 @@ test('a yes links, a no is remembered, and neither is asked again', () => {
   const { places: [place] } = collected([centre(1, 0, ['Lighthouse'])]);
   const [near, far] = [placed(S(1), 'Lighthouse', 5), placed(S(2), 'Lighthouse', 9)];
   const no = answer(place, near, 'no', { at: NOW, against: 'queue' });
-  assert.deepEqual([no.status, no.not], ['open', [S(1)]]);
+  assert.deepEqual([no.status, no.not], ['open', [refusal(near)]]);
   assert.deepEqual(matched([no], [near]).confirm, []);
   assert.deepEqual(matched([no], [near, far]).confirm[0].candidates.map((c) => c.site.key), [S(2)]);
   const yes = answer(no, far, 'yes', { at: NOW, against: 'queue' });
@@ -209,9 +221,39 @@ test('a no takes a wrong link off for good; a yes does not write over a link', (
   const [linked] = matched(places, sites).places;
   assert.throws(() => answer(linked, placed(S(2), 'Texas', 6), 'yes', { at: NOW, against: 'queue' }), /linked to osm:node\/1 .* answer that one no first/);
   const off = answer(linked, sites[0], 'no', { at: NOW, against: 'queue' });
-  assert.deepEqual([off.status, off.link, off.not], ['open', null, [S(1)]]);
+  assert.deepEqual([off.status, off.link, off.not], ['open', null, [refusal(sites[0])]]);
   assert.deepEqual(matched([off], sites), { places: [off], linked: [], confirm: [] });
   assert.deepEqual(answer(off, sites[0], 'yes', { at: NOW, against: 'queue' }).not, [], 'and a yes takes the no back');
+});
+
+test('a no is about the site and not its key: a copy of it under another key is asked about, not linked', () => {
+  const { places: [place] } = collected([centre(1, 0, ['Texas'])]);
+  const refused = answer(place, placed(S(1), 'Texas', 5), 'no', { at: NOW, against: 'queue' });
+  const [copy, beside, elsewhere] = [placed('catalogue:texas', 'Texas', 5.01), placed('catalogue:texas', 'Texas', 5.9), placed('catalogue:texas', 'Texas', 6.2)];
+  for (const one of [copy, beside]) {
+    const { linked, confirm } = matched([refused], [one]);
+    assert.deepEqual([linked, confirm.map(({ why }) => why)], [[], [['a site there was refused before']]]);
+  }
+  assert.equal(matched([refused], [elsewhere]).linked.length, 1, 'more than a kilometre off it is another site');
+  // The copy refused as well, both are kept and neither is asked about again.
+  const both = answer(refused, copy, 'no', { at: NOW, against: 'x' });
+  assert.deepEqual(both.not.map(({ key }) => key), [S(1), 'catalogue:texas']);
+  assert.deepEqual(matched([both], [copy]).confirm, []);
+});
+
+test('a site of the name in the queue or the results stands in the way, whatever the match is against', () => {
+  const { places } = collected([centre(1, 0, ['Texas'])]);
+  const file = [placed('catalogue:texas', 'Texas', 30)];
+  assert.equal(matched(places, file, [placed(S(1), 'Other', 5)]).linked.length, 1);
+  const { linked, confirm } = matched(places, file, [placed(S(1), 'Texas', 5), placed(S(2), 'Texas', 9)]);
+  assert.deepEqual(linked, []);
+  assert.deepEqual(confirm.map(({ candidates, why }) => [candidates.map((c) => c.site.key), why]), [[[S(1), S(2), 'catalogue:texas'], ['3 sites fit']]]);
+  // One key is one site, and a place that nothing in the set fits is not listed for what is known already.
+  assert.equal(matched(places, [placed(S(1), 'Texas', 5)], [placed(S(1), 'Texas', 5)]).linked.length, 1);
+  assert.deepEqual(matched(places, [placed('catalogue:other', 'Other', 5)], [placed(S(1), 'Texas', 5)]).confirm, []);
+  // Near one centre and not near them all counts as well.
+  const two = collected([centre(1, 0, ['Texas']), centre(2, 42, ['Texas'])]).places;
+  assert.deepEqual(matched(two, [placed('catalogue:texas', 'Texas', 5)], [placed(S(1), 'Texas', 80)]).confirm[0].why, ['another site of the name lies near one of its centres']);
 });
 
 test('the list to confirm gives the distances, both sides and the command', () => {
@@ -227,6 +269,18 @@ test('the list to confirm gives the distances, both sides and the command', () =
 });
 
 // ---- the placed sites -----------------------------------------------------------------------
+
+test('what the queue and the results know is one list: a result speaks for its queue entry, and a place that is no dive site is in neither', () => {
+  const queue = [queued(1, 'Texas', 5), queued(2, 'Lighthouse', 6), queued(3, 'Old Pier', 7), queued(4, 'Waiting', 8)];
+  const result = (n, name, verdict, notice = null) => ({
+    key: S(n), osm: { name, lat: north(n + 4), lon: 20, tags: { name } }, verdict, notice, compact: { name: null, alt_names: [`${name} Reef`], max_depth_m: 12, site_types: ['reef'] },
+  });
+  const results = [result(1, 'Texas', 'verified'), result(2, 'Lighthouse', 'no'), result(3, 'Old Pier', 'no', 'prohibited'), result(9, 'Gone', 'verified')];
+  assert.deepEqual(placedFromQueue(queue, results).map(({ key }) => key), [S(1), S(3), S(4)]);
+  const known = knownSites(queue, results);
+  assert.deepEqual(known.map(({ key }) => key).sort(), [S(1), S(3), S(4), S(9)]);
+  assert.deepEqual(known.find(({ key }) => key === S(1)).names, ['Texas', 'Texas Reef']);
+});
 
 test('the queue and the results give their sites with every name they go by', () => {
   const tags = { name: 'شعب', 'name:en': 'Texas', alt_name: 'Teksas', 'scuba_diving:maxdepth': '30', 'scuba_diving:type:wall': 'yes' };
@@ -320,8 +374,36 @@ test('match reads a file, and answer looks the site up there', () => {
   const unknown = cli('answer', id, 'open:light', 'yes');
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /open:light is in neither the queue nor the results/);
-  assert.equal(cli('answer', id, 'open:light', 'no').status, 0, 'a no needs no position');
+  assert.equal(cli('answer', id, 'open:light', 'no').status, 1, 'nor without its position is a no worth anything later');
+  assert.equal(cli('answer', id, 'open:light', 'no', '--against', file).status, 0);
+  assert.deepEqual(readPlaces(repo).find((p) => p.id === id).not, [{ key: 'open:light', name: 'Lighthouse', lat: north(3), lon: 20 }]);
   assert.equal(cli('answer', id, 'open:light', 'yes', '--against', file).status, 0);
+  // A link holds what a no has to keep, so it is taken off also when its list is gone.
+  assert.equal(cli('answer', id, 'open:light', 'no').status, 0);
+});
+
+test('a match against a file asks the queue and the results too, and names no list for a site it knows from there', () => {
+  const { repo, cli } = repoWith([centre(1, 0, ['Texas'])], [queued(1, 'Texas', 5)]);
+  cli('collect');
+  const file = path.join(repo, 'catalogue.json');
+  writeFileSync(file, JSON.stringify([{ key: 'open:texas', name: 'Texas', lat: north(9), lon: 20 }]));
+  const { stdout } = cli('match', '--against', file);
+  assert.match(stdout, /0 linked now, 1 to confirm[\s\S]*why: 2 sites fit/);
+  const [known, open] = stdout.split('\n').filter((line) => line.includes('places.mjs answer'));
+  assert.ok(known.includes("'osm:node/1' yes --repo"), known);
+  assert.ok(open.includes(`'open:texas' yes --against '${file}' --repo`), open);
+});
+
+test('the default match leaves out a site whose research says that it is none', () => {
+  const { repo, cli } = repoWith([centre(1, 0, ['Texas'])], [queued(1, 'Texas', 5)]);
+  mkdirSync(path.join(repo, 'sites'));
+  const result = { key: S(1), osm: { name: 'Texas', lat: north(5), lon: 20, tags: { name: 'Texas' } }, verdict: 'no', notice: null, compact: { name: null, alt_names: [], max_depth_m: null, site_types: [] } };
+  const write = (extra) => writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), JSON.stringify({ ...result, ...extra }));
+  cli('collect');
+  write({});
+  assert.match(cli('match').stdout, /0 linked now, 0 to confirm/);
+  write({ notice: 'prohibited' });
+  assert.match(cli('match').stdout, /1 linked now/);
 });
 
 test('a wrong command, id, key or file is refused, and a place that cannot be read stops the run', () => {

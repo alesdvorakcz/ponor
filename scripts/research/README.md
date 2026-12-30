@@ -240,16 +240,21 @@ research it again. [`centre-schema.json`](centre-schema.json) has the shape.
 
 - **`facts`**: name, website, phone, e-mail, address, opening hours, services, agencies and a few plain
   facts, each with its quote. A fact is published only when its quote is on the centre's **own** website
-  and gives the value. That website is the one we hold, where it leads, or one whose quote names the
-  centre; a page on a social network is none, and on a host many customers share only the centre's part
-  counts. A directory publishes nothing here. A phone number has to be the whole number the page prints,
-  with the page's country code if it has one. A contact the researcher marked as a person's own is not kept
-  at all.
+  and gives the value. That website is the one we hold, where its address leads, or one whose quote names
+  the centre; a page on a social network is none, and on a host many customers share only the centre's part
+  counts. For a centre with a name many have (*Dive Center*) a contact we hold or its town has to stand
+  there too. A directory publishes nothing here. A phone number has to be a number of its own on the page,
+  digit for digit; only the code of the centre's own country may be added or missing, and numbers the page
+  runs together are not published. A contact the researcher marked as a person's own is not kept at all.
 - **`differs`**: where the pages say otherwise than OpenStreetMap. Nothing is replaced: both sides stand,
   for a person to look at.
 - **`signs`**: something dated the page shows, a page that says the centre closed, a website that does
   not answer. **Nothing says that a centre is open**, as no page can show it.
-- **`sites`**: the dive sites it names, each with its quote, depth, type and where it lies.
+- **`sites`**: the dive sites it names, each with its quote, depth, type and where it lies. A depth is kept
+  when it stands with the site on the page and has its unit, printed coordinates when they lie within 50 km
+  of the centre and are not its own.
+
+What a draft gave and the check did not publish is in the `unpublished` of its output, with the reason.
 
 `centre-review.mjs` lists the centres a person should look at, and takes `--only` as `review.mjs` does:
 
@@ -283,7 +288,8 @@ centre whose town we do not know (`same_name_as`), and one with another page of 
 
 Hardly any centre prints coordinates, so the sites it names wait in `places/<id>.json`, one file a site,
 under an id that never changes: every spelling and who uses it, who names it with which quote, depth and
-type, and the `area` it must lie in, which is 50 km around each centre that names it.
+type, and the `area` it must lie in, which is 50 km around each centre that names it. `not` holds the sites
+somebody refused, each with its key, name and position.
 
 ```bash
 node scripts/research/places.mjs collect
@@ -297,13 +303,16 @@ node scripts/research/places.mjs answer '<id>' '<key>' yes              # or no
   open place of the same name when its centre lies within 50 km of every centre that names it already. It
   never joins a place that is linked or that somebody said `no` about, as nobody judged that for this
   centre, nor by a name many places share: then it starts a place of its own. Running it again changes
-  nothing. What a centre's website says no longer stays in the place.
+  nothing. What a centre's website says no longer stays in the place, and a centre whose pin was put right
+  takes its 50 km along.
 - **`match`** links a place by itself only when one site within reach of every centre has the same name,
-  no other site of that name lies near any of them, few places share that name, and no other place wants
-  that site. The rest it lists with the reason, the distances, both sides' depth and type, and the command
+  no other site of that name lies near any of them, few places share that name, no other place wants that
+  site, and nobody refused a site within a kilometre of it. The other sites it asks about are always those of
+  the queue and of the results too, whatever `--against` names. A site whose research says that it is no
+  dive site is left out, unless diving there is banned. The rest it lists with the reason, the distances, both sides' depth and type, and the command
   that answers. The names many places share (*Aquarium*, *The Wall*, *Lighthouse*) are a list in
   [`names.mjs`](names.mjs), and always wait for an answer.
-- **`answer`** is kept for good: `yes` links the place, `no` says it is another one, and also takes a
+- **`answer`** is about the site, whatever key a list has it under, and is kept for good: `yes` links the place, `no` says it is another one, and also takes a
   wrong link off. `match` neither asks about it again nor undoes it.
 - **Another list** is JSON, or a JSON object a line, of `{ key, name, alt_names?, lat, lon }`, with
   `max_depth_m` and `types` if it has them. Its keys look like `catalogue:blue_hole`. Give `answer` the
@@ -322,11 +331,14 @@ Names are compared as `review.mjs` compares them, so *2 Mile* and *9 Mile*, *Aqu
 - `directory` — dive-site directories and booking listings. A value that only one of them gives is
   not published, and their text facts never are. A listed domain is a directory whatever kind the
   researcher wrote, so add one when a result shows a directory labelled as something else.
-- `social` — social networks and other places where a page is not a website of a centre's own. Only the
-  centres' queue reads it (#235).
-- `shared` — hosts where each customer has a subdomain or a folder of its own (`wixsite.com`, `blogspot.*`
-  for any ending, `sites.google.com/*/*` for two folders), so two pages of one host are two websites. The
-  centres' check and the reader's `--links` read it (#235).
+- `social` — social networks and other places where a page is not a website of a centre's own. The centres'
+  queue, their check and the search for centres we lack read it, so it decides the tier of a centre, what is
+  published and what counts as a find (#235).
+- `shared` — hosts where each customer has a subdomain or a folder of its own, so two pages of one host are
+  two websites: a domain (`jimdofree.com`), one of any ending (`blogspot.*`), or either with the folders that
+  name the customer (`sites.google.com/*/*`). It holds only what the public suffix list lacks, which the
+  package `tldts` brings (`wixsite.com`, `asso.fr`, `in.th`). That package comes with jest-expo and is none
+  of ours: if it goes, the preflight says so. The centres' scripts and the reader's `--links` read it (#235).
 - `blocked` — never read and never a source (`dive-links.com`, which OSM's bulk import copied).
 - `closed` — websites that refused every page for a reason of the whole site, each with the reasons
   it gave (`robots`, `bot-protection`, `robots-unavailable`, `no-text`). The brief names them so the

@@ -57,7 +57,7 @@ test('the brief has the two parts the prompts send the agent to, and every word 
     assert.ok(source().includes(`"${part}"`));
   }
   for (const word of [...CENTRE_FIELDS, ...SERVICES, ...AGENCIES, ...KINDS, ...SIGNS]) assert.ok(text.includes(`\`${word}\``), `centre-brief.md names ${word}`);
-  for (const reason of ['not_found', 'value_not_in_quote', 'not_own_page', 'directory', 'blocked_source', 'unchecked', 'path_not_seen']) assert.ok(text.includes(`\`${reason}\``), reason);
+  for (const reason of ['not_found', 'value_not_in_quote', 'not_own_page', 'directory', 'blocked_source', 'unchecked', 'path_not_seen', 'general_name', 'not_this_site', 'out_of_reach', 'centre_itself', 'not_dead', 'not_the_held_website']) assert.ok(text.includes(`\`${reason}\``), reason);
   assert.match(text, /At most \*\*3 WebSearch calls\*\*, \*\*8 pages read\*\*/);
   assert.match(text, /At most \*\*18 WebSearch calls\*\* and \*\*30 pages read\*\*/);
 });
@@ -224,7 +224,7 @@ test('args.repo and args.model reach the commands and the researchers', async ()
 // --- one country -----------------------------------------------------------------------------
 
 test('find runs one agent for the country and picks nothing', async () => {
-  const answer = { country: 'CZ', filed: true, found: 19, already_held: ['Zelenov: held as Zelenov (osm:node/1) by its website'], leads: 58, pages_unreadable: 6, uncommitted: 1 };
+  const answer = { country: 'CZ', filed: true, found: 19, already_held: ['Zelenov: held as Zelenov (osm:node/1) by its website'], leads: 58, unpublished: ['centres[2].address: not_found'], pages_unreadable: 6, uncommitted: 1 };
   const { result, calls } = await run({ args: { find: 'CZ', model: 'sonnet' }, find: () => answer });
   assert.equal(calls.length, 1);
   const { prompt, opts } = calls[0];
@@ -235,6 +235,7 @@ test('find runs one agent for the country and picks nothing', async () => {
   assert.match(prompt, /This run is one country/);
   assert.equal(result.done, 1);
   assert.equal(result.found, 19);
+  assert.deepEqual(result.unpublished, answer.unpublished);
   assert.match(result.table, /\| CZ \| 19 \| 1 \| 58 \| 6 \| - \|/);
   assert.match(result.commit, /commit\.mjs/);
   const withRepo = await run({ args: { find: 'CZ', repo: '/tmp/r' }, find: () => answer });
