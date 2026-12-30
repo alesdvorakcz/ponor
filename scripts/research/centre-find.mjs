@@ -14,7 +14,7 @@ import { KINDS, checkSign, holdsWords, isUrl, quoteError, readSources, signError
 import { websitesIn } from './centre-queue.mjs';
 import { urlKey } from './centre-values.mjs';
 import { valueError } from './check.mjs';
-import { loadDomainLists, siteOf } from './domains.mjs';
+import { isListed, loadDomainLists, tenantOf } from './domains.mjs';
 import { fold } from './names.mjs';
 import { cachedPage, lineParts, readPage } from './page.mjs';
 import { CENTRES, repoPaths, researchRepo } from './paths.mjs';
@@ -77,6 +77,7 @@ export function validateFindDraft(draft, country) {
     for (const field of ['website', 'url']) if (!isUrl(centre[field])) errors.push(`${at}.${field} must be an http(s) URL`);
     const quoteProblem = quoteError(centre.quote);
     if (quoteProblem) errors.push(`${at}.quote ${quoteProblem}`);
+    else if (isText(centre.name) && !holdsWords(centre.quote, centre.name)) errors.push(`${at}.name "${centre.name}" is not in its quote`);
     const address = centre.address ?? null;
     if (address !== null && !(isObject(address) && valueError('name', address.value) === null && quoteError(address.quote) === null && isUrl(address.url) && holdsWords(address.quote, address.value))) {
       errors.push(`${at}.address must be { value, quote, url } with the value in its quote, or null`);
@@ -88,8 +89,10 @@ export function validateFindDraft(draft, country) {
 }
 
 /**
- * The country's file with this draft's centres in it, and the ones dropped because we hold them. A centre
- * with the name of one whose town we do not know may be that one, so it is kept and says so.
+ * The country's file with this draft's centres in it, and the ones dropped because we hold them, which stand
+ * in the file too: a chain's branch with no page of its own may still be a centre we lack. One that may be a
+ * centre we hold is kept and says which: the same name where we know no town, or a page of its own on the
+ * same website.
  */
 export async function checkFinds({ draft, known, earlier, pageOf, lists, today }) {
   const pages = new Map();
@@ -100,11 +103,12 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today }
   const quoted = draft.centres.flatMap((c) => [c, ...(c.address ? [c.address] : []), ...c.signs.filter((sign) => sign.quote)]);
   const sourceOf = await readSources(quoted, readOnce, lists);
   const onPage = ({ url, quote }) => sourceOf(url).text !== null && quoteFound(quote, sourceOf(url).text) === 'exact';
-  const isOwn = (url, website) => [url, sourceOf(url).source.final_url ?? url].some((one) => siteOf(one) === siteOf(website));
+  const isOwn = (url, website) => [url, sourceOf(url).source.final_url ?? url].some((one) => tenantOf(one, lists.shared) === tenantOf(website, lists.shared));
 
   const problemOf = async (centre) => {
     const { source, text, blocked } = sourceOf(centre.url);
     if (source.kind === 'directory' || blocked) return "its page is a directory's";
+    if (isListed(centre.website, lists.social)) return 'a page on a social network is no website of its own';
     if (text === null) return `its page cannot be read (${(await readOnce(centre.url)).unreadable})`;
     if (!isOwn(centre.url, centre.website)) return 'its page is not on its own website';
     return onPage(centre) ? null : 'the quote is not on its page';
@@ -113,10 +117,15 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today }
   const held = [...known];
   const centres = [...(earlier?.centres ?? [])];
   const leads = new Set([...(earlier?.leads ?? []), ...draft.leads]);
+  const alreadyHeld = [...(earlier?.already_held ?? [])];
   const dropped = [];
   for (const centre of draft.centres) {
     const same = heldBy(centre, held);
     if (same) {
+      const { name, town, website } = centre;
+      // The very centre an earlier run found is no news, and neither is one listed here before.
+      const isAgain = (same.key === null && fold(same.name) === fold(name)) || alreadyHeld.some((one) => fold(one.name) === fold(name) && fold(one.town) === fold(town) && one.website === website);
+      if (!isAgain) alreadyHeld.push({ name, town, website, held_as: same.key ?? same.name, by: same.by, found_at: today });
       dropped.push(`${centre.name}: held as ${same.name}${same.key === null ? '' : ` (${same.key})`} by its ${same.by}`);
       continue;
     }
@@ -130,10 +139,11 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today }
     for (const sign of centre.signs) signs.push(await checkSign(sign, sourceOf, readOnce));
     const keptAddress = address && onPage(address) && isOwn(address.url, website) ? { value: address.value, quote: address.quote, url: address.url } : null;
     const like = held.find((one) => one.key !== null && one.town === null && one.address === null && fold(one.name) === fold(name));
-    centres.push({ name, kind, town, website, quote, url, address: keptAddress, signs, found_through, found_at: today, same_name_as: like?.key ?? null });
+    const shares = held.find((one) => websitesIn(one.website).some((url) => !isListed(url, lists.social) && tenantOf(url, lists.shared) === tenantOf(website, lists.shared)));
+    centres.push({ name, kind, town, website, quote, url, address: keptAddress, signs, found_through, found_at: today, same_name_as: like?.key ?? null, shares_website_with: shares ? (shares.key ?? shares.name) : null });
     held.push({ key: null, name, town, address: keptAddress?.value ?? null, website });
   }
-  return { finds: { country: draft.country, centres, leads: [...leads] }, dropped };
+  return { finds: { country: draft.country, centres, already_held: alreadyHeld, leads: [...leads] }, dropped };
 }
 
 // ---- CLI ------------------------------------------------------------------------------------

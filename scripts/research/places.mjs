@@ -30,8 +30,11 @@ const PLACED_KEY = /^[a-z][a-z0-9]*:[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 
 const sameName = (a, b) => folded(a).plain === folded(b).plain;
 const kmBetween = (a, b) => distanceKm({ latitude: a.lat, longitude: a.lon }, b.lat, b.lon);
+const inArea = (area, at) => holds(area, { latitude: at.lat, longitude: at.lon }, null);
 // Every area has to hold it: a place named by two centres lies within reach of both.
-const within = (place, at) => place.area.every((area) => holds(area, { latitude: at.lat, longitude: at.lon }, null));
+const within = (place, at) => place.area.every((area) => inArea(area, at));
+const near = (place, at) => place.area.some((area) => inArea(area, at));
+const nearestKm = (place, at) => Math.min(Infinity, ...place.named_by.filter((one) => one.centre).map((one) => kmBetween(one, at)));
 const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- collect --------------------------------------------------------------------------------
@@ -57,15 +60,17 @@ const saidBy = (result, site) => ({
   where: site.where,
 });
 
-// The nearest place of that name whose every centre is within reach of this one. A linked place has a
-// position, so there the centre has to be within reach of that.
+// The nearest place of that name whose every centre is within reach of this one. Never one that is linked or
+// that somebody said no about: what was judged was the place as it stood, without this centre. Nor by a name
+// many places share: two centres next door to each other had a *Japanese Garden* each, on two reefs.
 function placeToJoin(places, said) {
+  if (isSharedName(said.name)) return undefined;
   const fits = places.filter((place) =>
+    place.link === null &&
+    place.not.length === 0 &&
     place.names.some(({ name }) => sameName(name, said.name)) &&
-    within(place, said) &&
-    (place.link === null || kmBetween(place.link, said) <= REACH_KM));
-  const near = (place) => Math.min(Infinity, ...place.named_by.filter((one) => one.centre).map((one) => kmBetween(one, said)));
-  return fits.sort((a, b) => near(a) - near(b))[0];
+    within(place, said));
+  return fits.sort((a, b) => nearestKm(a, said) - nearestKm(b, said))[0];
 }
 
 /**
@@ -126,8 +131,6 @@ function byName(place, site) {
   return found;
 }
 
-const nearestKm = (place, site) => Math.min(Infinity, ...place.named_by.filter((one) => one.centre).map((one) => kmBetween(one, site)));
-
 function candidatesOf(place, sites) {
   return sites
     .filter((site) => !place.not.includes(site.key) && within(place, site))
@@ -136,12 +139,17 @@ function candidatesOf(place, sites) {
     .sort((a, b) => (a.name === 'alike') - (b.name === 'alike') || a.km - b.km);
 }
 
+// The sites of the very same name that lie near one of the centres and not near them all. Beside one that
+// fits, they say that the centres may mean two places.
+const rivalsOf = (place, sites) =>
+  sites.filter((site) => !place.not.includes(site.key) && near(place, site) && !within(place, site) && ['same', 'shared'].includes(byName(place, site)));
+
 const linkTo = (site, how, { at, against }) => ({ key: site.key, name: site.names[0], lat: site.lat, lon: site.lon, how, at, against });
 
 /**
  * Compares the open places with placed sites. A place is linked by itself only when one site within reach
- * has its very name, few places share that name, and no other place of that name fits the site or is
- * linked to it. A site whose name is only like it (*Outer Photographer's Reef* beside *Photographer's
+ * has its very name, no other site of that name lies near any of its centres, few places share that name,
+ * and no other place of that name fits the site or is linked to it. A site whose name is only like it (*Outer Photographer's Reef* beside *Photographer's
  * Reef*) stands in no link's way, but links nothing. All else that fits is for a person, and an answer
  * given before is neither asked again nor undone.
  */
@@ -164,8 +172,10 @@ export function match(places, sites, { at, against }) {
     if (fit.length > 1) why.push(`${fit.length} sites fit`);
     if (first.name === 'shared') why.push('many places share the name');
     if (fit.length < 2 && (wanted.get(first.site.key) ?? []).some((id) => id !== place.id)) why.push('another place fits it too');
+    const rivals = rivalsOf(place, sites);
+    if (rivals.length > 0) why.push('another site of the name lies near one of its centres');
     if (why.length === 0) linked.push({ place: { ...place, status: 'linked', link: linkTo(first.site, 'auto', { at, against }) }, ...first });
-    else confirm.push({ place, candidates, why });
+    else confirm.push({ place, candidates, rivals, why });
   }
   const now = new Map(linked.map(({ place }) => [place.id, place]));
   return { places: places.map((place) => now.get(place.id) ?? place), linked, confirm };
@@ -187,20 +197,21 @@ export function answer(place, site, word, { at, against }) {
 // ---- print ----------------------------------------------------------------------------------
 
 const q = (text) => `'${String(text).replace(/'/g, "'\\''")}'`;
-const facts = (depth, types) => [[...(depth === null ? [] : [`${depth} m`]), ...types].join(', ')].filter(Boolean);
+const facts = (depth, types) => [[...(depth === null ? [] : [`${depth} m`]), ...types.map(clean)].join(', ')].filter(Boolean);
 const nameOfPlace = (place) => place.names.map(({ name }) => clean(name)).join(' / ');
 const from = (place, site) =>
   [place.named_by.filter((one) => one.centre).map((one) => `${distance(kmBetween(one, site))} from ${clean(one.centre_name)}`).join(', ')].filter(Boolean);
 const deepest = (place) => Math.max(-1, ...place.named_by.map((one) => one.max_depth_m ?? -1));
 
 /** What a match did, and the list to confirm: for each place its candidates, and the command that answers. */
-export function matchReport({ places, linked, confirm }, { against = null } = {}) {
+export function matchReport({ places, linked, confirm }, { against = null, repo = null } = {}) {
   const open = places.filter((place) => place.status === 'open').length;
   const out = [`${plural(places.length, 'place')}: ${places.length - open} linked, ${open} open. ${linked.length} linked now, ${confirm.length} to confirm.`, ''];
   for (const { place, site } of linked) out.push(`${nameOfPlace(place)} → ${[clean(site.names[0]), site.key, ...from(place, site)].join(' · ')}`);
   if (linked.length > 0) out.push('');
-  const where = against === null ? '' : ` --against ${q(against)}`;
-  for (const { place, candidates, why } of confirm) {
+  // What the match was told, the answer has to be told too.
+  const where = [['--against', against], ['--repo', repo]].filter(([, value]) => value !== null).map(([flag, value]) => ` ${flag} ${q(value)}`).join('');
+  for (const { place, candidates, rivals, why } of confirm) {
     const depth = deepest(place);
     const types = [...new Set(place.named_by.flatMap((one) => one.types ?? []))];
     const named = new Set(place.named_by.map((one) => one.centre ?? one.source)).size;
@@ -210,6 +221,7 @@ export function matchReport({ places, linked, confirm }, { against = null } = {}
       out.push(`  node scripts/research/places.mjs answer ${q(place.id)} ${q(site.key)} yes${where}`);
     }
     if (candidates.length > MAX_CANDIDATES) out.push(`  and ${candidates.length - MAX_CANDIDATES} more`);
+    for (const site of rivals.slice(0, MAX_CANDIDATES)) out.push(`  not within reach of all: ${[site.names.map(clean).join(' / '), site.key, ...from(place, site)].join(' · ')}`);
     out.push('');
   }
   return out.join('\n').trimEnd();
@@ -299,10 +311,10 @@ function runCollect(repo) {
   return 0;
 }
 
-function runMatch(repo, against) {
+function runMatch(repo, against, given) {
   const result = match(readPlaces(repo), placedIn(repo, against), { at: new Date().toISOString(), against: sourceName(against) });
   save(repo, result.linked.map(({ place }) => place));
-  console.log(matchReport(result, { against: against === 'queue' ? null : against }));
+  console.log(matchReport(result, { against: against === 'queue' ? null : against, repo: given }));
   return 0;
 }
 
@@ -343,7 +355,7 @@ function main(argv) {
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
   try {
     if (command === 'collect') return runCollect(repo);
-    return command === 'match' ? runMatch(repo, against ?? 'queue') : runAnswer(repo, { id, key, word, against });
+    return command === 'match' ? runMatch(repo, against ?? 'queue', valueOf('--repo')) : runAnswer(repo, { id, key, word, against });
   } catch (error) {
     console.error(error.message);
     return 1;

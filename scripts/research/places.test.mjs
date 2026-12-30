@@ -59,12 +59,12 @@ test('every published site with no position becomes a place that says who names 
 
 test('centres within reach of each other share a place by its name, farther ones do not', () => {
   const { places, joined } = collected([
-    centre(1, 0, ['The Odyssey', 'Aquarium I', 'North Wall']),
-    centre(2, 30, ['Odyssey', 'Aquarium II', 'South Wall', 'Aquarium 1']),
+    centre(1, 0, ['The Odyssey', 'Red Reef I', 'North Mole']),
+    centre(2, 30, ['Odyssey', 'Red Reef II', 'South Mole', 'Red Reef 1']),
     centre(3, 60, ['Odyssey']), // near the second, not near the first
   ]);
   assert.equal(joined, 2);
-  assert.deepEqual(namesOf(places), [['The Odyssey', 'Odyssey'], ['Aquarium I', 'Aquarium 1'], ['North Wall'], ['Aquarium II'], ['South Wall'], ['Odyssey']]);
+  assert.deepEqual(namesOf(places), [['The Odyssey', 'Odyssey'], ['Red Reef I', 'Red Reef 1'], ['North Mole'], ['Red Reef II'], ['South Mole'], ['Odyssey']]);
   assert.equal(places[0].area.length, 2);
   assert.deepEqual(places[0].names[1], { name: 'Odyssey', by: ['osm:node/2'] });
 });
@@ -84,19 +84,35 @@ test('collecting again changes nothing, and a centre read anew updates what it s
   assert.deepEqual(first[0].named_by[0].max_depth_m, null, 'the places given are not written over');
 });
 
-test('a centre joins a linked place only when the site it is linked to is within its reach', () => {
-  const { places } = collected([centre(1, 0, ['Texas'])]);
-  places[0].status = 'linked';
-  places[0].link = { key: S(9), name: 'Texas', lat: north(-40), lon: 20, how: 'auto', at: NOW, against: 'queue' };
-  assert.equal(collected([centre(2, 5, ['Texas'])], places).joined, 1);
-  assert.equal(collected([centre(2, 20, ['Texas'])], places).added, 1);
+test('no centre joins a place that somebody or the match has judged: it starts one of its own for the match', () => {
+  const [open] = collected([centre(1, 0, ['Texas'])]).places;
+  const site = placed(S(1), 'Texas', 5);
+  const linked = answer(open, site, 'yes', { at: NOW, against: 'queue' });
+  const refused = answer(open, site, 'no', { at: NOW, against: 'queue' });
+  for (const judged of [linked, refused]) {
+    const both = [centre(1, 0, ['Texas']), centre(2, 5, ['Texas'])];
+    const { places, added, joined } = collected(both, [judged]);
+    assert.deepEqual([added, joined], [1, 0]);
+    assert.deepEqual(places[0], judged, 'the judged one stands as it was');
+    assert.deepEqual(places[1].named_by.map((one) => one.centre), ['osm:node/2']);
+    assert.deepEqual(collected(both, places).changed, []);
+  }
+  // The new one is not linked by itself to a site that is taken.
+  const { places } = collected([centre(1, 0, ['Texas']), centre(2, 5, ['Texas'])], [linked]);
+  assert.deepEqual(matched(places, [site]).confirm.map(({ why }) => why), [['another place fits it too']]);
+});
+
+test('a name many places share joins nobody, so each centre has a record of its own', () => {
+  const { places, joined } = collected([centre(1, 0, ['Japanese Garden', 'Aquarium II']), centre(2, 3, ['The Japanese Garden', 'Aquarium 2'])]);
+  assert.equal(joined, 0);
+  assert.deepEqual(namesOf(places), [['Japanese Garden'], ['Aquarium II'], ['The Japanese Garden'], ['Aquarium 2']]);
 });
 
 // ---- match ----------------------------------------------------------------------------------
 
 test('one site of the same name within reach of every centre is linked, whatever else its record holds', () => {
   const { places } = collected([centre(1, 0, ['El Águila']), centre(2, 40, ['El Aguila'])]);
-  const { linked, confirm, places: after } = matched(places, [placed(S(1), 'el aguila', 20), placed(S(2), 'El Aguila', 60), placed(S(3), 'Other', 20)]);
+  const { linked, confirm, places: after } = matched(places, [placed(S(1), 'el aguila', 20), placed(S(2), 'El Aguila', 95), placed(S(3), 'Other', 20)]);
   assert.equal(linked.length, 1);
   assert.deepEqual(confirm, []);
   assert.equal(after[0].status, 'linked');
@@ -138,6 +154,20 @@ test('a number or a side tells sites apart, so a site of another is no candidate
     const { linked, confirm } = matched(collected([centre(1, 0, [ours])]).places, [placed(S(1), theirs, 5)]);
     assert.deepEqual([linked, confirm], [[], []], `${ours} is not ${theirs}`);
   }
+});
+
+test('another site of the name near one of the centres leaves the place to a person', () => {
+  // The first site is within reach of both centres, the second of one alone: the centres may mean two places.
+  const { places } = collected([centre(1, 0, ['Texas']), centre(2, 42, ['Texas'])]);
+  const sites = [placed(S(1), 'Texas', 5), placed(S(2), 'Texas', 80)];
+  const result = matched(places, sites);
+  assert.deepEqual(result.linked, []);
+  assert.deepEqual(result.confirm.map(({ candidates, rivals, why }) => [candidates.map((c) => c.site.key), rivals.map((r) => r.key), why]), [[[S(1)], [S(2)], ['another site of the name lies near one of its centres']]]);
+  assert.ok(matchReport(result).includes('  not within reach of all: Texas · osm:node/2 · 80 km from Centre 1, 38 km from Centre 2'));
+  // One that is only like it, farther off than any centre reaches, or answered already, is no other site of the name.
+  for (const other of [placed(S(2), 'Texas Hill', 80), placed(S(2), 'Texas', 95)]) assert.equal(matched(places, [sites[0], other]).linked.length, 1);
+  const answered = answer(places[0], sites[1], 'no', { at: NOW, against: 'queue' });
+  assert.equal(matched([answered], sites).linked.length, 1);
 });
 
 test('a site outside the reach of one of the centres does not fit', () => {
@@ -185,14 +215,14 @@ test('a no takes a wrong link off for good; a yes does not write over a link', (
 });
 
 test('the list to confirm gives the distances, both sides and the command', () => {
-  const { places } = collected([centre(1, 0, [site('Lighthouse', { max_depth_m: 18, depth_quote: '18 m', types: ['reef'] })]), centre(2, 12, [site('Lighthouse\u001b')])]);
-  const result = matched(places, [placed(S(7), 'Lighthouse', 4, { max_depth_m: 20, types: ['wall', 'reef'] })]);
-  const text = matchReport(result, { against: "/tmp/it's.json" });
+  const { places } = collected([centre(1, 0, [site('Texas', { max_depth_m: 18, depth_quote: '18 m', types: ['reef'] })]), centre(2, 12, [site('Texas\u001b')])]);
+  const result = matched(places, [placed(S(7), 'Texxas', 4, { max_depth_m: 20, types: ['wall', 'reef\u001b[31m'] })]);
+  const text = matchReport(result, { against: "/tmp/it's.json", repo: '/tmp/my research' });
   assert.match(text, /^1 place: 0 linked, 1 open\. 0 linked now, 1 to confirm\.$/m);
-  assert.ok(text.includes(`Lighthouse · ${places[0].id} · named by 2 centres · 18 m, reef`), text);
-  assert.ok(text.includes('  Lighthouse · osm:node/7 · 4.0 km from Centre 1, 8.0 km from Centre 2 · 20 m, wall, reef'));
-  assert.ok(text.includes('  why: many places share the name'));
-  assert.ok(text.includes(`  node scripts/research/places.mjs answer '${places[0].id}' 'osm:node/7' yes --against '/tmp/it'\\''s.json'`));
+  assert.ok(text.includes(`Texas / Texas · ${places[0].id} · named by 2 centres · 18 m, reef`), text);
+  assert.ok(text.includes('  Texxas · osm:node/7 · 4.0 km from Centre 1, 8.0 km from Centre 2 · 20 m, wall, reef [31m'));
+  assert.ok(text.includes('  why: the names are only alike'));
+  assert.ok(text.includes(`  node scripts/research/places.mjs answer '${places[0].id}' 'osm:node/7' yes --against '/tmp/it'\\''s.json' --repo '/tmp/my research'`));
   assert.doesNotMatch(text, /\u001b/);
 });
 
@@ -259,10 +289,13 @@ test('collect, match and answer work over the files, and a second run writes not
   assert.match(first.stdout, /^3 places: 3 new, 0 joined by another centre, 0 updated\. 3 open, 0 linked\.$/m);
   const before = files();
   for (const [name, text] of Object.entries(before)) assert.match(name, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/, text);
+  assert.ok(cli('match', '--against', 'results').stdout.startsWith('3 places'));
   assert.match(cli('collect').stdout, /3 places: 0 new, 0 joined by another centre, 0 updated/);
   assert.deepEqual(files(), before);
 
-  assert.match(cli('match').stdout, /3 places: 1 linked, 2 open\. 1 linked now, 1 to confirm\./);
+  const matchedNow = cli('match').stdout;
+  assert.match(matchedNow, /3 places: 1 linked, 2 open\. 1 linked now, 1 to confirm\./);
+  assert.ok(matchedNow.includes(`yes --repo '${repo}'`), 'the command works as it is printed');
   const after = files();
   const again = cli('match');
   assert.match(again.stdout, /0 linked now, 1 to confirm/);

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { checkCentre, centreResult, centreSchemaErrors, validateCentreDraft } from './centre-check.mjs';
 
-const lists = { blocked: ['blocked.example'], directory: ['dir.example'], social: [], closed: {} };
+const lists = { blocked: ['blocked.example'], directory: ['dir.example'], social: ['social.example'], shared: ['host.example', 'pages.example/*'], closed: {} };
 const entry = {
   key: 'osm:node/42', name: 'Blue Dive', lat: 45.1, lon: 13.6, country: 'HR', kind: 'centre', tier: 1,
   held: { website: 'https://blue.example/', phone: '+385 51 123 456' },
@@ -99,6 +99,52 @@ test('a centre\'s own website is the one we hold, where that leads, or the one i
   // A page elsewhere that says what the centre's website is makes neither its own.
   const said = [fact('website', moved, 'The website of Blue Dive', 'https://tourism.example/'), fact('services', 'courses', quote, 'https://tourism.example/')];
   assert.deepEqual(why(await check(draftWith({ facts: said }), { 'https://tourism.example/': `The website of Blue Dive is bluedive.example. ${quote}` }, none)), ['not_own_page', 'not_own_page']);
+});
+
+test('a website is the centre\'s own only when its quote there names the centre', async () => {
+  const web = 'https://bluedive.example/';
+  const known = { ...entry, held: {}, tags: { name: 'Плава Роница', 'name:en': 'Blue Dive', alt_name: 'BD Diving' } };
+  const own = async (quote, extra = [], text = quote) => {
+    const facts = [fact('website', web, quote, web), fact('services', 'courses', 'We teach beginners', web), ...extra];
+    return why(await check(draftWith({ facts }), { [web]: `${text}\nWe teach beginners`, [`${web}about`]: 'We are Red Dive of Rijeka' }, known)).slice(0, 2);
+  };
+  for (const quote of ['Welcome to BLUE DIVE', 'Плава роница, Rijeka', 'BD Diving since 1993']) assert.deepEqual(await own(quote), [null, null], quote);
+  for (const quote of ['Your diving centre in Rijeka', 'Welcome to Red Dive']) assert.deepEqual(await own(quote), ['not_own_page', 'not_own_page'], quote);
+  // Another name counts once a page of that website gives it as the centre's.
+  const name = fact('name', 'Red Dive', 'We are Red Dive of Rijeka', `${web}about`);
+  assert.deepEqual(await own('Welcome to Red Dive', [name]), [null, null]);
+  assert.deepEqual(await own('Welcome to Red Dive', [{ ...name, quote: 'We are called Red Dive' }]), ['not_own_page', 'not_own_page'], 'a name whose quote is not there');
+});
+
+test('a page on a social network is nobody\'s own website, and on a shared host only the centre\'s part is', async () => {
+  const quote = 'Blue Dive offers courses';
+  const at = async (website, url) => why(await check(draftWith({ facts: [fact('services', 'courses', quote, url)] }), { [url]: quote }, { ...entry, held: { website } }))[0];
+  assert.equal(await at('https://social.example/bluedive', 'https://social.example/bluedive'), 'not_own_page');
+  assert.equal(await at('https://blue.host.example/', 'https://blue.host.example/courses'), null);
+  assert.equal(await at('https://blue.host.example/', 'https://red.host.example/courses'), 'not_own_page');
+  assert.equal(await at('https://pages.example/blue', 'https://pages.example/blue/courses'), null);
+  assert.equal(await at('https://pages.example/blue', 'https://pages.example/red'), 'not_own_page');
+  assert.equal(await at('https://blue.example/', 'https://shop.blue.example/courses'), null, 'a subdomain of its own is its own');
+});
+
+test('an agency has to be named in the quote', async () => {
+  const checked = await check(draftWith({ facts: [fact('agencies', 'padi', 'We teach by PADI rules'), fact('agencies', 'ssi', 'We teach by PADI rules'), fact('agencies', 'other', 'We teach by PADI rules')] }), { [HOME]: 'We teach by PADI rules' });
+  assert.deepEqual(why(checked), [null, 'value_not_in_quote', null]);
+});
+
+test('a website\'s path is kept only when that page was read or is printed; else its host is', async () => {
+  const quote = 'Welcome to Blue Dive';
+  const valueOf = async (value, { text = quote, read = [] } = {}) => {
+    const checked = await checkCentre({
+      draft: draftWith({ facts: [fact('website', value, quote)] }), entry, lists, wasRead: (url) => read.includes(url),
+      pageOf: pages({ [HOME]: text }),
+    });
+    return [checked.facts[0].value, checked.unpublished];
+  };
+  assert.deepEqual(await valueOf('https://blue.example/'), ['https://blue.example/', []]);
+  assert.deepEqual(await valueOf('https://blue.example/en/home'), ['https://blue.example/', ['facts[0].value: path_not_seen']]);
+  assert.deepEqual(await valueOf('https://blue.example/en/home', { read: ['https://blue.example/en/home'] }), ['https://blue.example/en/home', []]);
+  assert.deepEqual(await valueOf('https://blue.example/en/home', { text: `${quote}: www.blue.example/en/home` }), ['https://blue.example/en/home', []]);
 });
 
 test('what a person\'s own contact says is left out whole, and counted', async () => {
@@ -219,6 +265,13 @@ test('a site is published like a fact, and a depth or a position whose quote is 
   ]);
   assert.equal(checked.sites[1].depth_quote, null);
   assert.deepEqual(checked.unpublished, ['sites[1].max_depth_m: not_found', 'sites[1].coordinates: not_found', 'sites[2]: not_found', 'sites[3]: directory']);
+});
+
+test('a site is published only as its page spells it', async () => {
+  const checked = await check(draftWith({
+    sites: [site('Šišan Wall', 'Our best dive: Sisan Wall'), site('sisan wall', 'Our best dive: Sisan Wall', { url: `${HOME}b` }), site('MUSAN', 'MUSAN')],
+  }), { [SITES]: 'Our best dive: Sisan Wall\nMUSAN', [`${HOME}b`]: 'Our best dive: Sisan Wall' });
+  assert.deepEqual(checked.sites.map((s) => s.unpublished_because), ['value_not_in_quote', null, null]);
 });
 
 test('what we say about a centre is not its own sentence', async () => {

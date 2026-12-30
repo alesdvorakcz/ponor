@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { checkFinds, heldBy, knownCentres, validateFindDraft } from './centre-find.mjs';
 
-const lists = { blocked: ['blocked.example'], directory: ['dir.example'], social: [], closed: {} };
+const lists = { blocked: ['blocked.example'], directory: ['dir.example'], social: ['social.example'], shared: ['host.example'], closed: {} };
 const queued = (n, name, held = {}, tags = {}, country = 'CZ') => ({ key: `osm:node/${n}`, name, lat: 50, lon: 14, country, kind: 'centre', tier: 1, held, tags: { name, ...tags } });
 const found = (name, extra = {}) => ({
   name,
@@ -60,7 +60,23 @@ test('a new centre is filed, a held one dropped and named, and one of the same n
   const { finds, dropped } = await run(centres, known);
   assert.deepEqual(finds.centres.map((c) => [c.name, c.same_name_as]), [['Modrotec', null], ['Bare', 'osm:node/3']]);
   assert.deepEqual(dropped, ['Zelenov Divers: held as Zelenov (osm:node/1) by its website']);
-  assert.deepEqual(Object.keys(finds.centres[0]), ['name', 'kind', 'town', 'website', 'quote', 'url', 'address', 'signs', 'found_through', 'found_at', 'same_name_as']);
+  assert.deepEqual(Object.keys(finds.centres[0]), ['name', 'kind', 'town', 'website', 'quote', 'url', 'address', 'signs', 'found_through', 'found_at', 'same_name_as', 'shares_website_with']);
+});
+
+test('a branch dropped as held stands in the filed result, and one with a page of its own is kept beside the centre it shares the website with', async () => {
+  const known = knownCentres('CZ', [queued(1, 'Zelenov Praha', { website: 'https://zelenov.example/' }), queued(2, 'Social', { website: 'https://social.example/social' }), queued(3, 'Hosted', { website: 'https://hosted.host.example/' })], null);
+  const branch = found('Zelenov Brno', { website: 'https://zelenov.example/', url: 'https://zelenov.example/' });
+  const own = found('Zelenov Ostrava', { town: 'Ostrava', website: 'https://zelenov.example/ostrava', url: 'https://zelenov.example/ostrava' });
+  const others = [found('Red Social', { website: 'https://social.example/red', url: 'https://social.example/red' }), found('Red Hosted', { website: 'https://red.host.example/', url: 'https://red.host.example/' })];
+  const { finds } = await run([branch, own, ...others], known);
+  assert.deepEqual(finds.centres.map((c) => [c.name, c.shares_website_with]), [['Zelenov Ostrava', 'osm:node/1'], ['Red Hosted', null]]);
+  assert.deepEqual(finds.leads, ['Red Social, Brno (https://social.example/red): a page on a social network is no website of its own']);
+  const dropped = { name: 'Zelenov Brno', town: 'Brno', website: 'https://zelenov.example/', held_as: 'osm:node/1', by: 'website', found_at: '2026-12-30' };
+  assert.deepEqual(finds.already_held, [dropped]);
+  // Seen again it is not listed twice, and a find of an earlier run is not its own branch.
+  const again = await checkFinds({ draft: draftWith([branch, own]), known: knownCentres('CZ', [queued(1, 'Zelenov Praha', { website: 'https://zelenov.example/' })], finds), earlier: finds, pageOf: pages(pagesOf(branch, own)), lists, today: '2027-01-05' });
+  assert.deepEqual(again.finds.already_held, [dropped]);
+  assert.equal(again.finds.centres.length, 2);
 });
 
 test('a centre whose own page does not name it is a lead, not a find', async () => {
@@ -118,6 +134,7 @@ test('a broken draft names what is wrong', () => {
   says(draftWith([found('X', { town: '' })]), /centres\[0\]\.town/);
   says(draftWith([found('X', { website: 'x.example' })]), /centres\[0\]\.website/);
   says(draftWith([found('X', { quote: 'w '.repeat(26) })]), /longer than 25 words/);
+  says(draftWith([found('X', { quote: 'A diving school in Brno' })]), /centres\[0\]\.name "X" is not in its quote/);
   says(draftWith([found('X', { address: { value: 'A 1', quote: 'B 2', url: 'https://x.example' } })]), /centres\[0\]\.address/);
   says(draftWith([found('X', { signs: [{ kind: 'open', url: 'https://x.example' }] })]), /centres\[0\]\.signs\[0\]\.kind/);
   says(draftWith([], { leads: [''] }), /leads\[0\]/);

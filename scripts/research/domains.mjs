@@ -9,10 +9,10 @@ const SUFFIX_2 = /^(co|com|org|net|gov|ac|edu|or|ne)\.[a-z]{2}$/;
 export const FIXED_REASONS = ['robots', 'bot-protection', 'robots-unavailable', 'no-text'];
 
 export function loadDomainLists() {
-  const { blocked, directory, social = [], closed = {} } = JSON.parse(
+  const { blocked, directory, social = [], shared = [], closed = {} } = JSON.parse(
     readFileSync(new URL('./domains.json', import.meta.url), 'utf8'),
   );
-  return { blocked, directory, social, closed };
+  return { blocked, directory, social, shared, closed };
 }
 
 // The host a URL names, in lower case and without its www.
@@ -25,6 +25,37 @@ export function siteOf(url) {
   if (labels.length <= 2) return labels.join('.');
   const take = SUFFIX_2.test(labels.slice(-2).join('.')) ? 3 : 2;
   return labels.slice(-take).join('.');
+}
+
+// How many folders of a URL's path name the customer on a shared host, or null when its host is none.
+// An entry is a domain (`wixsite.com`), one of any ending (`blogspot.*`), or either with a `/*` for each
+// folder (`sites.google.com/*/*`).
+function sharedFolders(url, shared) {
+  const host = hostOf(url);
+  for (const entry of shared ?? []) {
+    const [domain, ...folders] = entry.split('/');
+    const isIts = domain.endsWith('.*')
+      ? new RegExp(`(?:^|\\.)${domain.slice(0, -2)}(?:\\.[a-z]{2,}){1,2}$`).test(host)
+      : host === domain || host.endsWith(`.${domain}`);
+    if (isIts) return folders.length;
+  }
+  return null;
+}
+
+/**
+ * Whose website a URL is on (#235): its registered domain, so a shop's subdomain is the shop's; on a host
+ * that gives each customer a subdomain or a folder, that customer's alone.
+ */
+export function tenantOf(url, shared) {
+  const folders = sharedFolders(url, shared);
+  if (folders === null) return siteOf(url);
+  return [hostOf(url), ...new URL(url).pathname.split('/').filter(Boolean).slice(0, folders)].join('/');
+}
+
+/** Where the website of a URL starts. */
+export function homeOf(url, shared) {
+  const { origin, pathname } = new URL(url);
+  return `${origin}/${pathname.split('/').filter(Boolean).slice(0, sharedFolders(url, shared) ?? 0).join('/')}`;
 }
 
 export function isListed(url, domains) {

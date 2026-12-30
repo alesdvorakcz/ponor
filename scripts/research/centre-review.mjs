@@ -82,13 +82,16 @@ export function reviewCentres(results) {
 
 const quoted = ({ quote, url }) => `"${clean(quote)}" (${clean(url)})`;
 
+// The reader asks for robots.txt first, so when that does not load nobody has asked for the page itself.
+const silence = (reason) => (reason === 'robots-unavailable' ? 'robots.txt did not load' : `no answer (${reason})`);
+
 function block({ result, others, reasons }) {
   const { osm } = result;
   const country = countryAt(osm.lat, osm.lon);
   const head = [clean(osm.name), result.key, result.kind, `${osm.lat}, ${osm.lon}`, ...(country === null ? [] : [country])];
   const lines = [reasons.join(', '), `https://www.openstreetmap.org/${osm.id}`];
   for (const sign of signsOf(result, 'closed')) lines.push(`says it closed${sign.date === null ? '' : ` (${sign.date})`}: ${quoted(sign)}`);
-  for (const sign of signsOf(result, 'dead_website')) lines.push(sign.quote === null ? `no answer (${sign.reason}): ${clean(sign.url)}` : `not its website any more: ${quoted(sign)}`);
+  for (const sign of signsOf(result, 'dead_website')) lines.push(sign.quote === null ? `${silence(sign.reason)}: ${clean(sign.url)}` : `not its website any more: ${quoted(sign)}`);
   for (const { field, ours, theirs } of result.differs) {
     // For a set, only the members we lack: they are what differs.
     const facts = result.facts.filter((f) => f.published && f.field === field && !(Array.isArray(ours) && ours.includes(f.value)));

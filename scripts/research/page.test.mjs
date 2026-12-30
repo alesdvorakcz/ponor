@@ -624,6 +624,14 @@ test('links are read against the page the reader ended on and its base, at most 
   assert.deepEqual(links[0], { url: 'https://new.example/cs/p0', text: '0' });
 });
 
+test('on a shared host the links of another customer are not the page\'s own', async () => {
+  const url = 'https://blue.host.example/';
+  const lists = { blocked: [], directory: [], shared: ['host.example'], closed: {} };
+  const f = fakeFetch({ [url]: respond(linked('<a href="/sites">Sites</a><a href="https://red.host.example/">Red</a><a href="https://www.host.example/">Make your own</a>')) });
+  const { links } = await readLinks(url, { ...base, lists, cacheDir: cacheDir(), fetch: f, lookup: fakeLookup({ 'blue.host.example': PUBLIC }) });
+  assert.deepEqual(links, [{ url: 'https://blue.host.example/sites', text: 'Sites' }]);
+});
+
 test('links are cached with the page; the page itself reads as before', async () => {
   const dir = cacheDir();
   const url = 'https://a.example/x';

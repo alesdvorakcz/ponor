@@ -78,6 +78,12 @@ test('the counts say which fields differ, and a block gives both sides and the q
   assert.ok(text.includes(`  https://www.openstreetmap.org/${differing.osm.id}`));
 });
 
+test('a robots.txt that did not load is called that, as the website may still stand', () => {
+  const dead = (reason) => reportCentres(reviewCentres([result({ found: false, signs: [sign('dead_website', { quote: null, reason })] })]));
+  assert.ok(dead('robots-unavailable').includes('  robots.txt did not load: https://blue.example/news'));
+  assert.ok(dead('network').includes('  no answer (network): https://blue.example/news'));
+});
+
 test('--only picks the reasons and their order; an unknown one is refused', () => {
   const repo = mkdtempSync(path.join(tmpdir(), 'centre-review-'));
   const run = (...args) => spawnSync(process.execPath, [path.join(import.meta.dirname, 'centre-review.mjs'), '--repo', repo, ...args], { encoding: 'utf8' });

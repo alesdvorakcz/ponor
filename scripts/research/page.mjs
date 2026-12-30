@@ -10,7 +10,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { closedDomain, isListed, loadDomainLists, siteOf } from './domains.mjs';
+import { closedDomain, isListed, loadDomainLists, tenantOf } from './domains.mjs';
 import { SITE_KEY, lanePaths, laneOf, readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { pdfToText } from './pdf.mjs';
 import { parseRobots, robotsVerdict } from './robots.mjs';
@@ -253,15 +253,15 @@ const UNSAFE_URL = /['`$\s]/;
 /**
  * The links of a page to its own website, each URL once and in page order (#235): what leads from a
  * centre's home page to the page that lists its dive sites. The website is that of the page the reader
- * ended on. The text is the first one a link to that URL has, as a logo often links there without any.
+ * ended on, and on a host that many customers share it is that customer's part. The text is the first one a link to that URL has, as a logo often links there without any.
  */
-function siteLinks(html, finalUrl) {
+function siteLinks(html, finalUrl, shared) {
   const { base, links } = anchors(html);
   let from = finalUrl;
   try {
     if (base !== null) from = new URL(base, finalUrl).href;
   } catch { /* a broken base is no base */ }
-  const site = siteOf(finalUrl);
+  const site = tenantOf(finalUrl, shared);
   const self = finalUrl.replace(/#.*$/, '');
   const found = new Map();
   for (const { href, text } of links) {
@@ -270,7 +270,7 @@ function siteLinks(html, finalUrl) {
       url = new URL(href, from);
       if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
       url.hash = '';
-      if (siteOf(url.href) !== site || NO_PAGE.test(url.pathname)) continue;
+      if (tenantOf(url.href, shared) !== site || NO_PAGE.test(url.pathname)) continue;
     } catch {
       continue;
     }
@@ -343,7 +343,7 @@ async function fetchPage(startUrl, ctx) {
       } else if (kind === 'html') {
         const html = decode(bytes, contentType, true);
         ({ title, text } = htmlToText(html));
-        links = siteLinks(html, url.href);
+        links = siteLinks(html, url.href, ctx.lists.shared);
       } else {
         text = decode(bytes, contentType, false)
           .split('\n')
