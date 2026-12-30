@@ -37,7 +37,7 @@ const saidIn = (value: unknown): string[] =>
     ? Object.entries(value).flatMap(([key, member]) => (['address', 'path', 'url', 'logDive', 'inApp', 'title', 'summary', 'structured', 'headings'].includes(key) && !(key === 'title' && !('address' in value)) ? [] : saidIn(member)))
     : [];
 
-const SITES = [ENDS.full, ENDS.rich, ENDS.prohibited, ENDS.unconfirmed, ENDS.bare, ENDS.nameless, ENDS.nothing, ENDS.hostile, ENDS.damaged, ENDS.long];
+const SITES = [ENDS.full, ENDS.rich, ENDS.prohibited, ENDS.unconfirmed, ENDS.bare, ENDS.nameless, ENDS.onlyKind, ENDS.onlyBan, ENDS.onlyUnclear, ENDS.nothing, ENDS.hostile, ENDS.damaged, ENDS.long];
 const CREDIT = 'Place data © OpenStreetMap contributors, under the ODbL.';
 
 describe('a site’s page, as it is sent (#181)', () => {
@@ -104,7 +104,7 @@ describe('a site’s page, as it is sent (#181)', () => {
   it('says that nothing more is known, and where to add it', async () => {
     const page = await pageAt(pathOf(ENDS.bare));
     expect(page.words).toContain('We only know its name and where it is. If you have dived here, you can add what you know in the app');
-    expect((await pageAt(pathOf(ENDS.nothing))).words).not.toContain('We only know');
+    for (const end of [ENDS.nothing, ENDS.onlyKind, ENDS.onlyBan]) expect((await pageAt(pathOf(end))).words).not.toContain('We only know');
   });
 
   it('does not offer a dive at a prohibited place', async () => {

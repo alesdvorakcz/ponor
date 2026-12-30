@@ -110,6 +110,24 @@ describe('what a site’s page says (#181, board b181)', () => {
     expect(view).toMatchObject({ depth: null, notices: [], description: null, facts: [], factSources: [], history: null, near: [], sources: [] });
   });
 
+  it('does not say it knows only the name and the position when it knows what the place is', () => {
+    const view = viewOf(ENDS.onlyKind);
+    expect(view.lines).toEqual(['Wreck']);
+    expect(view.onlyPlace).toBe(false);
+    // The panel says the kind, so the position is said here.
+    expect(rows(view)).toEqual([['Position: 27.8200, 33.9200']]);
+  });
+
+  it('does not say it knows only the name and the position under a ban', () => {
+    const view = viewOf(ENDS.onlyBan);
+    expect(view.notices.map((notice) => notice.title)).toEqual(['Diving prohibited']);
+    expect(view).toMatchObject({ onlyPlace: false, lines: ['27.8200, 33.9200'], facts: [] });
+  });
+
+  it('still says it of a place that is not confirmed, which tells nothing more about it', () => {
+    expect(viewOf(ENDS.onlyUnclear)).toMatchObject({ onlyPlace: true, notices: [UNCONFIRMED], lines: ['27.8200, 33.9200'], facts: [] });
+  });
+
   it('has no empty row for a site that says nothing at all', () => {
     expect(viewOf(ENDS.nothing)).toMatchObject({
       name: 'Unnamed site', crumbs: [{ text: 'Dive sites', path: '/map' }], depth: null, lines: [], notices: [], onlyPlace: false,

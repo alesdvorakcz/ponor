@@ -199,7 +199,8 @@ export function sitePageView({ site, region, details, near }: Extract<SiteAnswer
     ...row('altNames', t('field.altNames'), formatAltNames(site.altNames)),
   ];
   // With nothing else to say the panel says the position itself, and a section of that one row would say it twice.
-  const facts = all.length === 0 ? [] : [...all, ...row(null, t('newPlace.position'), position, true)];
+  // A site of a known kind has the kind in the panel and no row for it: its position is said here.
+  const facts = all.length === 0 && lines.length === 0 ? [] : [...all, ...row(null, t('newPlace.position'), position, true)];
 
   const highlights = (details?.highlights ?? []).map(withKnownSources);
   const hazards = (details?.hazards ?? []).map(withKnownSources);
@@ -208,7 +209,9 @@ export function sitePageView({ site, region, details, near }: Extract<SiteAnswer
     ? { text: site.description.trim(), sources: knownSources(details?.fieldSources.description ?? [], known) }
     : null;
   const nothingMore = [...facts, ...highlights, ...hazards, history, description].every((part) => part === null);
-  const onlyPlace = nothingMore && site.name !== null && position !== null;
+  const marks = markCards(site);
+  // A ban or a grave is something known. *Unconfirmed* is not: it says what is missing.
+  const onlyPlace = nothingMore && marks.every((mark) => mark === 'unclear') && site.name !== null && position !== null;
 
   const where = [
     ...(region === null ? [] : [{ text: region.name, path: regionPath(region.name) }]),
@@ -259,7 +262,7 @@ export function sitePageView({ site, region, details, near }: Extract<SiteAnswer
     name,
     depth,
     lines: lines.length === 0 && position !== null ? [position] : lines,
-    notices: markCards(site).map((mark) => {
+    notices: marks.map((mark) => {
       const said = mark === 'unclear' ? { text: t('site.mark.unclearText'), sources: [] } : (details?.noticeText ?? null);
       return { title: t(`site.mark.${mark}`), ...(said === null ? { text: null, sources: [] } : withKnownSources(said)) };
     }),
