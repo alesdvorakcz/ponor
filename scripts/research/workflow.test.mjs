@@ -3,16 +3,15 @@
 // run its body against stand-ins for agent() and pipeline(), so the prompts and the summary are
 // checked before a batch spends anything.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
 import { SITE_KEY } from './paths.mjs';
 import { FIELDS } from './values.mjs';
+import { ROOT, agentFile, metaLiteral, read, runBody } from './workflow-testing.mjs';
 
-const ROOT = path.join(import.meta.dirname, '..', '..');
-const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
 const WORKFLOW = '.claude/workflows/research-sites.js';
 const AGENTS = {
   'site-researcher': ['Bash', 'Read', 'WebSearch', 'Write'],
@@ -20,12 +19,6 @@ const AGENTS = {
 };
 
 const source = () => read(WORKFLOW);
-
-function metaLiteral(text) {
-  const m = /^export const meta = (\{[\s\S]*?\n\})\n/m.exec(text);
-  assert.ok(m, 'the workflow starts with `export const meta = {` and closes it on a line of its own');
-  return m[1];
-}
 
 // --- the runtime's rules ---------------------------------------------------------------------
 
@@ -62,16 +55,12 @@ test('each agent file names itself, its tools and the brief, and has no model of
   for (const [name, tools] of Object.entries(AGENTS)) {
     const file = `.claude/agents/${name}.md`;
     assert.ok(existsSync(path.join(ROOT, file)), `${file} exists`);
-    const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(read(file));
-    assert.ok(m, `${file} has YAML frontmatter`);
-    const front = Object.fromEntries(
-      m[1].split('\n').map((line) => /^(\w+):\s*(.*)$/.exec(line)).filter(Boolean).map((x) => [x[1], x[2].trim()]),
-    );
+    const { front, body } = agentFile(name);
     assert.equal(front.name, name);
     assert.ok(front.description?.length > 0);
     assert.deepEqual(front.tools.split(',').map((t) => t.trim()).sort(), tools);
     assert.equal(front.model, undefined, 'the agent inherits the session model');
-    assert.match(m[2], /scripts\/research\/brief\.md/);
+    assert.match(body, /scripts\/research\/brief\.md/);
   }
   // The writer's only input is the checked file, and every text in it came from strangers.
   const writer = read('.claude/agents/site-writer.md');
@@ -116,37 +105,15 @@ const checkSummary = (n, extra = {}) => ({
   ...extra,
 });
 
-async function runWorkflow({ args, pick, research = () => null, write = () => null }) {
-  const calls = [];
-  const logs = [];
-  const agent = async (prompt, opts = {}) => {
-    calls.push({ prompt, opts });
+function runWorkflow({ args, pick, research = () => null, write = () => null }) {
+  const answer = (prompt, opts) => {
     if (opts.label === 'pick') return typeof pick === 'function' ? pick(prompt) : pick;
     const name = String(opts.label).replace(/^\w+: /, '');
     if (opts.agentType === 'site-researcher') return research(name, prompt);
     if (opts.agentType === 'site-writer') return write(name, prompt);
     throw new Error(`unexpected agent ${JSON.stringify(opts)}`);
   };
-  // As the runtime does: each item runs through every stage on its own, and a throw drops it to null.
-  const pipeline = (items, ...stages) =>
-    Promise.all(
-      items.map(async (item, i) => {
-        let prev = item;
-        for (const stage of stages) {
-          try {
-            prev = await stage(prev, item, i);
-          } catch {
-            return null;
-          }
-        }
-        return prev;
-      }),
-    );
-  const body = source().replace(/^export const meta =/m, 'const meta =');
-  const AsyncFunction = (async () => {}).constructor;
-  const run = new AsyncFunction('agent', 'pipeline', 'phase', 'log', 'args', body);
-  const result = await run(agent, pipeline, () => {}, (message) => logs.push(message), args);
-  return { result, calls, logs };
+  return runBody(source(), { args, answer });
 }
 
 const COMMIT = 'node scripts/research/commit.mjs';
