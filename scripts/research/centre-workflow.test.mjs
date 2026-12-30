@@ -231,7 +231,10 @@ test('find runs one agent for the country and picks nothing', async () => {
   assert.deepEqual([opts.phase, opts.label, opts.model], ['Find', 'find: CZ', 'sonnet']);
   assert.match(prompt, /follow its part "Centres we lack"/);
   assert.ok(prompt.includes("node scripts/research/centre-find.mjs known 'CZ'\n"));
+  assert.ok(prompt.includes("node scripts/research/centre-find.mjs check 'CZ' --dry\n"));
   assert.ok(prompt.includes("node scripts/research/centre-find.mjs check 'CZ'\n"));
+  assert.match(prompt, /printed on its last run, the one without --dry/);
+  assert.match(brief(), /centre-find\.mjs check '<CC>' --dry/);
   assert.match(prompt, /This run is one country/);
   assert.equal(result.done, 1);
   assert.equal(result.found, 19);
@@ -248,8 +251,9 @@ test('find refuses what is no country and no path, and reports a run that filed 
     assert.equal(calls.length, 0, JSON.stringify(args));
     assert.match(result.note, /nothing was looked for/);
   }
-  for (const [answer, failed] of [[null, /stopped before the end/], [{ country: 'CZ', failed: 'the web search was refused' }, /refused/], [{ country: 'CZ', errors: ['x'] }, /did not pass the check: x/], [{ country: 'CZ', found: 3 }, /never filed/]]) {
-    const { result } = await run({ args: { find: 'CZ' }, find: () => answer });
+  const answer = { country: 'CZ', filed: true, found: 3, already_held: [], leads: 0, unpublished: [], pages_unreadable: 0, uncommitted: 0 };
+  for (const [given, failed] of [[null, /stopped before the end/], [{ country: 'CZ', failed: 'the web search was refused' }, /refused/], [{ country: 'CZ', errors: ['x'] }, /did not pass the check: x/], [{ country: 'CZ', found: 3 }, /never filed/], [{ ...answer, filed: false }, /never filed/]]) {
+    const { result } = await run({ args: { find: 'CZ' }, find: () => given });
     assert.equal(result.done, 0);
     assert.match(result.failed, failed);
     assert.match(result.table, /\| CZ \| - \| - \| - \| - \| /);

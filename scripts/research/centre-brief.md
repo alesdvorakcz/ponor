@@ -226,9 +226,11 @@ set such as `services` has one fact for each member, and two phone numbers are t
   the centre.
 - `max_depth_m`: the depth the page gives, in metres (feet × 0.3048, to one decimal), and `depth_quote`:
   the words with that figure in digits **and its metres or feet right after it**. The deeper end of a range.
-  The quote holds the site's name, or stands after it on the page and before the next site you record;
-  otherwise the depth is somebody else's and is left out (`not_this_site`). `null` for both when it gives
-  none.
+  **Quote the depth together with the site's name wherever the page lets you** (*Three Caves (16 m)*, or the
+  name's line and the figure after it in one run). Where it does not, the figure has to stand in the site's
+  own part of the page, which starts at the line that begins with its name and ends at the line that begins
+  with the name of another site you record; otherwise it is left out (`not_this_site`). `null` for both when
+  the page gives none.
 - `types`: any of `wreck`, `reef`, `wall`, `pinnacle`, `canyon`, `swim_through`, `muck`, `drift`,
   `blue_water`, `cave` that the page says, else `[]`.
 - `where`: what the page says of where it lies, in a few words of the page or your own (*north of Coin de
@@ -288,7 +290,7 @@ draft:
 | `not_own_page`, `directory`, `blocked_source` | the page is not the centre's own: take the fact out, or find it on the centre's page. When it *is* the centre's website, its `website` fact is missing or its quote does not name the centre |
 | `general_name` | our name for the centre is one many have: cite a page of that website with a contact we hold or the town, or leave it |
 | `path_not_seen` | nobody read or printed that page of the website, so only its start is kept: leave it, or read the page |
-| `not_this_site` | the depth stands with another site: quote the one of this site, or give `null` |
+| `not_this_site` | the depth stands with another site: quote the one of this site, with its name if the page allows it, or give `null` |
 | `out_of_reach`, `centre_itself` | the printed position lies over 50 km away, or it is the centre's own: give `null`, or mark a trip far away as `abroad` |
 | `not_dead`, `not_the_held_website` | the website answered or refused us; or the address is not the one we hold: take the sign out |
 | `unchecked` | the page cannot be read now: leave it |
@@ -315,10 +317,11 @@ that names it.
    lists that turn up: they are leads. At most **18 WebSearch calls** and **30 pages read**.
 3. For each centre that is not on our list, **open its own website** and take from it a quote that holds
    its name as you record it. A centre whose own page you cannot open or find is a **lead**, not a find.
-4. **Write the draft, then run the check.** When the draft does not pass, mend each error and run it again.
-   When it passes, the check files the country and takes the draft away; `unpublished` says what it left out
-   of a find, by the reasons above.
-5. **Return** the JSON line of its last run, as is.
+4. **Write the draft, then run the check with `--dry`**: `node scripts/research/centre-find.mjs check '<CC>' --dry`.
+   Mend each error, and what `unpublished` leaves out of a find, by the reasons above. `already_held` names
+   the finds that are centres we hold. Then run it without `--dry`: that files the country and takes the
+   draft away. Do not run it more than 4 times in all.
+5. **Return** the JSON line of that last run, as is.
 
 When a web search answers *Web search was not performed*, search no more. Save your draft, run no check,
 and return `{ "country": "<CC>", "failed": "the web search was refused; the draft waits for the next run" }`.

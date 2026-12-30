@@ -251,10 +251,11 @@ research it again. [`centre-schema.json`](centre-schema.json) has the shape.
 - **`signs`**: something dated the page shows, a page that says the centre closed, a website that does
   not answer. **Nothing says that a centre is open**, as no page can show it.
 - **`sites`**: the dive sites it names, each with its quote, depth, type and where it lies. A depth is kept
-  when it stands with the site on the page and has its unit, printed coordinates when they lie within 50 km
-  of the centre and are not its own.
+  when it has its unit and its quote names the site or stands in the site's part of the page; printed
+  coordinates when they lie within 50 km of the centre and are not its own.
 
-What a draft gave and the check did not publish is in the `unpublished` of its output, with the reason.
+What a draft gave and the check did not publish is in the `unpublished` of its output, with the reason. With
+`--dry` it says so and files nothing.
 
 `centre-review.mjs` lists the centres a person should look at, and takes `--only` as `review.mjs` does:
 
@@ -339,8 +340,8 @@ Names are compared as `review.mjs` compares them, so *2 Mile* and *9 Mile*, *Aqu
 - `shared` — hosts where each customer has a subdomain or a folder of its own, so two pages of one host are
   two websites: a domain (`jimdofree.com`), one of any ending (`blogspot.*`), or either with the folders that
   name the customer (`sites.google.com/*/*`). It holds only what the public suffix list lacks, which the
-  package `tldts` brings (`wixsite.com`, `asso.fr`, `in.th`). That package comes with jest-expo and is none
-  of ours: if it goes, the preflight says so. The centres' scripts and the reader's `--links` read it (#235).
+  package `tldts` brings (`wixsite.com`, `asso.fr`, `in.th`). The centres' scripts and the reader's `--links`
+  read it (#235).
 - `blocked` — never read and never a source (`dive-links.com`, which OSM's bulk import copied).
 - `closed` — websites that refused every page for a reason of the whole site, each with the reasons
   it gave (`robots`, `bot-protection`, `robots-unavailable`, `no-text`). The brief names them so the

@@ -1,10 +1,10 @@
 // The dive centres of a country that our list lacks (#235).
 //
 //   node scripts/research/centre-find.mjs known <CC> [--part n]   the centres we hold there, for the agent
-//   node scripts/research/centre-find.mjs check <CC>              checks the agent's draft and files it
+//   node scripts/research/centre-find.mjs check <CC> [--dry]      checks the agent's draft and files it
 //
 // A find is a centre whose own page names it. One we hold already is dropped, and one whose page does not
-// bear it out stays a lead. A second look at a country adds to its file and repeats nothing.
+// bear it out stays a lead. `--dry` says what it would file, as for a centre we hold. A second look at a country adds to its file and repeats nothing.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -162,7 +162,7 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today, 
 
 // ---- CLI ------------------------------------------------------------------------------------
 
-const USAGE = "usage: node scripts/research/centre-find.mjs known|check <CC> [--part n] [--repo DIR]  (CC is a country's two letters, as in CZ)";
+const USAGE = "usage: node scripts/research/centre-find.mjs known|check <CC> [--part n] [--dry] [--repo DIR]  (CC is a country's two letters, as in CZ)";
 
 function readEarlier(file) {
   try {
@@ -197,7 +197,7 @@ function printKnown({ country, repo, draftFile, findsFile, part }) {
   return 0;
 }
 
-async function checkAndFile({ country, repo, draftFile, findsFile }) {
+async function checkAndFile({ country, repo, dry, draftFile, findsFile }) {
   const fail = (errors) => {
     console.log(JSON.stringify({ country, errors }));
     return 1;
@@ -216,15 +216,17 @@ async function checkAndFile({ country, repo, draftFile, findsFile }) {
     const pageOf = async (url) => cachedPage(url, cache) ?? readPage(url, { cacheDir: cache });
     const known = knownCentres(country, readQueue(repo, CENTRES), earlier);
     const { finds, dropped, unpublished } = await checkFinds({ draft, known, earlier, pageOf, lists: loadDomainLists(), today: new Date().toISOString().slice(0, 10), wasRead: readBefore(cache) });
-    mkdirSync(folder, { recursive: true });
-    const temp = `${findsFile}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify(finds, null, 2) + '\n');
-    renameSync(temp, findsFile);
-    rmSync(draftFile, { force: true });
+    if (!dry) {
+      mkdirSync(folder, { recursive: true });
+      const temp = `${findsFile}.${process.pid}.tmp`;
+      writeFileSync(temp, JSON.stringify(finds, null, 2) + '\n');
+      renameSync(temp, findsFile);
+      rmSync(draftFile, { force: true });
+    }
     const before = { centres: earlier?.centres.length ?? 0, leads: earlier?.leads.length ?? 0 };
     console.log(JSON.stringify({
       country,
-      filed: true,
+      filed: !dry,
       found: finds.centres.length - before.centres,
       already_held: dropped,
       leads: finds.leads.length - before.leads,
@@ -239,7 +241,7 @@ async function checkAndFile({ country, repo, draftFile, findsFile }) {
 }
 
 async function main(argv) {
-  const [command, country] = argv;
+  const [command, country] = argv.filter((arg) => arg !== '--dry');
   const partAt = argv.indexOf('--part');
   const part = partAt < 0 ? 1 : Number(argv[partAt + 1]);
   // The country goes into file names, so it is two capital letters and nothing else.
@@ -249,7 +251,7 @@ async function main(argv) {
   }
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
   const { centreWork, finds } = repoPaths(path.resolve(repo));
-  const where = { country, repo, part, draftFile: path.join(centreWork, `find_${country}.draft.json`), findsFile: path.join(finds, `${country}.json`) };
+  const where = { country, repo, part, dry: argv.includes('--dry'), draftFile: path.join(centreWork, `find_${country}.draft.json`), findsFile: path.join(finds, `${country}.json`) };
   return command === 'known' ? printKnown(where) : checkAndFile(where);
 }
 

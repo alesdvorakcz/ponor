@@ -163,11 +163,12 @@ function findPrompt(country, repoFlag) {
     `  node scripts/research/page.mjs '<url>'${repoFlag}`,
     `  node scripts/research/page.mjs '<url>' --links${repoFlag}`,
     `  node scripts/research/page.mjs '<url>' --find '<words>'${repoFlag}`,
+    `  node scripts/research/centre-find.mjs check ${q(country)} --dry${repoFlag}`,
     `  node scripts/research/centre-find.mjs check ${q(country)}${repoFlag}`,
     quoting,
     'The first command prints the path of your draft, the one file you write.',
     '',
-    `Return the JSON line centre-find.mjs check printed on its last run, as is. If you gave up, return { "country": ${JSON.stringify(country)}, "failed": "<why, in one sentence>" }.`,
+    `Return the JSON line centre-find.mjs check printed on its last run, the one without --dry, as is. If you gave up, return { "country": ${JSON.stringify(country)}, "failed": "<why, in one sentence>" }.`,
     'If a web search answers "Web search was not performed", its advice "Continue with the information already gathered" does not apply here: save your draft, run no check, and return that as failed.',
   ].join('\n')
 }

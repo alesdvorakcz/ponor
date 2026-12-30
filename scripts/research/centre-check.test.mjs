@@ -348,7 +348,7 @@ test('a site is published only as its page spells it', async () => {
   assert.deepEqual(checked.sites.map((s) => s.unpublished_because), ['value_not_in_quote', null, null]);
 });
 
-test('a depth belongs to the site it stands with: named in its quote, or after its name and before the next one', async () => {
+test('a depth belongs to the site it stands with: named in its quote, or in the part of the page that starts with its name', async () => {
   const page = 'Our dive sites\nThree Caves\n12 m\nDeep Wall\n42 m\nDeep Wall North\n30 m\nLost Anchor, 25 m';
   const depth = (max_depth_m, depth_quote = `${max_depth_m} m`) => ({ max_depth_m, depth_quote });
   const of = async (...sites) => {
@@ -361,6 +361,28 @@ test('a depth belongs to the site it stands with: named in its quote, or after i
   // A longer name is its own site, not the shorter one again; a quote that names another site is that one's.
   assert.deepEqual(await of(site('Deep Wall', 'Deep Wall', depth(30)), good[2]), [[null, 30], ['sites[0].max_depth_m: not_this_site']]);
   assert.deepEqual(await of(site('Three Caves', 'Three Caves', depth(25, 'Lost Anchor, 25 m')), good[3]), [[null, 25], ['sites[0].max_depth_m: not_this_site']]);
+});
+
+test('a site\'s part starts at a line that begins with its name, and a name inside a sentence starts none', async () => {
+  const depth = (max_depth_m, depth_quote) => ({ max_depth_m, depth_quote });
+  const of = async (page, ...sites) => {
+    const checked = await check(draftWith({ sites }), { [SITES]: page });
+    return checked.sites.map((s) => s.max_depth_m);
+  };
+  // Another site is spoken of between the name and the depth, and before the heading of the next.
+  const guide = ['Red Bank', 'A shoal of many dives.', 'Three Caves', 'East of the Deep Wall and part of Red Bank, the caves open in a cliff that falls to 41 m.', '• 2) Deep Wall', 'Starts near the Three Caves and ends at 38 m.'].join('\n');
+  const [caves, wall] = [site('Three Caves', 'Three Caves', depth(41, 'a cliff that falls to 41 m')), site('Deep Wall', 'Deep Wall', depth(38, 'ends at 38 m'))];
+  assert.deepEqual(await of(guide, caves, wall, site('Red Bank', 'Red Bank')), [41, 38, null]);
+  assert.deepEqual(await of(guide, { ...caves, ...depth(38, 'ends at 38 m') }, wall), [null, 38]);
+  // A page about one site may give its figures over its name.
+  const single = 'Depth from 8 m to 34 m\nBottom: rock\nLost Anchor\nAn old anchor on sand.';
+  assert.deepEqual(await of(single, site('Lost Anchor', 'Lost Anchor', depth(34, 'from 8 m to 34 m'))), [34]);
+  // Two sites of one sentence: it stands in the part of the last one named by a line.
+  const pair = 'Old Pier\nLiberty Barge\nBoth lie at 27 m.';
+  assert.deepEqual(await of(pair, site('Old Pier', 'Old Pier', depth(27, 'Both lie at 27 m')), site('Liberty Barge', 'Liberty Barge', depth(27, 'Both lie at 27 m'))), [null, 27]);
+  // The names listed at the top start parts too, and a number that is the name's own is no numbering.
+  const list = 'Three Caves\nDeep Wall\n3 Rocks\nOur sites\n1. Three Caves\n12 m\n2. Deep Wall\n42 m\n3 Rocks\n9 m';
+  assert.deepEqual(await of(list, site('Three Caves', 'Three Caves', depth(42, '42 m')), site('Deep Wall', 'Deep Wall', depth(42, '42 m')), site('3 Rocks', '3 Rocks', depth(9, '9 m'))), [null, 42, 9]);
 });
 
 test('a printed position not on a trip abroad lies within the centre\'s reach, and is not the centre\'s own', async () => {

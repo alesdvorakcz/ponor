@@ -214,6 +214,15 @@ test('check files finds/<CC>.json and takes the draft away; a broken draft stays
   const bad = cli('check', 'CZ');
   assert.equal(bad.status, 1);
   assert.equal(existsSync(draft), true);
+  writeFileSync(draft, JSON.stringify(draftWith([{ ...centre, address: { value: 'Main Street 1', quote: 'Main Street 1', url: centre.url } }], { leads: ['A lead'] })));
+  // --dry says the same and files nothing, wherever the flag stands.
+  for (const args of [['check', 'CZ', '--dry'], ['--dry', 'check', 'CZ']]) {
+    const dry = cli(...args);
+    assert.equal(dry.status, 0, dry.stdout);
+    assert.deepEqual(JSON.parse(dry.stdout), { country: 'CZ', filed: false, found: 1, already_held: [], leads: 1, unpublished: ['centres[0].address: not_found'], pages_unreadable: 1, uncommitted: null });
+  }
+  assert.equal(existsSync(draft), true);
+  assert.equal(existsSync(path.join(repo, 'finds')), false);
   writeFileSync(draft, JSON.stringify(draftWith([centre], { leads: ['A lead'] })));
   const ok = cli('check', 'CZ');
   assert.equal(ok.status, 0, ok.stdout);

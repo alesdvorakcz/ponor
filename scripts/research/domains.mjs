@@ -53,9 +53,8 @@ function hostsOf(shared) {
 /**
  * Whose website a URL is on (#235): its registered domain, so a shop's subdomain is the shop's; on a host
  * that gives each customer a subdomain or a folder, that customer's alone. The public suffix list knows the
- * countries' endings (`asso.fr`, `in.th`) and many such hosts (`wixsite.com`, `myshopify.com`). It comes with
- * jest-expo, not as a package of ours, so a run without it stops at the preflight. `siteOf` counts the
- * publishers of a site's facts and stays as it is.
+ * countries' endings (`asso.fr`, `in.th`) and many such hosts (`wixsite.com`, `myshopify.com`). `siteOf`
+ * counts the publishers of a site's facts and stays as it is.
  */
 export function tenantOf(url, shared) {
   const folders = sharedFolders(url, shared);

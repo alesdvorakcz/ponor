@@ -290,31 +290,37 @@ function judge(quote, info, whose, isStated) {
 }
 
 /**
- * Whose depth a page gives with a quote: the site's when the quote names it, or when the quote stands after
- * its name and before the next site the draft names. A longer name is a site of its own (*Deep Wall North*),
- * not the shorter one once more.
+ * Whose depth a page gives with a quote: the site's when the quote names it, or when it stands in the
+ * site's part of the page. A part starts at a line that begins with the name of a site the draft gives,
+ * numbering and bullets before it aside; a name inside a sentence starts none, as a guide speaks of the
+ * sites next door. What stands before the first such line belongs to nobody else, as on a page about one
+ * site with its figures at the top. On one line the longest name counts: *Deep Wall North* is a site of its
+ * own, not *Deep Wall* once more.
  */
 function depthReader(sites, sourceOf) {
-  const named = new Map();
-  const namesOn = (url, text) => {
-    if (!named.has(url)) {
-      const all = sites.filter((site) => site.url === url).flatMap((site) => {
-        const name = normalise(site.name);
-        return [...placesOf(name, text)].map((start) => ({ site, start, end: start + name.length }));
-      });
-      named.set(url, all.filter((one) => !all.some((other) => other.site !== one.site && other.start <= one.start && other.end >= one.end && other.end - other.start > one.end - one.start)));
+  const names = sites.map((site) => ({ site, name: normalise(site.name) })).sort((a, b) => b.name.length - a.name.length);
+  const begins = (line) => names.find(({ name }) => line.startsWith(name) && placesOf(name, line).next().value === 0)?.site;
+  const read = new Map();
+  // Where each part starts in the page's text, folded as `text` is: line by line, with a space between.
+  const partsOf = (url) => {
+    if (!read.has(url)) {
+      const parts = [];
+      let at = 0;
+      for (const line of sourceOf(url).raw.split('\n').map(normalise).filter(Boolean)) {
+        const site = begins(line) ?? begins(line.replace(/^\d{1,3} /, ''));
+        if (site) parts.push({ site, at });
+        at += line.length + 1;
+      }
+      read.set(url, parts);
     }
-    return named.get(url);
+    return read.get(url);
   };
-  return (site) => {
-    if (holdsName(site.depth_quote, site.name)) return true;
-    const { text } = sourceOf(site.url);
-    const quote = normalise(site.depth_quote);
-    return [...placesOf(quote, text)].some((at) => {
-      const before = namesOn(site.url, text).filter(({ start }) => start < at + quote.length);
-      return before.length > 0 && before.reduce((last, one) => (one.start > last.start ? one : last)).site === site;
+  return (site) =>
+    holdsName(site.depth_quote, site.name) ||
+    [...placesOf(normalise(site.depth_quote), sourceOf(site.url).text)].some((at) => {
+      const part = partsOf(site.url).findLast((one) => one.at <= at);
+      return part === undefined || part.site === site;
     });
-  };
 }
 
 // Why a printed position is not the site's, or null: it lies beyond the reach of the centre, or it is the
