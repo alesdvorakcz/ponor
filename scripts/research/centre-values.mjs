@@ -146,13 +146,17 @@ const AGENCY_NAMES = {
   iantd: ['iantd', 'international association of nitrox and technical divers'],
 };
 
-/** Whether a quote names the agency; what `other` stands for has a name we do not know. */
+/**
+ * Whether a quote names the agency; what `other` stands for has a name we do not know. Only a Latin letter
+ * makes it a part of a longer word: Japanese and Thai write on right after it, with no space.
+ */
 export const agencyIn = (value, quote) =>
-  value === 'other' || AGENCY_NAMES[value].some((name) => ` ${normalise(quote)} `.includes(` ${name} `));
+  value === 'other' || AGENCY_NAMES[value].some((name) => new RegExp(`(?<!\\p{Script=Latin})${name}(?!\\p{Script=Latin})`, 'u').test(normalise(quote)));
 
 // ---- addresses on the web -------------------------------------------------------------------
 
-const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
+// Only what a pattern reads as more than itself: with the `u` flag an escaped hyphen is an error.
+const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 
 export const emailIn = (value, text) =>
   new RegExp(`(?<![\\p{L}\\p{N}._%+-])${escaped(value.toLowerCase())}(?![\\p{L}\\p{N}-]|\\.[\\p{L}\\p{N}])`, 'u').test(text.toLowerCase());

@@ -240,8 +240,11 @@ research it again. [`centre-schema.json`](centre-schema.json) has the shape.
 
 - **`facts`**: name, website, phone, e-mail, address, opening hours, services, agencies and a few plain
   facts, each with its quote. A fact is published only when its quote is on the centre's **own** website
-  and gives the value. A directory publishes nothing here. A contact the researcher marked as a person's
-  own is not kept at all.
+  and gives the value. That website is the one we hold, where it leads, or one whose quote names the
+  centre; a page on a social network is none, and on a host many customers share only the centre's part
+  counts. A directory publishes nothing here. A phone number has to be the whole number the page prints,
+  with the page's country code if it has one. A contact the researcher marked as a person's own is not kept
+  at all.
 - **`differs`**: where the pages say otherwise than OpenStreetMap. Nothing is replaced: both sides stand,
   for a person to look at.
 - **`signs`**: something dated the page shows, a page that says the centre closed, a website that does
@@ -270,9 +273,11 @@ research-centres { find: "CZ" }
 
 One agent looks for the centres of one country, with at most 18 searches and 30 pages, and files
 `finds/CZ.json`: each new centre with the quote of its own page that names it, and the leads nobody could
-confirm. A centre we hold already, by its website or by its name in its town, is dropped and named in the
-summary. One with the name of a centre whose town we do not know is kept, with that centre's key in
-`same_name_as`. Another run for the same country adds to the file.
+confirm. A centre we hold already, by its website or by its name in its town, is dropped, and stands in the
+file's `already_held` with the centre it was taken for: a chain's branch dropped by the chain's home page may
+still be one we lack. Two kinds are kept and say which centre to compare them with: one with the name of a
+centre whose town we do not know (`same_name_as`), and one with another page of a held centre's website
+(`shares_website_with`). Another run for the same country adds to the file.
 
 ### Sites without a position
 
@@ -288,13 +293,16 @@ node scripts/research/places.mjs match --against catalogue.json         # agains
 node scripts/research/places.mjs answer '<id>' '<key>' yes              # or no
 ```
 
-- **`collect`** takes every published site without coordinates and not on a trip abroad. A site joins a
-  place of the same name when its centre lies within 50 km of every centre that names it already. Running
-  it again changes nothing. What a centre's website says no longer stays in the place.
+- **`collect`** takes every published site without coordinates and not on a trip abroad. A site joins an
+  open place of the same name when its centre lies within 50 km of every centre that names it already. It
+  never joins a place that is linked or that somebody said `no` about, as nobody judged that for this
+  centre, nor by a name many places share: then it starts a place of its own. Running it again changes
+  nothing. What a centre's website says no longer stays in the place.
 - **`match`** links a place by itself only when one site within reach of every centre has the same name,
-  few places share that name, and no other place wants that site. The rest it lists with the distances,
-  both sides' depth and type, and the command that answers. The names many places share (*Aquarium*, *The
-  Wall*, *Lighthouse*) are a list in [`names.mjs`](names.mjs), and always wait for an answer.
+  no other site of that name lies near any of them, few places share that name, and no other place wants
+  that site. The rest it lists with the reason, the distances, both sides' depth and type, and the command
+  that answers. The names many places share (*Aquarium*, *The Wall*, *Lighthouse*) are a list in
+  [`names.mjs`](names.mjs), and always wait for an answer.
 - **`answer`** is kept for good: `yes` links the place, `no` says it is another one, and also takes a
   wrong link off. `match` neither asks about it again nor undoes it.
 - **Another list** is JSON, or a JSON object a line, of `{ key, name, alt_names?, lat, lon }`, with
@@ -316,6 +324,9 @@ Names are compared as `review.mjs` compares them, so *2 Mile* and *9 Mile*, *Aqu
   researcher wrote, so add one when a result shows a directory labelled as something else.
 - `social` — social networks and other places where a page is not a website of a centre's own. Only the
   centres' queue reads it (#235).
+- `shared` — hosts where each customer has a subdomain or a folder of its own (`wixsite.com`, `blogspot.*`
+  for any ending, `sites.google.com/*/*` for two folders), so two pages of one host are two websites. The
+  centres' check and the reader's `--links` read it (#235).
 - `blocked` — never read and never a source (`dive-links.com`, which OSM's bulk import copied).
 - `closed` — websites that refused every page for a reason of the whole site, each with the reasons
   it gave (`robots`, `bot-protection`, `robots-unavailable`, `no-text`). The brief names them so the
@@ -363,7 +374,7 @@ means that page said nothing (a missing page, a timeout). Change the list by han
 | `brief.md` | the rules both agents follow, and the shapes of the draft and the texts |
 | `centre-brief.md` | the rules of the centres' agent, and the shapes of its drafts |
 | `schema.json`, `centre-schema.json` | the JSON Schema of a site's result and of a centre's |
-| `domains.json` | the directory, social, blocked and closed domains |
+| `domains.json` | the directory, social, shared, blocked and closed domains |
 | `paths.mjs`, `state.mjs` | where the research repo and its files are; claims, drafts, failures, finished results, each for the sites and for the centres |
 | `text.mjs`, `robots.mjs`, `pdf.mjs`, `domains.mjs`, `values.mjs`, `centre-values.mjs` | the reader's and the checks' parts |
 | `names.mjs`, `print.mjs` | when two names may be one place's, and which many places share; how the lists are printed |

@@ -57,7 +57,7 @@ test('the brief has the two parts the prompts send the agent to, and every word 
     assert.ok(source().includes(`"${part}"`));
   }
   for (const word of [...CENTRE_FIELDS, ...SERVICES, ...AGENCIES, ...KINDS, ...SIGNS]) assert.ok(text.includes(`\`${word}\``), `centre-brief.md names ${word}`);
-  for (const reason of ['not_found', 'value_not_in_quote', 'not_own_page', 'directory', 'blocked_source', 'unchecked']) assert.ok(text.includes(`\`${reason}\``), reason);
+  for (const reason of ['not_found', 'value_not_in_quote', 'not_own_page', 'directory', 'blocked_source', 'unchecked', 'path_not_seen']) assert.ok(text.includes(`\`${reason}\``), reason);
   assert.match(text, /At most \*\*3 WebSearch calls\*\*, \*\*8 pages read\*\*/);
   assert.match(text, /At most \*\*18 WebSearch calls\*\* and \*\*30 pages read\*\*/);
 });

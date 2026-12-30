@@ -110,6 +110,7 @@ test('a website is the centre\'s own only when its quote there names the centre'
   };
   for (const quote of ['Welcome to BLUE DIVE', 'Плава роница, Rijeka', 'BD Diving since 1993']) assert.deepEqual(await own(quote), [null, null], quote);
   for (const quote of ['Your diving centre in Rijeka', 'Welcome to Red Dive']) assert.deepEqual(await own(quote), ['not_own_page', 'not_own_page'], quote);
+  assert.deepEqual(await own('Welcome to Blue'), ['not_own_page', 'not_own_page'], 'a part of the name is not the name');
   // Another name counts once a page of that website gives it as the centre's.
   const name = fact('name', 'Red Dive', 'We are Red Dive of Rijeka', `${web}about`);
   assert.deepEqual(await own('Welcome to Red Dive', [name]), [null, null]);

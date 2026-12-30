@@ -81,7 +81,7 @@ test('no page makes the search for a number slow', () => {
 });
 
 test('an agency is named in the quote, by its letters or in full', () => {
-  for (const [agency, quote] of [['padi', 'a 5-Star PADI Centre'], ['sdi_tdi', 'courses through TDI and the NSS-CDS'], ['sdi_tdi', 'SDI Open Water'], ['gue', 'Global Underwater Explorers instructor'], ['bsac', 'British Sub-Aqua Club branch'], ['other', 'an ACUC instructor']]) {
+  for (const [agency, quote] of [['padi', 'a 5-Star PADI Centre'], ['sdi_tdi', 'courses through TDI and the NSS-CDS'], ['sdi_tdi', 'SDI Open Water'], ['gue', 'Global Underwater Explorers instructor'], ['bsac', 'British Sub-Aqua Club branch'], ['naui', 'コースはNAUIという団体です'], ['other', 'an ACUC instructor']]) {
     assert.ok(agencyIn(agency, quote), `${agency}: ${quote}`);
   }
   for (const [agency, quote] of [['padi', 'we teach beginners'], ['ssi', 'Mississippi divers'], ['sdi_tdi', 'a PADI Centre'], ['raid', 'a RAIDERS wreck dive']]) assert.ok(!agencyIn(agency, quote), `${agency}: ${quote}`);
@@ -91,11 +91,18 @@ test('an e-mail address and a website are found whole, never as a part of a long
   assert.ok(emailIn('Info@Blue.example', 'Write to info@blue.example.'));
   assert.ok(!emailIn('info@blue.example', 'dive.info@blue.example'));
   assert.ok(!emailIn('info@blue.example', 'info@blue.example.org'));
+  // Every mark an address may hold, a hyphen above all: written into a pattern, some are not letters.
+  for (const address of ['blue-dive+info@blue-dive.example', "o'dive_1@b.example", 'a.b~c!#$%&*/=?^{|}@b.example']) {
+    assert.ok(emailIn(address, `Write to ${address}, please`), address);
+    assert.ok(!emailIn(address, 'Write to us'), address);
+  }
   const shared = ['host.example', 'pages.example/*'];
   const webIn = (value, text, pages = []) => websiteIn(value, text, pages, shared);
   assert.ok(webIn('https://www.blue.example/', 'www.blue.example'));
   assert.ok(!webIn('https://blue.example/', 'notblue.example and blue.example.org'));
   assert.ok(webIn('https://blue.example/', 'no address in the text', ['http://www.blue.example/contact']), 'the page itself is on that website');
+  assert.ok(webIn('https://blue-dive.example/', 'www.blue-dive.example'));
+  assert.ok(urlIn('https://blue-dive.example/a-b_(c)/+$', 'www.blue-dive.example/a-b_(c)/+$'));
   assert.ok(!webIn('https://pages.example/red', 'no address in the text', ['https://pages.example/blue']), 'another customer\'s page of one host');
   assert.ok(urlIn('https://blue.example/en/', 'See www.blue.example/en for more'));
   assert.ok(!urlIn('https://blue.example/en/', 'See www.blue.example/english for more'));
