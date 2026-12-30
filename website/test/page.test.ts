@@ -6,23 +6,11 @@ import { describe, expect, inject, it } from 'vitest';
 import { readSiteAnswer } from '../app/siteAnswer';
 import { sitePageView } from '../app/sitePage';
 import { answers, ENDS, HOSTILE } from './fakeCatalogue';
+import { readPage } from './readPage';
 
 const website = inject('website');
 
-const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" };
-const decoded = (html: string) => html.replace(/&(?:amp|lt|gt|quot|#x27);/g, (entity) => ENTITIES[entity] ?? entity);
-
-/** A page without its scripts: all that a visitor without JavaScript, and a search engine, is given. */
-async function pageAt(path: string) {
-  const html = await (await fetch(website + path)).text();
-  const body = html.slice(html.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, '');
-  return {
-    html,
-    body,
-    words: decoded(body.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '\n')).replace(/[ \n]+/g, ' '),
-    links: [...body.matchAll(/<a [^>]*href="([^"]*)"/g)].map((match) => decoded(match[1] ?? '')),
-  };
-}
+const pageAt = (path: string) => readPage(website + path);
 const viewOf = (end: string) => {
   const answer = readSiteAnswer(answers[end]);
   if (answer.kind !== 'site') throw new Error(`${end} is ${answer.kind}`);
@@ -90,7 +78,7 @@ describe('a site’s page, as it is sent (#181)', () => {
   it('leads to the lists, the places near it, the app and the sources', async () => {
     const view = viewOf(ENDS.full);
     const { links } = await pageAt(pathOf(ENDS.full));
-    for (const link of [...view.crumbs.map((crumb) => crumb.path), ...view.near.map((place) => place.path), view.logDive, view.inApp, 'https://example.com/book-1', '/map', '/regions', '/countries', '/about', '/support', '/privacy', '/app/']) {
+    for (const link of [...view.crumbs.map((crumb) => crumb.path), ...view.near.map((place) => place.path), view.logDive, view.inApp, 'https://example.com/book-1', '/about', '/support', '/privacy', '/app/']) {
       expect(links).toContain(link);
     }
   });

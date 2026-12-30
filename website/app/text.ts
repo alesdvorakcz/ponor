@@ -5,9 +5,6 @@
 export const text = {
   find: 'Find a dive site',
   openApp: 'Open the app',
-  map: 'Map',
-  regions: 'Regions',
-  countries: 'Countries',
   about: 'What is Ponor',
   contact: 'Contact',
   privacy: 'Privacy',

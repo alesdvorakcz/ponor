@@ -621,7 +621,7 @@ export const cs = {
       startOver: 'Začít znovu',
       startOverTitle: 'Začít znovu?',
       startOverBody:
-        'Každý ponor, certifikace i kus výbavy se smažou — tady, ve vašem účtu i ve vašich dalších zařízeních. Účet vám zůstane a zůstanou i lokality a centra, která jste přidali. Nejde to vzít zpět.',
+        'Každý ponor, certifikace i kus výbavy se smažou a s nimi i to, co jste si na sdílených místech změnili jen pro sebe — tady, ve vašem účtu i ve vašich dalších zařízeních. Účet vám zůstane a zůstanou i lokality a centra, která jste přidali. Nejde to vzít zpět.',
       startOverDone: 'Váš deník je prázdný — tady i ve vašem účtu.',
       deleteAccount: 'Smazat účet',
       deleteAccountTitle: 'Smazat váš účet?',

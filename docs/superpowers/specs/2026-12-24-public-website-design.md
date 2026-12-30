@@ -145,7 +145,7 @@ asleep after 15 minutes and take about a minute to wake, which a visitor from a 
 | `/regions`, `/countries` | All of them, with how many sites | yes |
 | `/map` | Every place, and a list that follows the map | yes |
 | `/search?q=` | Regions and countries by that name, then sites and centres | no |
-| `/about`, `/support`, `/privacy` | *What is Ponor*, *Contact*, *Privacy*; the words are #15's | yes |
+| `/about`, `/support`, `/privacy`; `/cs/support`, `/cs/privacy` | *What is Ponor*, *Contact*, *Privacy*, the last two in Czech too; the words are #15's, approved 2026-12-30 | yes |
 | `/sitemap.xml`, `/robots.txt` | Home, the map, the text pages, regions, countries, every public site and centre | |
 
 - **Only the end of a site's address finds it.** Any other name before it, or the whole id as `/site/<id>`,
@@ -371,6 +371,9 @@ A visit to any page also keeps the free Supabase project from falling asleep (#1
 2. Proof: one address is routed to the Worker, and `/app/` still opens. It is `/privacy` if its words are
    ready, else one that means nothing, such as `/website-check`. If Pages wins over the route, we take approach B
    of *How they share one address*. After it, each text page can have its own route as soon as it has its words.
+   *2026-12-30: all three are ready, so all of them are the proof, in both languages, with `/assets/*` for their
+   files. The header and the foot lead only to pages that are there; the map, the lists and the search of board
+   b181 come back with those pages, from `website/app/components/Header.tsx` as it was in `2cc2367b`.*
 3. The switch: `ponor.app/*` goes to the Worker, `ponor.app/app` and `ponor.app/app/*` to none. `/app?…` still
    reaches the Worker, which redirects it to `/app/?…` with everything after the `?` kept, because sign-in links
    carry their code there.
@@ -385,7 +388,8 @@ A visit to any page also keeps the free Supabase project from falling asleep (#1
 5. `www.ponor.app` and `ponor.online` redirect to `ponor.app`.
 6. The sitemap goes to Google Search Console.
 
-**Going back** is removing the route: the app's project then answers `/` with the way to `/app/` again.
+**Going back** is removing the route, in `website/wrangler.jsonc` on `main` first and then at Cloudflare, since a
+deploy puts back what the file still names: the app's project then answers `/` with the way to `/app/` again.
 
 **In pull requests**, as #76 did it; only the last closes #181: (1) the SQL and a site's page with all its
 states, on a preview address, with the computing measured; (2) the other pages, the switch, and what both change

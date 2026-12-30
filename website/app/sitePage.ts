@@ -42,10 +42,11 @@ import {
   unnamedSite,
 } from '@app/format/display';
 
-import { countryPath, ORIGIN, placeEnd, regionPath, sitePath } from './address';
+import { countryPath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
 import { t } from './i18n';
 import { siteMapData, type SiteMapData } from './map/siteMapData';
+import { ORIGIN } from './origin';
 import type { SiteAnswer } from './siteAnswer';
 import { text } from './text';
 

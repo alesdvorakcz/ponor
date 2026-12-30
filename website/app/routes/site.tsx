@@ -16,6 +16,7 @@ import { TextList } from '../components/TextList';
 import { UnavailablePage } from '../components/UnavailablePage';
 import { UnknownPage } from '../components/UnknownPage';
 import { catalogueEnv } from '../context';
+import { headTags } from '../head';
 import { readSiteAnswer } from '../siteAnswer';
 import { sitePageView } from '../sitePage';
 import { text } from '../text';
@@ -56,12 +57,7 @@ export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
     case 'site': {
       const { title, summary, address, structured } = loaderData.view;
       return [
-        { title },
-        { name: 'description', content: summary },
-        { property: 'og:title', content: title },
-        { property: 'og:description', content: summary },
-        { property: 'og:url', content: address },
-        { tagName: 'link', rel: 'canonical', href: address },
+        ...headTags({ title, summary, address }),
         ...structured.map((one) => ({ 'script:ld+json': one as Record<string, string> })),
       ];
     }

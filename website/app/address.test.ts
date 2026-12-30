@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { countryPath, regionPath, endFromParam, ORIGIN, placeEnd, sitePath, slugOf } from './address';
+import { countryPath, regionPath, endFromParam, placeEnd, sitePath, slugOf } from './address';
+import { ORIGIN } from './origin';
 
 const END = '0199aa00bbcc';
 const LONG = 'Reef '.repeat(40);

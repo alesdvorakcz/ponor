@@ -4,5 +4,10 @@ export default [
   // The front page has its own plan. Without a route of its own `/` is an empty page that says 200.
   index('routes/unknown.tsx', { id: 'front' }),
   route('site/:place', 'routes/site.tsx'),
+  route('about', 'routes/about.tsx'),
+  route('support', 'routes/contact.tsx'),
+  route('privacy', 'routes/privacy.tsx'),
+  route('cs/support', 'routes/contact.cs.tsx'),
+  route('cs/privacy', 'routes/privacy.cs.tsx'),
   route('*', 'routes/unknown.tsx'),
 ] satisfies RouteConfig;

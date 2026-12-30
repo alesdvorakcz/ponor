@@ -1,6 +1,7 @@
 # Where the addresses of ponor.app lead, as Cloudflare Pages reads this file (#229). The app is at /app;
-# what is at the root is a website of its own, and until that exists every other address goes to the
-# same one in the app, its query with it: a mail's link that lands at the root keeps its code.
+# the root is for a website of its own (#181). The addresses it has so far never get here, its Worker
+# answers them first (`routes` in website/wrangler.jsonc). Every other one goes to the same address in
+# the app, its query with it: a mail's link that lands at the root keeps its code.
 # `scripts/web/serve.mjs` applies this same file when an export is served locally.
 #
 # · The first rule that fits is followed, and it is asked before any file is looked for.

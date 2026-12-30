@@ -1,5 +1,3 @@
-import { Link } from 'react-router';
-
 import { text } from '../text';
 import { StatePage } from './StatePage';
 
@@ -7,9 +5,10 @@ import { StatePage } from './StatePage';
 export function UnknownPage() {
   return (
     <StatePage title={text.unknown.title} text={text.unknown.text}>
-      <Link className="button-outline" to="/map">
+      {/* Not a `Link`: until the website has a map, ponor.app answers with the app's. */}
+      <a className="button-outline" href="/map">
         {text.find}
-      </Link>
+      </a>
     </StatePage>
   );
 }

@@ -1295,8 +1295,9 @@ describe('start over and delete account', () => {
       expect(alertSpy).toHaveBeenCalledTimes(1);
       expect(alertSpy.mock.calls[0]?.[0]).toBe(startOverTitle());
       expect(alertSpy.mock.calls[0]?.[1]).toBe(startOverBody());
-      // The three claims separately, because a rewording that kept the words and dropped one of
-      // them is exactly the drift this is for.
+      // The claims one by one, because a rewording that kept the words and dropped one of them is
+      // exactly the drift this is for.
+      expect(startOverBody()).toContain('what you changed on shared places just for you');
       expect(startOverBody()).toContain('in your account');
       expect(startOverBody()).toContain('Your account stays');
       expect(startOverBody()).toContain('dive sites and centres you added');

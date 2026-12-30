@@ -98,7 +98,7 @@ h1:focus-visible {
   align-items: center;
   gap: 8px;
   height: 60px;
-  padding: 0 8px 0 var(--side);
+  padding: 0 var(--side);
   border-bottom: 1px solid var(--border);
 }
 
@@ -120,14 +120,7 @@ h1:focus-visible {
   height: 24px;
 }
 
-.lens {
-  flex: none;
-  width: 21px;
-  height: 21px;
-}
-
-.header-pages,
-.header-search {
+.header-pages {
   display: none;
 }
 
@@ -141,14 +134,6 @@ h1:focus-visible {
   line-height: 34px;
   text-decoration: none;
   white-space: nowrap;
-}
-
-.header-lens {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
 }
 
 /* The map and the panel */
@@ -182,6 +167,7 @@ h1:focus-visible {
 }
 
 .map-position {
+  color: var(--fg);
   font-family: var(--mono);
 }
 
@@ -664,6 +650,55 @@ h1:focus-visible {
   text-wrap: pretty;
 }
 
+/* A page of words */
+
+.words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 40px var(--side) 56px;
+}
+
+.words > * {
+  max-width: 680px;
+  text-wrap: pretty;
+}
+
+.words h1 {
+  font-size: 40px;
+  line-height: 41px;
+  letter-spacing: -0.036em;
+}
+
+.words h2 {
+  margin-top: 24px;
+}
+
+.words ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.words li::marker {
+  color: var(--fg-muted);
+}
+
+/* The name of a button, or a word of another language. There is no italic letter here. */
+.words em {
+  font-style: normal;
+  font-weight: 500;
+}
+
+.words-quiet {
+  color: var(--fg-muted);
+  font-size: 15px;
+  line-height: 23px;
+}
+
 @media (prefers-color-scheme: dark) {
   .band {
     border-top: 1px solid var(--border);
@@ -690,7 +725,6 @@ h1:focus-visible {
   .header {
     gap: clamp(16px, 2.5vw, 32px);
     height: 76px;
-    padding: 0 var(--side);
   }
 
   .wordmark {
@@ -701,11 +735,6 @@ h1:focus-visible {
   .mark {
     width: 27px;
     height: 27px;
-  }
-
-  .header-lens,
-  .phone-only {
-    display: none;
   }
 
   .header-pages {
@@ -723,46 +752,6 @@ h1:focus-visible {
 
   .header-pages a:hover {
     text-decoration: underline;
-  }
-
-  .header-search {
-    display: flex;
-    flex: 0 1 250px;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    height: 44px;
-    padding: 0 16px;
-    border: 1px solid var(--border);
-    border-radius: 22px;
-    background: var(--surface);
-    color: var(--fg-muted);
-  }
-
-  .header-search:focus-within {
-    outline: 2px solid var(--fg);
-    outline-offset: 2px;
-  }
-
-  .header-search .lens {
-    width: 17px;
-    height: 17px;
-  }
-
-  .header-search input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: none;
-    color: var(--fg);
-    font: 400 15px/20px var(--sans);
-    appearance: none;
-  }
-
-  .header-search input::placeholder {
-    color: var(--fg-muted);
-    opacity: 1;
   }
 
   .header-app {
@@ -963,6 +952,20 @@ h1:focus-visible {
   .band p {
     font-size: 18px;
     line-height: 29px;
+  }
+
+  .words {
+    gap: 18px;
+    padding: 64px var(--side) 88px;
+  }
+
+  .words h1 {
+    font-size: 56px;
+    line-height: 58px;
+  }
+
+  .words h2 {
+    margin-top: 32px;
   }
 
   .band-dives {

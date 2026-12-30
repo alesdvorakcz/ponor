@@ -724,7 +724,7 @@ export const en = {
       startOver: 'Start over',
       startOverTitle: 'Start over?',
       startOverBody:
-        'Every dive, certification and item of gear is deleted — here, in your account, and on your other devices. Your account stays, and so do the dive sites and centres you added. This can’t be undone.',
+        'Every dive, certification and item of gear is deleted, and so is what you changed on shared places just for you — here, in your account, and on your other devices. Your account stays, and so do the dive sites and centres you added. This can’t be undone.',
       startOverDone: 'Your logbook is empty, here and in your account.',
       deleteAccount: 'Delete account',
       deleteAccountTitle: 'Delete your account?',

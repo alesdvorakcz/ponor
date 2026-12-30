@@ -2443,6 +2443,27 @@ check that the diver's rows are gone, that any place they shared (public, or sti
 still there with `created_by` null, and that one they kept to themselves is a tombstone with every
 fact cleared (#54).
 
+### Deleting an account for somebody who cannot sign in
+
+The website's *Contact* page promises it to whoever writes from the account's address (#15). **Never delete
+the row of `auth.users` by hand**: the places only that diver saw would stay, with everything in them, and
+*Privacy* says that they are erased. `delete_account` does all of it, so it is called as that diver.
+
+1. **Answer the mail first, and go on only when they write back.** A sender's address can be forged; an
+   answer to it reaches only whoever has the mailbox.
+2. In the SQL editor, with the address in the third line:
+
+```sql
+begin;
+select set_config('request.jwt.claim.sub', id::text, true) from auth.users
+ where email = lower('the-address@example.com');
+select public.delete_account();
+commit;
+```
+
+It answers `deleted: true` with the number of places that stay in the catalogue. An address with no account
+stops it with *no authenticated user*, and nothing is changed.
+
 ## The parity checks
 
 `src/db/schemaParity.test.ts` reads the migration files above and `src/db/schema.ts` and
