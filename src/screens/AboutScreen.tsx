@@ -7,6 +7,7 @@ import { t, useT } from '../i18n';
 import { appVersion } from '../platform/appVersion';
 import { mailtoUrl, openContactUrl } from '../platform/openContact';
 import { openWebsite } from '../platform/openWebsite';
+import { outsideLink } from '../platform/outsideLink';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
@@ -58,11 +59,12 @@ export default function AboutScreen() {
         </View>
       </View>
       {/* *Privacy* (#15): the website's page, in the app's language, since the App Store wants it inside
-          the app. No address beside the name: nobody copies this one, as they do the mail's. */}
+          the app. No address beside the name: nobody copies this one, as they do the mail's. The ↗ is
+          not read out, so the label says that the press leads to the web. */}
       <Pressable
+        {...outsideLink(t('settings.privacyUrl'), openWebsite)}
         style={pressedStyle(styles, 'row', styles.formField)}
-        onPress={() => void openWebsite(t('settings.privacyUrl'))}
-        accessibilityRole="link"
+        accessibilityLabel={t('settings.openPrivacy')}
       >
         <View style={[styles.formFieldRow, styles.settingsValueRow]}>
           <Text style={styles.settingsHelpLabel}>{t('settings.privacy')}</Text>

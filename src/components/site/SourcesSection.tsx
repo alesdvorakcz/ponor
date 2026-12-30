@@ -6,6 +6,7 @@ import { type CreditLine } from '../../domain/sitePage';
 import { formatSourceMeta, formatSourceTitle } from '../../format/display';
 import { t } from '../../i18n';
 import { isOpenableWebsite, openWebsite } from '../../platform/openWebsite';
+import { outsideLink } from '../../platform/outsideLink';
 import { pressedStyle } from '../../theme/pressed';
 import { type Styles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
@@ -38,7 +39,7 @@ function SourceRow({ source, styles, scheme }: { source: SiteSource; styles: Sty
   );
   if (!opens) return <View style={styles.sourceRow}>{body}</View>;
   return (
-    <Pressable style={pressedStyle(styles, 'row', styles.sourceRow)} onPress={() => void openWebsite(source.url)} accessibilityRole="link">
+    <Pressable {...outsideLink(source.url, openWebsite)} style={pressedStyle(styles, 'row', styles.sourceRow)}>
       {body}
     </Pressable>
   );

@@ -705,6 +705,8 @@ export const en = {
        * here because it goes with the language; `website/test/textPages.test.ts` holds it to a page
        * that is there and is called this. */
       privacy: 'Privacy',
+      /** What a screen reader says of the row, whose ↗ it does not read. */
+      openPrivacy: 'Open Privacy on the web',
       privacyUrl: 'https://ponor.app/privacy',
       version: 'Version',
 

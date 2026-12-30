@@ -1,4 +1,4 @@
-import { openTab } from './openTab';
+import * as Linking from 'expo-linking';
 
 /**
  * **Whether the app will hand a stored string to the outside world, and how** — the one place
@@ -59,13 +59,12 @@ export function isOpenableWebsite(website: string | null): website is string {
   return parsed.protocol === 'http:' || parsed.protocol === 'https:';
 }
 
-/** Opens the address in whatever the platform uses for the web, in a browser in a tab of its own
- * (`openTab.web.ts`). A value `isOpenableWebsite`
+/** Opens the address in whatever the platform uses for the web. A value `isOpenableWebsite`
  * refuses is not handed over at all, so the check and the act cannot disagree. */
 export async function openWebsite(website: string | null): Promise<void> {
   if (!isOpenableWebsite(website)) return;
   try {
-    await openTab(website.trim());
+    await Linking.openURL(website.trim());
   } catch {
     // See the module docblock: a dead press either way, and no sentence worth drawing.
   }

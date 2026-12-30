@@ -284,6 +284,21 @@ describe('every Pressable says what a press does (#5)', () => {
     expect(stops.map(({ file, line }) => `${file}:${String(line)}`)).toEqual([]);
   });
 
+  // #15: react-native-web leaves Enter on a `link` to the browser, which opens only a real one. A row
+  // that merely said it was a link could be reached with Tab and then did nothing, so every one of them
+  // is given its address by `outsideLink`, which makes it real in a browser.
+  it('lets only outsideLink call a row a link', () => {
+    const calling = FILES.filter((file) => /\baccessibilityRole=(\{?["']link["'])/.test(withoutComments(sourceOf(file))));
+    expect(calling).toEqual([]);
+    const leading = PRESSABLES.filter(({ tag }) => /\{\.\.\.outsideLink\(/.test(withoutComments(tag)));
+    expect(leading.map(({ file }) => file).sort()).toEqual([
+      'src/components/site/SourcesSection.tsx',
+      'src/screens/AboutScreen.tsx',
+      'src/screens/AccountScreen.tsx',
+      'src/screens/DiveCenterScreen.tsx',
+    ]);
+  });
+
   // One owner of the ground→fill mapping: a screen names the ground it stands on, never a fill.
   it('lets only pressedStyle name a pressed fill', () => {
     const naming = FILES.filter((file) => /\bstyles\.pressed(Row|Card|Pill|Dim)\b/.test(withoutComments(sourceOf(file))));
@@ -448,7 +463,7 @@ const MARK_HOSTS: readonly {
   // *Privacy* under it (#15): the ↗ alone, at the end of the row.
   { file: 'src/screens/AboutScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   // A new account's line to the same page (#15), a caption's words and the line-size ↗.
-  { file: 'src/screens/AccountScreen.tsx', row: 'accountPrivacy', size: 'line', after: 6 },
+  { file: 'src/screens/AccountScreen.tsx', row: 'accountPrivacyRow', wrapper: 'accountPrivacyMark', size: 'line', after: 6 },
   // #147: *Name* and *Username* under *Signed in as*, one `NameRow` drawn twice, each opening its page.
   { file: 'src/screens/AccountDataScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },

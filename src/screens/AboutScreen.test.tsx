@@ -66,9 +66,9 @@ describe('About', () => {
   // The App Store wants the privacy policy inside the app, easy to find (#15). Its name and ↗ alone: the
   // address is not one to copy, as the mail's is (board b15, pick 1 A).
   it.each([
-    ['en', 'Privacy', 'https://ponor.app/privacy', 'Version'],
-    ['cs', 'Soukromí', 'https://ponor.app/cs/privacy', 'Verze'],
-  ] as const)('leads to the privacy page in the app’s language (%s), before the version', async (language, label, address, version) => {
+    ['en', 'Privacy', 'Open Privacy on the web', 'https://ponor.app/privacy', 'Version'],
+    ['cs', 'Soukromí', 'Otevřít Soukromí na webu', 'https://ponor.app/cs/privacy', 'Verze'],
+  ] as const)('leads to the privacy page in the app’s language (%s), before the version', async (language, label, said, address, version) => {
     setActiveLanguage(language);
     try {
       const t = await render(<AboutScreen />);
@@ -76,6 +76,8 @@ describe('About', () => {
       expect(lines.slice(-3)).toEqual([label, version, '0.1.0 (18)']);
       const [row] = t.root!.queryAll((n) => n.props?.accessibilityRole === 'link');
       expect(row!.queryAll((n) => n.type === 'Text').map((n) => n.children)).toEqual([[label]]);
+      // Its name alone does not say that the press leaves Ponor, and the ↗ is not read out (§0.6).
+      expect(row!.props.accessibilityLabel).toBe(said);
       expect(row!.queryAll((n) => n.props?.testID === 'row-mark-out')).toHaveLength(1);
       await act(async () => {
         fireEvent.press(row!);

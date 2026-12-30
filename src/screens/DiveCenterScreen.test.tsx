@@ -29,6 +29,8 @@ import { markSuggestionSent } from '../domain/suggestion';
 import { unnamedCenter } from '../format/display';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { openAddressInMaps } from '../platform/mapsLink';
+import { outsideLink } from '../platform/outsideLink';
+import { outsideLink as webOutsideLink } from '../platform/outsideLink.web';
 import { openContactUrl } from '../platform/openContact';
 import { openWebsite } from '../platform/openWebsite';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
@@ -76,6 +78,8 @@ jest.mock('expo-router', () => ({
 // The seam, not the platform: `platform/openWebsite.ts` owns what may be handed to the outside
 // world and is tested on its own. Mocking it here is what lets this file assert *which* string
 // this screen hands over, without a browser — the shape `confirmDestructive` is mocked in.
+// The phone's own, unless a test asks for the browser's twin (#15).
+jest.mock('../platform/outsideLink', () => ({ outsideLink: jest.fn(jest.requireActual('../platform/outsideLink').outsideLink) }));
 jest.mock('../platform/openWebsite', () => ({
   ...jest.requireActual('../platform/openWebsite'),
   openWebsite: jest.fn(async () => {}),
@@ -677,6 +681,25 @@ it('draws no description for blank text', async () => {
   const t = await show();
   const styles = makeStyles('light');
   expect(allNodes(t).some((n) => [n.props?.style].flat(5).includes(styles.centerDescription))).toBe(false);
+});
+
+// #15: react-native-web leaves Enter on a link to the browser, which opens only a real one.
+it('gives a browser a real link for each of the four, and a tab only to a page', async () => {
+  mockUseDiveCenters.mockReturnValue(catalogueState([nautica()]));
+  (outsideLink as jest.Mock).mockImplementation(webOutsideLink);
+  try {
+    const t = await show();
+    const links = allNodes(t).filter((n) => n.props?.accessibilityRole === 'link');
+    expect(links.map((n) => [n.props.href, n.props.hrefAttrs?.target])).toEqual([
+      // Jest is an iPhone, so the map is Apple's; a browser's is OpenStreetMap (platform/mapsLink.ts).
+      ['https://maps.apple.com/?q=Otok%20Vis%2C%20Kut%2012', '_blank'],
+      ['tel:+385215550123', undefined],
+      ['mailto:dive@nautica-vis.example', undefined],
+      ['https://nautica-vis.example', '_blank'],
+    ]);
+  } finally {
+    (outsideLink as jest.Mock).mockImplementation(jest.requireActual('../platform/outsideLink').outsideLink);
+  }
 });
 
 it('opens the address in the device’s maps', async () => {
