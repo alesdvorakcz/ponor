@@ -121,10 +121,10 @@ test('nitrox and trimix are named in the quote; the other services rest on who r
 });
 
 test('a depth is a figure with a unit of length after it', () => {
-  for (const [quote, depth] of [['Three Caves (16M)', 16], ['12–40 m', 12], ['12–40 m', 40], ['from 9 to 30 metres', 9], ['100 ft', 30.5], ['30-metrowa ściana', 30], ['bis 25 Meter tief', 25], ['18m/60ft', 18], ['水深18メートル', 18], ['水深18m', 18], ['ลึก 18 เมตร', 18], ['βάθος 18 μ.', 18], ['max 18 mt', 18], ['水深18ｍ', 18], ['水深１８ｍ', 18], ['水深18㍍', 18], ['ลึก 18 ม.', 18], ['עומק 18 מ׳', 18], ["עומק 18 מ' ", 18], ['עומק 18 מטרים', 18], ['العمق 18 م', 18], ['العمق 18 متر', 18]]) {
+  for (const [quote, depth] of [['Three Caves (16M)', 16], ['12–40 m', 40], ['from 9 to 30 metres', 30], ['40-12 m', 40], ['100 ft', 30.5], ['30-metrowa ściana', 30], ['bis 25 Meter tief', 25], ['18m/60ft', 18], ['水深18メートル', 18], ['水深18m', 18], ['ลึก 18 เมตร', 18], ['βάθος 18 μ.', 18], ['max 18 mt', 18], ['水深18ｍ', 18], ['水深１８ｍ', 18], ['水深18㍍', 18], ['ลึก 18 ม.', 18], ['עומק 18 מ׳', 18], ["עומק 18 מ' ", 18], ['עומק 18 מטרים', 18], ['العمق 18 م', 18], ['العمق 18 متر', 18]]) {
     assert.ok(isDepthIn(quote, depth), `${depth} in ${quote}`);
   }
-  for (const [quote, depth] of [['two dives 42 euro', 42], ['42', 42], ['depth: 18', 18], ['18 min', 18], ['18 m/s', 18], ['18 mm', 18], ['18 m²', 18], ['18㎡', 18], ['18㎜', 18], ['18 มม.', 18], ['18 ملم', 18], ['100 ft', 100], ['12 divers, 40 m', 12]]) assert.ok(!isDepthIn(quote, depth), `${depth} in ${quote}`);
+  for (const [quote, depth] of [['12–40 m', 12], ['from 9 to 30 metres', 9], ['30-100 ft', 9.1], ['two dives 42 euro', 42], ['42', 42], ['depth: 18', 18], ['18 min', 18], ['18 m/s', 18], ['18 mm', 18], ['18 m²', 18], ['18㎡', 18], ['18㎜', 18], ['18 มม.', 18], ['18 ملم', 18], ['100 ft', 100], ['12 divers, 40 m', 12]]) assert.ok(!isDepthIn(quote, depth), `${depth} in ${quote}`);
 });
 
 test('an agency is named in the quote, by its letters or in full', () => {

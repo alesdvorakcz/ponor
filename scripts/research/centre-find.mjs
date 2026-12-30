@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { isCountryCode } from '../catalogue/fields.mjs';
 import { KINDS, checkSign, homesOf, isUrl, quoteError, readBefore, readSources, seenWebsite, signErrors } from './centre-check.mjs';
 import { websitesIn } from './centre-queue.mjs';
-import { holdsName, spellsName, urlKey } from './centre-values.mjs';
+import { holdsName, spellsName, spellsWhole, urlKey } from './centre-values.mjs';
 import { valueError } from './check.mjs';
 import { isListed, loadDomainLists, tenantOf } from './domains.mjs';
 import { fold } from './names.mjs';
@@ -146,7 +146,7 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today, 
       continue;
     }
     const { name, kind, town, website, quote, url, address, found_through } = centre;
-    const addressProblem = address ? (sourceOf(address.url).text === null ? 'unchecked' : !onPage(address) ? 'not_found' : !(await isOwn(address.url, website)) ? 'not_own_page' : spellsName(sourceOf(address.url).raw, address.value) ? null : 'value_not_in_quote') : null;
+    const addressProblem = address ? (sourceOf(address.url).text === null ? 'unchecked' : !onPage(address) ? 'not_found' : !(await isOwn(address.url, website)) ? 'not_own_page' : spellsWhole(sourceOf(address.url).raw, address.value) ? null : 'value_not_in_quote') : null;
     if (addressProblem) unpublished.push(`centres[${i}].address: ${addressProblem}`);
     const keptAddress = address && !addressProblem ? { value: address.value, quote: address.quote, url: address.url } : null;
     const signs = [];

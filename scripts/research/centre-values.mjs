@@ -49,6 +49,15 @@ export const holdsName = (text, name) => stands(normalise(name), normalise(text)
 /** Whether a text spells the name so: every letter and accent, only case, spaces and the shape of a dash aside. */
 export const spellsName = (text, name) => stands(spelling(name), spelling(text));
 
+/** The same, and not cut in the middle of its figures: *Mo–Fr 9:00* is not what *Mo–Fr 9:00–17:00* says. */
+export function spellsWhole(text, words) {
+  const [hay, needle] = [spelling(text), spelling(words)];
+  return [...placesOf(needle, hay)].some((at) => {
+    const [before, after] = [hay.slice(Math.max(0, at - 4), at), hay.slice(at + needle.length, at + needle.length + 4)];
+    return !(/^\d/.test(needle) && /\d(?:[:.,/]|\s?-\s?)$/.test(before)) && !(/\d$/.test(needle) && /^(?:[:.,/]|\s?-\s?)\d/.test(after));
+  });
+}
+
 // What a dive centre is called by where it has no name of its own, in the languages of the queue.
 const GENERAL = new Set(
   `dive dives diving diver divers divecenter divecentre diveshop scuba snorkel snorkeling snorkelling freediving freedive apnea underwater water watersport watersports
@@ -187,15 +196,16 @@ const METRES = /^[\s-]*(?:m(?:ts?|trs?|sw)?\.?(?![\p{Script=Latin}\p{N}])(?!\s*\
 /** A quote as its figures and units are read: full-width digits and one-letter metres (１８ｍ, 18㍍) as anybody writes them. */
 export const foldFigures = (quote) => quote.normalize('NFKC');
 
-/** Where a quote gives the depth as a length, in the quote folded so: the figure, or the range it is an end of, with metres or feet after it. */
-export const depthsIn = (quote, depth) => lengthsIn(quote).filter(({ metres }) => metres === round(depth)).map(({ start }) => start);
+/** Where a quote gives the depth as a length, in the quote folded so: the figure, or the deeper end of a range, with metres or feet after it. */
+export const depthsIn = (quote, depth) => lengthsIn(quote).filter(({ metres, isLesser }) => metres === round(depth) && !isLesser).map(({ start }) => start);
 
-/** The lengths a text gives, folded so: where each figure starts, and how many metres it is. */
+/** The lengths a text gives, folded so: where each figure starts, how many metres it is, and whether a range goes on to a greater one. */
 export function lengthsIn(quote) {
   const text = foldFigures(quote);
   const figures = figuresIn(text);
   const isLength = (i) => figures[i].unit === 'feet' || (figures[i].unit === null && (METRES.test(text.slice(figures[i].end)) || (figures[i].joined && isLength(i + 1))));
-  return figures.filter((_, i) => isLength(i)).map(({ n, unit, start }) => ({ start, metres: round(unit === 'feet' ? n * FEET_TO_M : n) }));
+  const isLesser = (i) => figures[i].joined && isLength(i + 1) && figures[i + 1].n > figures[i].n;
+  return figures.flatMap(({ n, unit, start }, i) => (isLength(i) ? [{ start, metres: round(unit === 'feet' ? n * FEET_TO_M : n), isLesser: isLesser(i) }] : []));
 }
 export const isDepthIn = (quote, depth) => depthsIn(quote, depth).length > 0;
 

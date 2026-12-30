@@ -197,6 +197,10 @@ test('opening hours and an address keep the page\'s own marks: a comma for a das
   for (const good of ['Mo–Fr 9:00–17:00', 'Mo-Fr 9:00-17:00']) assert.equal(await of('opening_hours', good), null, good);
   for (const bad of ['Mo, Fr 9:00, 17:00', 'Mo Fr 9 00 17 00', 'Mo-Fr 9.00-17.00']) assert.equal(await of('opening_hours', bad), 'value_not_in_quote', bad);
   assert.equal(await of('address', 'Izmišljena 1-3, Rijeka'), null);
+  // Nor is a value cut in the middle of its figures.
+  for (const cut of ['Mo–Fr 9:00', 'Mo–Fr 9', 'Fr 9:00–17', '00–17:00']) assert.equal(await of('opening_hours', cut), 'value_not_in_quote', cut);
+  assert.equal(await of('address', 'Izmišljena 1'), 'value_not_in_quote');
+  assert.equal(await of('address', 'Izmišljena 1–3'), null, 'a street without its town is no cut');
   assert.equal(await of('address', 'Izmišljena 1, 3, Rijeka'), 'value_not_in_quote');
 });
 
@@ -336,7 +340,7 @@ test('a site\'s name is in its quote and its depth a figure of its own quote', (
   says({ name: 'Tree Caves' }, /sites\[0\]\.name "Tree Caves" is not in its quote/);
   says({ max_depth_m: 20 }, /sites\[0\]\.max_depth_m 20 is not a figure of depth_quote/);
   says({ depth_quote: null }, /sites\[0\]\.depth_quote/);
-  says({ max_depth_m: 42, depth_quote: 'two dives 42 euro' }, /sites\[0\]\.max_depth_m 42 has no metres or feet after it in depth_quote/);
+  says({ max_depth_m: 42, depth_quote: 'two dives 42 euro' }, /sites\[0\]\.max_depth_m 42 is no depth that depth_quote gives/);
   says({ max_depth_m: null }, /sites\[0\]\.depth_quote is given without a depth/);
   says({ types: ['cavern'] }, /sites\[0\]\.types/);
   says({ goes_there: undefined }, /sites\[0\]\.goes_there/);

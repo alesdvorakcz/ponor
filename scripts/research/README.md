@@ -242,17 +242,23 @@ research it again. [`centre-schema.json`](centre-schema.json) has the shape.
   facts, each with its quote. A fact is published only when its quote is on the centre's **own** website
   and gives the value. That website is the one we hold, where its address leads, or one whose quote names
   the centre; a page on a social network is none, and on a host many customers share only the centre's part
-  counts. For a centre with a name many have (*Dive Center*) a contact we hold or its town has to stand
-  there too. A directory publishes nothing here. A phone number has to be a number of its own on the page,
-  digit for digit; only the code of the centre's own country may be added or missing, and numbers the page
-  runs together are not published. A contact the researcher marked as a person's own is not kept at all.
+  counts. For a centre with a name many have (*Dive Center*) a phone, an e-mail or a street address we hold
+  has to stand there too. A directory publishes nothing here. A phone number has to be a number of its own on
+  the page, digit for digit; only the code of the centre's own country may be added, in place of the 0. One
+  the page writes with a slash or a spaced dash inside, or runs together with another, is not published, and
+  neither is any part of it. A contact the researcher marked as a person's own is not kept at all.
+- **What rests on the researcher**: the script finds the quote of every fact, but it cannot tell whether the
+  quote speaks of the service (but for nitrox and trimix, which are looked for by name), of an agency that is
+  `other`, or of what `about` says. There the quote stands beside the value for a person to compare.
+- **`website_proof`**: how we know the website: we `held` it, one of our `contact`s stands on it, or only the
+  `name` speaks for it. Null when nothing does.
 - **`differs`**: where the pages say otherwise than OpenStreetMap. Nothing is replaced: both sides stand,
   for a person to look at.
 - **`signs`**: something dated the page shows, a page that says the centre closed, a website that does
   not answer. **Nothing says that a centre is open**, as no page can show it.
 - **`sites`**: the dive sites it names, each with its quote, depth, type and where it lies. A depth is kept
-  when it has its unit and its quote names the site or stands in the site's part of the page; printed
-  coordinates when they lie within 50 km of the centre and are not its own.
+  when it has its unit and stands with its site, in one quote or in the site's part of the page. Printed
+  coordinates are read the same way, and have to lie within 50 km of the centre and not be its own.
 
 What a draft gave and the check did not publish is in the `unpublished` of its output, with the reason. With
 `--dry` it says so and files nothing.
@@ -263,6 +269,8 @@ What a draft gave and the check did not publish is in the `unpublished` of its o
 |---|---|
 | `closed`, `dead-website` | a page says that it closed; the website does not answer or is not its own any more |
 | `not-diving`, `not-found` | it has nothing to do with diving; no page about this very centre was found |
+| `unproven-website` | a centre that was found while nothing says that the website is its own: nothing of it is published |
+| `name-only-website` | the search found the website and only the name speaks for it, which may be another centre's |
 | `differs` | both sides of each field, with the quote behind theirs; the count says how many of each field |
 | `one-website` | centres that share a website, with the distance between them |
 | `note` | the researcher left a note |
@@ -308,12 +316,14 @@ node scripts/research/places.mjs answer '<id>' '<key>' yes              # or no
   takes its 50 km along.
 - **`match`** links a place by itself only when one site within reach of every centre has the same
   name, no other site of that name lies near any of them, few places share that name, no other place
-  wants that site, and nobody refused a site within a kilometre of it. The other sites it asks about
-  are always those of the queue and of the results too, whatever `--against` names. A site whose
-  research says that it is no dive site is left out, unless diving there is banned. The rest it lists
-  with the reason, the distances, both sides' depth and type, and the command that answers. The names
-  many places share (*Aquarium*, *The Wall*, *Lighthouse*) are a list in [`names.mjs`](names.mjs), and
-  always wait for an answer.
+  wants that site, and nobody, nor research, refused a site within a kilometre of it. Whatever `--against`
+  names, it compares with every site of the queue, the results and the list, put together by key with all
+  the names each has for it. A site whose research says that it is no dive site is left out, unless diving
+  there is banned. The rest it lists with the reason, the distances, both sides' depth and type, and the
+  command that answers. The names many places share (*Aquarium*, *The Wall*, *Lighthouse*) are a list in
+  [`names.mjs`](names.mjs), and always wait for an answer.
+- **`match` also looks at the links there are.** One it made itself is opened again when research then says
+  that the site is none, or when OpenStreetMap has it no more. One a person made is listed and stays.
 - **`answer`** is about the site, whatever key a list has it under, and is kept for good: `yes` links
   the place, `no` says it is another one, and also takes a wrong link off. `match` neither asks about
   it again nor undoes it.

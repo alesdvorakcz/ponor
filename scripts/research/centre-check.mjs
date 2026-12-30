@@ -13,7 +13,7 @@ import { altNames } from '../osm/map.mjs';
 import { websitesIn } from './centre-queue.mjs';
 import {
   AGENCIES, CENTRE_FIELDS, REACH_KM, SERVICES, agencyIn, contradictions, depthsIn, emailIn, foldFigures, holdsName, isDepthIn, isGeneralName, isPhone, lengthsIn, phoneIn, placesOf,
-  samePhone, serviceIn, spellsName, urlIn, urlKey, websiteIn,
+  samePhone, serviceIn, spellsName, spellsWhole, urlIn, urlKey, websiteIn,
 } from './centre-values.mjs';
 import { MAX_EVIDENCE_WORDS, VOCAB, checkSources, quotedFigures, valueError } from './check.mjs';
 import { homeOf, isListed, loadDomainLists, tenantOf } from './domains.mjs';
@@ -147,7 +147,7 @@ function siteErrors(site, at, seen) {
     if (problem) errors.push(`${at}.max_depth_m ${problem}`);
     if (quoteWrong) errors.push(`${at}.depth_quote ${quoteWrong}`);
     if (!problem && !quoteWrong && !quotedFigures(foldFigures(depthQuote)).has(round(depth))) errors.push(`${at}.max_depth_m ${depth} is not a figure of depth_quote`);
-    else if (!problem && !quoteWrong && !isDepthIn(depthQuote, depth)) errors.push(`${at}.max_depth_m ${depth} has no metres or feet after it in depth_quote: quote it with its unit, or give null`);
+    else if (!problem && !quoteWrong && !isDepthIn(depthQuote, depth)) errors.push(`${at}.max_depth_m ${depth} is no depth that depth_quote gives: the deeper end of a range, with metres or feet right after it, or null`);
   }
   const position = site.coordinates ?? null;
   if (position !== null) {
@@ -295,7 +295,7 @@ function stated(f, info, lists, country) {
     // As the page writes them, so the value is a part of the quote, with the page's own marks: Mo–Fr is not
     // Mo, Fr.
     case 'address':
-    case 'opening_hours': return holdsName(f.quote, f.value) && spellsName(info.raw, f.value);
+    case 'opening_hours': return holdsName(f.quote, f.value) && spellsWhole(info.raw, f.value);
     case 'name': return givesName(f, info);
     case 'agencies': return agencyIn(f.value, f.quote);
     case 'services': return serviceIn(f.value, f.quote);
