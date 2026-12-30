@@ -182,6 +182,7 @@ h1:focus-visible {
 }
 
 .map-position {
+  color: var(--fg);
   font-family: var(--mono);
 }
 
@@ -664,6 +665,55 @@ h1:focus-visible {
   text-wrap: pretty;
 }
 
+/* A page of words */
+
+.words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 40px var(--side) 56px;
+}
+
+.words > * {
+  max-width: 680px;
+  text-wrap: pretty;
+}
+
+.words h1 {
+  font-size: 40px;
+  line-height: 41px;
+  letter-spacing: -0.036em;
+}
+
+.words h2 {
+  margin-top: 24px;
+}
+
+.words ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.words li::marker {
+  color: var(--fg-muted);
+}
+
+/* The name of a button, or a word of another language. There is no italic letter here. */
+.words em {
+  font-style: normal;
+  font-weight: 500;
+}
+
+.words-quiet {
+  color: var(--fg-muted);
+  font-size: 15px;
+  line-height: 23px;
+}
+
 @media (prefers-color-scheme: dark) {
   .band {
     border-top: 1px solid var(--border);
@@ -963,6 +1013,20 @@ h1:focus-visible {
   .band p {
     font-size: 18px;
     line-height: 29px;
+  }
+
+  .words {
+    gap: 18px;
+    padding: 64px var(--side) 88px;
+  }
+
+  .words h1 {
+    font-size: 56px;
+    line-height: 58px;
+  }
+
+  .words h2 {
+    margin-top: 32px;
   }
 
   .band-dives {

@@ -1,9 +1,6 @@
 import { foldForMatching } from '@app/domain/search';
 import { countryName } from '@app/format/display';
 
-/** The website's own address, which canonical links and search engines are given. */
-export const ORIGIN = 'https://ponor.app';
-
 const LONGEST_SLUG = 80;
 
 /** Letters that are not a plain letter with a mark, so taking marks off (`foldForMatching`) leaves them. */

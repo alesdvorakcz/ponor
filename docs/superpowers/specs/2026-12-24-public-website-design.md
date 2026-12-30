@@ -145,7 +145,7 @@ asleep after 15 minutes and take about a minute to wake, which a visitor from a 
 | `/regions`, `/countries` | All of them, with how many sites | yes |
 | `/map` | Every place, and a list that follows the map | yes |
 | `/search?q=` | Regions and countries by that name, then sites and centres | no |
-| `/about`, `/support`, `/privacy` | *What is Ponor*, *Contact*, *Privacy*; the words are #15's | yes |
+| `/about`, `/support`, `/privacy`; `/cs/support`, `/cs/privacy` | *What is Ponor*, *Contact*, *Privacy*, the last two in Czech too; the words are #15's, approved 2026-12-30 | yes |
 | `/sitemap.xml`, `/robots.txt` | Home, the map, the text pages, regions, countries, every public site and centre | |
 
 - **Only the end of a site's address finds it.** Any other name before it, or the whole id as `/site/<id>`,
