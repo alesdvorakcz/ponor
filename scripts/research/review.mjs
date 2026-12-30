@@ -8,7 +8,6 @@
 // that suits it: the farthest pin first, the bans by verdict. The output holds other people's sentences,
 // so it stays out of this repo like the results do.
 import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
 
 import { countryAt } from '../catalogue/country.mjs';
 import { distanceKm } from '../catalogue/regions.mjs';
@@ -16,8 +15,7 @@ import { correctedFrom } from '../catalogue/values.mjs';
 import { altNames, nameOf } from '../osm/map.mjs';
 import { publisherOf } from './domains.mjs';
 import { fold, folded, oneName, twoParts } from './names.mjs';
-import { researchRepo } from './paths.mjs';
-import { clean, distance, plural } from './print.mjs';
+import { clean, countLines, distance, plural, runList, tally } from './print.mjs';
 import { readResults } from './state.mjs';
 
 /** Why a site is listed, in the order the blocks come. */
@@ -317,11 +315,6 @@ function unclearAreas(results) {
   return [...cells.values()].sort((a, b) => b.count - a.count || a.latitude - b.latitude || a.longitude - b.longitude);
 }
 
-const tally = (values) => {
-  const counts = new Map();
-  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-};
 // What a reason's count is made of, where one decision settles a whole part of it.
 const SPLITS = {
   prohibited: (entry) => entry.result.verdict,
@@ -423,36 +416,19 @@ function areaLines(areas) {
 
 /** The list as text: the counts, the unclear areas, and the blocks that have one of the `only` reasons, in its order. */
 export function report({ total, verdicts, counts, areas, entries }, only = ORDER) {
-  const width = Math.max(...ORDER.map((id) => id.length));
   const { verified, unclear, no } = verdicts;
   const out = [`${plural(total, 'result')}: ${verified} verified, ${unclear} unclear, ${no} no. ${entries.length} to look at.`, ''];
-  for (const { reason, says, count, split } of counts) {
-    const parts = split.length === 0 ? '' : ` (${split.map(([what, some]) => `${some} ${what}`).join(', ')})`;
-    out.push(`${String(count).padStart(6)}  ${reason.padEnd(width)}  ${says}${parts}`);
-  }
+  out.push(...countLines(counts));
   out.push('', ...areaLines(areas));
   for (const entry of inOrder(entries, only)) out.push(block(entry), '');
   return out.join('\n').trimEnd();
 }
 
-function main(argv) {
-  let options;
-  try {
-    options = parseArgs({ args: argv, options: { only: { type: 'string' }, repo: { type: 'string' } } }).values;
-  } catch (error) {
-    console.error(error.message);
-    return 1;
-  }
-  const only = options.only?.split(',').map((id) => id.trim()) ?? ORDER;
-  if (only.some((id) => !ORDER.includes(id))) {
-    console.error(`--only takes one or more of: ${ORDER.join(', ')}`);
-    return 1;
-  }
-  const repo = researchRepo({ argv: options.repo === undefined ? [] : ['--repo', options.repo], env: process.env, cwd: process.cwd() });
-  const results = readResults(repo);
-  console.log(results.length === 0 ? 'No results yet.' : report(review(results), only));
-  return 0;
-}
+const main = (argv) =>
+  runList(argv, ORDER, (repo, only) => {
+    const results = readResults(repo);
+    return results.length === 0 ? 'No results yet.' : report(review(results), only);
+  });
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exitCode = main(process.argv.slice(2));

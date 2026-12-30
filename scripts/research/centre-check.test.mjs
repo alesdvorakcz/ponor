@@ -218,10 +218,7 @@ test('a site is published like a fact, and a depth or a position whose quote is 
     ['Old Pier', false, 'directory', null, null],
   ]);
   assert.equal(checked.sites[1].depth_quote, null);
-  assert.deepEqual(checked.review_notes, [
-    'The depth given for "Lost Anchor" is left out: its quote is not on the page.',
-    'The position given for "Lost Anchor" is left out: its quote is not on the page.',
-  ]);
+  assert.deepEqual(checked.unpublished, ['sites[1].max_depth_m: not_found', 'sites[1].coordinates: not_found', 'sites[2]: not_found', 'sites[3]: directory']);
 });
 
 test('what we say about a centre is not its own sentence', async () => {

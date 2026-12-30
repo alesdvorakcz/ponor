@@ -106,9 +106,9 @@ function siteErrors(site, at, seen) {
   const nameProblem = valueError('name', site.name);
   if (nameProblem) errors.push(`${at}.name ${nameProblem}`);
   else {
-    const { full } = folded(site.name);
-    if (seen.has(full)) errors.push(`${at}.name "${site.name}" is named twice: keep one record per site`);
-    seen.add(full);
+    const { plain } = folded(site.name);
+    if (seen.has(plain)) errors.push(`${at}.name "${site.name}" is named twice: keep one record per site`);
+    seen.add(plain);
   }
   const quoteProblem = quoteError(site.quote);
   if (quoteProblem) errors.push(`${at}.quote ${quoteProblem}`);
@@ -268,7 +268,6 @@ export async function checkCentre({ draft, entry, pageOf, lists }) {
   const own = ownSites(draft, entry, sourceOf, lists);
   const errors = [];
   const unpublished = [];
-  const review_notes = [...draft.review_notes];
 
   // A number or an address of a person's own is not kept at all, not even as unpublished.
   const facts = [];
@@ -304,14 +303,14 @@ export async function checkCentre({ draft, entry, pageOf, lists }) {
       published: because === null,
       unpublished_because: because,
     };
-    const leaveOut = (what) => review_notes.push(`The ${what} given for "${site.name}" is left out: its quote is not on the page.`);
+    // A site stands without its depth or its position when only their quote is not there.
     if (because === null && out.depth_quote !== null && !onPage(out.depth_quote)) {
       Object.assign(out, { max_depth_m: null, depth_quote: null });
-      leaveOut('depth');
+      unpublished.push(`sites[${i}].max_depth_m: not_found`);
     }
     if (because === null && out.coordinates !== null && !onPage(out.coordinates.quote)) {
       out.coordinates = null;
-      leaveOut('position');
+      unpublished.push(`sites[${i}].coordinates: not_found`);
     }
     return out;
   });
@@ -328,7 +327,7 @@ export async function checkCentre({ draft, entry, pageOf, lists }) {
     facts,
     differs: contradictions(entry, facts.filter((f) => f.published)),
     sites,
-    review_notes,
+    review_notes: draft.review_notes,
     effort: draft.effort,
     errors,
     unpublished,
