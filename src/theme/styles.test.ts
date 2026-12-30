@@ -1393,6 +1393,8 @@ describe('the app content column', () => {
     'formFieldErrorGrouped',
     // What is said under that card, on the card's own text edge rather than the screen's.
     'accountCaption',
+    // *Privacy*'s line under it (#15), on the same edge.
+    'accountPrivacy',
     // *Forgot password?*'s quiet pill — the label's air inside the pill.
     'accountForgotPill',
     // The Sites directory's *Region* pill (#93): the label's air inside the pill. Its row,

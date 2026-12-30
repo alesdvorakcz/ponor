@@ -42,6 +42,7 @@ import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { setActiveLanguage, t as t0 } from '../i18n';
 import { useLinkFailedSince } from '../platform/linkTab';
+import { openWebsite } from '../platform/openWebsite';
 import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { makeStyles } from '../theme/styles';
@@ -83,6 +84,8 @@ jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }))
 // The keyboard, as a switch: down unless a test raises it, so every older test sees the screen
 // at rest exactly as it did.
 jest.mock('../platform/linkTab', () => ({ ...jest.requireActual('../platform/linkTab'), useLinkFailedSince: jest.fn(() => null) }));
+// The browser is outside Ponor: that it was asked for is all this screen can promise.
+jest.mock('../platform/openWebsite', () => ({ ...jest.requireActual('../platform/openWebsite'), openWebsite: jest.fn(async () => {}) }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 // Whether today's mails are used up (#14), as a switch too: they are not, unless a test says so. When
 // it turns is the hook's own suite's.
@@ -1143,6 +1146,25 @@ describe('the sign-in form', () => {
     expect(screenText(t)).toContain('We’ll email you a link');
   });
 
+  // What happens to the address and the logbook is said where they are handed over (#15, board b15, pick
+  // 2 A), and asks for nothing: a line that leads to the page, with no box to tick.
+  it('leads from a new account, and from nothing else, to what we keep and why', async () => {
+    const privacy = (t: RenderResult) => t.root!.queryAll((n) => n.props?.accessibilityRole === 'link');
+    const t = await render(<AccountScreen />);
+    expect(privacy(t)).toHaveLength(0);
+    await pressControl(t, 'Create an account');
+    const [line] = privacy(t);
+    expect(line!.queryAll((n) => n.type === 'Text').map((n) => n.children)).toEqual([['Privacy: what we keep, and why']]);
+    expect(line!.queryAll((n) => n.props?.testID === 'row-mark-out')).toHaveLength(1);
+    expect(textIn(t).indexOf('Privacy: what we keep, and why')).toBeGreaterThan(textIn(t).findIndex((said) => said.startsWith('We’ll email you a link')));
+    await act(async () => {
+      fireEvent.press(line!);
+    });
+    expect(openWebsite).toHaveBeenCalledWith('https://ponor.app/privacy');
+    // A finger's height, though it looks like the caption over it.
+    expect(StyleSheet.flatten([line!.props.style].flat()).minHeight).toBe(48);
+  });
+
   // The return key closed the keyboard; now it walks address → password → sign in.
   it('walks from the address to the password, and signs in from the password', async () => {
     const t = await render(<AccountScreen />);
@@ -1469,6 +1491,8 @@ describe('when no new account can be made today', () => {
     expect(buttonLabels(t)).toEqual(['Go back', 'I already have an account']);
     // The note about the mail that would follow goes with the form it was about.
     expect(screenText(t)).not.toContain('We’ll email you a link');
+    // And so does what we would keep: nothing is handed over today (#15).
+    expect(screenText(t)).not.toContain('Privacy');
   });
 
   it('keeps the rest of the screen, a kept logbook’s line included', async () => {

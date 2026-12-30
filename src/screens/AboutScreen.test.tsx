@@ -5,8 +5,10 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 
+import { setActiveLanguage } from '../i18n';
 import { makeStyles } from '../theme/styles';
 import { openContactUrl } from '../platform/openContact';
+import { openWebsite } from '../platform/openWebsite';
 import AboutScreen from './AboutScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -19,11 +21,14 @@ jest.mock('../platform/openContact', () => ({
   openContactUrl: jest.fn(async () => {}),
 }));
 
+jest.mock('../platform/openWebsite', () => ({ ...jest.requireActual('../platform/openWebsite'), openWebsite: jest.fn(async () => {}) }));
+
 jest.mock('../platform/appVersion', () => ({ appVersion: () => '0.1.0 (18)' }));
 
 afterEach(() => {
   cleanup();
   (openContactUrl as jest.Mock).mockClear();
+  (openWebsite as jest.Mock).mockClear();
 });
 
 function textIn(t: RenderResult): string[] {
@@ -56,6 +61,31 @@ describe('About', () => {
       fireEvent.press(row!);
     });
     expect(openContactUrl).toHaveBeenCalledWith('mailto:support@ponor.app');
+  });
+
+  // The App Store wants the privacy policy inside the app, easy to find (#15). Its name and ↗ alone: the
+  // address is not one to copy, as the mail's is (board b15, pick 1 A).
+  it.each([
+    ['en', 'Privacy', 'https://ponor.app/privacy', 'Version'],
+    ['cs', 'Soukromí', 'https://ponor.app/cs/privacy', 'Verze'],
+  ] as const)('leads to the privacy page in the app’s language (%s), before the version', async (language, label, address, version) => {
+    setActiveLanguage(language);
+    try {
+      const t = await render(<AboutScreen />);
+      const lines = textIn(t);
+      expect(lines.slice(-3)).toEqual([label, version, '0.1.0 (18)']);
+      const [row] = t.root!.queryAll((n) => n.props?.accessibilityRole === 'link');
+      expect(row!.queryAll((n) => n.type === 'Text').map((n) => n.children)).toEqual([[label]]);
+      expect(row!.queryAll((n) => n.props?.testID === 'row-mark-out')).toHaveLength(1);
+      await act(async () => {
+        fireEvent.press(row!);
+      });
+      expect(openWebsite).toHaveBeenCalledTimes(1);
+      expect(openWebsite).toHaveBeenCalledWith(address);
+      await cleanup();
+    } finally {
+      setActiveLanguage('en');
+    }
   });
 
   // What we ask for first when something went wrong (#23): nothing to press, but it can be copied.

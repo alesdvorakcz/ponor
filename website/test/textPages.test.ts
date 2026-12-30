@@ -62,6 +62,15 @@ describe('the pages of words (#15, #181)', () => {
     },
   );
 
+  it.each([['en', en.translation], ['cs', cs.translation]] as const)('has the page the app leads to in %s', async (lang, words) => {
+    const { origin, pathname } = new URL(words.settings.privacyUrl);
+    expect(origin).toBe('https://ponor.app');
+    const { status, body } = await pageAt(pathname);
+    expect(status).toBe(200);
+    expect(body).toContain(`lang="${lang}"`);
+    expect(body).toMatch(new RegExp(`<h1[^>]*>${words.settings.privacy}<`));
+  });
+
   it('are led to from the foot of every page', async () => {
     const { links } = await pageAt('/about');
     expect(links).toEqual(expect.arrayContaining(['/about', '/support', '/privacy', '/app/', 'https://github.com/alesdvorakcz/ponor']));

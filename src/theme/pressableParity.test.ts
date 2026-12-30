@@ -445,6 +445,10 @@ const MARK_HOSTS: readonly {
   { file: 'src/screens/PreferencesScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   // *Contact us* (#57), on About since #163: the address and its ↗ in the same trailing group as *Location access*.
   { file: 'src/screens/AboutScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
+  // *Privacy* under it (#15): the ↗ alone, at the end of the row.
+  { file: 'src/screens/AboutScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
+  // A new account's line to the same page (#15), a caption's words and the line-size ↗.
+  { file: 'src/screens/AccountScreen.tsx', row: 'accountPrivacy', size: 'line', after: 6 },
   // #147: *Name* and *Username* under *Signed in as*, one `NameRow` drawn twice, each opening its page.
   { file: 'src/screens/AccountDataScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
