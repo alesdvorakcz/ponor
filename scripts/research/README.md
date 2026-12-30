@@ -1,4 +1,4 @@
-# Dive-site research (#92)
+# Dive-site and dive-centre research (#92, #235)
 
 Tools that research Ponor's dive sites on the web one by one, every fact with its source, and
 write each site up in our own words into the structure #91 built. A saved Claude Code workflow,
@@ -6,6 +6,10 @@ write each site up in our own words into the structure #91 built. A saved Claude
 reading pages, picking sites, checking that each quote is on the page it cites, and filing the
 result. The design is `DESIGN.md` §10 (*the research runner*); the rules the agents follow are in
 [`brief.md`](brief.md).
+
+A second workflow, `research-centres`, reads the dive centres' own websites with the same reader and
+the same quote check, and keeps the dive sites they name until each has a position: see
+[*Dive centres*](#dive-centres-235) below.
 
 The results hold short quotes from other people's pages, so they live in a separate **private**
 repository, `ponor-research`, never in this one. Nothing here holds page text: the tests use
@@ -91,8 +95,9 @@ The workflow commits nothing. When you are done for the session:
 node scripts/research/commit.mjs
 ```
 
-It commits everything new or changed in `sites/`, `state/`, `queue.jsonl` and `regions.json` in one
-commit (*Research: 23 sites (tier 1: 20, tier 2: 3)*) and pushes. Until then the results exist only
+It commits everything new or changed in `sites/`, `state/`, `queue.jsonl` and `regions.json`, and in the
+centres' files (`centres/`, `finds/`, `places/`, `centre-queue.jsonl`), in one commit (*Research: 23
+sites (tier 1: 20, tier 2: 3), 20 centres, 3 places linked*) and pushes. Until then the results exist only
 on this machine. When the push fails the commit stays; run it again and it pushes what waits. To
 research a finished site again, delete its file in `sites/`; the next commit records the removal.
 
@@ -200,6 +205,138 @@ Italian (*Nord* and *North*). Other ways to write them are words like any other:
 only one of them has (*Reef* and *Reef 2*). A side only one of them has does not, as *Reef North* may
 be a part of *Reef*.
 
+## Dive centres (#235)
+
+A dive centre's own website says how to reach it, what it offers and which sites it dives. One reading
+serves all three. A script checks every quote as it does for a site, but there is no writing step, as
+nothing here is prose. The rules the agent follows are in [`centre-brief.md`](centre-brief.md).
+
+### The order of work
+
+1. **Build the queue**, once and after each new answer from OpenStreetMap:
+
+   ```bash
+   node scripts/research/centre-queue.mjs                       # asks Overpass, 2–3 minutes
+   node scripts/research/centre-queue.mjs --input saved.json    # or reads a saved Overpass response
+   ```
+
+   It writes `centre-queue.jsonl`: centres with a website of their own first, then those with another
+   contact or an address, then those with a name alone. A page on a social network, a directory or a
+   closed domain is no website of its own (`social` in [`domains.json`](domains.json) lists the networks).
+2. **Run batches** of the `research-centres` workflow, as for the sites. `{ count, repo, model, find }`,
+   all optional: `count` is 10 by default and 20 at most. A centre takes one agent, at most 3 searches
+   (none when its website opens) and 8 pages. The table names what to look at.
+3. **Commit** (`commit.mjs`, as above).
+4. **Collect** the sites the centres name: `node scripts/research/places.mjs collect`.
+5. **Match** them with sites that have a position: `node scripts/research/places.mjs match`.
+6. **Answer** what the match could not decide, then commit again.
+
+Before the centres go anywhere, read `node scripts/research/centre-review.mjs`.
+
+### What a result says
+
+`centres/<file>.json` is one centre, and a centre is done when its file exists: delete the file to
+research it again. [`centre-schema.json`](centre-schema.json) has the shape.
+
+- **`facts`**: name, website, phone, e-mail, address, opening hours, services, agencies and a few plain
+  facts, each with its quote. A fact is published only when its quote is on the centre's **own** website
+  and gives the value. That website is the one we hold, where its address leads, or one whose quote names
+  the centre; a page on a social network is none, and on a host many customers share only the centre's part
+  counts. For a centre with a name many have (*Dive Center*) a phone, an e-mail or a street address we hold
+  has to stand there too. A directory publishes nothing here. A phone number has to be a number of its own on
+  the page, digit for digit; only the code of the centre's own country may be added, in place of the 0. One
+  the page writes with a slash or a spaced dash inside, or runs together with another, is not published, and
+  neither is any part of it. A contact the researcher marked as a person's own is not kept at all.
+- **What rests on the researcher**: the script finds the quote of every fact, but it cannot tell whether the
+  quote speaks of the service (but for nitrox and trimix, which are looked for by name), of an agency that is
+  `other`, or of what `about` says. There the quote stands beside the value for a person to compare.
+- **`website_proof`**: how we know the website: we `held` it, one of our `contact`s stands on it, or only the
+  `name` speaks for it. Null when nothing does.
+- **`differs`**: where the pages say otherwise than OpenStreetMap. Nothing is replaced: both sides stand,
+  for a person to look at.
+- **`signs`**: something dated the page shows, a page that says the centre closed, a website that does
+  not answer. **Nothing says that a centre is open**, as no page can show it.
+- **`sites`**: the dive sites it names, each with its quote, depth, type and where it lies. A depth is kept
+  when it has its unit and stands with its site, in one quote or in the site's part of the page. Printed
+  coordinates are read the same way, and have to lie within 50 km of the centre and not be its own.
+
+What a draft gave and the check did not publish is in the `unpublished` of its output, with the reason. With
+`--dry` it says so and files nothing.
+
+`centre-review.mjs` lists the centres a person should look at, and takes `--only` as `review.mjs` does:
+
+| Reason | What it lists |
+|---|---|
+| `closed`, `dead-website` | a page says that it closed; the website does not answer or is not its own any more |
+| `not-diving`, `not-found` | it has nothing to do with diving; no page about this very centre was found |
+| `unproven-website` | a centre that was found while nothing says that the website is its own: nothing of it is published |
+| `name-only-website` | the search found the website and only the name speaks for it, which may be another centre's |
+| `differs` | both sides of each field, with the quote behind theirs; the count says how many of each field |
+| `one-website` | centres that share a website, with the distance between them |
+| `note` | the researcher left a note |
+
+A failure is kept in `state/centre-failures.jsonl` and works as a site's does. `page.mjs`, `fail.mjs` and
+`release.mjs` serve both: with `--centre` they mean the centre of that key. OpenStreetMap can turn a site
+into a centre between two queues, so the two share no claim, draft or failure.
+
+### Centres we lack
+
+```
+research-centres { find: "CZ" }
+```
+
+One agent looks for the centres of one country, with at most 18 searches and 30 pages, and files
+`finds/CZ.json`: each new centre with the quote of its own page that names it, and the leads nobody could
+confirm. A centre we hold already, by its website or by its name in its town, is dropped, and stands in the
+file's `already_held` with the centre it was taken for: a chain's branch dropped by the chain's home page may
+still be one we lack. Two kinds are kept and say which centre to compare them with: one with the name of a
+centre whose town we do not know (`same_name_as`), and one with another page of a held centre's website
+(`shares_website_with`). Another run for the same country adds to the file.
+
+### Sites without a position
+
+Hardly any centre prints coordinates, so the sites it names wait in `places/<id>.json`, one file a site,
+under an id that never changes: every spelling and who uses it, who names it with which quote, depth and
+type, and the `area` it must lie in, which is 50 km around each centre that names it. `not` holds the sites
+somebody refused, each with its key, name and position.
+
+```bash
+node scripts/research/places.mjs collect
+node scripts/research/places.mjs match                                  # against the site queue
+node scripts/research/places.mjs match --against results                # against the finished sites
+node scripts/research/places.mjs match --against catalogue.json         # against any other list
+node scripts/research/places.mjs answer '<id>' '<key>' yes              # or no
+```
+
+- **`collect`** takes every published site without coordinates and not on a trip abroad. A site joins an
+  open place of the same name when its centre lies within 50 km of every centre that names it already. It
+  never joins a place that is linked or that somebody said `no` about, as nobody judged that for this
+  centre, nor by a name many places share: then it starts a place of its own. Running it again changes
+  nothing. What a centre's website says no longer stays in the place, and a centre whose pin was put right
+  takes its 50 km along.
+- **`match`** links a place by itself only when one site within reach of every centre has the same
+  name, no other site of that name lies near any of them, few places share that name, no other place
+  wants that site, and nobody, nor research, refused a site within a kilometre of it. Whatever `--against`
+  names, it compares with every site of the queue, the results and the list, put together by key with all
+  the names each has for it. A site whose research says that it is no dive site is left out, unless diving
+  there is banned. The rest it lists with the reason, the distances, both sides' depth and type, and the
+  command that answers. The names many places share (*Aquarium*, *The Wall*, *Lighthouse*) are a list in
+  [`names.mjs`](names.mjs), and always wait for an answer.
+- **`match` also looks at the links there are.** One it made itself is opened again when research then says
+  that the site is none, or when OpenStreetMap has it no more. One a person made is listed and stays.
+- **`answer`** is about the site, whatever key a list has it under, and is kept for good: `yes` links
+  the place, `no` says it is another one, and also takes a wrong link off. `match` neither asks about
+  it again nor undoes it.
+- **Another list** is JSON, or a JSON object a line, of `{ key, name, alt_names?, lat, lon }`, with
+  `max_depth_m` and `types` if it has them. Its keys look like `catalogue:blue_hole`. Give `answer` the
+  same `--against`, or it looks the key up in the queue and the results.
+- **A linked place leads the research of its site.** When a batch picks that site, its researcher gets
+  the names, the pages that name it and where they say it lies, as pages to read first and never as facts.
+  A site that has a result already is not researched again for it.
+
+Names are compared as `review.mjs` compares them, so *2 Mile* and *9 Mile*, *Aquarium I* and *II*, or
+*North Wall* and *South Wall* are never one place.
+
 ## Domain lists
 
 [`domains.json`](domains.json) holds domain names only (a domain covers its subdomains):
@@ -207,6 +344,14 @@ be a part of *Reef*.
 - `directory` — dive-site directories and booking listings. A value that only one of them gives is
   not published, and their text facts never are. A listed domain is a directory whatever kind the
   researcher wrote, so add one when a result shows a directory labelled as something else.
+- `social` — social networks and other places where a page is not a website of a centre's own. The centres'
+  queue, their check and the search for centres we lack read it, so it decides the tier of a centre, what is
+  published and what counts as a find (#235).
+- `shared` — hosts where each customer has a subdomain or a folder of its own, so two pages of one host are
+  two websites: a domain (`jimdofree.com`), one of any ending (`blogspot.*`), or either with the folders that
+  name the customer (`sites.google.com/*/*`). It holds only what the public suffix list lacks, which the
+  package `tldts` brings (`wixsite.com`, `asso.fr`, `in.th`). The centres' scripts and the reader's `--links`
+  read it (#235).
 - `blocked` — never read and never a source (`dive-links.com`, which OSM's bulk import copied).
 - `closed` — websites that refused every page for a reason of the whole site, each with the reasons
   it gave (`robots`, `bot-protection`, `robots-unavailable`, `no-text`). The brief names them so the
@@ -232,7 +377,7 @@ means that page said nothing (a missing page, a timeout). Change the list by han
 
 | File | What it does |
 |---|---|
-| `page.mjs` | the page reader the researcher must use: robots.txt, refusals, HTML and PDF to text, a 30-day cache, `--part`, `--find`; with `--site <key>` it appends each page it cannot read, and why, to `work/<file>.reads.jsonl` (#129) |
+| `page.mjs` | the page reader the researcher must use: robots.txt, refusals, HTML and PDF to text, a 30-day cache, `--part`, `--find`, and `--links` for a page's links to its own website (#235); with `--site <key>` it appends each page it cannot read, and why, to `work/<file>.reads.jsonl` (#129) |
 | `queue.mjs` | builds `queue.jsonl` from Overpass and `scripts/osm/classify.mjs`, in tier order |
 | `next.mjs` | picks and claims the next sites for a batch, each with the stage it resumes at; claims nothing when the agents' scripts cannot start |
 | `marked.mjs` | reads the sites the admin marked *Research first* from the app's database into `work/marked.jsonl`; `next.mjs` runs it (#148) |
@@ -244,16 +389,25 @@ means that page said nothing (a missing page, a timeout). Change the list by han
 | `commit.mjs` | commits and pushes the waiting results in `ponor-research` |
 | `regions.mjs` | lists the region proposals across all results; `--at` says which region a position lies in |
 | `review.mjs` | lists the places a person should look at before an import, each with its reasons (#109) |
+| `centre-queue.mjs`, `centre-next.mjs` | build `centre-queue.jsonl`; pick and claim the next centres of a batch (#235) |
+| `centre-check.mjs` | checks a centre's draft against its own pages, sets it beside what we hold and files `centres/<file>.json`; `--dry` files nothing |
+| `centre-find.mjs` | the centres of a country that we hold (`known`), and the check of those an agent found (`check`), into `finds/<CC>.json` |
+| `centre-review.mjs` | lists the centres a person should look at |
+| `places.mjs` | keeps the sites somebody names and nobody places, and links them once another source has a position |
+| `leads.mjs` | reads the places, and what a linked one tells the research of its site |
 | `closed.mjs` | prints the domains that look closed and reads each closed domain once again, to keep `closed` in `domains.json` current (#133) |
 | `brief.md` | the rules both agents follow, and the shapes of the draft and the texts |
-| `schema.json` | the JSON Schema of a result |
-| `domains.json` | the directory, blocked and closed domains |
-| `paths.mjs`, `state.mjs` | where the research repo and its files are; claims, drafts, failures, finished results |
-| `text.mjs`, `robots.mjs`, `pdf.mjs`, `domains.mjs`, `values.mjs` | the reader's and the check's parts |
+| `centre-brief.md` | the rules of the centres' agent, and the shapes of its drafts |
+| `schema.json`, `centre-schema.json` | the JSON Schema of a site's result and of a centre's |
+| `domains.json` | the directory, social, shared, blocked and closed domains |
+| `paths.mjs`, `state.mjs` | where the research repo and its files are; claims, drafts, failures, finished results, each for the sites and for the centres |
+| `text.mjs`, `robots.mjs`, `pdf.mjs`, `domains.mjs`, `values.mjs`, `centre-values.mjs` | the reader's and the checks' parts |
+| `names.mjs`, `print.mjs` | when two names may be one place's, and which many places share; how the lists are printed |
 
-The workflow is `.claude/workflows/research-sites.js`, and its two agents are
+The sites' workflow is `.claude/workflows/research-sites.js`, and its two agents are
 `.claude/agents/site-researcher.md` (web search and the reader, no WebFetch) and
-`.claude/agents/site-writer.md` (no web).
+`.claude/agents/site-writer.md` (no web). The centres' is `.claude/workflows/research-centres.js`, with
+`.claude/agents/centre-researcher.md` for both of its jobs.
 
 ## Tests
 
@@ -261,4 +415,6 @@ The workflow is `.claude/workflows/research-sites.js`, and its two agents are
 node --test 'scripts/osm/*.test.mjs' 'scripts/research/*.test.mjs'
 ```
 
-CI runs them. `workflow.test.mjs` runs the workflow's script against stand-ins for the agents.
+CI runs them. `workflow.test.mjs` and `centre-workflow.test.mjs` run the workflows' scripts against
+stand-ins for the agents. A workflow can import nothing, so what the two share stands in both, and a test
+keeps it the same.

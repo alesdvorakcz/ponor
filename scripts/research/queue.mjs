@@ -64,9 +64,12 @@ export const buildQueue = (elements) => {
   return entries.sort((a, b) => a.tier - b.tier || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 };
 
-async function main(argv) {
-  const data = await loadOverpass(argv);
-  // A partial answer would drop the rest of the world's sites from the queue.
+/**
+ * Builds a queue from an Overpass answer with `build` and writes it to `file`, or says why it cannot;
+ * the exit code. The sites' queue and the centres' (centre-queue.mjs) both come from here.
+ */
+export function writeQueue(data, file, build, tiers) {
+  // A partial answer would drop the rest of the world from the queue.
   const stopped = runtimeError(data);
   if (stopped) {
     console.error(`Overpass: ${stopped}`);
@@ -76,18 +79,23 @@ async function main(argv) {
     console.error('Overpass: returned no elements');
     return 1;
   }
-  const queue = buildQueue(data.elements);
-  const { queue: file } = repoPaths(researchRepo({ argv, env: process.env, cwd: process.cwd() }));
+  const queue = build(data.elements);
   mkdirSync(path.dirname(file), { recursive: true });
   // Written beside and renamed, so a batch reading the queue never sees half a file.
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, queue.map((entry) => JSON.stringify(entry) + '\n').join(''));
   renameSync(temp, file);
-  for (const tier of [1, 2, 3, 4]) {
+  for (const tier of tiers) {
     console.log(`tier ${tier}: ${queue.filter((e) => e.tier === tier).length}`);
   }
   console.log(`total: ${queue.length}`);
   return 0;
+}
+
+async function main(argv) {
+  const data = await loadOverpass(argv);
+  const { queue: file } = repoPaths(researchRepo({ argv, env: process.env, cwd: process.cwd() }));
+  return writeQueue(data, file, buildQueue, [1, 2, 3, 4]);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

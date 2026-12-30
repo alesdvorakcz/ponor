@@ -2,6 +2,8 @@
 // website from passing for two independent confirmations.
 import { readFileSync } from 'node:fs';
 
+import { getDomain } from 'tldts';
+
 const SUFFIX_2 = /^(co|com|org|net|gov|ac|edu|or|ne)\.[a-z]{2}$/;
 
 // The reader's refusals that say a whole website is closed to us, whatever page is asked for (#133):
@@ -9,10 +11,10 @@ const SUFFIX_2 = /^(co|com|org|net|gov|ac|edu|or|ne)\.[a-z]{2}$/;
 export const FIXED_REASONS = ['robots', 'bot-protection', 'robots-unavailable', 'no-text'];
 
 export function loadDomainLists() {
-  const { blocked, directory, closed = {} } = JSON.parse(
+  const { blocked, directory, social = [], shared = [], closed = {} } = JSON.parse(
     readFileSync(new URL('./domains.json', import.meta.url), 'utf8'),
   );
-  return { blocked, directory, closed };
+  return { blocked, directory, social, shared, closed };
 }
 
 // The host a URL names, in lower case and without its www.
@@ -25,6 +27,45 @@ export function siteOf(url) {
   if (labels.length <= 2) return labels.join('.');
   const take = SUFFIX_2.test(labels.slice(-2).join('.')) ? 3 : 2;
   return labels.slice(-take).join('.');
+}
+
+// How many folders of a URL's path name the customer on a shared host of our list, or null when its host is
+// none. The list holds what the public suffix list lacks. An entry is a domain (`wixsite.com`), one of any ending (`blogspot.*`), or either with a `/*` for each
+// folder (`sites.google.com/*/*`).
+function sharedFolders(url, shared) {
+  const host = hostOf(url);
+  return hostsOf(shared ?? []).find(({ isIts }) => isIts(host))?.folders ?? null;
+}
+
+// Each list read once: a page may hold a million links to ask about.
+const readLists = new WeakMap();
+function hostsOf(shared) {
+  if (!readLists.has(shared)) {
+    readLists.set(shared, shared.map((entry) => {
+      const [domain, ...folders] = entry.split('/');
+      const pattern = domain.endsWith('.*') ? new RegExp(`(?:^|\\.)${domain.slice(0, -2)}(?:\\.[a-z]{2,}){1,2}$`) : null;
+      return { folders: folders.length, isIts: (host) => (pattern ? pattern.test(host) : host === domain || host.endsWith(`.${domain}`)) };
+    }));
+  }
+  return readLists.get(shared);
+}
+
+/**
+ * Whose website a URL is on (#235): its registered domain, so a shop's subdomain is the shop's; on a host
+ * that gives each customer a subdomain or a folder, that customer's alone. The public suffix list knows the
+ * countries' endings (`asso.fr`, `in.th`) and many such hosts (`wixsite.com`, `myshopify.com`). `siteOf`
+ * counts the publishers of a site's facts and stays as it is.
+ */
+export function tenantOf(url, shared) {
+  const folders = sharedFolders(url, shared);
+  if (folders === null) return getDomain(hostOf(url), { allowPrivateDomains: true }) ?? hostOf(url);
+  return [hostOf(url), ...new URL(url).pathname.split('/').filter(Boolean).slice(0, folders)].join('/');
+}
+
+/** Where the website of a URL starts. */
+export function homeOf(url, shared) {
+  const { origin, pathname } = new URL(url);
+  return `${origin}/${pathname.split('/').filter(Boolean).slice(0, sharedFolders(url, shared) ?? 0).join('/')}`;
 }
 
 export function isListed(url, domains) {

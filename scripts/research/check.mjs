@@ -13,7 +13,7 @@ import { findEntry } from './state.mjs';
 import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
 import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
 
-const VOCAB = {
+export const VOCAB = {
   current: ['none', 'mild', 'moderate', 'strong', 'variable'],
   water_body: ['ocean', 'lake', 'river', 'quarry', 'cave', 'pool'],
   site_types: ['wreck', 'reef', 'wall', 'pinnacle', 'canyon', 'swim_through', 'muck', 'drift', 'blue_water'],
@@ -25,7 +25,7 @@ const SOURCE_KINDS = ['dive_centre', 'wikipedia', 'wikivoyage', 'official', 'art
 const REVIEW_KINDS = ['identity', 'position', 'name', 'conflict'];
 const SCOPES = ['site', 'area'];
 const MAX_TEXT = 255;
-const MAX_EVIDENCE_WORDS = 25;
+export const MAX_EVIDENCE_WORDS = 25;
 // A verdict rests on one sentence, not a keyword: "diving" alone proves nothing either way.
 const VERDICT_FIELDS = ['is_dive_site', 'notice'];
 const MIN_VERDICT_WORDS = 5;
@@ -39,7 +39,7 @@ const isCount = (v) => Number.isInteger(v) && v >= 0;
 
 // ---- the figures a quote writes -------------------------------------------------------------
 
-const FEET_TO_M = 0.3048;
+export const FEET_TO_M = 0.3048;
 // The unit written right after a figure. Feet come as ft, fsw (feet of sea water), German Fuß or
 // Fuss, French pied, or a straight or curly apostrophe (US pages write "100’"); an apostrophe
 // followed by a letter is English's "1940's", not feet. `\b` cannot end a word in ß, so a letter
@@ -73,7 +73,8 @@ const unitAfter = (rest) => UNITS.find(([, pattern]) => pattern.test(rest))?.[0]
 const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
 const numberOf = (s) => Number(THOUSANDS.test(s) ? s.replace(/,/g, '') : s.replace(',', '.'));
 
-export function quotedFigures(text, { listComma = false } = {}) {
+/** The figures as they stand: each number, the unit after it, and whether a range joins it to the next. */
+export function figuresIn(text, { listComma = false } = {}) {
   const digits = listComma ? /\d+(?:\.\d+)?/g : /\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:[.,]\d+)?/g;
   const join = listComma ? LIST_JOIN : RANGE_JOIN;
   const found = [...text.matchAll(digits)].map((m) => ({
@@ -88,10 +89,15 @@ export function quotedFigures(text, { listComma = false } = {}) {
     const f = found[i];
     const next = found[i + 1];
     f.unit = unitAfter(text.slice(f.end));
-    if (f.unit === null && next && join.test(text.slice(f.end, next.start))) f.unit = next.unit;
+    f.joined = next !== undefined && join.test(text.slice(f.end, next.start));
+    if (f.unit === null && f.joined) f.unit = next.unit;
   }
+  return found;
+}
+
+export function quotedFigures(text, opts) {
   const figures = new Set();
-  for (const { n, minus, unit } of found) {
+  for (const { n, minus, unit } of figuresIn(text, opts)) {
     for (const signed of minus ? [n, -n] : [n]) figures.add(round(unit ? CONVERT[unit](signed) : signed));
   }
   return figures;
@@ -124,7 +130,8 @@ function textError(field, value) {
   return normalise(value) === '' ? 'must hold a letter or a digit' : null;
 }
 
-function valueError(field, value) {
+/** What is wrong with a fact's value, or null. centre-check.mjs holds a centre's names, texts and depths to the same rules. */
+export function valueError(field, value) {
   if (FIELDS.number.includes(field)) return numberError(field, value);
   if (field === 'best_months') return Number.isInteger(value) && value >= 1 && value <= 12 ? null : 'must be a month 1-12';
   if (VOCAB[field]) return VOCAB[field].includes(value) ? null : `must be one of ${VOCAB[field].join('/')}`;
@@ -277,7 +284,8 @@ function osmPart(entry, nextN, today) {
   return { source, facts };
 }
 
-async function checkSources(draft, pageOf, lists) {
+/** Each source with the page it is read from, by its number: what the publishing rules judge. */
+export async function checkSources(draft, pageOf, lists) {
   const pages = new Map();
   const readOnce = (url) => {
     if (!pages.has(url)) pages.set(url, pageOf(url));

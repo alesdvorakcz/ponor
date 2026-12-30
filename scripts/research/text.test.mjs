@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { normalise, htmlToText, quoteFound, wordRuns, countWords } from './text.mjs';
+import { anchors, normalise, htmlToText, quoteFound, wordRuns, countWords } from './text.mjs';
 
 test('a verbatim quote in Czech, Polish and German is found exactly', () => {
   const page = normalise(htmlToText('<p>Zatopený čedičový lom v&nbsp;Rotavě</p><p>Wrak „Jana Heweliusza”</p><p>Straße zum Ein­stieg</p>').text);
@@ -73,4 +73,39 @@ test('htmlToText removes each comment whole and keeps the text between comments'
   const start = process.hrtime.bigint();
   htmlToText('<p>text</p>' + '<!--'.repeat(40000));
   assert.ok(Number(process.hrtime.bigint() - start) / 1e6 < 1000);
+});
+
+// --- the links of a page (#235) --------------------------------------------------------------
+
+test('anchors reads every link of a page, the menu and the footer included, in page order', () => {
+  const { base, links } = anchors(
+    '<nav><a class="x" href="/sites">Dive <b>sites</b></a></nav>' +
+      "<p>See <A HREF='contact.html'\n>our\n contact</A> or <a href=/prices>prices</a>.</p>" +
+      '<footer><a href="/a?b=1&amp;c=2">Caf&eacute;</a><a name="top">no address</a></footer>',
+  );
+  assert.equal(base, null);
+  assert.deepEqual(links, [
+    { href: '/sites', text: 'Dive sites' },
+    { href: 'contact.html', text: 'our contact' },
+    { href: '/prices', text: 'prices' },
+    { href: '/a?b=1&c=2', text: 'Café' },
+  ]);
+});
+
+test('anchors reads no link out of a comment or a script, and gives the page\'s base', () => {
+  const { base, links } = anchors(
+    '<base href="https://a.example/en/"><!-- <a href="/old">old</a> --><script>x = \'<a href="/js">js</a>\'</script><a data-href="/no" href="/yes">yes</a>',
+  );
+  assert.equal(base, 'https://a.example/en/');
+  assert.deepEqual(links, [{ href: '/yes', text: 'yes' }]);
+});
+
+test('a link that never closes ends at the next one, and no page makes the scan slow', () => {
+  assert.deepEqual(anchors('<a href="/a">one <a href="/b">two').links, [{ href: '/a', text: 'one' }, { href: '/b', text: 'two' }]);
+  for (const html of ['<a '.repeat(40000), '<a href="'.repeat(40000), '<a href="/x">'.repeat(40000), '</a'.repeat(40000), `<a ${' href '.repeat(40000)}>`]) {
+    const start = process.hrtime.bigint();
+    anchors(`${html}tail`);
+    const ms = Number(process.hrtime.bigint() - start) / 1e6;
+    assert.ok(ms < 1000, `${html.slice(0, 14)}: ${ms.toFixed(0)} ms`);
+  }
 });

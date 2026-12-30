@@ -10,11 +10,11 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { closedDomain, isListed, loadDomainLists } from './domains.mjs';
-import { SITE_KEY, readsFile, repoPaths, researchRepo } from './paths.mjs';
+import { closedDomain, hostOf, isListed, loadDomainLists, tenantOf } from './domains.mjs';
+import { SITE_KEY, lanePaths, laneOf, readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { pdfToText } from './pdf.mjs';
 import { parseRobots, robotsVerdict } from './robots.mjs';
-import { htmlToText, normalise } from './text.mjs';
+import { anchors, htmlToText, normalise } from './text.mjs';
 
 export const USER_AGENT = 'PonorSiteResearch/1.0 (+https://ponor.app)';
 export const PART_CHARS = 20000;
@@ -23,6 +23,7 @@ export const TIMEOUT_MS = 20000;
 export const MIN_TEXT_CHARS = 500;
 export const HOST_GAP_MS = 1000;
 export const MAX_REDIRECTS = 5;
+export const MAX_LINKS = 300;
 const MAX_ROBOTS_BYTES = 512 * 1024;
 const PAGE_TTL_MS = 30 * 24 * 3600 * 1000;
 const UNREADABLE_TTL_MS = 24 * 3600 * 1000;
@@ -30,6 +31,8 @@ const ROBOTS_TTL_MS = 24 * 3600 * 1000;
 const MAX_FIND_HITS = 20;
 // The header sits above the fence, and a whole part has to stay under the Bash tool's output cut.
 const MAX_HEADER_VALUE = 200;
+const MAX_LINK_URL = 500;
+const MAX_LINK_TEXT = 100;
 
 class Refuse extends Error {
   constructor(reason) {
@@ -240,6 +243,61 @@ function checkClosed(url, lists) {
   if (closedDomain(url.href, lists.closed)) throw new Refuse('closed-domain');
 }
 
+// --- links ----------------------------------------------------------------------------------
+
+// What the reader cannot read: pictures, sound, film and archives.
+const NO_PAGE = /\.(?:jpe?g|png|gif|webp|svg|bmp|tiff?|ico|avif|heic|mp[34]|m4[av]|mov|avi|webm|wav|ogg|zip|rar|7z|gz|tgz|tar|exe|dmg|apk)$/i;
+// The brief skips these, as the URL goes into a shell command.
+const UNSAFE_URL = /['`$\s]/;
+
+/**
+ * The links of a page to its own website, each URL once and in page order (#235): what leads from a
+ * centre's home page to the page that lists its dive sites. The website is that of the page the reader
+ * ended on, and on a host that many customers share it is that customer's part. The text is the first one a link to that URL has, as a logo often links there without any.
+ */
+function siteLinks(html, finalUrl, shared) {
+  const { base, links } = anchors(html);
+  let from = finalUrl;
+  try {
+    if (base !== null) from = new URL(base, finalUrl).href;
+  } catch { /* a broken base is no base */ }
+  const site = tenantOf(finalUrl, shared);
+  const self = finalUrl.replace(/#.*$/, '');
+  // Any page of the website is on its host or below it, which is told without reading the address further.
+  const [home] = site.split('/');
+  const isNear = (host) => host === home || host.endsWith(`.${home}`);
+  const found = new Map();
+  const addressOf = (href) => {
+    try {
+      const url = new URL(href, from);
+      if (!['http:', 'https:'].includes(url.protocol)) return null;
+      url.hash = '';
+      // Once no more can be taken, a link only matters for the words of one that is there.
+      if (found.size >= MAX_LINKS) return found.has(url.href) ? url.href : null;
+      if (!isNear(hostOf(url.href))) return null;
+      if (NO_PAGE.test(url.pathname) || url.href === self || url.href.length > MAX_LINK_URL || UNSAFE_URL.test(url.href)) return null;
+      return tenantOf(url.href, shared) === site ? url.href : null;
+    } catch {
+      return null;
+    }
+  };
+  // The page decides how many links it has, so each is read once, and none when no more can be taken.
+  const read = new Map();
+  let wordless = 0;
+  for (const { href, text } of links) {
+    if (found.size >= MAX_LINKS && wordless === 0) break;
+    if (!read.has(href)) read.set(href, addressOf(href));
+    const url = read.get(href);
+    if (url === null) continue;
+    const held = found.get(url);
+    if (held === undefined ? found.size >= MAX_LINKS : held !== '') continue;
+    if (held === undefined && text === '') wordless += 1;
+    if (held === '' && text !== '') wordless -= 1;
+    found.set(url, cut(text, MAX_LINK_TEXT));
+  }
+  return [...found].map(([url, text]) => ({ url, text }));
+}
+
 // --- reading --------------------------------------------------------------------------------
 
 function textKind(contentType, url) {
@@ -289,6 +347,7 @@ async function fetchPage(startUrl, ctx) {
 
       let title = null;
       let text;
+      let links = [];
       if (kind === 'pdf') {
         try {
           // The deadline's signal stops the parse too, or it would run on after the answer.
@@ -298,7 +357,9 @@ async function fetchPage(startUrl, ctx) {
           throw new Refuse(deadline.fired ? 'timeout' : 'no-text');
         }
       } else if (kind === 'html') {
-        ({ title, text } = htmlToText(decode(bytes, contentType, true)));
+        const html = decode(bytes, contentType, true);
+        ({ title, text } = htmlToText(html));
+        links = siteLinks(html, url.href, ctx.lists.shared);
       } else {
         text = decode(bytes, contentType, false)
           .split('\n')
@@ -307,7 +368,7 @@ async function fetchPage(startUrl, ctx) {
           .join('\n');
       }
       if (text.length < MIN_TEXT_CHARS) throw new Refuse('no-text');
-      return { finalUrl: url.href, title, kind, text };
+      return { finalUrl: url.href, title, kind, text, links };
     } catch (err) {
       if (err instanceof Refuse) throw err;
       throw new Refuse(deadline.fired ? 'timeout' : 'network');
@@ -333,7 +394,9 @@ export function cachedPage(url, cacheDir) {
   return readEntry(url, cacheDir)?.page ?? null;
 }
 
-export async function readPage(url, {
+// The page and its links, from the cache or read now. The links stand beside the page in its cache
+// entry, not in the page: who asked for a page gets what it always got.
+async function readBoth(url, wantLinks, {
   cacheDir,
   fetch = globalThis.fetch,
   lookup = (host) => dns.promises.lookup(host, { all: true }),
@@ -352,27 +415,49 @@ export async function readPage(url, {
     // Before the cache: a closed domain is closed for every page, a copy read before included.
     checkClosed(parsed, lists);
   } catch (err) {
-    return { url, unreadable: err instanceof Refuse ? err.reason : 'not-http' };
+    return { page: { url, unreadable: err instanceof Refuse ? err.reason : 'not-http' }, links: [] };
   }
 
+  // A copy cached before #235 has no links. It is read again for them alone: a draft may already quote
+  // that copy, so its text and date stay, also when the website no longer answers.
+  let kept = null;
   const entry = readEntry(url, cacheDir);
   if (entry) {
     const ttl = entry.page.unreadable ? UNREADABLE_TTL_MS : PAGE_TTL_MS;
-    if (now().getTime() - entry.cachedAt < ttl) return entry.page;
+    if (now().getTime() - entry.cachedAt < ttl) {
+      if (!wantLinks || entry.links || entry.page.kind !== 'html') return { page: entry.page, links: entry.links ?? [] };
+      kept = entry;
+    }
   }
 
   let page;
+  let links = [];
   try {
-    page = { url, ...(await fetchPage(parsed, ctx)), readAt: now().toISOString().slice(0, 10) };
+    const read = await fetchPage(parsed, ctx);
+    links = read.links;
     // Key order of the contract.
-    page = { url, finalUrl: page.finalUrl, title: page.title, readAt: page.readAt, kind: page.kind, text: page.text };
+    page = { url, finalUrl: read.finalUrl, title: read.title, readAt: now().toISOString().slice(0, 10), kind: read.kind, text: read.text };
   } catch (err) {
     if (!(err instanceof Refuse)) throw err;
     page = { url, unreadable: err.reason };
+    if (kept) return { page: kept.page, links, linksUnreadable: err.reason };
   }
+  if (kept) page = kept.page;
   mkdirSync(cacheDir, { recursive: true });
-  writeWhole(path.join(cacheDir, `${sha1(url)}.json`), JSON.stringify({ cachedAt: now().getTime(), page }));
-  return page;
+  writeWhole(path.join(cacheDir, `${sha1(url)}.json`), JSON.stringify({ cachedAt: kept?.cachedAt ?? now().getTime(), page, links }));
+  return { page, links };
+}
+
+export async function readPage(url, options) {
+  return (await readBoth(url, false, options)).page;
+}
+
+/**
+ * The page as `readPage` gives it, and its links to its own website; none when it is unreadable or no HTML.
+ * `linksUnreadable` is why there are none of a page that only an old copy still holds.
+ */
+export function readLinks(url, options) {
+  return readBoth(url, true, options);
 }
 
 // --- parts and search (for the CLI) ---------------------------------------------------------
@@ -381,6 +466,21 @@ export function slice(text, part) {
   const total = Math.max(1, Math.ceil(text.length / PART_CHARS));
   if (!Number.isInteger(part) || part < 1 || part > total) return null;
   return { part, total, text: text.slice((part - 1) * PART_CHARS, part * PART_CHARS) };
+}
+
+/** Lines in parts of at most PART_CHARS characters, none cut in two: half a URL is another URL. */
+export function lineParts(lines) {
+  const parts = [[]];
+  let size = 0;
+  for (const line of lines) {
+    if (size > 0 && size + line.length + 1 > PART_CHARS) {
+      parts.push([]);
+      size = 0;
+    }
+    parts.at(-1).push(line);
+    size += line.length + 1;
+  }
+  return parts;
 }
 
 export function findLines(text, words) {
@@ -406,12 +506,13 @@ export function findLines(text, words) {
 
 // --- CLI ------------------------------------------------------------------------------------
 
-function capped(value) {
+function cut(value, max) {
   const s = String(value ?? '');
-  if (s.length <= MAX_HEADER_VALUE) return s;
+  if (s.length <= max) return s;
   // Never end on half of a surrogate pair.
-  return s.slice(0, MAX_HEADER_VALUE - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
+  return s.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
 }
+const capped = (value) => cut(value, MAX_HEADER_VALUE);
 
 /** Appends one unreadable attempt to the site's reads file, which the finish keeps in the result (#129). */
 export function logUnreadable(workDir, key, { url, reason }) {
@@ -420,11 +521,12 @@ export function logUnreadable(workDir, key, { url, reason }) {
 }
 
 function parseArgs(argv) {
-  const opts = { url: null, part: 1, find: null, site: null };
+  const opts = { url: null, part: 1, find: null, site: null, links: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--part') opts.part = Number(argv[++i]);
     else if (argv[i] === '--find') opts.find = argv[++i] ?? '';
     else if (argv[i] === '--site') opts.site = argv[++i] ?? '';
+    else if (argv[i] === '--links') opts.links = true;
     else if (argv[i] === '--repo') i++;
     else if (!argv[i].startsWith('--') && opts.url === null) opts.url = argv[i];
   }
@@ -434,20 +536,30 @@ function parseArgs(argv) {
 async function main(argv) {
   const opts = parseArgs(argv);
   if (!opts.url) {
-    console.error('usage: node scripts/research/page.mjs <url> [--part n] [--find "words"] [--site key] [--repo dir]');
+    console.error('usage: node scripts/research/page.mjs <url> [--part n] [--find "words"] [--links] [--site key [--centre]] [--repo dir]');
+    return 2;
+  }
+  if (opts.links && opts.find !== null) {
+    console.error('--links and --find do not go together: --find reads the text of the page');
     return 2;
   }
   if (opts.site !== null && !SITE_KEY.test(opts.site)) {
     console.error('--site must be a queue key like osm:node/123');
     return 2;
   }
-  const paths = repoPaths(researchRepo({ argv, env: process.env, cwd: process.cwd() }));
-  mkdirSync(paths.cache, { recursive: true });
-  const page = await readPage(opts.url, { cacheDir: paths.cache });
+  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  const { cache } = repoPaths(repo);
+  mkdirSync(cache, { recursive: true });
+  const { page, links, linksUnreadable } = await readBoth(opts.url, opts.links, { cacheDir: cache });
   if (page.unreadable) {
     // Kept with the site, so a page closed today can be tried again once its site opens (#129).
-    if (opts.site !== null) logUnreadable(paths.work, opts.site, { url: opts.url, reason: page.unreadable });
+    if (opts.site !== null) logUnreadable(lanePaths(repo, laneOf(argv)).work, opts.site, { url: opts.url, reason: page.unreadable });
     console.log(`UNREADABLE: ${page.unreadable}`);
+    return 0;
+  }
+  // The page itself is no unreadable one, so nothing is kept with the site.
+  if (linksUnreadable) {
+    console.log(`LINKS UNREADABLE: ${linksUnreadable}. The text of the page can still be read: ask for it without --links.`);
     return 0;
   }
   // The page chooses its title and where it redirects, so neither may be long.
@@ -462,6 +574,16 @@ async function main(argv) {
       ? hits.map((h) => [`[part ${h.part}]`, h.before, h.line, h.after].join('\n')).join('\n\n')
       : 'No line holds all of those words.';
     console.log([...header, open, body, close].join('\n'));
+    return 0;
+  }
+  if (opts.links) {
+    const parts = lineParts(links.map(({ url, text }) => `${url}\t${text}`));
+    const part = parts[opts.part - 1];
+    if (!part) {
+      console.error(`No such part: ${opts.part}; the links of this page have ${parts.length}.`);
+      return 2;
+    }
+    console.log([...header, `Links: ${links.length}, part ${opts.part} of ${parts.length}`, open, ...part, close].join('\n'));
     return 0;
   }
   const s = slice(page.text, opts.part);

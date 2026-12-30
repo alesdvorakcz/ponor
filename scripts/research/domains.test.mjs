@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FIXED_REASONS, closedDomain, siteOf, isListed, kindOf, loadDomainLists } from './domains.mjs';
+import { FIXED_REASONS, closedDomain, homeOf, tenantOf, siteOf, isListed, kindOf, loadDomainLists } from './domains.mjs';
 
 test('siteOf folds subdomains and two-label suffixes', () => {
   assert.equal(siteOf('https://attersee-attergau.salzkammergut.at/x.pdf'), 'salzkammergut.at');
@@ -80,4 +80,53 @@ test('closedDomain finds the listed domain a URL falls under, the most specific 
   assert.equal(closedDomain('https://notpadi.com/x', closed), null);
   assert.equal(closedDomain('https://example.org/', {}), null);
   assert.equal(closedDomain('https://example.org/', undefined), null);
+});
+
+// --- shared hosts (#235) --------------------------------------------------------------------
+
+test('on a shared host each customer is a website of its own, elsewhere a subdomain belongs to its site', () => {
+  const { shared } = loadDomainLists();
+  const same = (a, b) => tenantOf(a, shared) === tenantOf(b, shared);
+  assert.ok(same('https://shop.blue.example/x', 'http://www.blue.example/'));
+  for (const [ours, theirs] of [
+    ['https://blue.wixsite.com/diving', 'https://red.wixsite.com/diving'],
+    ['https://blue.jimdofree.com/', 'https://red.jimdofree.com/'],
+    ['https://blue.blogspot.com/', 'https://red.blogspot.com/'],
+    ['https://blue.blogspot.com.es/', 'https://red.blogspot.com.es/'],
+    ['https://blue.webnode.cz/', 'https://red.webnode.cz/'],
+    ['https://blue.my.canva.site/', 'https://red.my.canva.site/'],
+    ['https://sites.google.com/view/blue/home', 'https://sites.google.com/view/red/home'],
+    // The clubs and shops of the queue, and suffixes that only look like somebody's domain.
+    ['https://blue.vpdive.com/', 'https://red.vpdive.com/'],
+    ['https://blue.asso.fr/', 'https://red.asso.fr/'],
+    ['https://blog.naver.com/blue/1', 'https://blog.naver.com/red/1'],
+    ['https://blue.uk.com/', 'https://red.uk.com/'],
+    ['https://blue.web.id/', 'https://red.web.id/'],
+    ['https://blue.in.th/', 'https://red.in.th/'],
+    ['https://blue.co.th/', 'https://red.co.th/'],
+    ['https://blue.sakura.ne.jp/', 'https://red.sakura.ne.jp/'],
+    ['https://blue.coocan.jp/', 'https://red.coocan.jp/'],
+    ['https://blue.sslserve.jp/', 'https://red.sslserve.jp/'],
+    ['https://blue.at.tf/', 'https://red.at.tf/'],
+    ['https://blue.pageride.cz/', 'https://red.pageride.cz/'],
+  ]) {
+    assert.ok(!same(ours, theirs), `${ours} is not ${theirs}`);
+    assert.ok(same(ours, `${ours}#top`));
+  }
+  assert.ok(same('https://shop.blue.web.id/', 'https://blue.web.id/'));
+  assert.ok(same('https://93.184.216.34/a', 'https://93.184.216.34/b'), 'an address with no name is its own');
+  assert.ok(same('https://sites.google.com/view/blue/home', 'https://sites.google.com/view/blue/contact'));
+  assert.ok(!same('https://blue.wixsite.com/diving', 'https://www.wixsite.com/'), 'nor is the host itself');
+  assert.ok(same('https://myblogspot.example/a', 'https://b.myblogspot.example/'), 'a name that only holds the word is no shared host');
+});
+
+test('homeOf is where a website starts: its host, or its folder on a host it shares', () => {
+  const { shared } = loadDomainLists();
+  assert.equal(homeOf('https://www.blue.example/en/home?x=1#a', shared), 'https://www.blue.example/');
+  assert.equal(homeOf('https://blue.wixsite.com/diving', shared), 'https://blue.wixsite.com/');
+  assert.equal(homeOf('https://sites.google.com/view/blue/home', shared), 'https://sites.google.com/view/blue');
+});
+
+test('every shared host is written as it is read: a bare domain, any ending, or folders', () => {
+  for (const entry of loadDomainLists().shared) assert.match(entry, /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:[a-z0-9-]+|\*)(?:\/\*)*$/, entry);
 });

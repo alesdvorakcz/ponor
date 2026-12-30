@@ -28,7 +28,7 @@ export function fileOf(key) {
 }
 
 // The pages a researcher could not read for one site, a JSON line each (#129). The reader writes it,
-// the finish folds it into the result.
+// the finish folds it into the result (centre-check.mjs a centre's).
 export const readsFile = (workDir, key) => path.join(workDir, `${fileOf(key)}.reads.jsonl`);
 
 export function repoPaths(repo) {
@@ -41,5 +41,28 @@ export function repoPaths(repo) {
     cache: path.join(repo, '.cache', 'pages'),
     state: path.join(repo, 'state'),
     failures: path.join(repo, 'state', 'failures.jsonl'),
+    // The centres and the places without a position (#235).
+    centreQueue: path.join(repo, 'centre-queue.jsonl'),
+    centres: path.join(repo, 'centres'),
+    centreWork: path.join(repo, 'work', 'centres'),
+    centreFailures: path.join(repo, 'state', 'centre-failures.jsonl'),
+    finds: path.join(repo, 'finds'),
+    places: path.join(repo, 'places'),
   };
 }
+
+/**
+ * What research reads the web about, each a lane with its own queue, results, work files and failures
+ * (names of `repoPaths`). OpenStreetMap can turn a place into a centre between two queues, so one key may
+ * stand in both, and nothing one lane does may touch the other (#235).
+ */
+export const SITES = { queue: 'queue', results: 'sites', work: 'work', failures: 'failures', builder: 'queue.mjs' };
+export const CENTRES = { queue: 'centreQueue', results: 'centres', work: 'centreWork', failures: 'centreFailures', builder: 'centre-queue.mjs' };
+
+export function lanePaths(repo, lane) {
+  const paths = repoPaths(repo);
+  return Object.fromEntries(['queue', 'results', 'work', 'failures'].map((name) => [name, paths[lane[name]]]));
+}
+
+/** The lane of a script both use (page.mjs, fail.mjs, release.mjs): the centres' with `--centre`. */
+export const laneOf = (argv) => (argv.includes('--centre') ? CENTRES : SITES);

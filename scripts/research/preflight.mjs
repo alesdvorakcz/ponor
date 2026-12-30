@@ -8,14 +8,16 @@ import path from 'node:path';
 import { repoPaths } from './paths.mjs';
 
 const AGENT_SCRIPTS = ['./page.mjs', './check.mjs', './regions.mjs', './finish.mjs'];
+/** What an agent that researches a centre runs (#235). */
+export const CENTRE_SCRIPTS = ['./page.mjs', './centre-check.mjs', './centre-find.mjs'];
 const ROOT = path.join(import.meta.dirname, '..', '..');
 
 /**
  * Null when every script the agents run loads; otherwise which one failed, why, and what to do, in
  * one line. `load` stands in for import() in tests.
  */
-export async function preflight({ load = (script) => import(script) } = {}) {
-  for (const script of AGENT_SCRIPTS) {
+export async function preflight({ load = (script) => import(script), scripts = AGENT_SCRIPTS } = {}) {
+  for (const script of scripts) {
     try {
       await load(script);
     } catch (error) {

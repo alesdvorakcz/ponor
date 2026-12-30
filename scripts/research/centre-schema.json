@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ponor.app/research/centre.schema.json",
+  "title": "One researched dive centre (centres/<file>.json, #235)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["key", "osm", "research_version", "researched_at", "found", "found_because", "kind", "signs", "facts", "differs", "sites", "review_notes", "effort"],
+  "properties": {
+    "key": { "type": "string", "pattern": "^osm:(node|way|relation)/[0-9]+$" },
+    "osm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "lat", "lon", "tags"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z]+/[0-9]+$" },
+        "name": { "type": "string", "minLength": 1 },
+        "lat": { "type": "number" },
+        "lon": { "type": "number" },
+        "tags": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "research_version": { "type": "integer", "minimum": 1 },
+    "researched_at": { "type": "string", "minLength": 1 },
+    "found": { "type": "boolean" },
+    "found_because": { "type": "string", "minLength": 1 },
+    "kind": { "enum": ["dive_centre", "dive_shop", "dive_club", "not_diving", "unclear"] },
+    "website_proof": { "description": "How we know that the website is the centre's. The first results have none.", "enum": ["held", "contact", "name", null] },
+    "signs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "date", "quote", "url", "evidence_check", "reason"],
+        "properties": {
+          "kind": { "enum": ["activity", "closed", "dead_website"] },
+          "date": { "type": ["string", "null"], "pattern": "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$" },
+          "quote": { "type": ["string", "null"], "minLength": 1 },
+          "url": { "$ref": "#/$defs/url" },
+          "evidence_check": { "$ref": "#/$defs/evidenceCheck" },
+          "reason": { "type": ["string", "null"], "minLength": 1 }
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "value", "quote", "source", "evidence_check", "published", "unpublished_because"],
+        "properties": {
+          "field": { "enum": ["name", "website", "phone", "email", "address", "opening_hours", "services", "agencies", "about"] },
+          "value": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "quote": { "type": "string", "minLength": 1 },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url", "final_url", "read_at"],
+            "properties": {
+              "url": { "$ref": "#/$defs/url" },
+              "final_url": { "type": ["string", "null"] },
+              "read_at": { "type": ["string", "null"] }
+            }
+          },
+          "evidence_check": { "$ref": "#/$defs/evidenceCheck" },
+          "published": { "type": "boolean" },
+          "unpublished_because": { "$ref": "#/$defs/unpublishedBecause" }
+        }
+      }
+    },
+    "differs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "ours", "theirs"],
+        "properties": {
+          "field": { "enum": ["name", "website", "phone", "email", "address", "opening_hours", "services", "agencies"] },
+          "ours": { "$ref": "#/$defs/side" },
+          "theirs": { "$ref": "#/$defs/side" }
+        }
+      }
+    },
+    "sites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "quote", "url", "goes_there", "abroad", "max_depth_m", "depth_quote", "types", "where", "coordinates", "evidence_check", "published", "unpublished_because"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "quote": { "type": "string", "minLength": 1 },
+          "url": { "$ref": "#/$defs/url" },
+          "goes_there": { "type": "boolean" },
+          "abroad": { "type": "boolean" },
+          "max_depth_m": { "type": ["number", "null"], "minimum": 0 },
+          "depth_quote": { "type": ["string", "null"], "minLength": 1 },
+          "types": { "type": "array", "items": { "enum": ["wreck", "reef", "wall", "pinnacle", "canyon", "swim_through", "muck", "drift", "blue_water", "cave"] } },
+          "where": { "type": ["string", "null"], "minLength": 1, "maxLength": 255 },
+          "coordinates": {
+            "anyOf": [
+              { "type": "null" },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["lat", "lon", "quote"],
+                "properties": {
+                  "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+                  "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+                  "quote": { "type": "string", "minLength": 1 }
+                }
+              }
+            ]
+          },
+          "evidence_check": { "$ref": "#/$defs/evidenceCheck" },
+          "published": { "type": "boolean" },
+          "unpublished_because": { "$ref": "#/$defs/unpublishedBecause" }
+        }
+      }
+    },
+    "review_notes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["searches", "pages_read", "pages_unreadable", "unreadable"],
+      "properties": {
+        "searches": { "type": "integer", "minimum": 0 },
+        "pages_read": { "type": "integer", "minimum": 0 },
+        "pages_unreadable": { "type": "integer", "minimum": 0 },
+        "unreadable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url", "reason"],
+            "properties": { "url": { "type": "string", "minLength": 1 }, "reason": { "type": "string", "minLength": 1 } }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "url": { "type": "string", "pattern": "^https?://" },
+    "evidenceCheck": { "enum": ["found", "not_found", "unchecked"] },
+    "unpublishedBecause": { "enum": ["blocked_source", "directory", "unchecked", "not_found", "not_own_page", "general_name", "value_not_in_quote", null] },
+    "side": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }] }
+  }
+}

@@ -160,3 +160,49 @@ export function htmlToText(html) {
     .join('\n');
   return { title, text };
 }
+
+// ---- links ----------------------------------------------------------------------------------
+
+const ANCHOR = /<\/?a(?=[\s>/])/gi;
+const BASE_OPEN = /<base(?=[\s>/])/i;
+const HREF = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+// A link may be a whole card of a page; its words are at its start.
+const MAX_ANCHOR_HTML = 5000;
+
+const hrefOf = (tag) => {
+  const m = HREF.exec(tag);
+  return m ? decodeEntities(m[1] ?? m[2] ?? m[3]).trim() : null;
+};
+
+/**
+ * Every link of a page as the page writes it, in page order, and the address its relative ones start
+ * from (`<base>`), or null. Unlike the text this keeps the menu, the header and the footer, where a
+ * website's own links mostly are (#235). As above, the scan only moves forward.
+ */
+export function anchors(html) {
+  let rest = removeBlocks(html, /<!--/g, /-->/g, true);
+  for (const tag of ['script', 'style', 'template']) rest = removeBlocks(rest, new RegExp(`<${tag}(?=[\\s>])`, 'gi'), new RegExp(`<\\/${tag}\\s*>`, 'gi'));
+  const baseAt = BASE_OPEN.exec(rest);
+  const baseEnd = baseAt ? rest.indexOf('>', baseAt.index) : -1;
+  const links = [];
+  let open = null;
+  const close = (end) => {
+    if (open === null) return;
+    const inner = rest.slice(open.from, Math.min(end, open.from + MAX_ANCHOR_HTML));
+    links.push({ href: open.href, text: decodeEntities(stripTags(inner)).replace(/[\s\p{Cc}]+/gu, ' ').trim() });
+    open = null;
+  };
+  ANCHOR.lastIndex = 0;
+  for (let m = ANCHOR.exec(rest); m; m = ANCHOR.exec(rest)) {
+    // A link cannot hold another, so one that never closes ends where the next begins.
+    close(m.index);
+    const tagEnd = rest.indexOf('>', m.index);
+    if (tagEnd < 0) break;
+    ANCHOR.lastIndex = tagEnd + 1;
+    if (m[0][1] === '/') continue;
+    const href = hrefOf(rest.slice(m.index, tagEnd));
+    if (href !== null) open = { href, from: tagEnd + 1 };
+  }
+  close(rest.length);
+  return { base: baseEnd < 0 ? null : hrefOf(rest.slice(baseAt.index, baseEnd)), links };
+}
