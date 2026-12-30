@@ -15,7 +15,9 @@ import { distanceKm } from '../catalogue/regions.mjs';
 import { correctedFrom } from '../catalogue/values.mjs';
 import { altNames, nameOf } from '../osm/map.mjs';
 import { publisherOf } from './domains.mjs';
+import { fold, folded, oneName, twoParts } from './names.mjs';
 import { researchRepo } from './paths.mjs';
+import { clean, distance, plural } from './print.mjs';
 import { readResults } from './state.mjs';
 
 /** Why a site is listed, in the order the blocks come. */
@@ -55,8 +57,6 @@ const MINUTES_KM = 1;
 const MIN_CELL = 5;
 const EXAMPLES = 3;
 
-// Quotes and names come from strangers' pages: one line each, and no control character reaches the terminal.
-const clean = (text) => String(text).replace(/[\s\p{Cc}]+/gu, ' ').trim();
 const sentences = (text) => text.split(/(?<=[.!?])\s+(?=\p{Lu})/u);
 const at = (result) => ({ latitude: result.osm.lat, longitude: result.osm.lon });
 const kmBetween = (a, b) => distanceKm(a, b.latitude, b.longitude);
@@ -69,59 +69,6 @@ const shownName = (result) =>
   correctedFrom(result) === undefined ? (nameOf(result.osm.tags) ?? result.osm.name ?? null) : result.compact.name;
 const named = (name) => (name === null ? '(no name)' : clean(name));
 
-const ARTICLES = new Set(['le', 'la', 'les', 'l', 'el', 'los', 'las', 'the', 'il', 'lo', 'gli', 'der', 'die', 'das']);
-
-// Case, accents, punctuation and a leading article aside. Accents go from Latin and Greek letters only:
-// elsewhere a mark can make another letter, as it does ババ from ハハ. Initials are one word, so the V of
-// "M.V. Dania" or "M/V Dania" is not a five.
-function fold(name) {
-  const words = name
-    .normalize('NFKD')
-    .replace(/([\p{Script=Latin}\p{Script=Greek}])\p{M}+/gu, '$1')
-    .normalize('NFC')
-    .replace(/(?<![\p{L}\p{N}])(\p{L})[./]\s?(?=\p{L}(?![\p{L}\p{N}]))/gu, '$1')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
-    .trim()
-    .split(' ');
-  while (words.length > 1 && ARTICLES.has(words[0])) words.shift();
-  return words.join(' ');
-}
-
-// What tells one of several places of a name from the next is a number or a side of the compass, and both
-// are written in many ways: Exit 8 and Exit VIII, Nord and North, Nordost and North-East. Read here: digits,
-// Roman numerals to XV, and the sides as words in English, German, French, Spanish and Italian. A letter
-// alone (N, S) is no side. A lone I is a one, as in "Post I Jetty", so the "i" some languages have for "and"
-// reads as one too, and such a name is not matched with the same one without it.
-const SIDES = Object.entries({ north: 'north nord norte', south: 'south sud sur', east: 'east est este ost', west: 'west ouest oeste ovest' })
-  .map(([side, words]) => [side, words.split(' ')]);
-const SIDE_OF = new Map(SIDES.flatMap(([side, words]) => words.map((word) => [word, side])));
-for (const [side, words] of SIDES.slice(0, 2)) {
-  for (const [other, others] of SIDES.slice(2)) {
-    // Spanish joins a shorter word: noreste, noroeste.
-    for (const word of side === 'north' ? [...words, 'nor'] : words) for (const end of others) SIDE_OF.set(word + end, side + other);
-  }
-}
-const SIDE_WORDS = new Set(SIDE_OF.values());
-const ROMAN = new Map('i ii iii iv v vi vii viii ix x xi xii xiii xiv xv'.split(' ').map((word, i) => [word, String(i + 1)]));
-
-// A folded name with its numbers and sides written one way.
-const plain = (name) =>
-  name
-    .split(' ')
-    .map((word) => SIDE_OF.get(word) ?? ROMAN.get(word) ?? word.replace(/(?<!\d)0+(?=\d)/g, ''))
-    .join(' ')
-    .replace(/(?<= |^)(north|south) (east|west)(?= |$)/g, '$1$2')
-    .replace(/(\d) ([a-z])(?= |$)/g, '$1$2');
-
-// `full` is the name folded and `plain` the same with its numbers and sides written one way; `base` is
-// that without its part ("Rubis, Sud"), null when it names none.
-function folded(name) {
-  const part = /^(.*\S)\s*,\s+[^,]*$/.exec(name.trim());
-  const full = fold(name);
-  return { full, plain: plain(full), base: part === null ? null : plain(fold(part[1])) };
-}
-
 // Every name a place goes by, folded.
 function foldedNames(result) {
   const { osm, compact } = result;
@@ -131,52 +78,6 @@ function foldedNames(result) {
   // By the base too: "Quairolle, Sud" and "Quairolle Sud" fold alike, and only the first names a part.
   return [...new Map(names.map((name) => [`${name.full}|${name.base}`, name])).values()];
 }
-
-function editDistance(a, b) {
-  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= b.length; j++) {
-      row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    }
-    previous = row;
-  }
-  return previous[b.length];
-}
-
-// The numbers and the sides in a plain name. A letter after a number is part of it (4a and 4b), unless it
-// is the metres of a depth.
-const telling = (name) => ({
-  numbers: (name.match(/\d+(?:[a-ln-z](?!\p{L}))?/gu) ?? []).sort().join(' '),
-  sides: name.split(' ').filter((word) => SIDE_WORDS.has(word)).sort().join(' '),
-});
-const differ = (a, b) => a !== '' && b !== '' && a !== b;
-
-/** Whether two plain names may be one: a letter or so apart, or every word of one in the other. */
-function nearEqual(a, b) {
-  if (a === b) return true;
-  const [x, y] = [telling(a), telling(b)];
-  // A number only one of them has tells them apart too: "Reef 2" is not "Reef" but the next one.
-  if (x.numbers !== y.numbers || differ(x.sides, y.sides)) return false;
-  const [short, long] = [a.split(' '), b.split(' ')].sort((m, n) => m.length - n.length);
-  // A side only one of them has does not: "Reef North" may be a part of "Reef".
-  if (short.every((word) => long.includes(word)) && (short.length < long.length || long.every((word) => short.includes(word)))) return true;
-  const length = Math.max(a.length, b.length);
-  return x.sides === y.sides && Math.min(a.length, b.length) >= 5 && editDistance(a, b) <= Math.max(1, Math.floor(length / 5));
-}
-
-// "Rubis, Sud" may be "Rubis", but it is not "Rubis, Nord".
-const oneName = (a, b) =>
-  nearEqual(a.plain, b.plain) ||
-  (a.base !== null && b.base === null && nearEqual(a.base, b.plain)) ||
-  (b.base !== null && a.base === null && nearEqual(b.base, a.plain));
-
-// Two parts of one place by the names they show: the same base, or two sides or numbers of it.
-const twoParts = (a, b) => {
-  if (a.plain === b.plain) return false;
-  const [x, y] = [telling(a.plain), telling(b.plain)];
-  return (a.base !== null && a.base === b.base) || differ(x.numbers, y.numbers) || differ(x.sides, y.sides);
-};
 
 // ---- two places that may be one -------------------------------------------------------------
 
@@ -465,8 +366,6 @@ function inOrder(entries, only) {
 
 // ---- print ----------------------------------------------------------------------------------
 
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-const distance = (km) => (km < 0.9995 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`);
 const quote = (f) => `"${clean(f.evidence)}" (${publisherOf(f.source)})`;
 
 function block(entry) {
