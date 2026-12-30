@@ -8,9 +8,9 @@ import { pathToFileURL } from 'node:url';
 
 import { countryAt } from '../catalogue/country.mjs';
 import { distanceKm } from '../catalogue/regions.mjs';
-import { websiteOf } from '../osm/map.mjs';
+import { emailOf, phoneOf, websiteOf } from '../osm/map.mjs';
 import { websitesIn } from './centre-queue.mjs';
-import { urlKey } from './centre-values.mjs';
+import { samePhone, urlKey } from './centre-values.mjs';
 import { CENTRES } from './paths.mjs';
 import { clean, countLines, distance, plural, runList, tally } from './print.mjs';
 import { readResults } from './state.mjs';
@@ -21,6 +21,8 @@ export const REASONS = [
   ['dead-website', 'the website does not answer, or is not its own any more'],
   ['not-diving', 'it has nothing to do with diving'],
   ['not-found', 'no page about this very centre was found'],
+  ['unproven-website', 'it was found, and nothing says that the website is its own'],
+  ['name-only-website', 'the search found its website, and only the name speaks for it'],
   ['differs', 'its pages say otherwise than what we hold'],
   ['one-website', 'another centre has the same website'],
   ['note', 'the researcher left a note'],
@@ -34,6 +36,18 @@ const signsOf = (result, kind) => result.signs.filter((sign) => sign.kind === ki
 function websitesOf(result) {
   const published = result.facts.filter((f) => f.field === 'website' && f.published).map((f) => f.value);
   return new Set((published.length > 0 ? published : websitesIn(websiteOf(result.osm.tags))).map(urlKey));
+}
+
+/** How we know a centre's website; read from the result itself where the check did not say so yet. */
+function proofOf(result) {
+  if (result.website_proof !== undefined) return result.website_proof;
+  const { tags, lat, lon } = result.osm;
+  if (websitesIn(websiteOf(tags)).length > 0) return 'held';
+  const of = (field) => result.facts.filter((f) => f.published && f.field === field).map((f) => f.value);
+  if (of('website').length === 0) return null;
+  const [phone, email] = [phoneOf(tags), emailOf(tags)];
+  const isOurs = (phone !== null && of('phone').some((one) => samePhone(phone, one, countryAt(lat, lon)))) || (email !== null && of('email').some((one) => email.toLowerCase().split(/;\s*/).includes(one.toLowerCase())));
+  return isOurs ? 'contact' : 'name';
 }
 
 /** Each centre's others with the same website, the nearest first. */
@@ -64,6 +78,8 @@ export function reviewCentres(results) {
         'dead-website': signsOf(result, 'dead_website').length > 0,
         'not-diving': result.kind === 'not_diving',
         'not-found': !result.found,
+        'unproven-website': result.found && proofOf(result) === null,
+        'name-only-website': result.found && proofOf(result) === 'name',
         differs: result.differs.length > 0,
         'one-website': others.get(result.key).length > 0,
         note: result.review_notes.length > 0,
@@ -92,6 +108,12 @@ function block({ result, others, reasons }) {
   const lines = [reasons.join(', '), `https://www.openstreetmap.org/${osm.id}`];
   for (const sign of signsOf(result, 'closed')) lines.push(`says it closed${sign.date === null ? '' : ` (${sign.date})`}: ${quoted(sign)}`);
   for (const sign of signsOf(result, 'dead_website')) lines.push(sign.quote === null ? `${silence(sign.reason)}: ${clean(sign.url)}` : `not its website any more: ${quoted(sign)}`);
+  if (reasons.includes('name-only-website')) {
+    const held = [phoneOf(osm.tags), emailOf(osm.tags)].filter(Boolean).map(clean).join(', ');
+    for (const f of result.facts.filter((one) => one.published && one.field === 'website')) {
+      lines.push(`website found by its name alone: ${clean(f.value)}, we hold ${held === '' ? 'no phone and no e-mail' : held}: ${quoted({ quote: f.quote, url: f.source.url })}`);
+    }
+  }
   for (const { field, ours, theirs } of result.differs) {
     // For a set, only the members we lack: they are what differs.
     const facts = result.facts.filter((f) => f.published && f.field === field && !(Array.isArray(ours) && ours.includes(f.value)));

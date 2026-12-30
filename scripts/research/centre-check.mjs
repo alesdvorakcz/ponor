@@ -8,13 +8,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CAPS } from '../catalogue/caps.mjs';
-import { callingCodeOf } from '../catalogue/country.mjs';
 import { distanceKm } from '../catalogue/regions.mjs';
 import { altNames } from '../osm/map.mjs';
 import { websitesIn } from './centre-queue.mjs';
 import {
-  AGENCIES, CENTRE_FIELDS, REACH_KM, SERVICES, agencyIn, contradictions, emailIn, holdsName, isDepthIn, isGeneralName, isPhone, phoneIn, placesOf, spellsName, urlIn, urlKey,
-  websiteIn,
+  AGENCIES, CENTRE_FIELDS, REACH_KM, SERVICES, agencyIn, contradictions, depthsIn, emailIn, foldFigures, holdsName, isDepthIn, isGeneralName, isPhone, phoneIn, placesOf,
+  samePhone, serviceIn, spellsName, urlIn, urlKey, websiteIn,
 } from './centre-values.mjs';
 import { MAX_EVIDENCE_WORDS, VOCAB, checkSources, quotedFigures, valueError } from './check.mjs';
 import { homeOf, isListed, loadDomainLists, tenantOf } from './domains.mjs';
@@ -84,10 +83,20 @@ function centreValueError(field, value) {
   return null;
 }
 
-/** Whether a quote gives the year of a date (2026, 2026-06, 2026-06-15), in four digits or in two. */
+/**
+ * Whether a quote gives the year of a date (2026, 2026-06, 2026-06-15): in four digits, or in two as a part
+ * of a date that agrees with the rest of ours (15.06.26, 6/26, June '26). A bare 26 is anything.
+ */
 function yearIn(date, quote) {
-  const figures = quote.match(/\d+/g) ?? [];
-  return figures.includes(date.slice(0, 4)) || figures.includes(date.slice(2, 4));
+  const [year, month, day] = date.split('-').map(Number);
+  if (new RegExp(`(?<!\\d)${year}(?!\\d)`).test(quote)) return true;
+  const short = String(year).slice(2);
+  if (new RegExp(`(?<![\\d\\p{L}])['’]${short}(?!\\d)`, 'u').test(quote)) return true;
+  const agrees = (one, other) => (month === undefined || one === month || other === month) && (day === undefined || one * other === month * day);
+  return (
+    [...quote.matchAll(new RegExp(`(?<![\\d.,/-])(\\d{1,2})([./-])\\s?(\\d{1,2})\\2\\s?${short}(?![\\d.,/-]*\\d)`, 'g'))].some(([, one, , other]) => agrees(Number(one), Number(other))) ||
+    (day === undefined && [...quote.matchAll(new RegExp(`(?<![\\d.,/-])(\\d{1,2})/${short}(?![\\d.,/-]*\\d)`, 'g'))].some(([, one]) => month === undefined ? Number(one) <= 12 : Number(one) === month))
+  );
 }
 
 export function signErrors(sign, at) {
@@ -137,14 +146,14 @@ function siteErrors(site, at, seen) {
     const quoteWrong = quoteError(depthQuote);
     if (problem) errors.push(`${at}.max_depth_m ${problem}`);
     if (quoteWrong) errors.push(`${at}.depth_quote ${quoteWrong}`);
-    if (!problem && !quoteWrong && !quotedFigures(depthQuote).has(round(depth))) errors.push(`${at}.max_depth_m ${depth} is not a figure of depth_quote`);
+    if (!problem && !quoteWrong && !quotedFigures(foldFigures(depthQuote)).has(round(depth))) errors.push(`${at}.max_depth_m ${depth} is not a figure of depth_quote`);
     else if (!problem && !quoteWrong && !isDepthIn(depthQuote, depth)) errors.push(`${at}.max_depth_m ${depth} has no metres or feet after it in depth_quote: quote it with its unit, or give null`);
   }
   const position = site.coordinates ?? null;
   if (position !== null) {
     if (!isObject(position) || !Number.isFinite(position.lat) || !Number.isFinite(position.lon) || quoteError(position.quote)) {
       errors.push(`${at}.coordinates must be { lat, lon, quote } or null`);
-    } else if (!positionsIn(position.quote).some((p) => Math.abs(p.latitude - position.lat) <= SAME_POSITION_DEG && Math.abs(p.longitude - position.lon) <= SAME_POSITION_DEG)) {
+    } else if (!positionsIn(position.quote).some(isPosition(position))) {
       errors.push(`${at}.coordinates are not the ones their quote prints: copy those, or give null and a review note`);
     }
   }
@@ -216,28 +225,33 @@ export async function homesOf(website, pageOf, lists) {
   return [website, ...(finalUrl && !isListedIn(finalUrl, lists) ? [finalUrl] : [])].map((url) => tenantOf(url, lists.shared));
 }
 
-// Whether something we hold of the centre stands on one of these pages: a number, an e-mail or postal
-// address, or its town.
-function isKnownOn(pages, { held = {}, tags = {}, country }) {
-  const code = callingCodeOf(country ?? null);
-  const words = [held.address, tags['addr:city']].filter(Boolean);
+// Whether a contact we hold of the centre stands on one of these pages: a phone, an e-mail address, or its
+// street with the number and the town. A town alone is on the page of every centre there, and a street or a
+// number alone is anywhere.
+function isKnownOn(pages, { held = {}, tags = {}, country = null }) {
   const emails = (held.email ?? '').split(';').map((one) => one.trim()).filter(Boolean);
-  return pages.some((raw) => (held.phone && phoneIn(held.phone, raw, code)) || emails.some((one) => emailIn(one, raw)) || words.some((one) => holdsName(raw, one)));
+  const [street, number, town] = [tags['addr:street'] ?? tags['addr:place'], tags['addr:housenumber'], tags['addr:city']];
+  const isStreet = [street, number, town].every((part) => typeof part === 'string' && part.trim() !== '');
+  return pages.some((raw) =>
+    (held.phone && samePhone(held.phone, raw, country)) ||
+    emails.some((one) => emailIn(one, raw)) ||
+    (isStreet && [`${street} ${number}`, `${number} ${street}`].some((line) => holdsName(raw, line)) && holdsName(raw, town)));
 }
 
 /**
- * Whose website a page is on: `own` for the centre's, `general` when only a name many centres have speaks
- * for it, else `other`. The centre's own are the website we hold, and one the draft gives when its quote, on
- * that very website, names the centre, by a name we know or one that website gives it. Where that name is
- * nothing but general words (*Dive Center*), something else we hold of the centre has to stand there too.
- * Each counts with where its address leads, and no page it links to does. A page anywhere else is a lead,
- * however good.
+ * Whose website a page is on, by the page's address: how we know that it is the centre's (`held`, `contact`,
+ * `name`), `general` when only a name many centres have speaks for it, or null for anybody else's. The
+ * centre's own are the website we hold, and one the draft gives when its quote, on that very website, names
+ * the centre, by a name we know or one that website gives it. Where that name is nothing but general words
+ * (*Dive Center*), a contact we hold has to stand there too. Each counts with where its address leads, and
+ * no page it links to does. A page anywhere else is a lead, however good.
  */
 async function ownership({ draft, entry, sourceOf, pageOf, lists }) {
   const tenant = (url) => tenantOf(url, lists.shared);
-  const own = new Set();
-  const general = new Set();
-  for (const url of websitesIn(entry.held?.website)) for (const home of await homesOf(url, pageOf, lists)) own.add(home);
+  const proofs = new Map();
+  // What was proven first and best stays.
+  const prove = (homes, proof) => { for (const home of homes) if (!proofs.has(home) || proofs.get(home) === 'general') proofs.set(home, proof); };
+  for (const url of websitesIn(entry.held?.website)) prove(await homesOf(url, pageOf, lists), 'held');
 
   const facts = draft.facts.filter((f) => !f.person);
   const infos = [...new Set([...facts, ...draft.sites].map((x) => x.url))].map(sourceOf).filter(({ text }) => text !== null);
@@ -250,27 +264,41 @@ async function ownership({ draft, entry, sourceOf, pageOf, lists }) {
     if (!homes.includes(tenant(source.final_url))) continue;
     const given = facts.filter((one) => one.field === 'name' && givesName(one, sourceOf(one.url)) && homes.includes(tenant(sourceOf(one.url).source.final_url))).map((one) => one.value);
     const speaks = (names) => names.some((name) => holdsName(f.quote, name));
-    const isProven = speaks(proper) || (proper.length > 0 && speaks(given.filter((name) => !isGeneralName(name))));
-    if (!isProven && !speaks([...known, ...given])) continue;
+    if (!speaks([...known, ...given])) continue;
     const pages = infos.filter((info) => homes.includes(tenant(info.source.final_url))).map((info) => info.raw);
-    for (const home of homes) (isProven || isKnownOn(pages, entry) ? own : general).add(home);
+    const isNamed = speaks(proper) || (proper.length > 0 && speaks(given.filter((name) => !isGeneralName(name))));
+    prove(homes, isKnownOn(pages, entry) ? 'contact' : isNamed ? 'name' : 'general');
   }
-  return (url) => (own.has(tenant(url)) ? 'own' : general.has(tenant(url)) ? 'general' : 'other');
+  return (url) => proofs.get(tenant(url)) ?? null;
+}
+
+const PROOFS = ['name', 'contact', 'held'];
+
+/**
+ * How we know the website a result rests on, the weakest of the pages it publishes from: a name alone may be
+ * another centre's. Null when nothing speaks for the pages that were cited.
+ */
+function websiteProof(published, cited, entry, whose) {
+  const proofOf = (urls) => PROOFS.find((proof) => urls.some((url) => whose(url) === proof)) ?? null;
+  if (published.length > 0) return proofOf(published);
+  if (cited.length > 0) return proofOf(cited);
+  return websitesIn(entry.held?.website).length > 0 ? 'held' : null;
 }
 
 // The quote is on its page; whether it, or for a contact the page around it, gives the value.
-function stated(f, info, lists, code) {
+function stated(f, info, lists, country) {
   switch (f.field) {
     // The page, not the quote: a quote may stop in the middle of a number.
-    case 'phone': return phoneIn(f.value, info.raw, code);
+    case 'phone': return phoneIn(f.value, info.raw, country);
     case 'email': return emailIn(f.value, info.raw);
     case 'website': return websiteIn(f.value, info.raw, [info.source.url, info.source.final_url], lists.shared);
-    // As the page writes them, so the value is a part of the quote.
-    // The page's own marks as well, as Mo–Fr is not Mo, Fr.
+    // As the page writes them, so the value is a part of the quote, with the page's own marks: Mo–Fr is not
+    // Mo, Fr.
     case 'address':
     case 'opening_hours': return holdsName(f.quote, f.value) && spellsName(info.raw, f.value);
     case 'name': return givesName(f, info);
     case 'agencies': return agencyIn(f.value, f.quote);
+    case 'services': return serviceIn(f.value, f.quote);
     default: return true;
   }
 }
@@ -284,44 +312,79 @@ function judge(quote, info, whose, isStated) {
   const owner = whose(info.source.final_url);
   let because = null;
   if (info.source.kind === 'directory') because = 'directory';
-  else if (owner !== 'own') because = owner === 'general' ? 'general_name' : 'not_own_page';
+  else if (owner === null || owner === 'general') because = owner === 'general' ? 'general_name' : 'not_own_page';
   else if (!isStated()) because = 'value_not_in_quote';
   return { evidence_check: 'found', because };
 }
 
 /**
- * Whose depth a page gives with a quote: the site's when the quote names it, or when it stands in the
- * site's part of the page. A part starts at a line that begins with the name of a site the draft gives,
- * numbering and bullets before it aside; a name inside a sentence starts none, as a guide speaks of the
- * sites next door. What stands before the first such line belongs to nobody else, as on a page about one
- * site with its figures at the top. On one line the longest name counts: *Deep Wall North* is a site of its
- * own, not *Deep Wall* once more.
+ * Whose a figure is that a page gives with a quote, a depth or a position. Inside the quote it belongs to the
+ * last site named before it, the longest name first: *Deep Wall North* is a site of its own. A quote that
+ * names none before it is read on the page, where each site has its part: from a line that begins with its
+ * name, numbering and bullets aside, or, for a site with no such line, from the line its own quote stands in.
+ * Other names inside a sentence start none, as a guide speaks of the sites next door. A figure belongs to
+ * nobody after two names in a row, as in a column of names beside a column of figures, and before the first
+ * part, unless the page is about this site alone.
  */
-function depthReader(sites, sourceOf) {
+function figureReader(sites, sourceOf) {
   const names = sites.map((site) => ({ site, name: normalise(site.name) })).sort((a, b) => b.name.length - a.name.length);
-  const begins = (line) => names.find(({ name }) => line.startsWith(name) && placesOf(name, line).next().value === 0)?.site;
+  // Every drafted name in a text, but for one inside a longer one.
+  const namesIn = (text) => {
+    const all = names.flatMap(({ site, name }) => [...placesOf(name, text)].map((start) => ({ site, start, end: start + name.length })));
+    return all.filter((one) => !all.some((other) => other.site !== one.site && other.start <= one.start && other.end >= one.end));
+  };
+
   const read = new Map();
-  // Where each part starts in the page's text, folded as `text` is: line by line, with a space between.
   const partsOf = (url) => {
-    if (!read.has(url)) {
-      const parts = [];
-      let at = 0;
-      for (const line of sourceOf(url).raw.split('\n').map(normalise).filter(Boolean)) {
-        const site = begins(line) ?? begins(line.replace(/^\d{1,3} /, ''));
-        if (site) parts.push({ site, at });
-        at += line.length + 1;
-      }
-      read.set(url, parts);
-    }
+    if (!read.has(url)) read.set(url, splitPage(url));
     return read.get(url);
   };
-  return (site) =>
-    holdsName(site.depth_quote, site.name) ||
-    [...placesOf(normalise(site.depth_quote), sourceOf(site.url).text)].some((at) => {
-      const part = partsOf(site.url).findLast((one) => one.at <= at);
-      return part === undefined || part.site === site;
+  function splitPage(url) {
+    const lines = [];
+    let at = 0;
+    for (const text of sourceOf(url).raw.split('\n').map(normalise).filter(Boolean)) {
+      const begun = [text, text.replace(/^\d{1,3} /, '')].flatMap((line) => names.filter(({ name }) => line.startsWith(name) && placesOf(name, line).next().value === 0).slice(0, 1).map((one) => ({ ...one, line })))[0];
+      lines.push({ at, sites: begun ? [begun.site] : [], isBare: begun !== undefined && begun.line === begun.name });
+      at += text.length + 1;
+    }
+    for (const { site, name } of names) {
+      if (site.url !== url || lines.some((line) => line.sites.includes(site))) continue;
+      const quote = normalise(site.quote);
+      for (const start of placesOf(quote, sourceOf(url).text)) {
+        const line = lines.findLast((one) => one.at <= start + Math.max(0, quote.indexOf(name)));
+        if (line && !line.sites.includes(site)) line.sites.push(site);
+      }
+    }
+    return lines.map((line, i) => ({ ...line, isInRow: line.isBare && lines[i - 1]?.isBare === true && lines[i - 1].sites[0] !== line.sites[0] })).filter((line) => line.sites.length > 0);
+  }
+
+  const isOnPage = (site, at) => {
+    const parts = partsOf(site.url);
+    const part = parts.findLast((one) => one.at <= at);
+    if (part) return part.sites.length === 1 && part.sites[0] === site && !part.isInRow;
+    return sites.every((other) => other === site || other.url !== site.url) && parts.every((one) => one.sites.every((other) => other === site));
+  };
+
+  /** `starts`: where the figure begins in the quote. */
+  return (site, quote, starts) => {
+    const whole = normalise(quote);
+    return starts.some((start) => {
+      const before = normalise(quote.slice(0, start));
+      const figure = before.length + (whole[before.length] === ' ' ? 1 : 0);
+      // The figure of a name (*30 m Reef*) is no depth.
+      if (namesIn(whole).some((one) => one.start <= figure && figure < one.end)) return false;
+      const named = namesIn(before);
+      if (named.length > 0) return named.reduce((last, one) => (one.start > last.start ? one : last)).site === site;
+      return [...placesOf(whole, sourceOf(site.url).text)].some((at) => isOnPage(site, at + figure));
     });
+  };
 }
+
+const isPosition = ({ lat, lon }) => (p) => Math.abs(p.latitude - lat) <= SAME_POSITION_DEG && Math.abs(p.longitude - lon) <= SAME_POSITION_DEG;
+
+// Where a quote prints a position: the last place from which it can still be read.
+const positionStarts = (quote, position) =>
+  [...quote.matchAll(/(?<![\d.])[-NSEW]?\s?\d/g)].map((m) => m.index).filter((start) => positionsIn(quote.slice(start)).some(isPosition(position))).slice(-1);
 
 // Why a printed position is not the site's, or null: it lies beyond the reach of the centre, or it is the
 // centre's own, which a page prints far more often. A trip abroad may go anywhere.
@@ -381,8 +444,8 @@ export function seenWebsite(value, { cited, raw, wasRead, lists }) {
 export async function checkCentre({ draft, entry, pageOf, lists, wasRead = () => false }) {
   const sourceOf = await readSources([...draft.facts, ...draft.sites, ...draft.signs.filter((sign) => sign.quote)], pageOf, lists);
   const whose = await ownership({ draft, entry, sourceOf, pageOf, lists });
-  const code = callingCodeOf(entry.country ?? null);
-  const hasItsDepth = depthReader(draft.sites, sourceOf);
+  const country = entry.country ?? null;
+  const isOf = figureReader(draft.sites, sourceOf);
   const errors = [];
   const unpublished = [];
 
@@ -393,7 +456,7 @@ export async function checkCentre({ draft, entry, pageOf, lists, wasRead = () =>
   draft.facts.forEach((f, i) => {
     if (f.person) return;
     const info = sourceOf(f.url);
-    const { evidence_check, because } = judge(f.quote, info, whose, () => stated(f, info, lists, code));
+    const { evidence_check, because } = judge(f.quote, info, whose, () => stated(f, info, lists, country));
     if (because) unpublished.push(`facts[${i}]: ${because}`);
     if (f.field === 'about') {
       const [run] = copiedRuns(f.value, [f.quote, info.raw ?? ''].map(asHaystack));
@@ -430,14 +493,15 @@ export async function checkCentre({ draft, entry, pageOf, lists, wasRead = () =>
     };
     // A site stands without its depth or its position when only those are not proven.
     if (because === null && out.depth_quote !== null) {
-      const problem = !onPage(out.depth_quote) ? 'not_found' : hasItsDepth(site) ? null : 'not_this_site';
+      const problem = !onPage(out.depth_quote) ? 'not_found' : isOf(site, foldFigures(out.depth_quote), depthsIn(out.depth_quote, out.max_depth_m)) ? null : 'not_this_site';
       if (problem) {
         Object.assign(out, { max_depth_m: null, depth_quote: null });
         unpublished.push(`sites[${i}].max_depth_m: ${problem}`);
       }
     }
     if (because === null && out.coordinates !== null) {
-      const problem = !onPage(out.coordinates.quote) ? 'not_found' : positionProblem(out.coordinates, entry, site.abroad);
+      const { quote } = out.coordinates;
+      const problem = !onPage(quote) ? 'not_found' : isOf(site, quote, positionStarts(quote, out.coordinates)) ? positionProblem(out.coordinates, entry, site.abroad) : 'not_this_site';
       if (problem) {
         out.coordinates = null;
         unpublished.push(`sites[${i}].coordinates: ${problem}`);
@@ -453,8 +517,13 @@ export async function checkCentre({ draft, entry, pageOf, lists, wasRead = () =>
     if (problem) unpublished.push(`signs[${i}]: ${problem}`);
   }
 
+  const finalOf = (x) => sourceOf(x.url).source.final_url;
+  const published = [...draft.facts.filter((f) => !f.person).filter((f, i) => facts[i].published), ...draft.sites.filter((site, i) => sites[i].published)].map(finalOf);
+  const read = [...draft.facts.filter((f) => !f.person), ...draft.sites].filter((x) => sourceOf(x.url).text !== null).map(finalOf);
+
   return {
     entry,
+    website_proof: draft.found ? websiteProof(published, read, entry, whose) : null,
     found: draft.found,
     found_because: draft.found_because,
     kind: draft.kind,
@@ -480,6 +549,7 @@ export function centreResult(checked, { researchedAt, unreadable }) {
     found: checked.found,
     found_because: checked.found_because,
     kind: checked.kind,
+    website_proof: checked.website_proof,
     signs: checked.signs,
     facts: checked.facts,
     differs: checked.differs,
@@ -533,6 +603,7 @@ async function checkAndFile(key, repo, dry, fail) {
     filed: !dry,
     found: result.found,
     kind: result.kind,
+    website_proof: result.website_proof,
     facts: result.facts.length,
     quotes_found: result.facts.filter((f) => f.evidence_check === 'found').length,
     published: result.facts.filter((f) => f.published).length,

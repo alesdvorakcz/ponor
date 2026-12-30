@@ -19,5 +19,8 @@ export const countryAt = (latitude, longitude) => iso1A2Code([longitude, latitud
  */
 export const callingCodeOf = (country) => {
   if (country === null) return null;
-  return country === 'FR' ? '33' : (callingCodes(country)[0]?.split(' ')[0] ?? null);
+  if (!codes.has(country)) codes.set(country, country === 'FR' ? '33' : (callingCodes(country)[0]?.split(' ')[0] ?? null));
+  return codes.get(country);
 };
+// Asked for every number of a page.
+const codes = new Map();

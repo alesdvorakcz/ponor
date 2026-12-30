@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { AGENCIES, SERVICES, agencyIn, contradictions, emailIn, holdsName, isDepthIn, isGeneralName, isPhone, phoneIn, samePhone, spellsName, urlIn, urlKey, websiteIn } from './centre-values.mjs';
+import { AGENCIES, SERVICES, agencyIn, contradictions, emailIn, holdsName, isDepthIn, isGeneralName, isPhone, phoneIn, samePhone, serviceIn, spellsName, urlIn, urlKey, websiteIn } from './centre-values.mjs';
 
 test('the services and the agencies are the app\'s own closed sets (DESIGN.md §6)', () => {
   const types = readFileSync(path.join(import.meta.dirname, '..', '..', 'src', 'domain', 'types.ts'), 'utf8');
@@ -13,56 +13,76 @@ test('the services and the agencies are the app\'s own closed sets (DESIGN.md §
   assert.deepEqual(AGENCIES, setOf('AGENCY_VALUES'));
 });
 
-// Croatia's code; no number here is anybody's.
-const HR = '385';
-
-test('one phone number is one however it is written, with the country\'s code or without', () => {
-  for (const [a, b] of [
-    ['+385 51 555 012', '051 555 012'],
-    ['+385 (0)51 555-012', '00385 51 555012'],
-    ['385 51 555 012', '+385 51 555 012'],
-    ['+44 51 555 012', '+44 51555012'],
-  ]) assert.ok(samePhone(a, b, HR), `${a} = ${b}`);
-  for (const [a, b] of [['+385 51 555 012', '+385 51 555 013'], ['+385 51 555 012', '+44 51 555 012'], ['+44 51 555 012', '051 555 012'], ['051 555 012', '52 555 012'], ['55501', '55501']]) {
-    assert.ok(!samePhone(a, b, HR), `${a} is not ${b}`);
-  }
-  assert.ok(!samePhone('+385 51 555 012', '051 555 012', null), 'a place in no country has no code of its own');
-  // One of several we hold is enough.
-  assert.ok(samePhone('+385 51 555 099; +385 51 555 012', '051 555 012', HR));
-});
-
+// No number here is anybody's.
 test('a phone is published only when the page prints it as a number of its own', () => {
-  const prints = (value, page) => phoneIn(value, page, HR);
+  const prints = (value, page) => phoneIn(value, page, 'HR');
   for (const page of [
     'Call +385 51 555 012 or write', 'Tel:+38551555012', '(+385) 51.555.012', 'Tel. (051) 555-012, daily', 'A: 051 555 012; B: 051 555 013', '051 555 012 / 051 555 013',
-    '051 555 012 – 051 555 013', '051 555 012 | 9:00', 'Izmišljena 1\n051 555 012\n2026', '+385 51 555 012+385 51 555 013', '00385 51 555 012',
+    '051 555 012 – 051 555 013', '051 555 012 | 9:00', 'Izmišljena 1\n051 555 012\n2026', '+385 51 555 012+385 51 555 013', '00385 51 555 012', '+385 (0)51 555 012',
+    '9 boats: -051 555 012', '051 –555 012', '０５１－５５５－０１２', '051ー555ー012', '051\u00a0555\u2011012', '＋385 51 555 012',
   ]) assert.ok(prints('+385 51 555 012', page), page);
   // A digit too few, too many or another, a part, and a number that runs into the next.
   for (const page of [
-    '+385 51 555 01', '+385 51 555 0123', '+385 51 555 021', '555 012', 'no number', '051 555 012 051 555 013', '051 555 01251 555 013', '051 555 012 24', 'Room 051, 555012 divers', '051/555-012',
+    '+385 51 555 01', '+385 51 555 0123', '+385 51 555 021', '555 012', 'no number', '051 555 012 051 555 013', '051 555 01251 555 013', '051 555 012 24', 'Room 051, 555012 divers',
   ]) assert.ok(!prints('+385 51 555 012', page), page);
   for (const part of ['051 555', '051 555 012 051', '555 012 05', '555 013']) assert.ok(!prints(part, '051 555 012 / 051 555 013'), part);
 });
 
-test('only the code of the centre\'s own country may be added or left out', () => {
-  assert.ok(phoneIn('+385 51 555 012', 'Tel. 051 555 012', HR));
-  assert.ok(phoneIn('051 555 012', 'Tel. +385 51 555 012', HR));
-  assert.ok(!phoneIn('+44 51 555 012', 'Tel. 051 555 012', HR));
-  assert.ok(!phoneIn('051 555 012', 'Tel. +44 51 555 012', HR));
-  assert.ok(phoneIn('+44 51 555 012', 'Tel. +44 51 555 012', HR), 'another country\'s number, as it is printed');
-  assert.ok(phoneIn('+1 202 555 0123', 'Call 202-555-0123', '1'));
-  assert.ok(phoneIn('+1 202 555 0123', 'Call 1-202-555-0123', '1'));
+test('a number the page writes with a slash or a spaced dash inside is none, and neither is any part of it', () => {
+  const none = (page, country, ...values) => { for (const value of values) assert.ok(!phoneIn(value, page, country), `${value} in ${page}`); };
+  for (const page of ['051/555-012', '051 / 555 012', '051 – 555 012', '051 - 555 012', '051\\555 012', '051／555012', '051 /\n555 012', '051-\n555 012', '051\n–555 012', '(051)/555 012']) {
+    none(page, 'HR', '051 555 012', '+385 51 555 012', '555 012', '555-012', '+385 555 012');
+  }
+  // The longest area code there is has six digits with its 0, and what follows it is still no number; nor is the code.
+  none('038203 / 555012', 'DE', '555012', '+49 555012', '038203', '+49 38203');
+  none('+49 38203 / 555012', 'DE', '555012', '+49 38203');
+  // One short part breaks all of them, so a second ending or a third number lends nobody its area.
+  none('051 / 555012 / 555013', 'HR', '555013', '555012');
+  none('051 555 012 / 013', 'HR', '051 555 012', '051 555 013');
+  none('051 555 / 012', 'HR', '051 555', '051 555 012');
+  assert.ok(phoneIn('051 555 012', '051 555 012 / Fax: 051 555 013', 'HR'), 'a word between them, and each stands alone');
+});
+
+test('a country\'s code may be added in place of the 0, and only the code of the centre\'s own country', () => {
+  assert.ok(phoneIn('+385 51 555 012', 'Tel. 051 555 012', 'HR'));
+  for (const [value, page, country] of [
+    ['+44 51 555 012', 'Tel. 051 555 012', 'HR'], // another country
+    ['+385 051 555 012', 'Tel. 051 555 012', 'HR'], // both the code and the 0
+    ['051 555 012', 'Tel. +385 51 555 012', 'HR'], // the code left out
+    ['51 555 012', 'Tel. +385 51 555 012', 'HR'],
+    ['385 51 555 012', 'Tel. +385 51 555 012', 'HR'],
+    ['+385 555 012', 'Tel. 555 012', 'HR'], // a number with no area cannot be dialled from abroad
+    ['+385 51 555 012', 'Tel. 051 555 012', null],
+    ['+36 6 51 555 012', 'Tel. 06 51 555 012', 'HU'], // Hungary dials 06 at home
+    ['+36 51 555 012', 'Tel. 06 51 555 012', 'HU'],
+    ['+39 51 555 012', 'Tel. 051 555 012', 'IT'], // Italy keeps its 0
+    ['+39 51 555 012', 'Tel. +39 (0)51 555 012', 'IT'],
+  ]) assert.ok(!phoneIn(value, page, country), `${value} for ${page} in ${country}`);
+  assert.ok(phoneIn('+39 051 555 012', 'Tel. 051 555 012', 'IT'));
+  assert.ok(phoneIn('+39 051 555 012', 'Tel. +39 (0)51 555 012', 'IT'));
+  assert.ok(phoneIn('+44 51 555 012', 'Tel. +44 51 555 012', 'HR'), 'another country\'s number, as it is printed');
+  assert.ok(phoneIn('202-555-0123', 'Call 202-555-0123', 'US'));
 });
 
 test('one value is one number of 6 to 15 digits', () => {
   for (const good of ['+385 51 555 012', '(+385) 51 555 012', '051 555-012', '(051) 555.012', '00385 51 555 012']) assert.ok(isPhone(good), good);
-  for (const bad of ['051 555 012 / 051 555 013', '051 555 012, 013', '051 555 012 – 013', '+385 51 555 012 +385 51 555 013', '12345', '1234567890123456', 'call 051 555 012', '']) assert.ok(!isPhone(bad), bad);
+  for (const bad of ['051 555 012 / 051 555 013', '051/555 012', '051 555 012, 013', '051 555 012 – 013', '+385 51 555 012 +385 51 555 013', '12345', '1234567890123456', 'call 051 555 012', '']) assert.ok(!isPhone(bad), bad);
+});
+
+test('a number we hold and one a page gives are one, with the country\'s code on either side', () => {
+  for (const [held, theirs, country] of [
+    ['+385 51 555 012', '051 555 012', 'HR'], ['051/555-012', '+385 51 555 012', 'HR'], ['+385 51 555 099; +385 51 555 012', '051 555 012', 'HR'],
+    ['+39 051 555 012', '051 555 012', 'IT'], ['+34 951 555 012', '951 555 012', 'ES'], ['+36 51 555 012', '06 51 555 012', 'HU'],
+  ]) assert.ok(samePhone(held, theirs, country), `${held} = ${theirs}`);
+  for (const [held, theirs, country] of [
+    ['+385 51 555 012', '+385 51 555 013', 'HR'], ['+44 51 555 012', '051 555 012', 'HR'], ['+385 51 555 012', '51 555 01', 'HR'], ['+39 51 555 012', '051 555 012', 'IT'], ['+385 51 555 012', '051 555 012', null],
+  ]) assert.ok(!samePhone(held, theirs, country), `${held} is not ${theirs}`);
 });
 
 test('no page makes the search for a number slow', () => {
-  for (const text of ['1 '.repeat(200000), '0'.repeat(200000), '051555012 '.repeat(20000), '+'.repeat(200000), ' -'.repeat(100000), '-'.repeat(200000), ' '.repeat(200000), '('.repeat(200000)]) {
+  for (const text of ['1 '.repeat(200000), '0'.repeat(200000), '051555012 '.repeat(20000), '+'.repeat(200000), ' -'.repeat(100000), '-'.repeat(200000), ' '.repeat(200000), '('.repeat(200000), '/ '.repeat(100000), '1/'.repeat(100000), ' - 1'.repeat(50000)]) {
     const start = process.hrtime.bigint();
-    phoneIn('051 555 013', text, HR);
+    phoneIn('051 555 013', text, 'HR');
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
     assert.ok(ms < 1000, `${text.slice(0, 12)}: ${ms.toFixed(0)} ms`);
   }
@@ -93,18 +113,25 @@ test('a name of nothing but general words is no name of its own', () => {
   for (const name of ['Blue Dive', 'Rovinj Diving Center', 'Tauchschule Müller', 'Club de Plongée de Nice', '青い海ダイビング', 'Orca', 'ร้านดำน้ำเกาะเต่า']) assert.ok(!isGeneralName(name), name);
 });
 
+test('nitrox and trimix are named in the quote; the other services rest on who read it', () => {
+  for (const [service, quote] of [['nitrox', 'Nitrox fills'], ['nitrox', 'EANx up to 40 %'], ['nitrox', 'EAN32 at no charge'], ['nitrox', 'enriched air courses'], ['nitrox', 'エンリッチド・エア'], ['nitrox', 'Заправка нитрокс'], ['trimix', 'Trimix and helium'], ['trimix', 'トライミックス'], ['courses', 'We teach beginners'], ['air', 'fills']]) {
+    assert.ok(serviceIn(service, quote), `${service}: ${quote}`);
+  }
+  for (const [service, quote] of [['trimix', 'We teach beginners'], ['nitrox', 'We fill air'], ['nitrox', 'Mediterranean dives'], ['trimix', 'Nitrox fills']]) assert.ok(!serviceIn(service, quote), `${service}: ${quote}`);
+});
+
 test('a depth is a figure with a unit of length after it', () => {
-  for (const [quote, depth] of [['Three Caves (16M)', 16], ['12–40 m', 12], ['12–40 m', 40], ['from 9 to 30 metres', 9], ['100 ft', 30.5], ['30-metrowa ściana', 30], ['bis 25 Meter tief', 25], ['18m/60ft', 18], ['水深18メートル', 18], ['水深18m', 18], ['ลึก 18 เมตร', 18], ['βάθος 18 μ.', 18], ['max 18 mt', 18]]) {
+  for (const [quote, depth] of [['Three Caves (16M)', 16], ['12–40 m', 12], ['12–40 m', 40], ['from 9 to 30 metres', 9], ['100 ft', 30.5], ['30-metrowa ściana', 30], ['bis 25 Meter tief', 25], ['18m/60ft', 18], ['水深18メートル', 18], ['水深18m', 18], ['ลึก 18 เมตร', 18], ['βάθος 18 μ.', 18], ['max 18 mt', 18], ['水深18ｍ', 18], ['水深１８ｍ', 18], ['水深18㍍', 18], ['ลึก 18 ม.', 18], ['עומק 18 מ׳', 18], ["עומק 18 מ' ", 18], ['עומק 18 מטרים', 18], ['العمق 18 م', 18], ['العمق 18 متر', 18]]) {
     assert.ok(isDepthIn(quote, depth), `${depth} in ${quote}`);
   }
-  for (const [quote, depth] of [['two dives 42 euro', 42], ['42', 42], ['depth: 18', 18], ['18 min', 18], ['18 m/s', 18], ['18 mm', 18], ['18 m²', 18], ['100 ft', 100], ['12 divers, 40 m', 12]]) assert.ok(!isDepthIn(quote, depth), `${depth} in ${quote}`);
+  for (const [quote, depth] of [['two dives 42 euro', 42], ['42', 42], ['depth: 18', 18], ['18 min', 18], ['18 m/s', 18], ['18 mm', 18], ['18 m²', 18], ['18㎡', 18], ['18㎜', 18], ['18 มม.', 18], ['18 ملم', 18], ['100 ft', 100], ['12 divers, 40 m', 12]]) assert.ok(!isDepthIn(quote, depth), `${depth} in ${quote}`);
 });
 
 test('an agency is named in the quote, by its letters or in full', () => {
-  for (const [agency, quote] of [['padi', 'a 5-Star PADI Centre'], ['sdi_tdi', 'we follow TDI in every course'], ['sdi_tdi', 'SDI Open Water'], ['gue', 'Global Underwater Explorers instructor'], ['bsac', 'British Sub-Aqua Club branch'], ['naui', 'コースはNAUIという団体です'], ['other', 'an ACUC instructor']]) {
+  for (const [agency, quote] of [['padi', 'a 5-Star PADI Centre'], ['sdi_tdi', 'we follow TDI in every course'], ['sdi_tdi', 'SDI Open Water'], ['gue', 'Global Underwater Explorers instructor'], ['bsac', 'British Sub-Aqua Club branch'], ['naui', 'コースはNAUIという団体です'], ['padi', 'PADI5スターダイブセンター'], ['padi', '5*PADI center'], ['other', 'an ACUC instructor']]) {
     assert.ok(agencyIn(agency, quote), `${agency}: ${quote}`);
   }
-  for (const [agency, quote] of [['padi', 'we teach beginners'], ['ssi', 'Mississippi divers'], ['sdi_tdi', 'a PADI Centre'], ['raid', 'a RAIDERS wreck dive']]) assert.ok(!agencyIn(agency, quote), `${agency}: ${quote}`);
+  for (const [agency, quote] of [['padi', 'we teach beginners'], ['ssi', 'Mississippi divers'], ['sdi_tdi', 'a PADI Centre'], ['raid', 'a RAIDERS wreck dive'], ['ssi', 'SSIX5 cameras']]) assert.ok(!agencyIn(agency, quote), `${agency}: ${quote}`);
 });
 
 test('an e-mail address and a website are found whole, never as a part of a longer one', () => {

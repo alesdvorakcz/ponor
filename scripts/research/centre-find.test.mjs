@@ -135,6 +135,19 @@ test('a website address nobody saw is cut to the start of the website before it 
   assert.equal((await of(at(`${home}made-up-branch`), held)).finds.already_held[0].held_as, 'osm:node/1');
 });
 
+test('a find\'s name and address are spelled as the page has them', async () => {
+  const address = { value: 'Vymyšlená 1-2, Brno', quote: 'Vymyšlená 1–2, Brno', url: 'https://modrotec.example/' };
+  const text = 'Welcome to Módrotec\nVymyšlená 1–2, Brno';
+  const of = (extra) => run([found('Modrotec', { quote: 'Welcome to Modrotec', address, ...extra })], [], { 'https://modrotec.example/': text });
+  const wrong = await of({});
+  assert.deepEqual([wrong.finds.centres, wrong.unpublished], [[], ['centres[0].name: value_not_in_quote']]);
+  assert.deepEqual(wrong.finds.leads, ['Modrotec, Brno (https://modrotec.example/): its page writes the name another way']);
+  const right = await of({ name: 'Módrotec' });
+  assert.deepEqual([right.finds.centres[0].address.value, right.unpublished], ['Vymyšlená 1-2, Brno', []]);
+  const comma = await of({ name: 'Módrotec', address: { ...address, value: 'Vymyšlená 1, 2, Brno' } });
+  assert.deepEqual([comma.finds.centres[0].address, comma.unpublished], [null, ['centres[0].address: value_not_in_quote']]);
+});
+
 test('two centres told apart by the query of one address are two', () => {
   const known = [{ key: 'osm:node/1', name: 'Green', town: null, address: null, website: 'https://chain.example/shop.php?id=1' }];
   assert.equal(heldBy(found('Red', { website: 'https://chain.example/shop.php?id=2' }), known), null);

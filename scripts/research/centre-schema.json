@@ -24,6 +24,7 @@
     "found": { "type": "boolean" },
     "found_because": { "type": "string", "minLength": 1 },
     "kind": { "enum": ["dive_centre", "dive_shop", "dive_club", "not_diving", "unclear"] },
+    "website_proof": { "description": "How we know that the website is the centre's. The first results have none.", "enum": ["held", "contact", "name", null] },
     "signs": {
       "type": "array",
       "items": {

@@ -69,6 +69,7 @@ const RESEARCH_SCHEMA = {
     filed: { type: 'boolean' },
     found: { type: 'boolean' },
     kind: { type: 'string', enum: ['dive_centre', 'dive_shop', 'dive_club', 'not_diving', 'unclear'] },
+    website_proof: { type: ['string', 'null'] },
     facts: COUNT,
     quotes_found: COUNT,
     published: COUNT,
@@ -193,10 +194,12 @@ function problemOf(result, stopped) {
   return null
 }
 
-function toLookAt({ found, kind, differs, signs }) {
+function toLookAt({ found, kind, website_proof, differs, signs }) {
   const parts = [
     found === false ? 'not found' : null,
     kind === 'not_diving' ? 'no diving' : null,
+    found && website_proof === null ? 'website not proven' : null,
+    found && website_proof === 'name' ? 'website by its name alone' : null,
     signs?.includes('closed') ? 'says closed' : null,
     signs?.includes('dead_website') ? 'dead website' : null,
     differs > 0 ? `${differs} ${differs === 1 ? 'differs' : 'differ'}` : null,

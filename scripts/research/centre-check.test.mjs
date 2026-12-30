@@ -135,7 +135,7 @@ test('ownership follows the redirect of the website itself and of no other page'
   assert.deepEqual(why(await check(draftWith({ facts }), { [moved]: { text: 'Welcome to Blue Dive', finalUrl: 'https://newer.example/' }, 'https://newer.example/boat': quote }, { ...entry, held: {} })), [null, null]);
 });
 
-test('a name of general words alone proves no website: a contact we hold or the town has to stand there', async () => {
+test('a name of general words alone proves no website: a phone, an e-mail or a street address we hold has to stand there', async () => {
   const web = 'https://red.example/';
   const facts = [fact('website', web, 'Red Sea Dive Center', web), fact('phone', '051 555 012', 'Call 051 555 012', web), fact('name', 'Red Sea Dive Center', 'Red Sea Dive Center', web)];
   const text = 'Red Sea Dive Center\nCall 051 555 012';
@@ -144,8 +144,18 @@ test('a name of general words alone proves no website: a contact we hold or the 
   const none = await said(general);
   assert.deepEqual(why(none), ['general_name', 'general_name', 'general_name']);
   assert.deepEqual(none.unpublished, ['facts[0]: general_name', 'facts[1]: general_name', 'facts[2]: general_name']);
-  assert.deepEqual(why(await said({ ...general, tags: { ...general.tags, 'addr:city': 'Rijeka' } })), ['general_name', 'general_name', 'general_name'], 'the town is not there');
-  assert.deepEqual(why(await said({ ...general, tags: { ...general.tags, 'addr:city': 'Rijeka' } }, `${text}\nin Rijeka`)), [null, null, null]);
+  const none3 = ['general_name', 'general_name', 'general_name'];
+  // Every centre of the town has the town on its page, a house number is in every price list, and a street
+  // of that name is in every town.
+  const at3 = (tags, page) => said({ ...general, held: { address: 'whatever we made of the tags' }, tags: { ...general.tags, ...tags } }, `${text}\n${page}`);
+  assert.deepEqual(why(await at3({ 'addr:city': 'Rijeka' }, 'in Rijeka')), none3);
+  assert.deepEqual(why(await at3({ 'addr:city': 'Rijeka', 'addr:postcode': '51000' }, '51000 Rijeka')), none3);
+  assert.deepEqual(why(await at3({ 'addr:housenumber': '8' }, 'Open 8 to 17')), none3);
+  assert.deepEqual(why(await at3({ 'addr:street': 'Izmišljena' }, 'Izmišljena')), none3);
+  assert.deepEqual(why(await at3({ 'addr:street': 'Izmišljena', 'addr:housenumber': '8', 'addr:city': 'Rijeka' }, 'Izmišljena 8, Split')), none3);
+  assert.deepEqual(why(await at3({ 'addr:street': 'Izmišljena', 'addr:housenumber': '8', 'addr:city': 'Rijeka' }, 'Izmišljena 8, 51000 Rijeka')), [null, null, null]);
+  // An address in one line does not say which part of it is a street.
+  assert.deepEqual(why(await at3({ 'addr:full': '51000 Rijeka, Croatia' }, '51000 Rijeka, Croatia')), none3);
   assert.deepEqual(why(await said({ ...general, held: { phone: '+385 51 555 012' } })), [null, null, null]);
   assert.deepEqual(why(await said({ ...general, held: { email: 'info@red.example' } }, `${text}\ninfo@red.example`)), [null, null, null]);
   // Another of its names may be its own, and the website we hold needs no proof.
@@ -188,6 +198,30 @@ test('opening hours and an address keep the page\'s own marks: a comma for a das
   for (const bad of ['Mo, Fr 9:00, 17:00', 'Mo Fr 9 00 17 00', 'Mo-Fr 9.00-17.00']) assert.equal(await of('opening_hours', bad), 'value_not_in_quote', bad);
   assert.equal(await of('address', 'Izmišljena 1-3, Rijeka'), null);
   assert.equal(await of('address', 'Izmišljena 1, 3, Rijeka'), 'value_not_in_quote');
+});
+
+test('the result says how we know the website: held, by a contact of ours, by its name alone, or not at all', async () => {
+  const web = 'https://bluedive.example/';
+  const facts = [fact('website', web, 'Welcome to Blue Dive', web), fact('services', 'courses', 'We teach beginners', web)];
+  const text = 'Welcome to Blue Dive\nWe teach beginners\nCall 051 555 021';
+  const proofOf = async (e, given = facts, map = { [web]: text }) => (await check(draftWith({ facts: given }), map, e)).website_proof;
+  assert.equal(await proofOf({ ...entry, held: { website: web } }), 'held');
+  assert.equal(await proofOf({ ...entry, held: { phone: '+385 51 555 021' } }), 'contact');
+  assert.equal(await proofOf({ ...entry, held: {} }), 'name');
+  assert.equal(await proofOf({ ...entry, held: { phone: '+385 51 555 099' } }), 'name');
+  assert.equal(await proofOf({ ...entry, name: 'Dive Center', held: {}, tags: {} }), null);
+  assert.equal(await proofOf({ ...entry, held: {} }, facts.slice(1)), null, 'no website fact, so nothing speaks for it');
+  // The website we hold stands beside one that only the name speaks for: the weaker one is told.
+  assert.equal(await proofOf(entry, [...facts, fact('services', 'boat', 'We dive by boat')], { [web]: text.replace('Call 051 555 021', ''), [HOME]: 'We dive by boat' }), 'name');
+  assert.equal(await proofOf(entry, [], {}), 'held', 'nothing was read, and nothing is wrong with the website');
+});
+
+test('a gas has to be named in the quote, and a two-digit year has to stand in a date', async () => {
+  const checked = await check(draftWith({ facts: [fact('services', 'trimix', 'We teach beginners'), fact('services', 'nitrox', 'EAN32 fills'), fact('services', 'courses', 'We teach beginners')] }), { [HOME]: 'We teach beginners. EAN32 fills' });
+  assert.deepEqual(why(checked), ['value_not_in_quote', null, null]);
+  const sign = (date, quote) => errorsOf({ signs: [{ kind: 'activity', date, quote, url: HOME }] });
+  for (const [date, quote] of [['2027-01-23', 'Samstag 23.01.27'], ['2027-01-23', 'Sat 1/23/27'], ['2026-06', '6/26'], ['2026-06', "June '26"], ['2026', '12. 5. 26'], ['2026-06', 'June 2026'], ['2026-06-15', '15-06-26']]) assert.deepEqual(sign(date, quote), [], quote);
+  for (const [date, quote] of [['2026-06', '26 divers joined us'], ['2026-06', 'at 26 m'], ['2026-06', '5/26'], ['2026-06', '26/6 at noon'], ['2026-06', 'up to 26-06'], ['2026-06', '26.6 °C'], ['2026', '3.26 km'], ['2027-01-23', '23.02.27'], ['2026-06', '120261']]) assert.match(sign(date, quote).join(), /is not in its quote/, quote);
 });
 
 test('an agency has to be named in the quote', async () => {
@@ -348,53 +382,88 @@ test('a site is published only as its page spells it', async () => {
   assert.deepEqual(checked.sites.map((s) => s.unpublished_because), ['value_not_in_quote', null, null]);
 });
 
-test('a depth belongs to the site it stands with: named in its quote, or in the part of the page that starts with its name', async () => {
+// The figures of some sites on one page, as the check leaves them: depths, or positions as `lat`.
+async function figuresOf(page, ...sites) {
+  const checked = await check(draftWith({ sites }), { [SITES]: page });
+  return checked.sites.map((s) => s.max_depth_m ?? s.coordinates?.lat ?? null);
+}
+const deep = (name, max_depth_m, depth_quote = `${max_depth_m} m`, quote = name) => site(name, quote, { max_depth_m, depth_quote });
+const at = (name, lat, quote = `${lat.toFixed(4)}, 13.7000`) => site(name, name, { coordinates: { lat, lon: 13.7, quote } });
+
+test('a figure stands in the part of the page that starts with its site\'s name', async () => {
   const page = 'Our dive sites\nThree Caves\n12 m\nDeep Wall\n42 m\nDeep Wall North\n30 m\nLost Anchor, 25 m';
-  const depth = (max_depth_m, depth_quote = `${max_depth_m} m`) => ({ max_depth_m, depth_quote });
-  const of = async (...sites) => {
-    const checked = await check(draftWith({ sites }), { [SITES]: page });
-    return [checked.sites.map((s) => s.max_depth_m), checked.unpublished];
-  };
-  const good = [site('Three Caves', 'Three Caves', depth(12)), site('Deep Wall', 'Deep Wall', depth(42)), site('Deep Wall North', 'Deep Wall North', depth(30)), site('Lost Anchor', 'Lost Anchor', depth(25, 'Lost Anchor, 25 m'))];
-  assert.deepEqual(await of(...good), [[12, 42, 30, 25], []]);
-  assert.deepEqual(await of(site('Three Caves', 'Three Caves', depth(42)), good[1]), [[null, 42], ['sites[0].max_depth_m: not_this_site']]);
-  // A longer name is its own site, not the shorter one again; a quote that names another site is that one's.
-  assert.deepEqual(await of(site('Deep Wall', 'Deep Wall', depth(30)), good[2]), [[null, 30], ['sites[0].max_depth_m: not_this_site']]);
-  assert.deepEqual(await of(site('Three Caves', 'Three Caves', depth(25, 'Lost Anchor, 25 m')), good[3]), [[null, 25], ['sites[0].max_depth_m: not_this_site']]);
+  const good = [deep('Three Caves', 12), deep('Deep Wall', 42), deep('Deep Wall North', 30), deep('Lost Anchor', 25, 'Lost Anchor, 25 m')];
+  assert.deepEqual(await figuresOf(page, ...good), [12, 42, 30, 25]);
+  assert.deepEqual(await figuresOf(page, deep('Three Caves', 42), good[1]), [null, 42]);
+  // A longer name is its own site, not the shorter one again.
+  assert.deepEqual(await figuresOf(page, deep('Deep Wall', 30), good[2]), [null, 30]);
+  // Positions are read the same way.
+  const placed = 'Three Caves\n45.1000, 13.7000\nDeep Wall\n45.2000, 13.7000';
+  assert.deepEqual(await figuresOf(placed, at('Three Caves', 45.1), at('Deep Wall', 45.2)), [45.1, 45.2]);
+  assert.deepEqual(await figuresOf(placed, at('Three Caves', 45.2), at('Deep Wall', 45.2)), [null, 45.2]);
+  const checked = await check(draftWith({ sites: [at('Three Caves', 45.2), at('Deep Wall', 45.2)] }), { [SITES]: placed });
+  assert.deepEqual(checked.unpublished, ['sites[0].coordinates: not_this_site']);
 });
 
-test('a site\'s part starts at a line that begins with its name, and a name inside a sentence starts none', async () => {
-  const depth = (max_depth_m, depth_quote) => ({ max_depth_m, depth_quote });
-  const of = async (page, ...sites) => {
-    const checked = await check(draftWith({ sites }), { [SITES]: page });
-    return checked.sites.map((s) => s.max_depth_m);
-  };
+test('inside a quote a figure belongs to the last site named before it, the longest name first', async () => {
+  const page = 'Three Caves 12 m\nDeep Wall 42 m\nDeep Wall North 55 m\nMeasured: 45.1000, 13.7000';
+  const run = 'Three Caves 12 m Deep Wall 42 m';
+  assert.deepEqual(await figuresOf(page, deep('Three Caves', 12, run), deep('Deep Wall', 42, run)), [12, 42]);
+  assert.deepEqual(await figuresOf(page, deep('Three Caves', 42, run), deep('Deep Wall', 12, run)), [null, null]);
+  assert.deepEqual(await figuresOf(page, deep('Deep Wall', 55, 'Deep Wall North 55 m'), deep('Deep Wall North', 55, 'Deep Wall North 55 m')), [null, 55]);
+  const both = 'Three Caves 45.1000, 13.7000 Deep Wall 45.2000, 13.7000';
+  assert.deepEqual(await figuresOf(both, at('Three Caves', 45.2, both), at('Deep Wall', 45.2, both)), [null, 45.2]);
+  // A figure in a name is that name's and no depth.
+  assert.deepEqual(await figuresOf('30 m Reef\nReaches 12 m', deep('30 m Reef', 30, '30 m Reef')), [null]);
+  assert.deepEqual(await figuresOf('30 m Reef\nReaches 12 m', deep('30 m Reef', 12, 'Reaches 12 m')), [12]);
+});
+
+test('a name inside a sentence starts no part, unless it is all the page says of that site', async () => {
   // Another site is spoken of between the name and the depth, and before the heading of the next.
   const guide = ['Red Bank', 'A shoal of many dives.', 'Three Caves', 'East of the Deep Wall and part of Red Bank, the caves open in a cliff that falls to 41 m.', '• 2) Deep Wall', 'Starts near the Three Caves and ends at 38 m.'].join('\n');
-  const [caves, wall] = [site('Three Caves', 'Three Caves', depth(41, 'a cliff that falls to 41 m')), site('Deep Wall', 'Deep Wall', depth(38, 'ends at 38 m'))];
-  assert.deepEqual(await of(guide, caves, wall, site('Red Bank', 'Red Bank')), [41, 38, null]);
-  assert.deepEqual(await of(guide, { ...caves, ...depth(38, 'ends at 38 m') }, wall), [null, 38]);
-  // A page about one site may give its figures over its name.
+  const [caves, wall] = [deep('Three Caves', 41, 'a cliff that falls to 41 m'), deep('Deep Wall', 38, 'ends at 38 m')];
+  assert.deepEqual(await figuresOf(guide, caves, wall, site('Red Bank', 'Red Bank')), [41, 38, null]);
+  assert.deepEqual(await figuresOf(guide, deep('Three Caves', 38, 'ends at 38 m'), wall), [null, 38]);
+  // Lines that say more before the name are where that site's part starts, as the site has no other.
+  const list = 'Dive site: Three Caves\n12 m\nDive site: Deep Wall\n42 m';
+  const quoted = (name, depth) => deep(name, depth, `${depth} m`, `Dive site: ${name}`);
+  assert.deepEqual(await figuresOf(list, quoted('Three Caves', 12), quoted('Deep Wall', 42)), [12, 42]);
+  assert.deepEqual(await figuresOf(list, quoted('Three Caves', 42), quoted('Deep Wall', 42)), [null, 42]);
+  const before = '12 m: Three Caves\n42 m: Deep Wall';
+  assert.deepEqual(await figuresOf(before, deep('Three Caves', 12), deep('Deep Wall', 42)), [12, 42]);
+  assert.deepEqual(await figuresOf(before, deep('Three Caves', 42), deep('Deep Wall', 12)), [null, null]);
+});
+
+test('a figure before every part is a site\'s only on a page about that site alone', async () => {
   const single = 'Depth from 8 m to 34 m\nBottom: rock\nLost Anchor\nAn old anchor on sand.';
-  assert.deepEqual(await of(single, site('Lost Anchor', 'Lost Anchor', depth(34, 'from 8 m to 34 m'))), [34]);
-  // Two sites of one sentence: it stands in the part of the last one named by a line.
-  const pair = 'Old Pier\nLiberty Barge\nBoth lie at 27 m.';
-  assert.deepEqual(await of(pair, site('Old Pier', 'Old Pier', depth(27, 'Both lie at 27 m')), site('Liberty Barge', 'Liberty Barge', depth(27, 'Both lie at 27 m'))), [null, 27]);
-  // The names listed at the top start parts too, and a number that is the name's own is no numbering.
+  assert.deepEqual(await figuresOf(single, deep('Lost Anchor', 34, 'from 8 m to 34 m')), [34]);
+  const list = 'Our reefs go down to 42 m\nThree Caves\n12 m\nDeep Wall\n30 m';
+  assert.deepEqual(await figuresOf(list, deep('Three Caves', 42, 'go down to 42 m'), site('Deep Wall', 'Deep Wall')), [null, null]);
+  // Also when the others are cited from another page.
+  const elsewhere = site('Deep Wall', 'Deep Wall', { url: `${HOME}wall` });
+  const checked = await check(draftWith({ sites: [deep('Three Caves', 42, 'go down to 42 m'), elsewhere] }), { [SITES]: list, [`${HOME}wall`]: 'Deep Wall' });
+  assert.equal(checked.sites[0].max_depth_m, null);
+});
+
+test('names in a row say nothing of whose the figures after them are', async () => {
+  const columns = 'Three Caves\nDeep Wall\n12 m\n42 m';
+  assert.deepEqual(await figuresOf(columns, deep('Three Caves', 12), deep('Deep Wall', 12)), [null, null]);
+  assert.deepEqual(await figuresOf('Old Pier\nLiberty Barge\nBoth lie at 27 m.', deep('Old Pier', 27, 'Both lie at 27 m'), deep('Liberty Barge', 27, 'Both lie at 27 m')), [null, null]);
+  // The list at the top of a page is such a row, and the parts below it are read as ever.
   const list = 'Three Caves\nDeep Wall\n3 Rocks\nOur sites\n1. Three Caves\n12 m\n2. Deep Wall\n42 m\n3 Rocks\n9 m';
-  assert.deepEqual(await of(list, site('Three Caves', 'Three Caves', depth(42, '42 m')), site('Deep Wall', 'Deep Wall', depth(42, '42 m')), site('3 Rocks', '3 Rocks', depth(9, '9 m'))), [null, 42, 9]);
+  assert.deepEqual(await figuresOf(list, deep('Three Caves', 42), deep('Deep Wall', 42), deep('3 Rocks', 9)), [null, 42, 9]);
 });
 
 test('a printed position not on a trip abroad lies within the centre\'s reach, and is not the centre\'s own', async () => {
-  const at = (lat, lon, extra = {}) => site('The Wall', 'The Wall', { coordinates: { lat, lon, quote: `${lat.toFixed(4)}, ${lon.toFixed(4)}` }, ...extra });
+  const printed = (lat, lon, extra = {}) => site('The Wall', 'The Wall', { coordinates: { lat, lon, quote: `${lat.toFixed(4)}, ${lon.toFixed(4)}` }, ...extra });
   const of = async (one) => {
     const checked = await check(draftWith({ sites: [one] }), { [SITES]: `The Wall\n${one.coordinates.quote}` });
     return [checked.sites[0].coordinates !== null, checked.sites[0].published, checked.unpublished];
   };
-  assert.deepEqual(await of(at(45.2, 13.7)), [true, true, []]);
-  assert.deepEqual(await of(at(-10, 100)), [false, true, ['sites[0].coordinates: out_of_reach']]);
-  assert.deepEqual(await of(at(45.1002, 13.6001)), [false, true, ['sites[0].coordinates: centre_itself']]);
-  assert.deepEqual(await of(at(-10, 100, { abroad: true })), [true, true, []]);
+  assert.deepEqual(await of(printed(45.2, 13.7)), [true, true, []]);
+  assert.deepEqual(await of(printed(-10, 100)), [false, true, ['sites[0].coordinates: out_of_reach']]);
+  assert.deepEqual(await of(printed(45.1002, 13.6001)), [false, true, ['sites[0].coordinates: centre_itself']]);
+  assert.deepEqual(await of(printed(-10, 100, { abroad: true })), [true, true, []]);
 });
 
 test('a sign whose quote is not found is reported like a fact', async () => {
@@ -455,7 +524,7 @@ test('--dry says what would be filed and files nothing; without it the result is
   const filed = run('osm:node/42');
   assert.equal(filed.status, 0, filed.stdout);
   assert.deepEqual(filed.line, {
-    key: 'osm:node/42', filed: true, found: true, kind: 'dive_centre', facts: 2, quotes_found: 1, published: 1, sites: 1,
+    key: 'osm:node/42', filed: true, found: true, kind: 'dive_centre', website_proof: 'held', facts: 2, quotes_found: 1, published: 1, sites: 1,
     differs: 0, signs: ['activity'], unpublished: ['facts[1]: not_found'], dropped_personal: 0, pages_unreadable: 0, uncommitted: null,
   });
   const result = JSON.parse(readFileSync(path.join(repo, 'centres', 'osm_node_42.json'), 'utf8'));

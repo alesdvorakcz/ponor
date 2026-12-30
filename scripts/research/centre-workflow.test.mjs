@@ -81,7 +81,7 @@ const centre = (n, extra = {}) => ({
 });
 const centres = (n) => Array.from({ length: n }, (_, i) => centre(i + 1));
 const filed = (n, extra = {}) => ({
-  key: `osm:node/${n}`, filed: true, found: true, kind: 'dive_centre', facts: 9, quotes_found: 8, published: 7, sites: 12,
+  key: `osm:node/${n}`, filed: true, found: true, kind: 'dive_centre', website_proof: 'held', facts: 9, quotes_found: 8, published: 7, sites: 12,
   differs: 0, signs: [], unpublished: [], dropped_personal: 0, pages_unreadable: 1, uncommitted: n, ...extra,
 });
 const numberOf = (label) => Number(/\d+$/.exec(label)[0]);
@@ -100,16 +100,16 @@ const researchers = (calls) => calls.filter((c) => c.opts.phase === 'Research');
 
 test('a batch of ten centres is picked, each gets one agent, and the summary counts what waits', async () => {
   const { result, calls } = await run({
-    pick: picked(centres(3)),
-    research: (n) => [filed(1), filed(2, { differs: 2, signs: ['activity', 'closed'] }), filed(3, { found: false, kind: 'unclear' })][n - 1],
+    pick: picked(centres(5)),
+    research: (n) => [filed(1), filed(2, { differs: 2, signs: ['activity', 'closed'] }), filed(3, { found: false, kind: 'unclear', website_proof: null }), filed(4, { website_proof: 'name' }), filed(5, { website_proof: null })][n - 1],
   });
   assert.match(calls[0].prompt, /node scripts\/research\/centre-next\.mjs --count 10$/m);
   assert.equal(calls[0].opts.model, 'haiku');
-  assert.equal(researchers(calls).length, 3);
-  assert.equal(result.done, 3);
-  assert.equal(result.uncommitted, 3);
-  assert.equal(result.commit, `3 finished centres wait for \`${COMMIT}\``);
-  assert.deepEqual(result.centres.map((c) => c.look), [null, 'says closed, 2 differ', 'not found']);
+  assert.equal(researchers(calls).length, 5);
+  assert.equal(result.done, 5);
+  assert.equal(result.uncommitted, 5);
+  assert.equal(result.commit, `5 finished centres wait for \`${COMMIT}\``);
+  assert.deepEqual(result.centres.map((c) => c.look), [null, 'says closed, 2 differ', 'not found', 'website by its name alone', 'website not proven']);
   assert.match(result.table, /\| Centre 1 \| dive_centre \| 8 \/ 7 \| 12 \| - \| 1 \| - \|/);
 });
 

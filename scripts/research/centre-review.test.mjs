@@ -23,7 +23,7 @@ function result({ name = `Centre ${(n += 1)}`, id = (n += 1), tags = {}, ...rest
     found: true,
     found_because: 'Its imprint gives our street.',
     kind: 'dive_centre',
-    signs: [], facts: [], differs: [], sites: [], review_notes: [],
+    signs: [], facts: [], differs: [], sites: [], review_notes: [], website_proof: 'held',
     effort: { searches: 0, pages_read: 2, pages_unreadable: 0, unreadable: [] },
     ...rest,
   };
@@ -42,6 +42,25 @@ test('each reason lists what it says', () => {
   assert.deepEqual(only(result({ found: false, kind: 'unclear' })), ['not-found']);
   assert.deepEqual(only(result({ differs: [{ field: 'phone', ours: '1', theirs: '2' }] })), ['differs']);
   assert.deepEqual(only(result({ review_notes: ['The sign says another name.'] })), ['note']);
+});
+
+test('a website that only its name speaks for, and one nothing speaks for, are listed', () => {
+  const website = [fact('website', 'https://blue.example/')];
+  assert.deepEqual(only(result({ facts: website, website_proof: 'name' })), ['name-only-website']);
+  for (const proof of ['held', 'contact']) assert.deepEqual(only(result({ facts: website, website_proof: proof })), [], proof);
+  assert.deepEqual(only(result({ website_proof: null })), ['unproven-website']);
+  assert.deepEqual(only(result({ website_proof: null, found: false })), ['not-found'], 'a centre nobody found has no website to prove');
+  const text = reportCentres(reviewCentres([result({ facts: website, website_proof: 'name', tags: { phone: '+385 51 555 099' } })]));
+  assert.ok(text.includes('  website found by its name alone: https://blue.example/, we hold +385 51 555 099: "website is https://blue.example/" (https://blue.example/)'), text);
+});
+
+test('a result from before the proof was kept is read by what it holds', () => {
+  const website = [fact('website', 'https://blue.example/')];
+  assert.deepEqual(only(result({ website_proof: undefined, facts: website })), ['name-only-website']);
+  assert.deepEqual(only(result({ website_proof: undefined, facts: website, tags: { website: 'https://blue.example/en' } })), []);
+  assert.deepEqual(only(result({ website_proof: undefined, facts: [...website, fact('phone', '051 555 012')], tags: { phone: '+385 51 555 012' } })), []);
+  assert.deepEqual(only(result({ website_proof: undefined, tags: { website: 'https://blue.example/en' } })), []);
+  assert.deepEqual(only(result({ website_proof: undefined, facts: [] })), ['unproven-website']);
 });
 
 test('a sign the check did not find is no reason', () => {
@@ -96,7 +115,7 @@ test('--only picks the reasons and their order; an unknown one is refused', () =
   assert.deepEqual(blocks('--only', 'not-found,closed'), ['Lost', 'Gone']);
   const bad = run('--only', 'nope');
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /--only takes one or more of: closed, dead-website, not-diving, not-found, differs, one-website, note/);
-  assert.equal(REASONS.length, 7);
+  assert.match(bad.stderr, /--only takes one or more of: closed, dead-website, not-diving, not-found, unproven-website, name-only-website, differs, one-website, note/);
+  assert.equal(REASONS.length, 9);
   assert.equal(JSON.parse(readFileSync(path.join(repo, 'centres', `${files[0].key.replace(/[:/]/g, '_')}.json`), 'utf8')).found, false, 'nothing is changed');
 });

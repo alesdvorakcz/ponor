@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { isCountryCode } from '../catalogue/fields.mjs';
 import { KINDS, checkSign, homesOf, isUrl, quoteError, readBefore, readSources, seenWebsite, signErrors } from './centre-check.mjs';
 import { websitesIn } from './centre-queue.mjs';
-import { holdsName, urlKey } from './centre-values.mjs';
+import { holdsName, spellsName, urlKey } from './centre-values.mjs';
 import { valueError } from './check.mjs';
 import { isListed, loadDomainLists, tenantOf } from './domains.mjs';
 import { fold } from './names.mjs';
@@ -106,13 +106,16 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today, 
   // By the page the reader ended on, as for a centre we hold.
   const isOwn = async (url, website) => (await homesOf(website, readOnce, lists)).includes(tenantOf(sourceOf(url).source.final_url ?? url, lists.shared));
 
+  const isSpelled = ({ url, name }) => sourceOf(url).raw !== null && spellsName(sourceOf(url).raw, name);
+
   const problemOf = async (centre) => {
     const { source, text, blocked } = sourceOf(centre.url);
     if (source.kind === 'directory' || blocked) return "its page is a directory's";
     if (isListed(centre.website, lists.social)) return 'a page on a social network is no website of its own';
     if (text === null) return `its page cannot be read (${(await readOnce(centre.url)).unreadable})`;
     if (!(await isOwn(centre.url, centre.website))) return 'its page is not on its own website';
-    return onPage(centre) ? null : 'the quote is not on its page';
+    if (!onPage(centre)) return 'the quote is not on its page';
+    return isSpelled(centre) ? null : 'its page writes the name another way';
   };
 
   const held = [...known];
@@ -139,10 +142,11 @@ export async function checkFinds({ draft, known, earlier, pageOf, lists, today, 
     const problem = await problemOf(centre);
     if (problem) {
       leads.add(`${centre.name}, ${centre.town} (${centre.website}): ${problem}`);
+      if (onPage(centre) && !isSpelled(centre)) unpublished.push(`centres[${i}].name: value_not_in_quote`);
       continue;
     }
     const { name, kind, town, website, quote, url, address, found_through } = centre;
-    const addressProblem = address ? (sourceOf(address.url).text === null ? 'unchecked' : !onPage(address) ? 'not_found' : (await isOwn(address.url, website)) ? null : 'not_own_page') : null;
+    const addressProblem = address ? (sourceOf(address.url).text === null ? 'unchecked' : !onPage(address) ? 'not_found' : !(await isOwn(address.url, website)) ? 'not_own_page' : spellsName(sourceOf(address.url).raw, address.value) ? null : 'value_not_in_quote') : null;
     if (addressProblem) unpublished.push(`centres[${i}].address: ${addressProblem}`);
     const keptAddress = address && !addressProblem ? { value: address.value, quote: address.quote, url: address.url } : null;
     const signs = [];
