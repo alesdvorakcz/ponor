@@ -2,6 +2,8 @@
 // website from passing for two independent confirmations.
 import { readFileSync } from 'node:fs';
 
+import { getDomain } from 'tldts';
+
 const SUFFIX_2 = /^(co|com|org|net|gov|ac|edu|or|ne)\.[a-z]{2}$/;
 
 // The reader's refusals that say a whole website is closed to us, whatever page is asked for (#133):
@@ -27,8 +29,8 @@ export function siteOf(url) {
   return labels.slice(-take).join('.');
 }
 
-// How many folders of a URL's path name the customer on a shared host, or null when its host is none.
-// An entry is a domain (`wixsite.com`), one of any ending (`blogspot.*`), or either with a `/*` for each
+// How many folders of a URL's path name the customer on a shared host of our list, or null when its host is
+// none. The list holds what the public suffix list lacks. An entry is a domain (`wixsite.com`), one of any ending (`blogspot.*`), or either with a `/*` for each
 // folder (`sites.google.com/*/*`).
 function sharedFolders(url, shared) {
   const host = hostOf(url);
@@ -44,11 +46,14 @@ function sharedFolders(url, shared) {
 
 /**
  * Whose website a URL is on (#235): its registered domain, so a shop's subdomain is the shop's; on a host
- * that gives each customer a subdomain or a folder, that customer's alone.
+ * that gives each customer a subdomain or a folder, that customer's alone. The public suffix list knows the
+ * countries' endings (`asso.fr`, `in.th`) and many such hosts (`wixsite.com`, `myshopify.com`). It comes with
+ * jest-expo, not as a package of ours, so a run without it stops at the preflight. `siteOf` counts the
+ * publishers of a site's facts and stays as it is.
  */
 export function tenantOf(url, shared) {
   const folders = sharedFolders(url, shared);
-  if (folders === null) return siteOf(url);
+  if (folders === null) return getDomain(hostOf(url), { allowPrivateDomains: true }) ?? hostOf(url);
   return [hostOf(url), ...new URL(url).pathname.split('/').filter(Boolean).slice(0, folders)].join('/');
 }
 

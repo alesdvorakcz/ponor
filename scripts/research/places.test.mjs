@@ -36,7 +36,7 @@ const S = (n) => `osm:node/${n}`;
 test('every published site with no position becomes a place that says who names it and where it must lie', () => {
   const { places, added, joined } = collected([
     centre(1, 0, [
-      site('Three Caves', { max_depth_m: 18, depth_quote: 'Three Caves (18 m)', types: ['cave'], where: 'north of the island' }),
+      site('Three Caves', { max_depth_m: 16, depth_quote: 'Three Caves (16 m)', types: ['cave'], where: 'north of the island' }),
       site('Far Atoll', { abroad: true }),
       site('Printed', { coordinates: { lat: 1, lon: 2, quote: '1.00, 2.00' } }),
       site('Not There', { published: false, unpublished_because: 'not_found' }),
@@ -48,7 +48,7 @@ test('every published site with no position becomes a place that says who names 
     names: [{ name: 'Three Caves', by: ['osm:node/1'] }],
     named_by: [{
       centre: 'osm:node/1', centre_name: 'Centre 1', lat: 10, lon: 20, name: 'Three Caves', url: 'https://blue.example/sites', quote: 'We dive Three Caves',
-      goes_there: true, max_depth_m: 18, depth_quote: 'Three Caves (18 m)', types: ['cave'], where: 'north of the island',
+      goes_there: true, max_depth_m: 16, depth_quote: 'Three Caves (16 m)', types: ['cave'], where: 'north of the island',
     }],
     area: [{ circle: [10, 20, 50] }],
     status: 'open',

@@ -1,11 +1,14 @@
 // What a dive centre's facts may say, and when two of them are the same (#235). A website writes a phone
 // number, an address or a link in its own way, so each is compared by what it means: a number by its
 // digits, a link by its host and path, the rest without case, accents, punctuation and spacing.
+import { callingCodeOf } from '../catalogue/country.mjs';
 import { altNames } from '../osm/map.mjs';
 import { websitesIn } from './centre-queue.mjs';
+import { FEET_TO_M, figuresIn } from './check.mjs';
 import { hostOf, tenantOf } from './domains.mjs';
 import { fold } from './names.mjs';
-import { normalise } from './text.mjs';
+import { normalise, spelling } from './text.mjs';
+import { round } from './values.mjs';
 
 /** The closed sets of DESIGN.md §6, as src/domain/types.ts has them (a test keeps the two equal). */
 export const SERVICES = ['air', 'nitrox', 'trimix', 'rental', 'courses', 'boat', 'shore', 'repair'];
@@ -15,120 +18,116 @@ export const AGENCIES = ['padi', 'ssi', 'cmas', 'naui', 'sdi_tdi', 'raid', 'gue'
 export const CENTRE_FIELDS = ['name', 'website', 'phone', 'email', 'address', 'opening_hours', 'services', 'agencies', 'about'];
 const SETS = ['services', 'agencies'];
 
+/** How far from a centre the sites it goes to may lie. Trips farther off are `abroad` in its result. */
+export const REACH_KM = 50;
+
+// ---- words ----------------------------------------------------------------------------------
+
+// A letter or a digit that stands apart from its neighbours. Japanese, Chinese, Korean, Thai and their like
+// write on without a space, so none of theirs makes a name beside it a part of a longer word.
+const WORD = String.raw`[[\p{L}\p{N}\p{M}]--[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]]`;
+const WORD_CHAR = new RegExp(WORD, 'v');
+const isWord = (char) => char !== undefined && WORD_CHAR.test(char);
+// Only what a pattern reads as more than itself: with the `v` flag an escaped hyphen is an error out of a class.
+const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+
+/** Where one text stands in another as whole words, both folded alike. */
+export function* placesOf(needle, hay) {
+  if (needle === '') return;
+  const [starts, stops] = [isWord([...needle][0]), isWord([...needle].at(-1))];
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
+    const end = at + needle.length;
+    if (!(starts && isWord([...hay.slice(Math.max(0, at - 2), at)].at(-1))) && !(stops && isWord([...hay.slice(end, end + 2)][0]))) yield at;
+  }
+}
+const stands = (needle, hay) => !placesOf(needle, hay).next().done;
+
+/** Whether a text holds a name, or any other words of ours, as whole words; case, accents and punctuation aside. */
+export const holdsName = (text, name) => stands(normalise(name), normalise(text));
+
+/** Whether a text spells the name so: every letter and accent, only case, spaces and the shape of a dash aside. */
+export const spellsName = (text, name) => stands(spelling(name), spelling(text));
+
+// What a dive centre is called by where it has no name of its own, in the languages of the queue.
+const GENERAL = new Set(
+  `dive dives diving diver divers divecenter divecentre diveshop scuba snorkel snorkeling snorkelling freediving freedive apnea underwater water watersport watersports
+  center centre centers centres central club clubs school schools academy shop shops store base station service services team sport sports resort resorts tours trips
+  the a an and of for in at to e y et und i en de del della di da do du des la le les l el los las il lo der die das s d
+  gmbh ltd inc llc sl srl sas co company padi ssi cmas naui sdi tdi raid gue bsac iantd
+  plongee plongees sous marine ecole magasin boutique subaquatique subaquatiques
+  buceo buceos submarinismo centro centros escuela tienda subacuatico subacuaticas actividades
+  mergulho mergulhos escola loja mergullo
+  immersioni immersione subacquea subacquee subacqueo subacquei sub scuola negozio
+  tauchen tauch taucher tauchschule tauchbasis tauchclub tauchcenter tauchcentrum tauchzentrum tauchsport tauchsportclub tauchshop tauchverein tauchertreff zentrum schule verein
+  duik duiken duiker duikcentrum duikschool duikclub duikshop duikwinkel duikvereniging centrum winkel
+  dyk dykning dykke dykker dykkere dykcenter dykkerklub sportsdykkerklub dykkersenter dykkerklubb dykarklubb dykarcenter klub klubb senter
+  sukellus sukelluskeskus sukellusseura sukelluskauppa
+  nurkowanie nurkowania nurkowe nurkowy nurkow szkola sklep baza
+  potapeni potapecske potapecsky potapecska potapeci potapani potapanie potapacska potapacske skola prodejna centrum
+  ronilacki ronilacko ronilacka ronjenje centar skola
+  buvar buvarkodas buvarkozpont buvariskola buvarbolt kozpont iskola bolt
+  dalis dalıs merkezi merkez okulu okul kulubu kulup su altı alti
+  καταδυτικο καταδυσεις καταδυσεων κεντρο σχολη
+  дайвинг дайвинга дайв дайвер дайверов центр клуб школа магазин подводного плавания водолазный
+  מרכז צלילה מועדון غوص الغوص للغوص مركز نادي مدرسة
+  lan bien trung tam selam menyelam pusat kursus toko`.split(/\s+/).map(fold),
+);
+// The same in scripts that run words together, the longest first, as they are taken out of a name.
+const GENERAL_RUNS = `スキューバダイビング ダイビングサービス ダイビングスクール ダイビングショップ ダイビングセンター ダイビング ダイバーズ ダイバー スキューバ スクール ショップ センター サービス クラブ マリン
+  潜水 潛水 潜店 潛店 中心 俱乐部 俱樂部 学校 學校 教室 水肺 다이빙 다이브 스쿠버 센터 클럽 스쿨 학교 리조트 샵 숍 โรงเรียน ศูนย์ ร้าน สอน ดำน้ำ`
+  .split(/\s+/).map(fold).sort((a, b) => b.length - a.length);
+
+/** Whether a name is nothing but general words, such as *Dive Center*, *Tauchschule* or ダイビングショップ: the name of many centres. */
+export const isGeneralName = (name) =>
+  fold(name).split(' ').every((word) => GENERAL.has(word) || /^\p{N}*$/u.test(GENERAL_RUNS.reduce((left, run) => left.replaceAll(run, ''), word)));
+
 // ---- phones ---------------------------------------------------------------------------------
 
-const MIN_DIGITS = 6;
-// The calling codes of one and of two digits; every other has three.
-const COUNTRY_CODE = /^(?:[17]|20|27|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|\d{3})/;
+const DIGITS = { min: 6, max: 15 };
+// What ends a number: a line, a dash with spaces round it, and any mark but those a number is written with.
+// A plus starts the next one.
+const NUMBER_ENDS = /[\r\n\u2028\u2029]|(?<=\s)[\u2010-\u2015\u2212-]+(?=\s)|[^\d\s+().\u2010-\u2015\u2212-]+|(?=\+)/u;
 
-// The digits a number is known by: whole, and without its country code. "(0)" is dialled only at home.
-function phoneForms(text) {
-  const bare = text.replace(/\(0\)/g, '');
-  const digits = bare.replace(/\D/g, '');
-  const international = /^\s*(?:\+|00)/.test(bare);
-  const whole = digits.replace(/^0+/, '');
-  const forms = international ? [whole, whole.replace(COUNTRY_CODE, '').replace(/^0+/, '')] : [whole];
-  return forms.filter((form) => form.length >= MIN_DIGITS);
+/** The phone numbers a text prints, each `{ digits, international }`: all the digits between two things that are no part of a number. */
+function numbersIn(text) {
+  return text.split(NUMBER_ENDS).flatMap((part) => {
+    const international = /^[\s(]*(?:\+|00)/.test(part);
+    // "(0)" is dialled only at home, so it is written beside a code and is not a part of the number there.
+    const digits = (international ? part.replace(/\(\s*0\s*\)/g, '').replace(/^([\s(]*)00/, '$1') : part).replace(/\D/g, '');
+    return digits.length >= DIGITS.min && digits.length <= DIGITS.max ? [{ digits, international }] : [];
+  });
 }
 
-const isInternational = (text) => /^\s*(?:\+|00)/.test(text);
-
-export function samePhone(a, b) {
-  const [x, y] = [phoneForms(a), phoneForms(b)];
-  if (x.length === 0 || y.length === 0) return false;
-  // Two full numbers are compared whole, or one country's would be another's.
-  if (isInternational(a) && isInternational(b)) return x[0] === y[0];
-  return x.some((form) => y.includes(form));
-}
-
-// The digits of one number at most: an international one's by its standard, and one printed with no code.
-const LONGEST = { international: 15, national: 12 };
-// A line of more digits is a table, not a list of numbers. The page decides how long its lines are.
-const MAX_STRETCH = 400;
-// Digits beside a number that are no part of it: times and round-the-clock hours.
-const NOT_PHONE = /\d{1,2}:\d{2}|\b24\s?\/\s?7\b|\b\d{1,2}\s?h\b/g;
-
-/**
- * The digits a text prints, as stretches that may be one number or several side by side: each with its
- * groups (`[051, 123, 456]`) and whether it starts with a country code. A line, a word and any mark but
- * those numbers are written with end a stretch, and a plus starts one.
- */
-function stretches(text) {
-  const found = [];
-  for (const line of text.split('\n')) {
-    let open = null;
-    let plus = false;
-    for (const [part] of line.replace(/\(0\)/g, ' ').replace(NOT_PHONE, '|').matchAll(/\+|\d+|[^\d+]+/g)) {
-      if (part === '+') {
-        open = null;
-        plus = true;
-      } else if (/\d/.test(part)) {
-        if (open === null) {
-          const code = plus || /^00[1-9]/.test(part);
-          open = { international: code, groups: [] };
-          found.push(open);
-          open.groups.push(plus || !code ? part : part.slice(2));
-        } else open.groups.push(part);
-        plus = false;
-      } else if (!/^[\s()./‐-―-]*$/.test(part)) {
-        open = null;
-        plus = false;
-      }
-    }
-  }
-  return found;
-}
+/** Whether a value is one phone number and nothing else. */
+export const isPhone = (value) => /^[\d\s+().\u2010-\u2015\u2212-]+$/.test(value) && numbersIn(value).length === 1 && value.split(NUMBER_ENDS).filter((part) => /\d/.test(part)).length === 1;
 
 const noZeros = (digits) => digits.replace(/^0+/, '');
 
-const total = (lengths) => lengths.reduce((sum, length) => sum + length, 0);
-// Where each of some groups ends: 2, 5, 8 for 23 555 680.
-const ends = (lengths) => lengths.map((_, i) => total(lengths.slice(0, i + 1)));
+// The same digits; or the same number at home, which one of them gives with the country's own code (`code`)
+// and the other without it. Any other country's code has to stand in both.
+function isOneNumber(a, b, code) {
+  if (a.digits === b.digits) return true;
+  if (code === null || !(a.international || b.international)) return false;
+  const atHome = ({ digits, international }) => (!international ? noZeros(digits) : digits.startsWith(code) ? noZeros(digits.slice(code.length)) : null);
+  return atHome(a) !== null && atHome(a) === atHome(b);
+}
 
-/**
- * Whether a text prints the number, whole: with a digit dropped or another country's code it is another
- * number. A page may give no code where the value has one, and a leading 0 is dialled only at home. Two
- * numbers side by side, also with nothing between them, are each found when together they are too long to
- * be one.
- */
-export function phoneIn(value, text) {
-  const [mine] = stretches(value);
-  if (mine === undefined) return false;
-  const whole = mine.groups.join('');
-  const code = mine.international ? (COUNTRY_CODE.exec(whole)?.[0] ?? '') : '';
-  const digits = noZeros(whole.slice(code.length));
-  if (digits.length < MIN_DIGITS) return false;
-  // How the value is grouped without its code, to find it where a page runs two numbers together.
-  const shape = (code === '' ? mine.groups : mine.groups[0] === code ? mine.groups.slice(1) : []).map((group) => group.length);
-  const size = total(shape);
+/** Whether two values hold one phone number; `code` is the calling code of the centre's country, or null. */
+export const samePhone = (a, b, code) => numbersIn(a).some((one) => numbersIn(b).some((other) => isOneNumber(one, other, code)));
 
-  return stretches(text).some(({ international, groups }) => {
-    const all = groups.join('');
-    if (all.length > MAX_STRETCH) return false;
-    const edges = new Set([0, ...ends(groups.map((group) => group.length))]);
-    const isLong = all.length > (international ? LONGEST.international : LONGEST.national);
-    const isRest = (length) => length === 0 || (isLong && length >= MIN_DIGITS);
-    // Right after the value's own code; at the start of a stretch, unless that is a code the value has not;
-    // after another number; or at a 0, which starts a number after a house number.
-    const mayStart = (at) =>
-      edges.has(at) &&
-      ((code !== '' && at === code.length && all.startsWith(code)) || (at === 0 ? !international || code === '' : isRest(at) || (!international && all[at] === '0')));
-    const mayEnd = (at) => edges.has(at) && isRest(all.length - at);
-    // Run together, two numbers share a group of digits. Both have to be written the same way, or a number
-    // with a digit dropped would pass for the first of two.
-    const isWritten = (at) => size > 0 && at >= 0 && at + size <= all.length && [...edges].filter((edge) => edge > at && edge < at + size).join() === ends(shape).slice(0, -1).map((step) => at + step).join();
-    const startsAt = (at) => (edges.has(at) ? mayStart(at) : isLong && isWritten(at) && isWritten(at - size) && startsAt(at - size));
-    const endsAt = (at) => (edges.has(at) ? mayEnd(at) : isLong && isWritten(at - size) && isWritten(at) && endsAt(at + size));
+/** Whether a text prints the number, as a number of its own: numbers a page runs together are none we can tell apart. */
+export const phoneIn = samePhone;
 
-    for (let at = all.indexOf(digits); at >= 0; at = all.indexOf(digits, at + 1)) {
-      // The zeros before it are the number's too.
-      for (let start = at; ; start--) {
-        if (startsAt(start) && endsAt(at + digits.length)) return true;
-        if (all[start - 1] !== '0') break;
-      }
-    }
-    return false;
-  });
+// ---- depths ---------------------------------------------------------------------------------
+
+// Metres in the languages research reads, right after a figure. Not m², m/s, mm or min.
+const METRES = /^[\s-]*(?:m(?:ts?|trs?|sw)?\.?(?![\p{Script=Latin}\p{N}²³])(?!\s*\/\s*(?:s|min|h)(?!\p{L}))|m[eèéë]t(?:r|er|ar)\p{L}*|м(?:етр\p{L}*)?(?![\p{L}²³])|μ(?:[εέ]τρ\p{L}*)?(?![\p{L}²³])|米|公尺|メートル|미터|เมตร)/iu;
+
+/** Whether a quote gives the depth as a length: the figure, or the range it is an end of, with metres or feet after it. */
+export function isDepthIn(quote, depth) {
+  const figures = figuresIn(quote);
+  const isLength = (i) => figures[i].unit === 'feet' || (figures[i].unit === null && (METRES.test(quote.slice(figures[i].end)) || (figures[i].joined && isLength(i + 1))));
+  return figures.some(({ n, unit }, i) => isLength(i) && round(unit === 'feet' ? n * FEET_TO_M : n) === round(depth));
 }
 
 // ---- agencies -------------------------------------------------------------------------------
@@ -146,27 +145,20 @@ const AGENCY_NAMES = {
   iantd: ['iantd', 'international association of nitrox and technical divers'],
 };
 
-/**
- * Whether a quote names the agency; what `other` stands for has a name we do not know. Only a Latin letter
- * makes it a part of a longer word: Japanese and Thai write on right after it, with no space.
- */
-export const agencyIn = (value, quote) =>
-  value === 'other' || AGENCY_NAMES[value].some((name) => new RegExp(`(?<!\\p{Script=Latin})${name}(?!\\p{Script=Latin})`, 'u').test(normalise(quote)));
+/** Whether a quote names the agency; what `other` stands for has a name we do not know. */
+export const agencyIn = (value, quote) => value === 'other' || AGENCY_NAMES[value].some((name) => holdsName(quote, name));
 
 // ---- addresses on the web -------------------------------------------------------------------
 
-// Only what a pattern reads as more than itself: with the `u` flag an escaped hyphen is an error.
-const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
-
 export const emailIn = (value, text) =>
-  new RegExp(`(?<![\\p{L}\\p{N}._%+-])${escaped(value.toLowerCase())}(?![\\p{L}\\p{N}-]|\\.[\\p{L}\\p{N}])`, 'u').test(text.toLowerCase());
+  new RegExp(`(?<!${WORD}|[._%+\\-])${escaped(value.toLowerCase())}(?!${WORD}|-|\\.${WORD})`, 'v').test(text.toLowerCase());
 
 /** A web address by its host and path: the scheme, `www.`, a query and a last slash tell no two websites apart. */
 export const urlKey = (url) => `${hostOf(url)}${new URL(url).pathname.replace(/\/+$/, '')}`;
 
 // An address as pages print it, with or without its scheme and `www.`, and never as a part of a longer one.
 const printed = (address, text) =>
-  new RegExp(`(?<![\\p{L}\\p{N}-])(?<!(?<!www)\\.)${escaped(address)}(?![\\p{L}\\p{N}-]|\\.[\\p{L}\\p{N}])`, 'u').test(text.toLowerCase());
+  new RegExp(`(?<!${WORD}|-)(?<!(?<!www)\\.)${escaped(address)}(?!${WORD}|-|\\.${WORD})`, 'v').test(text.toLowerCase());
 
 /** Whether a text prints a web address, its path included. */
 export const urlIn = (value, text) => printed(urlKey(value).toLowerCase(), text);
@@ -184,7 +176,7 @@ export function websiteIn(value, text, pageUrls, shared) {
 const several = (value) => value.split(';').map((one) => one.trim()).filter(Boolean);
 const HELD_AS = {
   website: { split: websitesIn, same: (a, b) => urlKey(a) === urlKey(b) },
-  phone: { split: (value) => value.split(/[;,]/).map((one) => one.trim()).filter(Boolean), same: samePhone },
+  phone: { split: (value) => [value], same: samePhone },
   email: { split: several, same: (a, b) => a.toLowerCase() === b.toLowerCase() },
   address: { split: (value) => [value], same: (a, b) => normalise(a) === normalise(b) },
   opening_hours: { split: (value) => [value], same: (a, b) => normalise(a) === normalise(b) },
@@ -197,6 +189,7 @@ const HELD_AS = {
  */
 export function contradictions(entry, facts) {
   const held = entry.held ?? {};
+  const code = callingCodeOf(entry.country ?? null);
   const valuesOf = (field) => [...new Set(facts.filter((f) => f.field === field).map((f) => f.value))];
   const found = [];
   const names = [entry.name, ...altNames(entry.tags ?? {})].map(fold);
@@ -206,7 +199,7 @@ export function contradictions(entry, facts) {
     const theirs = valuesOf(field);
     if (held[field] === undefined || theirs.length === 0) continue;
     const ours = split(held[field]);
-    if (!theirs.some((value) => ours.some((mine) => same(mine, value)))) found.push({ field, ours: held[field], theirs: theirs.join('; ') });
+    if (!theirs.some((value) => ours.some((mine) => same(mine, value, code)))) found.push({ field, ours: held[field], theirs: theirs.join('; ') });
   }
   for (const field of SETS) {
     const theirs = valuesOf(field);

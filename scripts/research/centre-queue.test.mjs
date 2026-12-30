@@ -18,9 +18,9 @@ const tier = (held) => centreTierOf(held, lists);
 test('a website of its own makes tier 1, a contact or an address tier 2, a name alone tier 3', () => {
   assert.equal(tier({ website: 'https://bluedive.example/' }), 1);
   assert.equal(tier({ website: 'www.bluedive.example' }), 1, 'as OSM often has it, with no scheme');
-  assert.equal(tier({ phone: '+385 1 234' }), 2);
+  assert.equal(tier({ phone: '+385 51 555 031' }), 2);
   assert.equal(tier({ email: 'info@bluedive.example' }), 2);
-  assert.equal(tier({ address: 'Obala 1' }), 2);
+  assert.equal(tier({ address: 'Izmišljena 1' }), 2);
   assert.equal(tier({ opening_hours: 'Mo-Fr 09:00-17:00', services: ['courses'] }), 3);
   assert.equal(tier({}), 3);
 });
@@ -45,8 +45,8 @@ test('a page on a social network, a directory or a domain that never opens is no
 test('the queue holds named, placed centres in tier order with what we hold of each', () => {
   const queue = buildCentreQueue([
     node(9, { name: 'Plain' }),
-    node(3, { name: 'Phone', phone: '+385 1 234 567' }),
-    node(20, { name: 'Web', website: 'https://web.example', 'scuba_diving:rental': 'yes', 'addr:street': 'Obala', 'addr:housenumber': '1', 'addr:city': 'Rovinj' }),
+    node(3, { name: 'Phone', phone: '+385 51 555 031' }),
+    node(20, { name: 'Web', website: 'https://web.example', 'scuba_diving:rental': 'yes', 'addr:street': 'Izmišljena', 'addr:housenumber': '1', 'addr:city': 'Rovinj' }),
     { type: 'way', id: 1, center: { lat: -20.2, lon: 57.4 }, tags: { ...centre, name: 'Island', website: 'https://island.example' } },
     node(5, {}),
     node(6, { name: 'Nowhere' }, { lat: undefined, lon: undefined }),
@@ -54,7 +54,7 @@ test('the queue holds named, placed centres in tier order with what we hold of e
   ], lists);
   assert.deepEqual(queue.map((e) => [e.key, e.tier]), [['osm:node/20', 1], ['osm:way/1', 1], ['osm:node/3', 2], ['osm:node/9', 3]]);
   assert.deepEqual(Object.keys(queue[0]), ['key', 'name', 'lat', 'lon', 'country', 'kind', 'tier', 'held', 'tags']);
-  assert.deepEqual(queue[0].held, { website: 'https://web.example', address: 'Obala 1, Rovinj', services: ['rental'] });
+  assert.deepEqual(queue[0].held, { website: 'https://web.example', address: 'Izmišljena 1, Rovinj', services: ['rental'] });
   assert.equal(queue[0].kind, 'centre');
   assert.equal(queue[0].country, 'HR');
   assert.equal(queue[1].country, 'MU');

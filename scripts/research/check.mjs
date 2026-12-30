@@ -39,7 +39,7 @@ const isCount = (v) => Number.isInteger(v) && v >= 0;
 
 // ---- the figures a quote writes -------------------------------------------------------------
 
-const FEET_TO_M = 0.3048;
+export const FEET_TO_M = 0.3048;
 // The unit written right after a figure. Feet come as ft, fsw (feet of sea water), German Fuß or
 // Fuss, French pied, or a straight or curly apostrophe (US pages write "100’"); an apostrophe
 // followed by a letter is English's "1940's", not feet. `\b` cannot end a word in ß, so a letter
@@ -73,7 +73,8 @@ const unitAfter = (rest) => UNITS.find(([, pattern]) => pattern.test(rest))?.[0]
 const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
 const numberOf = (s) => Number(THOUSANDS.test(s) ? s.replace(/,/g, '') : s.replace(',', '.'));
 
-export function quotedFigures(text, { listComma = false } = {}) {
+/** The figures as they stand: each number, the unit after it, and whether a range joins it to the next. */
+export function figuresIn(text, { listComma = false } = {}) {
   const digits = listComma ? /\d+(?:\.\d+)?/g : /\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:[.,]\d+)?/g;
   const join = listComma ? LIST_JOIN : RANGE_JOIN;
   const found = [...text.matchAll(digits)].map((m) => ({
@@ -88,10 +89,15 @@ export function quotedFigures(text, { listComma = false } = {}) {
     const f = found[i];
     const next = found[i + 1];
     f.unit = unitAfter(text.slice(f.end));
-    if (f.unit === null && next && join.test(text.slice(f.end, next.start))) f.unit = next.unit;
+    f.joined = next !== undefined && join.test(text.slice(f.end, next.start));
+    if (f.unit === null && f.joined) f.unit = next.unit;
   }
+  return found;
+}
+
+export function quotedFigures(text, opts) {
   const figures = new Set();
-  for (const { n, minus, unit } of found) {
+  for (const { n, minus, unit } of figuresIn(text, opts)) {
     for (const signed of minus ? [n, -n] : [n]) figures.add(round(unit ? CONVERT[unit](signed) : signed));
   }
   return figures;

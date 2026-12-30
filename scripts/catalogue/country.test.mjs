@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { countryAt } from './country.mjs';
+import { callingCodeOf, countryAt } from './country.mjs';
 
 const KNOWN = new Set(
   [...readFileSync(new URL('../../src/i18n/countryNames.ts', import.meta.url), 'utf8').matchAll(/^\s+([A-Z]{2}):/gm)].map(
@@ -36,4 +36,8 @@ test('every code it gives is one the app can name', () => {
     const code = countryAt(lat, lon);
     assert.ok(KNOWN.has(code), `${code} is not in src/i18n/countryNames.ts`);
   }
+});
+
+test('a country has one calling code, its own and not those of its territories (#235)', () => {
+  for (const [country, code] of [['HR', '385'], ['FR', '33'], ['RE', '262'], ['GB', '44'], ['NL', '31'], ['US', '1'], ['DO', '1'], ['BQ', '599'], ['ES', '34'], [null, null]]) assert.equal(callingCodeOf(country), code, country);
 });

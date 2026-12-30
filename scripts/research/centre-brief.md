@@ -246,8 +246,8 @@ Write `<repo>/work/centres/<file>.draft.json`:
   ],
   "sites": [
     {
-      "name": "Three Caves", "quote": "Three Caves (18 m)", "url": "https://bluedive.example/sites",
-      "goes_there": true, "abroad": false, "max_depth_m": 18, "depth_quote": "Three Caves (18 m)",
+      "name": "Three Caves", "quote": "Three Caves (16 m)", "url": "https://bluedive.example/sites",
+      "goes_there": true, "abroad": false, "max_depth_m": 16, "depth_quote": "Three Caves (16 m)",
       "types": ["cave"], "where": "north of the island", "coordinates": null
     }
   ],

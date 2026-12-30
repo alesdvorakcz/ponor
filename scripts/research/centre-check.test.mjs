@@ -13,7 +13,7 @@ import { checkCentre, centreResult, centreSchemaErrors, validateCentreDraft } fr
 const lists = { blocked: ['blocked.example'], directory: ['dir.example'], social: ['social.example'], shared: ['host.example', 'pages.example/*'], closed: {} };
 const entry = {
   key: 'osm:node/42', name: 'Blue Dive', lat: 45.1, lon: 13.6, country: 'HR', kind: 'centre', tier: 1,
-  held: { website: 'https://blue.example/', phone: '+385 51 123 456' },
+  held: { website: 'https://blue.example/', phone: '+385 51 555 021' },
   tags: { name: 'Blue Dive', amenity: 'dive_centre' },
 };
 const HOME = 'https://blue.example/';
@@ -51,21 +51,21 @@ const errorsOf = (extra, e = entry) => validateCentreDraft(draftWith(extra), e);
 test('a fact is published only when its quote is on the centre\'s own page and gives the value', async () => {
   const checked = await check(draftWith({
     facts: [
-      fact('phone', '+385 91 555 0123', 'Call us: 091 555 0123'),
-      fact('phone', '+385 91 555 0124', 'Call us: 091 555 0123'),
+      fact('phone', '+385 51 555 012', 'Call us: 051 555 012'),
+      fact('phone', '+385 51 555 013', 'Call us: 051 555 012'),
       fact('email', 'info@blue.example', 'Write to us at any time'),
       fact('email', 'sales@blue.example', 'Write to us at any time'),
-      fact('address', 'Obala 1, 51000 Rijeka', 'You find us at Obala 1, 51000 Rijeka'),
-      fact('address', 'Obala 2, Rijeka', 'You find us at Obala 1, 51000 Rijeka'),
+      fact('address', 'Izmišljena 1, 51000 Rijeka', 'You find us at Izmišljena 1, 51000 Rijeka'),
+      fact('address', 'Izmišljena 2, Rijeka', 'You find us at Izmišljena 1, 51000 Rijeka'),
       fact('services', 'courses', 'We teach beginners'),
       fact('services', 'boat', 'We have two boats'),
     ],
-  }), { [HOME]: 'Blue Dive\nCall us: 091 555 0123\nWrite to us at any time: info@blue.example\nYou find us at Obala 1, 51000 Rijeka\nWe teach beginners' });
+  }), { [HOME]: 'Blue Dive\nCall us: 051 555 012\nWrite to us at any time: info@blue.example\nYou find us at Izmišljena 1, 51000 Rijeka\nWe teach beginners' });
   assert.deepEqual(why(checked), [null, 'value_not_in_quote', null, 'value_not_in_quote', null, 'value_not_in_quote', null, 'not_found']);
   assert.deepEqual(checked.facts[0], {
     field: 'phone',
-    value: '+385 91 555 0123',
-    quote: 'Call us: 091 555 0123',
+    value: '+385 51 555 012',
+    quote: 'Call us: 051 555 012',
     source: { url: HOME, final_url: HOME, read_at: '2026-12-30' },
     evidence_check: 'found',
     published: true,
@@ -150,18 +150,18 @@ test('a website\'s path is kept only when that page was read or is printed; else
 
 test('what a person\'s own contact says is left out whole, and counted', async () => {
   const checked = await check(draftWith({
-    facts: [fact('phone', '+385 98 555 7777', 'Ana, instructor: 098 555 7777', HOME, { person: true }), fact('phone', '091 555 0123', 'Call us: 091 555 0123')],
-  }), { [HOME]: 'Call us: 091 555 0123\nAna, instructor: 098 555 7777' });
+    facts: [fact('phone', '+385 51 555 077', 'Ana, instructor: 051 555 077', HOME, { person: true }), fact('phone', '051 555 012', 'Call us: 051 555 012')],
+  }), { [HOME]: 'Call us: 051 555 012\nAna, instructor: 051 555 077' });
   assert.equal(checked.facts.length, 1);
   assert.equal(checked.dropped_personal, 1);
-  assert.ok(!JSON.stringify(centreResult(checked, { researchedAt: 'now', unreadable: [] })).includes('7777'));
+  assert.ok(!JSON.stringify(centreResult(checked, { researchedAt: 'now', unreadable: [] })).includes('555 077'));
 });
 
 test('a published value that contradicts ours is told, and one that is not published is not', async () => {
   const checked = await check(draftWith({
-    facts: [fact('phone', '091 555 0123', 'Call us: 091 555 0123'), fact('website', 'https://blue.example/hr', 'Never on the page')],
-  }), { [HOME]: 'Call us: 091 555 0123' });
-  assert.deepEqual(checked.differs, [{ field: 'phone', ours: '+385 51 123 456', theirs: '091 555 0123' }]);
+    facts: [fact('phone', '051 555 012', 'Call us: 051 555 012'), fact('website', 'https://blue.example/hr', 'Never on the page')],
+  }), { [HOME]: 'Call us: 051 555 012' });
+  assert.deepEqual(checked.differs, [{ field: 'phone', ours: '+385 51 555 021', theirs: '051 555 012' }]);
 });
 
 // ---- the shape of a draft -------------------------------------------------------------------
@@ -183,10 +183,10 @@ test('a good draft has no errors; each broken part is named', () => {
   says({ facts: [fact('website', 'blue.example', 'q')] }, /facts\[0\]\.value for website/);
   says({ facts: [fact('address', 'x'.repeat(256), 'q')] }, /at most 255/);
   says({ facts: [fact('about', 'Two\nlines', 'q')] }, /facts\[0\]\.value for about/);
-  says({ facts: [fact('phone', '091 555 0123', 'w '.repeat(26))] }, /longer than 25 words/);
-  says({ facts: [fact('phone', '091 555 0123', '')] }, /facts\[0\]\.quote/);
-  says({ facts: [fact('phone', '091 555 0123', 'q', 'ftp://blue.example')] }, /facts\[0\]\.url/);
-  says({ facts: [fact('phone', '091 555 0123', 'q', HOME, { person: 'no' })] }, /facts\[0\]\.person/);
+  says({ facts: [fact('phone', '051 555 012', 'w '.repeat(26))] }, /longer than 25 words/);
+  says({ facts: [fact('phone', '051 555 012', '')] }, /facts\[0\]\.quote/);
+  says({ facts: [fact('phone', '051 555 012', 'q', 'ftp://blue.example')] }, /facts\[0\]\.url/);
+  says({ facts: [fact('phone', '051 555 012', 'q', HOME, { person: 'no' })] }, /facts\[0\]\.person/);
   assert.deepEqual(validateCentreDraft([], entry), ['the draft is not a JSON object']);
 });
 
@@ -204,7 +204,7 @@ test('a centre nobody searched for is not a centre that was not found, and a pag
 test('a sign of activity needs a date its quote gives; nothing says that a centre is open', async () => {
   const sign = (extra) => ({ kind: 'activity', date: '2026-06', quote: 'Trip to Vis, 15 June 2026', url: HOME, ...extra });
   assert.deepEqual(errorsOf({ signs: [sign()] }), []);
-  assert.deepEqual(errorsOf({ signs: [sign({ date: '2027-01-08', quote: 'Freitag 08.01.27' })] }), []);
+  assert.deepEqual(errorsOf({ signs: [sign({ date: '2027-01-23', quote: 'Samstag 23.01.27' })] }), []);
   assert.match(errorsOf({ signs: [sign({ date: '2025' })] }).join('\n'), /signs\[0\]\.date 2025 is not in its quote/);
   assert.match(errorsOf({ signs: [sign({ date: 'June' })] }).join('\n'), /signs\[0\]\.date/);
   assert.match(errorsOf({ signs: [sign({ kind: 'open' })] }).join('\n'), /signs\[0\]\.kind must be one of activity\/closed\/dead_website/);
@@ -223,7 +223,7 @@ test('a dead website is one that does not answer, not one that refuses us, or a 
 // ---- the sites it names ---------------------------------------------------------------------
 
 test('a site\'s name is in its quote and its depth a figure of its own quote', () => {
-  const good = site('Three Caves', 'Three Caves (18 m)', { max_depth_m: 18, depth_quote: 'Three Caves (18 m)', types: ['cave', 'wall'], where: 'north of the island' });
+  const good = site('Three Caves', 'Three Caves (16 m)', { max_depth_m: 16, depth_quote: 'Three Caves (16 m)', types: ['cave', 'wall'], where: 'north of the island' });
   assert.deepEqual(errorsOf({ sites: [good] }), []);
   assert.deepEqual(errorsOf({ sites: [{ ...good, max_depth_m: 30.5, depth_quote: 'down to 100 ft' }] }), []);
   const says = (extra, pattern) => assert.match(errorsOf({ sites: [{ ...good, ...extra }] }).join('\n'), pattern);
@@ -241,11 +241,11 @@ test('a site\'s name is in its quote and its depth a figure of its own quote', (
 
 test('printed coordinates are read from their quote and have to match it', () => {
   const at = (lat, lon, quote) => errorsOf({ sites: [site('The Wall', 'The Wall', { coordinates: { lat, lon, quote } })] }).join('\n');
-  assert.equal(at(16.3275, -86.579, 'GPS: 16°19’39.0″N 86°34’44.5″W'), '');
-  assert.equal(at(16.30474, -86.5977, 'GPS: 16.3047352, -86.5976975'), '');
-  assert.match(at(16.4, -86.5977, 'GPS: 16.3047352, -86.5976975'), /sites\[0\]\.coordinates are not the ones/);
-  assert.match(at(16.3, -86.6, 'near the lighthouse'), /sites\[0\]\.coordinates are not the ones/);
-  assert.match(at('16', -86.6, 'x'), /sites\[0\]\.coordinates/);
+  assert.equal(at(45.125, 13.55, 'GPS: 45°07’30.0″N 13°33’00.0″E'), '');
+  assert.equal(at(45.12346, 13.55432, 'GPS: 45.1234567, 13.5543211'), '');
+  assert.match(at(45.2, 13.55432, 'GPS: 45.1234567, 13.5543211'), /sites\[0\]\.coordinates are not the ones/);
+  assert.match(at(45.1, 13.5, 'near the lighthouse'), /sites\[0\]\.coordinates are not the ones/);
+  assert.match(at('45', 13.5, 'x'), /sites\[0\]\.coordinates/);
 });
 
 test('a site is published like a fact, and a depth or a position whose quote is not there is taken off it', async () => {
@@ -309,7 +309,7 @@ function repoWith(draft, map) {
 }
 
 const goodDraft = draftWith({
-  facts: [fact('services', 'courses', 'We teach beginners'), fact('phone', '091 555 0123', 'Call us: 091 555 0124')],
+  facts: [fact('services', 'courses', 'We teach beginners'), fact('phone', '051 555 012', 'Call us: 051 555 013')],
   sites: [site('The Wall', 'The Wall')],
   signs: [{ kind: 'activity', date: '2026-06', quote: '15 June 2026', url: HOME }],
 });

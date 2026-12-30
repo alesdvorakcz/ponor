@@ -45,7 +45,7 @@ test('knownCentres lists the centres of one country, the queue\'s and those foun
 test('a centre is held by its website, or by its name in its town', () => {
   const known = knownCentres('CZ', [
     queued(1, 'Zelenov', { website: 'http://www.zelenov.example' }),
-    queued(2, 'Modrotec', { address: 'Dlouhá 1, 602 00 Brno' }),
+    queued(2, 'Modrotec', { address: 'Vymyšlená 1, 602 00 Brno' }),
     queued(3, 'Bare'),
   ], null);
   assert.deepEqual(heldBy(found('Zelenov Divers', { website: 'https://zelenov.example/' }), known), { key: 'osm:node/1', name: 'Zelenov', by: 'website' });
@@ -99,13 +99,13 @@ test('a centre whose own page does not name it is a lead, not a find', async () 
 });
 
 test('an address whose quote is not on the page is left out, a sign is kept with what the check says', async () => {
-  const address = { value: 'Dlouhá 1, Brno', quote: 'Najdete nás: Dlouhá 1, Brno', url: 'https://modrotec.example/' };
-  const signs = [{ kind: 'activity', date: '2026-06', quote: 'Kurz 15. 6. 2026', url: 'https://modrotec.example/' }];
+  const address = { value: 'Vymyšlená 1, Brno', quote: 'Najdete nás: Vymyšlená 1, Brno', url: 'https://modrotec.example/' };
+  const signs = [{ kind: 'activity', date: '2026-06', quote: 'Kurz 12. 5. 2026', url: 'https://modrotec.example/' }];
   const centre = found('Modrotec', { address, signs });
   const { finds } = await run([centre], [], { [centre.url]: 'Welcome to Modrotec' });
   assert.equal(finds.centres[0].address, null);
   assert.equal(finds.centres[0].signs[0].evidence_check, 'not_found');
-  const kept = await run([centre], [], { [centre.url]: 'Welcome to Modrotec. Najdete nás: Dlouhá 1, Brno. Kurz 15. 6. 2026' });
+  const kept = await run([centre], [], { [centre.url]: 'Welcome to Modrotec. Najdete nás: Vymyšlená 1, Brno. Kurz 12. 5. 2026' });
   assert.deepEqual(kept.finds.centres[0].address, address);
   assert.equal(kept.finds.centres[0].signs[0].evidence_check, 'found');
 });

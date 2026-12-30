@@ -404,7 +404,7 @@ test('a fresh claim another batch writes while this one sets the expired claim a
 const linkedPlace = (key, extra = {}) => ({
   id: '019b0000-0000-7000-8000-000000000001',
   names: [{ name: 'Three Caves', by: ['osm:node/90'] }],
-  named_by: [{ centre: 'osm:node/90', centre_name: 'Blue Dive', lat: 1, lon: 2, name: 'Three Caves', url: 'https://blue.example/sites', quote: 'Three Caves (18 m)', where: 'north of the island' }],
+  named_by: [{ centre: 'osm:node/90', centre_name: 'Blue Dive', lat: 1, lon: 2, name: 'Three Caves', url: 'https://blue.example/sites', quote: 'Three Caves (16 m)', where: 'north of the island' }],
   area: [], status: 'linked', link: { key, name: 'Site 2', lat: 1, lon: 2, how: 'auto', at: NOW.toISOString(), against: 'queue' }, not: [], ...extra,
 });
 
