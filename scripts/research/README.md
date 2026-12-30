@@ -305,15 +305,17 @@ node scripts/research/places.mjs answer '<id>' '<key>' yes              # or no
   centre, nor by a name many places share: then it starts a place of its own. Running it again changes
   nothing. What a centre's website says no longer stays in the place, and a centre whose pin was put right
   takes its 50 km along.
-- **`match`** links a place by itself only when one site within reach of every centre has the same name,
-  no other site of that name lies near any of them, few places share that name, no other place wants that
-  site, and nobody refused a site within a kilometre of it. The other sites it asks about are always those of
-  the queue and of the results too, whatever `--against` names. A site whose research says that it is no
-  dive site is left out, unless diving there is banned. The rest it lists with the reason, the distances, both sides' depth and type, and the command
-  that answers. The names many places share (*Aquarium*, *The Wall*, *Lighthouse*) are a list in
-  [`names.mjs`](names.mjs), and always wait for an answer.
-- **`answer`** is about the site, whatever key a list has it under, and is kept for good: `yes` links the place, `no` says it is another one, and also takes a
-  wrong link off. `match` neither asks about it again nor undoes it.
+- **`match`** links a place by itself only when one site within reach of every centre has the same
+  name, no other site of that name lies near any of them, few places share that name, no other place
+  wants that site, and nobody refused a site within a kilometre of it. The other sites it asks about
+  are always those of the queue and of the results too, whatever `--against` names. A site whose
+  research says that it is no dive site is left out, unless diving there is banned. The rest it lists
+  with the reason, the distances, both sides' depth and type, and the command that answers. The names
+  many places share (*Aquarium*, *The Wall*, *Lighthouse*) are a list in [`names.mjs`](names.mjs), and
+  always wait for an answer.
+- **`answer`** is about the site, whatever key a list has it under, and is kept for good: `yes` links
+  the place, `no` says it is another one, and also takes a wrong link off. `match` neither asks about
+  it again nor undoes it.
 - **Another list** is JSON, or a JSON object a line, of `{ key, name, alt_names?, lat, lon }`, with
   `max_depth_m` and `types` if it has them. Its keys look like `catalogue:blue_hole`. Give `answer` the
   same `--against`, or it looks the key up in the queue and the results.
