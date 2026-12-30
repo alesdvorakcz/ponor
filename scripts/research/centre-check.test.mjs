@@ -445,6 +445,18 @@ test('a figure before every part is a site\'s only on a page about that site alo
   assert.equal(checked.sites[0].max_depth_m, null);
 });
 
+test('where a figure stands right over the first name, the page may give them all so, and only one on the name\'s line counts', async () => {
+  const over = '12 m\nThree Caves\n42 m\nDeep Wall';
+  assert.deepEqual(await figuresOf(over, deep('Three Caves', 42), deep('Deep Wall', 12)), [null, null]);
+  // A quote that runs over the lines says no more than the page does.
+  assert.deepEqual(await figuresOf(over, deep('Three Caves', 42, 'Three Caves 42 m'), site('Deep Wall', 'Deep Wall')), [null, null]);
+  assert.deepEqual(await figuresOf('45.1000, 13.7000\nThree Caves\n45.2000, 13.7000\nDeep Wall', at('Three Caves', 45.2), site('Deep Wall', 'Deep Wall')), [null, null]);
+  const lined = '9 m\nThree Caves: 12 m\nDeep Wall: 42 m\n7 m\nLost Anchor';
+  assert.deepEqual(await figuresOf(lined, deep('Three Caves', 12, 'Three Caves: 12 m'), deep('Deep Wall', 42, 'Deep Wall: 42 m'), deep('Lost Anchor', 7)), [12, 42, null]);
+  // On a page about one site there is nobody else to give it to.
+  assert.deepEqual(await figuresOf('34 m\nLost Anchor\nReached from 5 m', deep('Lost Anchor', 34)), [34]);
+});
+
 test('names in a row say nothing of whose the figures after them are', async () => {
   const columns = 'Three Caves\nDeep Wall\n12 m\n42 m';
   assert.deepEqual(await figuresOf(columns, deep('Three Caves', 12), deep('Deep Wall', 12)), [null, null]);

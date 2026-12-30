@@ -12,7 +12,7 @@ import { distanceKm } from '../catalogue/regions.mjs';
 import { altNames } from '../osm/map.mjs';
 import { websitesIn } from './centre-queue.mjs';
 import {
-  AGENCIES, CENTRE_FIELDS, REACH_KM, SERVICES, agencyIn, contradictions, depthsIn, emailIn, foldFigures, holdsName, isDepthIn, isGeneralName, isPhone, phoneIn, placesOf,
+  AGENCIES, CENTRE_FIELDS, REACH_KM, SERVICES, agencyIn, contradictions, depthsIn, emailIn, foldFigures, holdsName, isDepthIn, isGeneralName, isPhone, lengthsIn, phoneIn, placesOf,
   samePhone, serviceIn, spellsName, urlIn, urlKey, websiteIn,
 } from './centre-values.mjs';
 import { MAX_EVIDENCE_WORDS, VOCAB, checkSources, quotedFigures, valueError } from './check.mjs';
@@ -324,7 +324,9 @@ function judge(quote, info, whose, isStated) {
  * name, numbering and bullets aside, or, for a site with no such line, from the line its own quote stands in.
  * Other names inside a sentence start none, as a guide speaks of the sites next door. A figure belongs to
  * nobody after two names in a row, as in a column of names beside a column of figures, and before the first
- * part, unless the page is about this site alone.
+ * part, unless the page is about this site alone. Where a figure stands right over the first of several
+ * names and none after the last, the page gives them over the names, and only one on the line of the name
+ * counts.
  */
 function figureReader(sites, sourceOf) {
   const names = sites.map((site) => ({ site, name: normalise(site.name) })).sort((a, b) => b.name.length - a.name.length);
@@ -342,9 +344,11 @@ function figureReader(sites, sourceOf) {
   function splitPage(url) {
     const lines = [];
     let at = 0;
-    for (const text of sourceOf(url).raw.split('\n').map(normalise).filter(Boolean)) {
+    for (const line of sourceOf(url).raw.split('\n')) {
+      const text = normalise(line);
+      if (text === '') continue;
       const begun = [text, text.replace(/^\d{1,3} /, '')].flatMap((line) => names.filter(({ name }) => line.startsWith(name) && placesOf(name, line).next().value === 0).slice(0, 1).map((one) => ({ ...one, line })))[0];
-      lines.push({ at, sites: begun ? [begun.site] : [], isBare: begun !== undefined && begun.line === begun.name });
+      lines.push({ at, raw: line, sites: begun ? [begun.site] : [], isBare: begun !== undefined && begun.line === begun.name });
       at += text.length + 1;
     }
     for (const { site, name } of names) {
@@ -355,13 +359,21 @@ function figureReader(sites, sourceOf) {
         if (line && !line.sites.includes(site)) line.sites.push(site);
       }
     }
-    return lines.map((line, i) => ({ ...line, isInRow: line.isBare && lines[i - 1]?.isBare === true && lines[i - 1].sites[0] !== line.sites[0] })).filter((line) => line.sites.length > 0);
+    const first = lines.findIndex((line) => line.sites.length > 0);
+    const last = lines.findLastIndex((line) => line.sites.length > 0);
+    const hasFigure = ({ raw }) => lengthsIn(raw).length > 0 || positionsIn(raw).length > 0;
+    const isMany = new Set(lines.flatMap((line) => line.sites)).size > 1;
+    return {
+      parts: lines.map((line, i) => ({ ...line, isInRow: line.isBare && lines[i - 1]?.isBare === true && lines[i - 1].sites[0] !== line.sites[0] })).filter((line) => line.sites.length > 0),
+      isOver: isMany && first > 0 && hasFigure(lines[first - 1]) && !lines.slice(last).some(hasFigure),
+      lineOf: (place) => lines.findLast((line) => line.at <= place),
+    };
   }
 
   const isOnPage = (site, at) => {
-    const parts = partsOf(site.url);
+    const { parts, isOver, lineOf } = partsOf(site.url);
     const part = parts.findLast((one) => one.at <= at);
-    if (part) return part.sites.length === 1 && part.sites[0] === site && !part.isInRow;
+    if (part) return part.sites.length === 1 && part.sites[0] === site && !part.isInRow && (!isOver || lineOf(at).at === part.at);
     return sites.every((other) => other === site || other.url !== site.url) && parts.every((one) => one.sites.every((other) => other === site));
   };
 
@@ -373,9 +385,12 @@ function figureReader(sites, sourceOf) {
       const figure = before.length + (whole[before.length] === ' ' ? 1 : 0);
       // The figure of a name (*30 m Reef*) is no depth.
       if (namesIn(whole).some((one) => one.start <= figure && figure < one.end)) return false;
+      const places = [...placesOf(whole, sourceOf(site.url).text)];
       const named = namesIn(before);
-      if (named.length > 0) return named.reduce((last, one) => (one.start > last.start ? one : last)).site === site;
-      return [...placesOf(whole, sourceOf(site.url).text)].some((at) => isOnPage(site, at + figure));
+      if (named.length === 0) return places.some((at) => isOnPage(site, at + figure));
+      const last = named.reduce((one, other) => (other.start > one.start ? other : one));
+      const { isOver, lineOf } = partsOf(site.url);
+      return last.site === site && (!isOver || places.some((at) => lineOf(at + last.start) === lineOf(at + figure)));
     });
   };
 }

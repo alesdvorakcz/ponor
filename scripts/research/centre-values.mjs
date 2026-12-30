@@ -188,11 +188,14 @@ const METRES = /^[\s-]*(?:m(?:ts?|trs?|sw)?\.?(?![\p{Script=Latin}\p{N}])(?!\s*\
 export const foldFigures = (quote) => quote.normalize('NFKC');
 
 /** Where a quote gives the depth as a length, in the quote folded so: the figure, or the range it is an end of, with metres or feet after it. */
-export function depthsIn(quote, depth) {
+export const depthsIn = (quote, depth) => lengthsIn(quote).filter(({ metres }) => metres === round(depth)).map(({ start }) => start);
+
+/** The lengths a text gives, folded so: where each figure starts, and how many metres it is. */
+export function lengthsIn(quote) {
   const text = foldFigures(quote);
   const figures = figuresIn(text);
   const isLength = (i) => figures[i].unit === 'feet' || (figures[i].unit === null && (METRES.test(text.slice(figures[i].end)) || (figures[i].joined && isLength(i + 1))));
-  return figures.filter(({ n, unit }, i) => isLength(i) && round(unit === 'feet' ? n * FEET_TO_M : n) === round(depth)).map(({ start }) => start);
+  return figures.filter((_, i) => isLength(i)).map(({ n, unit, start }) => ({ start, metres: round(unit === 'feet' ? n * FEET_TO_M : n) }));
 }
 export const isDepthIn = (quote, depth) => depthsIn(quote, depth).length > 0;
 
