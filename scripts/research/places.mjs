@@ -62,7 +62,7 @@ const saidBy = (result, site) => ({
 
 // The nearest place of that name whose every centre is within reach of this one. Never one that is linked or
 // that somebody said no about: what was judged was the place as it stood, without this centre. Nor by a name
-// many places share: two centres next door to each other had a *Japanese Garden* each, on two reefs.
+// many places share: two pilot centres 37 km apart each named a *Japanese Garden*, most likely two reefs.
 function placeToJoin(places, said) {
   if (isSharedName(said.name)) return undefined;
   const fits = places.filter((place) =>
