@@ -990,3 +990,14 @@ test('a place an admin moved is held against a line where it is now, once its el
   quiet(plan);
   assert.deepEqual(plan.listed.waitingSamePlace.map(({ why }) => why), ['near, 1000 m']);
 });
+
+test('a pin confirmed while the place has no pass to read brings its page all the same', () => {
+  const inputs = { elements: near(1100), others: [other()], results: [result(), found()] };
+  const state = stateAfter(run(inputs));
+  const yes = { ...inputs, elements: [], answers: answers({ answer: 'yes', pin: 'ours' }) };
+  const plan = run(yes, state);
+  assert.deepEqual(plan.layers.map(({ siteId, facts }) => [siteId, facts]), [['new-1', null]]);
+  const after = settles(yes, plan, state);
+  assert.deepEqual(after.details.get('new-1').sources.map(({ url }) => url), ['https://example.org/a', 'https://data.example/Q1']);
+  assert.equal(after.details.get('new-1').researched_at, state.details.get('new-1').researched_at);
+});

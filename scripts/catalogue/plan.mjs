@@ -41,7 +41,7 @@
 import { capValues } from './caps.mjs';
 import { FOUND_FIELDS, IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue, suggestibleOf } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
-import { OTHER_SOURCES } from './others.mjs';
+import { OTHER_SOURCES, withPage } from './others.mjs';
 import { JOIN_METRES, metres } from './same-place.mjs';
 import { builtFromOsm, correctName, correctedFrom, overlay, withOwner } from './values.mjs';
 
@@ -487,6 +487,11 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
     noteJoin(id);
     if (result !== null && result !== undefined) {
       load(id, result, decidedBy(resInEffect, target, final));
+    } else if (ownerNew?.pin_from && state.details.has(id)) {
+      // No pass to read this time, and the page of a pin just confirmed belongs to the sources there are.
+      const stored = state.details.get(id);
+      const { details } = withPage({ details: stored }, ownerNew.pin_from, true);
+      if (details !== stored) plan.layers.push({ siteId: id, details, facts: null, notes: null });
     }
   }
 
