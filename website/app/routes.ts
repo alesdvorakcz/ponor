@@ -1,8 +1,7 @@
 import { index, route, type RouteConfig } from '@react-router/dev/routes';
 
 export default [
-  // The front page has its own plan. Without a route of its own `/` is an empty page that says 200.
-  index('routes/unknown.tsx', { id: 'front' }),
+  index('routes/home.tsx'),
   route('site/:place', 'routes/site.tsx'),
   route('regions', 'routes/regions.tsx'),
   route('region/:region', 'routes/region.tsx'),
@@ -16,5 +15,7 @@ export default [
   route('privacy', 'routes/privacy.tsx'),
   route('cs/support', 'routes/contact.cs.tsx'),
   route('cs/privacy', 'routes/privacy.cs.tsx'),
+  route('sitemap.xml', 'routes/sitemap[.]xml.ts'),
+  ...['app', 'mail/*', 'admin/*', 'favicon.ico'].map((path) => route(path, 'routes/toApp.ts', { id: `toApp ${path}` })),
   route('*', 'routes/unknown.tsx'),
 ] satisfies RouteConfig;

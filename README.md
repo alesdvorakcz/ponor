@@ -35,7 +35,7 @@ A free, offline-first dive log that *fills itself in*: after the first dive of a
 - `expo-sqlite` with Drizzle on the device: the local database is the source of truth.
 - react-hook-form and Zod for the dive form; react-native-maps on the phone and MapLibre on [OpenFreeMap](https://openfreemap.org)'s tiles in the browser; react-native-svg for profiles; i18next for English and Czech.
 - The same code runs in a browser through `react-native-web`, the database in the browser's own storage (wa-sqlite in OPFS). Once opened it opens without a network too ([`public/sw.js`](public/sw.js)). It is published to Cloudflare Pages by [`.github/workflows/web.yml`](.github/workflows/web.yml).
-- A public website with a page for every dive site is being built in [`website/`](website), beside the app: React Router on a Cloudflare Worker, reading the same catalogue ([#181](https://github.com/alesdvorakcz/ponor/issues/181)).
+- A public website with a page for every dive site stands at [ponor.app](https://ponor.app), beside the app at `/app`, and is in [`website/`](website): React Router on a Cloudflare Worker, reading the same catalogue ([#181](https://github.com/alesdvorakcz/ponor/issues/181)).
 - [Supabase](https://supabase.com) for accounts, Postgres with PostGIS, and the sync functions in [`supabase/`](supabase/README.md).
 
 [DESIGN.md](DESIGN.md) is the plan and the record. [§0](DESIGN.md#0-name--visual-identity) has the name, palette and theme tokens, [§9](DESIGN.md#9-milestones) what is built and what is left, and [§10](DESIGN.md#10-decision-log) why each decision was made.

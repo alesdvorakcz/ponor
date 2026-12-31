@@ -1,6 +1,8 @@
 import type { MetaDescriptor } from 'react-router';
 
 import { ORIGIN } from './origin';
+import share from './pictures/share.png?url';
+import { text } from './text';
 import type { TextPageInfo } from './textPages';
 
 /** What a browser, a search engine and a shared link are told of a page. `address` is its one right one, whole. */
@@ -10,6 +12,12 @@ export const headTags = ({ title, summary, address }: { title: string; summary: 
   { property: 'og:title', content: title },
   { property: 'og:description', content: summary },
   { property: 'og:url', content: address },
+  // One picture for the whole website, until a site has its own (#181).
+  { property: 'og:image', content: ORIGIN + share },
+  { property: 'og:image:width', content: '1200' },
+  { property: 'og:image:height', content: '630' },
+  { property: 'og:image:alt', content: text.shared },
+  { name: 'twitter:card', content: 'summary_large_image' },
   { tagName: 'link', rel: 'canonical', href: address },
 ];
 

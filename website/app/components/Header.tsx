@@ -19,7 +19,8 @@ const Mark = () => (
 export function Header({ search = true }: { search?: boolean }) {
   return (
     <header className="header">
-      {/* Not a `Link`: the root is still the browser app's, and only ponor.app can say so. */}
+      {/* Not a `Link`: when the root is given back to the app (`scripts/keepApp.mjs`), only a whole new page
+          finds it there. */}
       <a className="wordmark" href="/" aria-label={text.home}>
         <Mark />
         <span>PONOR</span>

@@ -789,6 +789,90 @@ a.list-link:hover span:first-child {
   border-top: 1px solid var(--border);
 }
 
+/* The front page: words and search, the drawn world, the largest regions and countries */
+
+.front-words {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px var(--side) 24px;
+}
+
+.front-words h1 {
+  font-size: 46px;
+  line-height: 47px;
+  letter-spacing: -1.7px;
+  text-wrap: balance;
+}
+
+.front-words p {
+  margin-bottom: 16px;
+  font-size: 17px;
+  line-height: 27px;
+  text-wrap: pretty;
+}
+
+.front-world {
+  display: block;
+}
+
+.front-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  padding: 14px var(--side) 0;
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.front-legend a,
+.front-all {
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 44px;
+  text-decoration: underline;
+}
+
+/* A line of its own. */
+.front-legend a {
+  flex-basis: 100%;
+}
+
+.mark-confirmed::before,
+.mark-other::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border: 1.5px solid var(--fg-muted);
+  border-radius: 5px;
+}
+
+.mark-confirmed::before {
+  border-color: var(--fg);
+  background: var(--fg);
+}
+
+.front-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding: 24px var(--side) 36px;
+}
+
+.front-lists h2 {
+  margin-bottom: 8px;
+}
+
+/* A phone shows six of the twelve. */
+.front-lists li:nth-child(n + 7) {
+  display: none;
+}
+
 /* The search */
 
 .search-field {
@@ -817,6 +901,7 @@ a.list-link:hover span:first-child {
   background: none;
   color: var(--fg);
   font: 400 17px/24px var(--sans);
+  text-overflow: ellipsis;
   appearance: none;
 }
 
@@ -1005,6 +1090,20 @@ a.list-link:hover span:first-child {
   stroke-width: 8.5px;
 }
 
+/* Every site at once: finer, or Europe is one spot. */
+.front-world .drawn-ring,
+.front-world .drawn-dot {
+  stroke-width: 2.6px;
+}
+
+.front-world .drawn-hollow {
+  stroke-width: 1.4px;
+}
+
+.front-world .drawn-halo {
+  stroke-width: 3.4px;
+}
+
 .sources {
   display: flex;
   flex-direction: column;
@@ -1107,6 +1206,45 @@ a.list-link:hover span:first-child {
 
 .band .button-primary {
   margin-top: 6px;
+}
+
+.band-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.band-ways > a:last-child {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 44px;
+  text-decoration: underline;
+}
+
+.band-ways .button-primary {
+  margin-top: 0;
+}
+
+.band.band-app {
+  padding-bottom: 0;
+}
+
+/* The foot of the band cuts them off, as the edge of a table would. */
+.band-screens {
+  display: flex;
+  gap: 13px;
+}
+
+.band-screens img {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  max-width: 262px;
+  height: auto;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 17px 17px 0 0;
 }
 
 .band-dives li {
@@ -1697,6 +1835,84 @@ a.list-link:hover span:first-child {
     margin-top: 104px;
   }
 
+  .front-words {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 56px;
+    padding: 56px var(--side) 0;
+  }
+
+  .front-words h1 {
+    flex: 1;
+    font-size: clamp(54px, 6.25vw, 80px);
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+  }
+
+  .front-words > div {
+    flex: none;
+    width: clamp(380px, 39vw, 500px);
+  }
+
+  .front-words p {
+    margin-bottom: 20px;
+    font-size: 18px;
+    line-height: 28px;
+  }
+
+  .front-world {
+    margin: 28px var(--side) 0;
+  }
+
+  .front-world .drawn-ring,
+  .front-world .drawn-dot {
+    stroke-width: 4.6px;
+  }
+
+  .front-world .drawn-hollow {
+    stroke-width: 2.8px;
+  }
+
+  .front-world .drawn-halo {
+    stroke-width: 6px;
+  }
+
+  .front-legend {
+    gap: 26px;
+    padding-top: 18px;
+    font-size: 15px;
+  }
+
+  .front-legend a {
+    flex-basis: auto;
+    margin-left: auto;
+    line-height: 24px;
+  }
+
+  .front-lists {
+    flex-direction: row;
+    gap: 72px;
+    padding: 72px var(--side);
+  }
+
+  .front-lists section {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .front-lists h2 {
+    margin-bottom: 14px;
+  }
+
+  .front-lists .list-links {
+    columns: 2 190px;
+    column-gap: 32px;
+  }
+
+  .front-lists li:nth-child(n + 7) {
+    display: revert;
+  }
+
   .search-field {
     height: 60px;
     padding-right: 7px;
@@ -1753,6 +1969,29 @@ a.list-link:hover span:first-child {
 
   .band-words {
     gap: 20px;
+  }
+
+  .band.band-app {
+    gap: 72px;
+    align-items: stretch;
+    height: 430px;
+    padding-top: 0;
+    overflow: hidden;
+  }
+
+  .band-app .band-words {
+    justify-content: center;
+  }
+
+  .band-screens {
+    gap: 28px;
+    padding-top: 26px;
+  }
+
+  .band-screens img {
+    flex: none;
+    width: clamp(190px, 20.5vw, 262px);
+    border-radius: 25px 25px 0 0;
   }
 
   .band h2 {

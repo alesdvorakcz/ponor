@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, inject, it } from 'vitest';
 import { unstable_readConfig } from 'wrangler';
 
+import { APP, ROOT } from '../scripts/keepApp.mjs';
 import { textPages } from '../app/textPages';
 import { readPage } from './readPage';
 
@@ -13,15 +14,13 @@ const preview = unstable_readConfig({ config, env: 'preview' });
 
 const PAGES = [textPages.about, textPages.contact.en, textPages.contact.cs, textPages.privacy.en, textPages.privacy.cs].map((page) => page.path);
 
-/** Whether an address of ponor.app is the website's: a star at the end of a pattern stands for anything. */
-const isOurs = (address: string) =>
-  (live.routes ?? []).some((route) => {
-    const pattern = typeof route === 'string' ? route : route.pattern;
-    const whole = `ponor.app${address}`;
-    return pattern.endsWith('*') ? whole.startsWith(pattern.slice(0, -1)) : whole === pattern;
-  });
+/** Whether a pattern holds an address of ponor.app: a star at its end stands for anything. */
+const holds = (pattern: string, address: string) => (pattern.endsWith('*') ? `ponor.app${address}`.startsWith(pattern.slice(0, -1)) : `ponor.app${address}` === pattern);
+const patterns = (live.routes ?? []).map((route) => (typeof route === 'string' ? route : route.pattern));
+/** Whether the website answers an address: a pattern of its own holds it, and none of those kept for the app, which are the closer ones. */
+const isOurs = (address: string) => patterns.some((pattern) => holds(pattern, address)) && !APP.some((pattern) => holds(pattern, address));
 
-describe('the part of ponor.app that is the website’s so far (#181)', () => {
+describe('what of ponor.app is the website’s (#181)', () => {
   it.each([...PAGES, '/site/x-0199aa00bbcc', '/region/red-sea', '/country/egypt', '/regions', '/countries', '/map', '/search'])('%s is, with anything after it', (path) => {
     for (const address of [path, `${path}?utm_source=x`, `${path}/`]) expect(isOurs(address), address).toBe(true);
   });
@@ -30,8 +29,25 @@ describe('the part of ponor.app that is the website’s so far (#181)', () => {
     expect(isOurs(address)).toBe(true);
   });
 
-  it.each(['/', '/?x=1', '/app', '/app/', '/app/about', '/app/map', '/app/site/x', '/mail/x.png', '/robots.txt', '/sitemap.xml', '/admin'])('%s is still the app’s', (address) => {
+  it.each(['/', '/?x=1', '/_.data', '/robots.txt', '/sitemap.xml', '/nobody-has-this', '/mail/x.png', '/admin', '/favicon.ico', '/appendix'])('%s is, since it has the root', (address) => {
+    expect(isOurs(address)).toBe(true);
+  });
+
+  it.each(['/app', '/app/', '/app/about', '/app/map', '/app/site/x', '/app/?code=x', '/app/sw.js'])('%s is the app’s', (address) => {
     expect(isOurs(address)).toBe(false);
+  });
+
+  // The website sends it on (`routes/toApp.ts`): no pattern without a star holds what comes after a `?`.
+  it('/app?code=x comes to the website', () => {
+    expect(isOurs('/app?code=x')).toBe(true);
+  });
+
+  // So that the root can be given back by taking one line away, and every page stays at its own address.
+  it('has the root by one pattern, the last, and its pages without it', () => {
+    expect(patterns.at(-1)).toBe(ROOT);
+    const without = patterns.slice(0, -1);
+    for (const path of [...PAGES, '/site/x', '/region/x', '/country/x', '/regions', '/countries', '/map', '/search', '/places.json', '/assets/x.js']) expect(without.some((pattern) => holds(pattern, path)), path).toBe(true);
+    expect(without.some((pattern) => holds(pattern, '/'))).toBe(false);
   });
 
   it.each([...PAGES, '/about-us'])('%s asks for no file and leads to no page that is not there', async (path) => {
@@ -50,6 +66,11 @@ describe('the part of ponor.app that is the website’s so far (#181)', () => {
   // Wrangler adds the routes one by one, so a deploy cut short must not leave a page without its files.
   it('gets its files before its pages', () => {
     expect(live.routes?.[0]).toBe('ponor.app/assets/*');
+  });
+
+  // *Privacy* says how long what was searched for is kept, and an address can hold a sign-in code.
+  it('keeps no log of the addresses asked for', () => {
+    expect([live.observability, preview.observability]).toEqual([{ enabled: false }, { enabled: false }]);
   });
 
   it('has one address for its pages, and a preview has its own and none of ponor.app', () => {

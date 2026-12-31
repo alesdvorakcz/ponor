@@ -22,6 +22,9 @@ export const text = {
   home: 'Ponor, home page',
   credit: 'Place data © OpenStreetMap contributors and Submersion contributors, under the ODbL. The texts are Ponor’s own words.',
 
+  /** What the picture of a shared link shows, for whoever does not see it. */
+  shared: 'Ponor: a map of dive sites, a logbook for your dives',
+
   allSites: 'Dive sites',
   /** The part of the world of a region nobody has put in one yet (`regionParts.ts`). */
   moreRegions: 'More regions',
@@ -44,6 +47,17 @@ export const text = {
   mapNeedsScript: 'The map needs JavaScript. The list has every site on it.',
   mapOfSites: (name: string) => `Map of the dive sites of ${name}`,
   readAbout: 'Read about it',
+
+  /** The front page. */
+  front: {
+    title: 'Ponor · A map of dive sites, a logbook for your dives',
+    summary: 'Every dive site Ponor knows on one map: where it is, how deep it is and what is down there. And a free logbook for your own dives.',
+    heading: (all: number, countries: number): string => `${some(all, 'dive site', 'dive sites')} in ${some(countries, 'country', 'countries')}`,
+    about: (confirmed: number): string =>
+      `Ponor is a free map of dive sites and a logbook for your own dives. For ${count(confirmed)} of the sites it says what is down there, how deep it is, what to watch for, and where we read it.`,
+    allRegions: (n: number): string => `All ${some(n, 'region', 'regions')}`,
+    allCountries: (n: number): string => `All ${some(n, 'country', 'countries')}`,
+  },
 
   /** The map page. */
   worldMap: {
@@ -135,6 +149,8 @@ export const text = {
     title: 'Been there? Keep it in Ponor.',
     text: 'A free dive log for your browser. It works without a signal, and after the first dive of a trip you only change what was different.',
     start: 'Start a logbook',
+    /** The app's two screens on the front page. */
+    screens: { dives: 'The list of dives in Ponor, each with its depth in the depth’s own colour', dive: 'One dive in Ponor: its depth, the map, the conditions' },
     /** Three dives nobody made. `band` is the depth's step of the app's own scale. */
     dives: [
       { name: 'SS Thistlegorm', about: '#14 · 12 May · 42 min', depth: '29.6 m', band: 4 },

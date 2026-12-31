@@ -20,12 +20,8 @@ export default {
     context.set(catalogueEnv, env);
     const answered = await answer(request, context);
     const response = new Response(answered.body, answered);
-    const headers = answerHeaders({ preview: env.PREVIEW !== undefined, status: response.status });
-    for (const [name, value] of Object.entries(headers)) {
-      // A page that is to be kept for less has said so itself, unless it went wrong.
-      if (name === KEPT && response.status < 500 && response.headers.has(KEPT)) continue;
-      response.headers.set(name, value);
-    }
+    const headers = answerHeaders({ preview: env.PREVIEW !== undefined, status: response.status, own: response.headers.get(KEPT) });
+    for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
     return response;
   },
 };

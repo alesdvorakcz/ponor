@@ -1,4 +1,4 @@
-import type { WorldMarks } from '../searchPage';
+import type { WorldMarks } from '../world/marks';
 import { WORLD } from '../world/projection';
 
 /**

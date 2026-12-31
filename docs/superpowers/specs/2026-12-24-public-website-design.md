@@ -128,6 +128,9 @@ four at once, none answered from the cache. Nothing was refused.
   map page and the names offered while typing are missing: every list and the search itself stand without it.
 - **On a slow phone** the first text stands after 0.6 to 2 s, the bar, with the page computed for that visit.
 - All pull requests share one preview, so the one that was put up last is what stands there.
+- **The front page and the sitemap**, on the third part's preview the same day, 16 requests of each: 36 and 24 ms in the
+  middle, 102 and 63 at most, nothing refused; an answer that has to be made takes 1.2 and 1 s, most of it the list of
+  all sites on its way from the database. On the slow phone the front page's first text stands after 1.5 to 1.7 s.
 
 If it still does not fit, there are two ways, chosen with the numbers in hand: the $5 plan, or **another host
 for the same code**, since React Router is not tied to Cloudflare. Compared on 2026-12-24: Vercel's free plan
@@ -403,11 +406,15 @@ A visit to any page also keeps the free Supabase project from falling asleep (#1
    mails of that time, both lead to the same address under `/app`. A browser that opened the app at `/` before #229 keeps its old offline worker over the whole
    address, and could show the old app when the website fails. Those browsers are the owner's own; clearing the
    site's data once is enough (#229), and nothing is built for it.
+   *As built (2026-12-31): the deploy itself makes the two routes without a Worker, before the wide one goes up
+   (`website/scripts/keepApp.mjs`), asks for the app after, and takes the wide one back if the website answers for
+   it. `/favicon.ico` leads to the app's too. Nothing of what is sent on is kept.*
 5. `www.ponor.app` and `ponor.online` redirect to `ponor.app`.
 6. The sitemap goes to Google Search Console.
 
-**Going back** is removing the route, in `website/wrangler.jsonc` on `main` first and then at Cloudflare, since a
-deploy puts back what the file still names: the app's project then answers `/` with the way to `/app/` again.
+**Going back** is taking the route `ponor.app/*` away at Cloudflare, which acts at once: the app's project then answers
+`/` with the way to `/app/` again. `website/wrangler.jsonc` follows in a pull request, before the website is deployed
+again, since a deploy puts back what the file still names (DESIGN.md §9).
 
 **In pull requests**, as #76 did it; only the last closes #181: (1) the SQL and a site's page with all its
 states, on a preview address, with the computing measured; (2) the other pages and the switch, which became three on
