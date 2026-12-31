@@ -252,7 +252,7 @@ create policy dive_sites_update_creator on public.dive_sites
   with check (created_by = (select auth.uid()));
 
 -- ─── dive_centers — community, identical model to dive_sites ─────────────────────────
--- Column grants too, the push's two lists for centres, so `source`, `merged_into` and the review
+-- Column grants too, the push's two lists for centres, so `source`, `site_ids`, `merged_into` and the review
 -- columns stay the import's and the admin's (decision 4), and `status` is file 10's trigger's.
 
 alter table public.dive_centers enable row level security;

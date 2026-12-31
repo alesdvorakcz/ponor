@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Sixteen files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Seventeen files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -98,8 +98,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 14 | `migrations/20260902091300_mail.sql` | #14's daily limit of mails: `mail_settings` and `mail_days`, the trigger on `auth.users` that counts each auth mail as it goes, `mail_limit_reached`, the one question a guest asks, and the admin's warning with its schedule |
 | 15 | `migrations/20260902091400_names.sql` | #147's username and name: `username_fold` and the unique index over it, the made-up username, the guard that keeps a username from every write but `set_username`, `profiles_flag`, which writes file 12's `name_flags`, the trigger on `auth.users` that gives a new account its profile and the call that gives one to every account without it, `set_username` and `set_name`, and the admin's three acts on a listed name |
 | 16 | `migrations/20260902091500_website.sql` | #181's public website: `website_index`, `website_places`, `website_site`, `website_centre` and `website_search`, each run as the caller, open to a guest, and answering with public places alone |
+| 17 | `migrations/20260902091600_center_sites.sql` | #196's sites a dive centre goes to: the server-only `center_site_links`, `refresh_center_sites`, which makes a centre's `site_ids` from them, `set_center_site`, the owner's word on one link, and `move_center_site_links`, which a merge calls |
 
-Order matters fifteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters sixteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -120,9 +121,10 @@ function to file 12's `moderation` schema, and its last statement writes a profi
 runs file 12's filter and writes its `name_flags`: so it comes after file 12.
 File 16's functions read file 2's catalogue and call `iso_z` (file 4), `name_fold` and `folded_names` (file 6)
 and `site_details` (file 9), and Postgres looks those up when it creates them.
+File 17's table references file 2's `dive_centers` and `dive_sites`, and its functions write `dive_centers.site_ids`.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
-**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12 and 15: the backward arrows here.**
+**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12, 15 and 17: the backward arrows here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
 `site_duplicate_suspicions`. A `create or replace function` does not resolve those names, so file 4
 still applies on its own — but a push before file 7 exists would find the table missing,
@@ -133,7 +135,9 @@ failed sync. Since #54 it also calls `suggestible_fields` (file 6) and `sync_hid
 so file 11 is pasted first. Since #57 files 6 and 10 call file 12's `moderation` functions, and file
 10's `apply_place_edit` writes through its `edit_place` and `merge_place` and `erase_place` answer its
 `reports`, so file 10 without file 12 fails every push, at the trigger. Since #147 file 10's `my_standing`
-gives an account without a profile one, through file 15's guard. On a fresh project the numbered
+gives an account without a profile one, through file 15's guard. Since #196 its `merge_place` and
+`erase_place` move and delete file 17's links, so without file 17 every merge fails, and so does an account's
+deletion that has a place nobody else ever saw to erase. On a fresh project the numbered
 order handles it; on the owner's, see below.
 
 **File 4 in this repository is always the newest one**, today #194's, which adds `start_over`; #55's
@@ -2192,8 +2196,9 @@ sync fails. Paste it whole, in the one `begin … commit`: file 8 cuts a column 
 
 **A build from before #196 keeps syncing after the paste.** Its pull drops the key, as it drops any column it has
 no room for, and its push carries none. Every list is empty until the import has loaded the links, so nothing is
-missing on a phone before then. The phone's migration 0023 moves its watermark back to the day of this paste when
-a build with #196 is installed, so one pull brings every centre changed since.
+missing on a phone before then. The phone's migration 0023 moves its watermark back to 2026-12-31, which
+this paste is not before, when a build with #196 is installed, and starts an unfinished download over, so one
+pull brings every centre changed since.
 
 The `alter`, `create table if not exists`, `create or replace` and the revokes can all be pasted again: a second
 paste changes nothing.

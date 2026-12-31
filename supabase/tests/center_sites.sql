@@ -69,6 +69,8 @@ create function test.refreshed(p_centers uuid[]) returns uuid[] language sql as 
 $$;
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000019601', 'diver@example.com') on conflict do nothing;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000019602', 'admin@example.com') on conflict do nothing;
+insert into public.admins (user_id) values ('00000000-0000-0000-0000-000000019602') on conflict do nothing;
 
 \echo case: a centre starts with no sites
 do $$ begin
@@ -292,4 +294,57 @@ do $$ begin
   perform public.erase_place('centre', test.c(60));
   assert not exists (select 1 from public.center_site_links), 'a link of an erased place is still there';
   assert test.list(test.c(60)) = '{}', 'an erased centre keeps its list';
+end $$;
+
+\echo case: two merges in a row, and a merge through the admin area, leave one link to the last survivor
+do $$ begin
+  perform test.start();
+  perform test.link(1, 1); perform test.link(1, 3); perform test.link(2, 2);
+  perform public.merge_place('site', test.s(2), test.s(1));
+  -- Site 2 is merged into 1, so the admin's door moves it on first (file 13).
+  perform test.as_user('00000000-0000-0000-0000-000000019602');
+  perform public.admin_merge_place('site', test.s(1), test.s(3));
+  perform test.as_owner();
+  assert test.list(test.c(1)) = '{3}' and test.list(test.c(2)) = '{3}', format('the lists are %s and %s', test.list(test.c(1)), test.list(test.c(2)));
+  assert test.refreshed(array[test.c(1), test.c(2)]) = '{}', 'the merges left a list that a refresh changes';
+end $$;
+
+-- Two sessions at once, through dblink over the container's own socket. The first holds its transaction
+-- open, the second waits for the centre's row; what it then writes must include what the first committed.
+create extension if not exists dblink with schema test;
+create function test.at_once(p_first text, p_second text) returns void language plpgsql as $$
+declare tries integer := 0; begin
+  perform test.dblink_connect('one', 'dbname=' || current_database() || ' user=postgres');
+  perform test.dblink_connect('two', 'dbname=' || current_database() || ' user=postgres application_name=center_sites_two');
+  perform test.dblink_exec('one', 'begin');
+  perform * from test.dblink('one', p_first) as t(answer text);
+  perform test.dblink_send_query('two', p_second);
+  while not exists (select 1 from pg_stat_activity where application_name = 'center_sites_two' and wait_event_type = 'Lock') loop
+    tries := tries + 1;
+    assert tries < 200, 'the second session never waited for the first, so this case proves nothing';
+    perform pg_sleep(0.02);
+    perform pg_stat_clear_snapshot();
+  end loop;
+  perform test.dblink_exec('one', 'commit');
+  perform * from test.dblink_get_result('two') as t(answer text);
+  perform test.dblink_disconnect('one');
+  perform test.dblink_disconnect('two');
+end $$;
+
+\echo case: two people add a site to one centre at the same time, and both are in the list
+select test.start();
+select test.at_once(format('select public.set_center_site(%L, %L, true)::text', test.c(1), test.s(1)),
+                    format('select public.set_center_site(%L, %L, true)::text', test.c(1), test.s(2)));
+do $$ begin
+  assert test.list(test.c(1)) = '{1,2}', format('the list is %s', test.list(test.c(1)));
+end $$;
+
+\echo case: two merges at the same time leave no merged site in the list of a centre that goes to both
+select test.start();
+select test.link(1, 1), test.link(1, 3);
+select test.refreshed(array[test.c(1)]);
+select test.at_once(format('select public.merge_place(''site'', %L, %L)::text', test.s(1), test.s(2)),
+                    format('select public.merge_place(''site'', %L, %L)::text', test.s(3), test.s(4)));
+do $$ begin
+  assert test.list(test.c(1)) = '{2,4}', format('the list is %s', test.list(test.c(1)));
 end $$;

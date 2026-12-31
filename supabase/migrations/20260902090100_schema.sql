@@ -227,8 +227,8 @@ create table if not exists public.dive_sites (
 -- `merged` with nowhere to point is a state that cannot be repaired. Reported for §6.
 --
 -- `site_ids` (#196) are the sites the centre goes to, a set of `dive_sites` ids as `dives.gear` is one
--- of gear items. File 17 renders it from `center_site_links`, which stays on the server, and nothing
--- else writes it: like `source` it is never a phone's, and `push_changes` leaves it out. No foreign key
+-- of gear items. File 17 renders it from `center_site_links`, which stays on the server: like `source` it
+-- is never a phone's to write, and `push_changes` leaves it out. No foreign key
 -- holds a member, so whoever reads the set skips an id it does not know.
 create table if not exists public.dive_centers (
   id uuid primary key default gen_random_uuid(),

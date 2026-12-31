@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { pullChanges } from '../cloud/sync';
+import { pullCatalogue, pullChanges } from '../cloud/sync';
 import { fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
 import * as schema from './schema';
 
@@ -716,7 +716,7 @@ describe('0023: a centre lists the sites it goes to (#196)', () => {
    * §10's rule for a pulled column (#91's entry), narrowed as 0022 narrowed it. A build without the column
    * keeps syncing after *Applying #196*: it pulls a centre the import gave a list, drops `site_ids` and moves
    * its watermark past it, and a delta pull would never send that centre again. A list can be filled only
-   * after the paste, so 0023 moves the watermark back to it, never forward, forgets the position, and stamps
+   * after the paste, so 0023 moves the watermark back to it, never forward, forgets any position, and stamps
    * the clean centres since then at the epoch, so the server's copies win. **Both watermarks**, unlike 0022's:
    * the catalogue is what a guest downloads too. No site is touched.
    */
@@ -765,7 +765,7 @@ describe('0023: a centre lists the sites it goes to (#196)', () => {
     });
   });
 
-  it('leaves a watermark from before the paste, and a phone that never pulled, as they are', () => {
+  it('leaves a watermark from before the paste, and a phone that never pulled, as they are but for the position', () => {
     const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0023_'));
     expect(target).toBeGreaterThan(0);
     const sqlite = new Database(':memory:');
@@ -779,7 +779,53 @@ describe('0023: a centre lists the sites it goes to (#196)', () => {
 
     expect(sqlite.prepare('select id, last_pulled_at, position from sync_state order by id').all()).toEqual([
       { id: 'guest_catalogue', last_pulled_at: null, position: null },
-      { id: 'sync_state', last_pulled_at: '2026-12-15T00:00:00.000Z', position: 'half-way' },
+      { id: 'sync_state', last_pulled_at: '2026-12-15T00:00:00.000Z', position: null },
     ]);
+  });
+
+  /**
+   * A download stopped half way keeps the watermark of the last one that finished, or none, and beside it
+   * the place to go on from (#76). Going on from there would leave the centres the old build had already
+   * stored without their lists, and then move the watermark past them: so the position goes whatever the
+   * watermark is, and the download starts over (found in the review of #196's pull request).
+   */
+  it.each([
+    ['an account', 'sync_state', null],
+    ['an account', 'sync_state', '2026-12-20T00:00:00.000Z'],
+    ['a guest', 'guest_catalogue', null],
+    ['a guest', 'guest_catalogue', '2026-12-20T00:00:00.000Z'],
+  ] as const)('brings the lists to %s whose download an old build left half way (%s, last finished %s)', async (_who, row, finished) => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0023_'));
+    expect(target).toBeGreaterThan(0);
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const server = new FakeSyncServer({ startAt: '2027-01-10T00:00:00.000Z' });
+    for (const n of [1, 2, 3]) {
+      const at = `2027-01-08T09:00:00.00${n}Z`;
+      server.seed('dive_centers', { id: `c${n}`, name: `Centre ${n}`, status: 'active', approved_at: at, site_ids: ['s1'], created_at: at, updated_at: at });
+    }
+    const client = fakeSupabaseClient(server) as unknown as ProtocolClient;
+    // The old build's first page: two centres, stored without the column it does not know, and where to go on.
+    const { data } = await client.rpc(row === 'sync_state' ? 'pull_changes' : 'pull_catalogue', {
+      last_pulled_at: finished,
+      page_size: 2,
+      page_after: null,
+    });
+    const page = data as { next: unknown; changes: { dive_centers: Record<string, string>[] } };
+    expect(typeof page.next).toBe('string');
+    expect(page.changes.dive_centers).toHaveLength(2);
+    for (const held of page.changes.dive_centers) {
+      sqlite
+        .prepare('insert into dive_centers (id, name, status, created_at, updated_at, dirty) values (?, ?, ?, ?, ?, 0)')
+        .run(held.id, held.name, held.status, held.created_at, held.updated_at);
+    }
+    sqlite.prepare('insert into sync_state (id, last_pulled_at, position) values (?, ?, ?)').run(row, finished, page.next);
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+    await (row === 'sync_state' ? pullChanges : pullCatalogue)(drizzle(sqlite, { schema }), client);
+
+    expect(sqlite.prepare('select id, site_ids from dive_centers order by id').all()).toEqual(
+      [1, 2, 3].map((n) => ({ id: `c${n}`, site_ids: '["s1"]' })),
+    );
   });
 });

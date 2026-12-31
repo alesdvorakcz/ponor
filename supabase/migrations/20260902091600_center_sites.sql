@@ -21,7 +21,7 @@
 -- Quotes from other people's pages are evidence and never content, so no client role can read this table
 -- (as `dive_site_facts`, file 9). A person's row has `{}`.
 --
--- ONE WRITER OF THE LIST. Whatever changes a row here ends with `refresh_center_sites`: the import, a
+-- ONE FUNCTION MAKES THE LIST. Whatever changes a link ends with `refresh_center_sites`: the import, a
 -- merge, the owner. It writes a centre only where the list differs, with a new `updated_at`, so every
 -- phone pulls a changed centre and nobody pulls one that says the same. The ids stand in their own order,
 -- so the list never changes for no reason; whoever shows it sorts it.
@@ -32,9 +32,10 @@
 -- AT MOST 200, as file 8 holds the column to. `refresh_center_sites` cuts the list the same way before it
 -- compares, or a centre with more would look changed on every run and go to every phone again.
 --
--- `erase_place` (file 10) deletes the links of the place it erases. None should exist, since it erases only
--- places that were never public and `set_center_site` refuses those, but a row made by hand would hold
--- on to them.
+-- `erase_place` (file 10) deletes the links of the place it erases, and empties an erased centre's list with
+-- its other facts. None should exist, since it erases only places that were never public and
+-- `set_center_site` refuses those, but a row made by hand would hold on to them. It renders no other list:
+-- a centre that named the erased site by such a row keeps its id until its next refresh, and readers skip it.
 --
 -- RE-RUNNING: `create table if not exists`, `create index if not exists`, the idempotent RLS statements
 -- and `create or replace function`, so pasting this file twice changes nothing. A project that has file 2
@@ -60,25 +61,37 @@ revoke all on table public.center_site_links from anon, authenticated;
 -- Writes the list of each of `p_centers` from its live rows, and returns the ones it changed: the
 -- import stamps those once more at the end of its run (scripts/catalogue/db.mjs). A centre whose list
 -- is right already is neither written nor returned.
+--
+-- THE CENTRES ARE LOCKED FIRST, in a statement of its own. An update that waits for a row another
+-- transaction holds writes, once let in, the list it read before it waited, so two changes to one centre
+-- at once (the owner while an import runs, two merges) would leave the second one's list without the
+-- first one's links, and nothing would ever put it right. A statement begun after the wait reads what
+-- the other one committed. In the order of the ids, so that two refreshes of many centres wait for each
+-- other and do not deadlock.
 create or replace function public.refresh_center_sites(p_centers uuid[])
   returns setof uuid
-  language sql
+  language plpgsql
   volatile
   security definer
   set search_path = ''
 as $$
-  update public.dive_centers as c
-     set site_ids = lists.site_ids, updated_at = now()
-    from (select asked.id,
-                 (select coalesce(jsonb_agg(live.site_id order by live.site_id), '[]'::jsonb)
-                    from (select l.site_id
-                            from public.center_site_links as l
-                           where l.center_id = asked.id and l.removed_at is null
-                           order by l.site_id
-                           limit 200) as live) as site_ids
-            from (select distinct unnest(p_centers) as id) as asked) as lists
-   where c.id = lists.id and c.site_ids is distinct from lists.site_ids
-  returning c.id;
+begin
+  perform 1 from public.dive_centers as c where c.id = any (p_centers) order by c.id for no key update;
+
+  return query
+    update public.dive_centers as c
+       set site_ids = lists.site_ids, updated_at = now()
+      from (select asked.id,
+                   (select coalesce(jsonb_agg(live.site_id order by live.site_id), '[]'::jsonb)
+                      from (select l.site_id
+                              from public.center_site_links as l
+                             where l.center_id = asked.id and l.removed_at is null
+                             order by l.site_id
+                             limit 200) as live) as site_ids
+              from (select distinct unnest(p_centers) as id) as asked) as lists
+     where c.id = lists.id and c.site_ids is distinct from lists.site_ids
+    returning c.id;
+end;
 $$;
 
 -- The owner's word: this centre goes to this site, or it does not. The row is a person's from then on,
