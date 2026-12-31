@@ -192,7 +192,7 @@ export const withState = (built, results, regions, state, answers = noAnswers(),
   };
 };
 
-/** The plan over the catalogue as the merges leave it, what it was made of, and `isActive`: whether a place is shown once it is written. */
+/** The plan over the catalogue as the merges leave it, what it was made of, and `isShown`: whether the place of a site's key is shown once it is written. */
 const planOver = (built, { results, regions, answers, centres, places }, state, newId, twins) => {
   const { desired, own, researchWithoutSite, notes, centres: counts } = withState(built, results, regions, state, answers, centres);
   const lookUp = {
@@ -206,7 +206,7 @@ const planOver = (built, { results, regions, answers, centres, places }, state, 
   plan.merges = twins.merges;
   Object.assign(plan.listed, wanted.listed);
   for (const [list, items] of Object.entries(twins.listed)) plan.listed[list] = [...(plan.listed[list] ?? []), ...items];
-  return { plan, desired, isActive: catalogue.isActive, built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
+  return { plan, desired, isShown: (key) => catalogue.isActive(catalogue.idOf(key, 'dive_sites')), built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
 };
 
 /** What a run does, from what `buildDesired` made of the sources and what the catalogue holds. */
@@ -224,7 +224,7 @@ export const planBuilt = (sources, { results, regions, answers = noAnswers(), ce
     const made = planOver(withoutTwins(sources, twins), { results, regions, answers: saidOfTwins(answers, twins.leftOut), centres, places }, merged(held, twins.merges), newId, twins);
     // Two made one can change what comes of the place: a line that was kept apart by the other one joins it. Where
     // that leaves nothing to be seen, the two stay as they are: the database merges nothing into a hidden place.
-    const lost = twins.groups.filter(({ into }) => !made.isActive(into));
+    const lost = twins.groups.filter(({ stays }) => !made.isShown(stays));
     // And one that waited for an answer may go in, now that what it could have been is out of its way.
     const heard = new Set(wants.map(keyOf));
     const came = made.desired.filter((want) => waits(keyOf(want)) && !heard.has(keyOf(want)));

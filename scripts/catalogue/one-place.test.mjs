@@ -206,6 +206,21 @@ test('a place of the list the one that goes only looks like is left alone', () =
   assert.deepEqual(alive(settles(told, plan, state)).sort(), [ID, 'new-1'].sort());
 });
 
+test('the one that stays and a line it is not one with after all are two new places, not one id', () => {
+  // By its name the line would join the first element. The owner said that it is not the second, and that the two
+  // elements are one: so it is neither.
+  const inputs = {
+    elements: [element(1, MALTA), element(2, north(MALTA, 1100), { name: 'Stone Gate' })],
+    others: [other(north(MALTA, 40))],
+    results: [of(2), found()],
+    answers: { ...answers({ key: B, answer: 'no' }), onePlace: one([B, A]).onePlace },
+  };
+  const plan = run(inputs);
+  assert.deepEqual(plan.inserts.map(({ sourceId }) => sourceId), ['node/1', 'wikidata_Q1']);
+  assert.equal(new Set(plan.inserts.map(({ id }) => id)).size, 2);
+  settles(inputs, plan);
+});
+
 test('a ban only the research of the one that goes knows of is listed, on every run', () => {
   const inputs = two({ results: [of(1, { notice: 'prohibited' }), of(2)], answers: one([A, B]) });
   const plan = run(inputs);

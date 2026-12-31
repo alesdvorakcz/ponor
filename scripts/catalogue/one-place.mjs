@@ -45,8 +45,8 @@ export const groupsOf = (onePlace) => {
  *   merges   the catalogue's places to merge, `{ id, into, readAt }`
  *   leftOut  the ones it does not hold: the key of each → the key of the one that stays
  *   twins    by the key of the place that stays, what was left out for it
- *   ids      by its key, the id of a new place that stays
- *   groups   what was made one, `{ group, into }`
+ *   ids      by its key, the id of a new place something is merged into
+ *   groups   what was made one, `{ group, stays }`, with the key of the one that stays
  */
 export const decideTwins = (wants, { onePlace, known, without = new Set(), state, newId }) => {
   const listed = { mergedByOwner: [], twinLeftOut: [], banAside: [], answersUnused: [] };
@@ -105,9 +105,8 @@ export const decideTwins = (wants, { onePlace, known, without = new Set(), state
     }
 
     const isNew = stays.place === undefined;
-    const into = isNew ? (stays.want.id ?? newId()) : stays.id;
-    if (isNew) decided.ids.set(stays.key, into);
-    decided.groups.push({ group, into });
+    const into = isNew ? newId() : stays.id;
+    decided.groups.push({ group, stays: stays.key });
     // What the place is planned from: the element of the one it was merged into, where it was.
     const lead = isNew ? stays.want : sites.find((want) => placeOf(keyOf(want)) === into);
     for (const one of members) {
@@ -125,6 +124,7 @@ export const decideTwins = (wants, { onePlace, known, without = new Set(), state
       } else if (!isOne && !one.isShown) continue;
       else if (!isOne) {
         decided.merges.push({ id: one.id, into, readAt: one.place.readAt });
+        if (isNew) decided.ids.set(stays.key, into);
         listed.mergedByOwner.push({ id: one.id, ...item, from: one.name, to: stays.name });
       }
       if (one.want?.result?.notice === 'prohibited' && lead?.result?.notice !== 'prohibited') listed.banAside.push({ id: into, sourceId: item.newSourceId, newSourceId: item.sourceId });

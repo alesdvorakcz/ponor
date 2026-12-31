@@ -39,8 +39,9 @@ export const answers = (...rows) => ({
 
 /** Ids no place of the catalogue has yet. */
 const ids = (state) => {
-  let n = state.places.size;
-  return () => `new-${++n}`;
+  let n = 0;
+  const next = () => (state.places.has(`new-${++n}`) ? next() : `new-${n}`);
+  return next;
 };
 export const run = (inputs, state = emptyState()) =>
   decide({ elements: [], results: [], regions: REGIONS, others: [], answers: answers(), centres: [], places: [], ...inputs }, state, ids(state)).plan;
