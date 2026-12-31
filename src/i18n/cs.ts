@@ -1081,6 +1081,12 @@ export const cs = {
       carriedFrom: 'Převzato z {{from}} — cokoli z toho můžete vymazat',
       lastDive: 'posledního ponoru',
       notSet: 'Nevyplněno',
+      placeDownloading: 'Stahuje se…',
+      /** Dva klíče kvůli rodu: *lokalita* se doplní sama, *centrum* samo. */
+      siteFillsIn: 'Doplní se sama.',
+      centreFillsIn: 'Doplní se samo.',
+      sitesDownloadFailed: 'Lokality se nepodařilo stáhnout. Ponor to za chvíli zkusí znovu.',
+      centresDownloadFailed: 'Centra se nepodařilo stáhnout. Ponor to za chvíli zkusí znovu.',
       positionServicesOff:
         'Polohové služby jsou pro toto zařízení vypnuté. Zapněte je, abyste mohli místo připnout.',
       positionDenied:

@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, within, type RenderResult } fr
 import { Platform, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
+import { usePlaceMissing } from '../db/usePlaceMissing';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useDiveRegions } from '../db/useDiveRegions';
@@ -25,6 +26,7 @@ import { useSiteDetails } from '../hooks/useSiteDetails';
 import { openWebsite } from '../platform/openWebsite';
 import { en } from '../i18n/en';
 import { setActiveLanguage } from '../i18n';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { setPlaceSharing } from '../db/catalogue';
 import { markSuggestionSent } from '../domain/suggestion';
@@ -55,6 +57,9 @@ jest.mock('../db/placeVersions', () => ({
   dropOwnField: jest.fn(),
 }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
+// Whether the place was looked for by itself and not found; `usePlaceMissing.test.ts` owns the rule.
+jest.mock('../db/usePlaceMissing', () => ({ usePlaceMissing: jest.fn((_kind: string, _id: string, asks: boolean) => asks) }));
 // Task 6's row sparkline map — its own hook, mocked on its own for the same reason `useDives`
 // above is: a live database read this screen must be renderable without.
 jest.mock('../db/useDiveSampleShapes', () => ({ useDiveSampleShapes: jest.fn() }));
@@ -547,7 +552,7 @@ it('opens a dive from its row', async () => {
   expect(String((router.push as jest.Mock).mock.calls[0]?.[0])).toBe(`/dive/${one.id}`);
 });
 
-// --- The three states of a site that is not here ----------------------------------------------
+// --- The four states of a site that is not here ----------------------------------------------
 
 /**
  * §10: a screen with no answer must not state one. `useLiveQuery` hands back `[]` on the renders
@@ -581,6 +586,29 @@ it('does not open a page for a site an admin merged away', async () => {
   const text = textIn(await show());
   expect(text).toContain('Site not found.');
   expect(text).not.toContain('Kotelna');
+});
+
+// #181: a link from the website opens a page in a browser that has never opened the app. The site is
+// not missing there, it is on its way, and it opens by itself when it comes.
+it.each([
+  ['running', 'Downloading dive sites and centres…'],
+  ['failed', 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.'],
+  // Not asked yet: neither is known.
+  ['unread', null],
+] as const)('does not say that a site is not here while the first download is %s', async (download, says) => {
+  jest.mocked(useCatalogueDownload).mockReturnValue(download);
+  mockUseDiveSites.mockReturnValue(catalogueState([]));
+  const text = textIn(await show());
+  jest.mocked(useCatalogueDownload).mockReturnValue('done');
+  expect(text).toEqual(['‹ Back', ...(says === null ? [] : [says])]);
+});
+
+// The list is read again a moment after the last page of the download, and until then lacks what that brought.
+it('does not say so before the site itself was looked for', async () => {
+  jest.mocked(usePlaceMissing).mockReturnValueOnce(false);
+  mockUseDiveSites.mockReturnValue(catalogueState([]));
+  expect(textIn(await show())).toEqual(['‹ Back']);
+  expect(usePlaceMissing).toHaveBeenLastCalledWith('site', expect.any(String), true);
 });
 
 // A failed read must never read as "not found": one is a broken device, the other is a site that

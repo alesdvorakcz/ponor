@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react-native';
 
+import type { CatalogueDownload } from '../cloud/catalogueDownload';
 import type { Dive } from '../domain/types';
 import type { PressedPlace } from '../navigation/logDiveLink';
 import { openLiveDb, publicCentre, publicSite, readsLanded } from '../testing/livePlaces';
@@ -45,8 +46,13 @@ type Last = Pick<Dive, 'siteId' | 'centerId'> | null | undefined;
 const HERE: PressedPlace = { kind: 'site', id: 'here' };
 const at = (siteId: string | null, centerId: string | null = null) => ({ siteId, centerId });
 
-const show = (from: PressedPlace | null, last: Last) =>
-  renderHook((props: { last: Last }) => usePlaceToLog(from, props.last), { initialProps: { last } });
+interface Given {
+  last: Last;
+  /** How the first download of the catalogue is going: over, on nearly every phone. */
+  download?: CatalogueDownload;
+}
+const show = (from: PressedPlace | null, last: Last, download: CatalogueDownload = 'done') =>
+  renderHook((props: Given) => usePlaceToLog(from, props.last, props.download ?? 'done'), { initialProps: { last, download } as Given });
 
 /** What the hook settles on. */
 async function settled(from: PressedPlace | null, last: Last) {
@@ -57,7 +63,7 @@ async function settled(from: PressedPlace | null, last: Last) {
 
 it('is ready at once for a dive opened from +, and reads nothing', async () => {
   const { result } = await show(null, at('near'));
-  expect(result.current).toEqual({ ready: true, pressed: null, carriesOther: true });
+  expect(result.current).toEqual({ ready: true, pressed: null, awaited: null, carriesOther: true });
   expect(mockGetSite).not.toHaveBeenCalled();
   expect(mockGetCenter).not.toHaveBeenCalled();
 });
@@ -65,7 +71,7 @@ it('is ready at once for a dive opened from +, and reads nothing', async () => {
 it('waits for the last dive', async () => {
   const { result, rerender } = await show(HERE, undefined);
   await readsLanded();
-  expect(result.current).toEqual({ ready: false, pressed: null, carriesOther: true });
+  expect(result.current).toEqual({ ready: false, pressed: null, awaited: null, carriesOther: true });
   await rerender({ last: null });
   await waitFor(() => expect(result.current.ready).toBe(true));
   expect(result.current).toMatchObject({ pressed: { kind: 'site', place: { id: 'here' } }, carriesOther: true });
@@ -94,9 +100,9 @@ it('measures from the last dive’s centre when its site cannot say where it was
 });
 
 it('is no place, and drops nothing, for one this phone does not hold or could not read', async () => {
-  expect(await settled({ kind: 'site', id: 'gone' }, at('far'))).toEqual({ ready: true, pressed: null, carriesOther: true });
+  expect(await settled({ kind: 'site', id: 'gone' }, at('far'))).toEqual({ ready: true, pressed: null, awaited: null, carriesOther: true });
   mockGetSite.mockRejectedValue(new Error('disk I/O error'));
-  expect(await settled(HERE, at('far'))).toEqual({ ready: true, pressed: null, carriesOther: true });
+  expect(await settled(HERE, at('far'))).toEqual({ ready: true, pressed: null, awaited: null, carriesOther: true });
 });
 
 it('keeps the place when only the last dive’s own could not be read', async () => {
@@ -141,7 +147,7 @@ it('waits again when the last dive changes, and drops a late answer about the ol
   // Not ready about the next one while its read is out, rather than still answering for the old one.
   await rerender({ last: at('near') });
   await readsLanded();
-  expect(result.current).toEqual({ ready: false, pressed: null, carriesOther: true });
+  expect(result.current).toEqual({ ready: false, pressed: null, awaited: null, carriesOther: true });
   await answer('near');
   await waitFor(() => expect(result.current).toMatchObject({ ready: true, carriesOther: true }));
 
@@ -151,4 +157,119 @@ it('waits again when the last dive changes, and drops a late answer about the ol
   await rerender({ last: at('near') });
   await answer('far');
   expect(result.current).toMatchObject({ ready: true, carriesOther: true });
+});
+
+/**
+ * **A link can name a place this phone does not hold yet** (#181): somebody comes from a page of the
+ * website to a browser that has never opened the app, and the first download is still running.
+ */
+describe('while the catalogue is on its way', () => {
+  const LATE: PressedPlace = { kind: 'site', id: 'late' };
+  const late = publicSite({ id: 'late', name: 'Vrak Teti', latitude: 0, longitude: 0 });
+
+  it('is ready at once and says which place is awaited, so the form opens', async () => {
+    const { result } = await show(LATE, at('far'), 'running');
+    await waitFor(() => expect(result.current).toEqual({ ready: true, pressed: null, awaited: 'site', carriesOther: true }));
+  });
+
+  it.each(['running', 'failed'] as const)('asks again when a download that was %s is over, and finds the place', async (download) => {
+    const { result, rerender } = await show(LATE, at('far'), download);
+    await waitFor(() => expect(result.current.awaited).toBe('site'));
+    await applyPulledDiveSites(db, [late]);
+    await rerender({ last: at('far'), download: 'done' });
+    await waitFor(() => expect(result.current).toMatchObject({ ready: true, pressed: { kind: 'site', place: { name: 'Vrak Teti' } }, awaited: null, carriesOther: false }));
+  });
+
+  it('stays ready, and awaits the place, through the second read', async () => {
+    const said: { ready: boolean; awaited: string | null; found: boolean }[] = [];
+    const { result, rerender } = await renderHook(
+      ({ download }: { download: CatalogueDownload }) => {
+        const now = usePlaceToLog(LATE, null, download);
+        said.push({ ready: now.ready, awaited: now.awaited, found: now.pressed !== null });
+        return now;
+      },
+      { initialProps: { download: 'running' as CatalogueDownload } },
+    );
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await applyPulledDiveSites(db, [late]);
+    said.length = 0;
+    await rerender({ download: 'done' });
+    await waitFor(() => expect(result.current.pressed).not.toBeNull());
+    expect(said.filter(({ ready }) => !ready)).toEqual([]);
+    expect(said.filter(({ awaited, found }) => (awaited === null) !== found)).toEqual([]);
+  });
+
+  it('awaits nothing once all of it is here and the place is not in it', async () => {
+    const { result, rerender } = await show({ kind: 'center', id: 'gone' }, null, 'running');
+    await waitFor(() => expect(result.current.awaited).toBe('center'));
+    await rerender({ last: null, download: 'done' });
+    await waitFor(() => expect(result.current).toEqual({ ready: true, pressed: null, awaited: null, carriesOther: true }));
+  });
+
+  // A signed-in diver's dives come first and the places after them, so where the last dive was is known late.
+  it('measures from the last dive’s place once that has come, and keeps the place as it was read', async () => {
+    const { result, rerender } = await show(HERE, at('late-far'), 'running');
+    await waitFor(() => expect(result.current).toMatchObject({ ready: true, pressed: { place: { name: 'Blue Hole' } }, awaited: null, carriesOther: true }));
+    await applyPulledDiveSites(db, [
+      publicSite({ id: 'late-far', latitude: 0, longitude: 40 }),
+      { ...here, name: 'Renamed meanwhile', updatedAt: '2027-01-01T00:00:00.000Z' },
+    ]);
+    await rerender({ last: at('late-far'), download: 'done' });
+    await waitFor(() => expect(result.current.carriesOther).toBe(false));
+    expect(result.current).toMatchObject({ ready: true, pressed: { place: { name: 'Blue Hole' } }, awaited: null });
+  });
+
+  it('finds a place that is here when the download fails after it', async () => {
+    const { result, rerender } = await show(LATE, null, 'running');
+    await waitFor(() => expect(result.current.awaited).toBe('site'));
+    await applyPulledDiveSites(db, [late]);
+    await rerender({ last: null, download: 'failed' });
+    await waitFor(() => expect(result.current).toMatchObject({ ready: true, pressed: { place: { name: 'Vrak Teti' } }, awaited: null }));
+  });
+
+  // The device has the whole catalogue, and says so a moment after the place was looked for.
+  it('never says that a place is on its way on a device that has them all', async () => {
+    const said: (string | null)[] = [];
+    const { result, rerender } = await renderHook(
+      ({ download }: { download: CatalogueDownload }) => {
+        const now = usePlaceToLog({ kind: 'site', id: 'gone' }, null, download);
+        said.push(now.awaited);
+        return now;
+      },
+      { initialProps: { download: 'unread' as CatalogueDownload } },
+    );
+    await readsLanded();
+    await rerender({ download: 'done' });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(said.filter(Boolean)).toEqual([]);
+  });
+
+  it('does not answer for another place than the one it is asked about', async () => {
+    const { result, rerender } = await renderHook(({ from }: { from: PressedPlace }) => usePlaceToLog(from, null, 'done'), { initialProps: { from: HERE } });
+    await waitFor(() => expect(result.current.pressed).not.toBeNull());
+    await rerender({ from: { kind: 'site', id: 'gone' } });
+    await waitFor(() => expect(result.current).toEqual({ ready: true, pressed: null, awaited: null, carriesOther: true }));
+  });
+
+  // The device has not been asked yet: neither *on its way* nor *not here* is known.
+  it('says nothing of a place it does not find until it knows how the download is going', async () => {
+    const { result, rerender } = await show(LATE, null, 'unread');
+    await readsLanded();
+    expect(result.current).toMatchObject({ ready: false, awaited: null });
+    await rerender({ last: null, download: 'running' });
+    await waitFor(() => expect(result.current).toMatchObject({ ready: true, awaited: 'site' }));
+  });
+
+  it('goes on awaiting it while a last dive that came down meanwhile is read', async () => {
+    const { result, rerender } = await show(LATE, null, 'running');
+    await waitFor(() => expect(result.current.awaited).toBe('site'));
+    mockGetSite.mockImplementation(() => new Promise(() => {}));
+    await rerender({ last: at('near'), download: 'running' });
+    await readsLanded();
+    expect(result.current).toMatchObject({ ready: false, awaited: 'site' });
+  });
+
+  it('awaits nothing for a dive opened from +', async () => {
+    expect((await show(null, null, 'running')).result.current).toEqual({ ready: true, pressed: null, awaited: null, carriesOther: true });
+  });
 });

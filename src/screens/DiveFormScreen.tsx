@@ -30,6 +30,7 @@ import { FormGroup } from '../components/FormGroup';
 import { OptionChips } from '../components/OptionChips';
 import { RowMark } from '../components/RowMark';
 import { RatingDot, filledDotCount } from '../components/RatingDots';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { getDiveSite } from '../db/catalogue';
 import { db } from '../db/client';
@@ -441,7 +442,8 @@ interface SeedState {
   /**
    * **The place this new dive was opened from, as these `values` hold it** (#157, `placeKeyOf`) — the
    * fourth scalar the gate compares, `''` for a dive opened from *+*. `null` is a seed taken before the
-   * place had been read: it is replaced once the read is in, whatever it says.
+   * place had been read: it is replaced once the read is in, whatever it says. `awaited site` while that
+   * place is still on its way (#181).
    */
   placeKey: string | null;
   /**
@@ -455,6 +457,12 @@ interface SeedState {
    * than recomputed so `useForm`'s `values` option has a reference that changes only when
    * the seed dive or the unit system really does. */
   values: DiveFormInput;
+  /**
+   * **The `values` the form was last reset to whole**: these, unless only the place has moved since. A
+   * place is laid in field by field (`landedOn`), because a reset does not know a cylinder the diver
+   * added, split or took away, and takes the field they are typing in from under them.
+   */
+  resetTo: DiveFormInput;
   /** DESIGN.md §0.6's carried-mark paths for `values`, minus whatever the diver has since
    * typed over or cleared (`noteTouched`, render body). Always empty in edit mode — see
    * below. */
@@ -708,9 +716,9 @@ type OpenedAt = ReturnType<typeof usePlaceToLog>;
 
 /** The one **scalar** a reseed compares for the place (`SeedState.placeKey`): what the seed takes from
  * it, spelled as a string. */
-function placeKeyOf({ ready, pressed, carriesOther }: OpenedAt): string | null {
+function placeKeyOf({ ready, pressed, awaited, carriesOther }: OpenedAt): string | null {
   if (!ready) return null;
-  if (pressed === null) return '';
+  if (pressed === null) return awaited === null ? '' : `awaited ${awaited}`;
   const { id, name } = pressed.place;
   const water = pressed.kind === 'site' ? [pressed.place.entry, pressed.place.salinity, pressed.place.waterBody] : [];
   return JSON.stringify([pressed.kind, id, name, carriesOther, water]);
@@ -726,6 +734,35 @@ const PLACE_FIELDS = {
 function withPlace(values: DiveFormInput, kind: PlaceKind, place: { id: string; name: string | null } | null): DiveFormInput {
   const { id, name } = PLACE_FIELDS[kind];
   return { ...values, [id]: place?.id ?? null, [name]: place?.name ?? null };
+}
+
+/** Every field a place has a say in: its own pair, the other place's, and the water and entry of a site. */
+const PLACE_SEEDED_FIELDS = ['siteId', 'siteName', 'centerId', 'centerName', ...SITE_DEFAULT_FIELDS] as const;
+type PlaceSeededField = (typeof PLACE_SEEDED_FIELDS)[number];
+const PLACE_SEEDED: ReadonlySet<string> = new Set(PLACE_SEEDED_FIELDS);
+
+/**
+ * **A seed in which only the place is new** (#181): it lands seconds after the form opened, and over
+ * whatever the diver has done by then. So the form is not reset to it, and the marks outside the place's
+ * own fields stay as they are, since a cylinder's follow it through every split and removal.
+ */
+function landedOn(before: SeedState, next: SeedState): SeedState {
+  const paths = new Set([...before.paths].filter((path) => !PLACE_SEEDED.has(path)));
+  for (const path of next.paths) if (PLACE_SEEDED.has(path)) paths.add(path);
+  return { ...next, resetTo: before.resetTo, paths };
+}
+
+/**
+ * **A salinity that only came with the water body the diver tapped gives way to the site's**, when the
+ * site lands after the tap (#181): as it would have, had the site been there first (`onWaterBodyPicked`).
+ */
+function heldAt(place: PlaceToLog, { held, typed, inherited }: Pick<SeedState, 'held' | 'typed' | 'inherited'>): SeedState['held'] {
+  // One the diver chose themselves is in `typed`; a tap on the water body takes it out of there.
+  if (place.kind !== 'site' || !held.has('waterBody') || !held.has('salinity') || typed.has('salinity')) return held;
+  const { value } = salinityFor({ waterBody: held.get('waterBody'), typed: undefined, site: place.place, inherited });
+  const now = new Map(held);
+  holdBrought(now, value, inherited);
+  return now;
 }
 
 /**
@@ -764,6 +801,9 @@ function withPlace(values: DiveFormInput, kind: PlaceKind, place: { id: string; 
  * (`siteDefaultFills`). Being in the seed, none of it is the diver's work, so leaving asks nothing.
  * `placed` is the place the previous seed held (`SeedState.place`), which tells a place that lands only
  * after the diver chose their own from one that was in already.
+ *
+ * **A place that is still on its way leaves its row empty** (#181): the last dive's own there would
+ * name a place this dive is not at, until the right one took over.
  */
 function seedStateFor(
   mode: 'create' | 'edit',
@@ -778,7 +818,7 @@ function seedStateFor(
   pairs: ReadonlyMap<SuggestedField, PlacePair> = new Map<SuggestedField, PlacePair>(),
   fromWaterBody: ReadonlySet<string> = new Set<string>(),
   answering: SeedState['answering'] = null,
-  held: SeedState['held'] = new Map<SiteDefaultField, string | null>(),
+  tapped: SeedState['held'] = new Map<SiteDefaultField, string | null>(),
   pressedGear: ReadonlySet<string> = new Set<string>(),
 ): SeedState {
   const sourceId = seed?.id ?? null;
@@ -802,7 +842,8 @@ function seedStateFor(
   if (mode === 'edit') {
     const values = seedValues(seed === null ? blankFormValues() : diveToFormValues(seed));
     const inherited = placeColumns(seed === null ? blankFormValues() : diveToFormValues(seed));
-    fillsBeside('edit', { answering, place: null, held, inherited }).forEach(noteSource);
+    fillsBeside('edit', { answering, place: null, held: tapped, inherited }).forEach(noteSource);
+    const paired = withPairs(values, pairs);
     return {
       sourceId,
       units,
@@ -821,7 +862,8 @@ function seedStateFor(
       // Pinned here too, and it is not a formality: edit mode reseeds when the unit preference
       // arrives, from the stored dive as it is by then, so a diver who pairs a stored name to a
       // catalogue row can have that pair split by a sync that moved the dive meanwhile.
-      ...withPairs(values, pairs),
+      ...paired,
+      resetTo: paired.values,
       paths: new Set<string>(),
       // **Both diver-side sets pass straight through here, and `cleared` is empty in edit mode
       // by consequence rather than by decree.** It could only gain a member by emptying a carried
@@ -837,7 +879,7 @@ function seedStateFor(
       inherited,
       fromWaterBody: waterAnswered,
       answering,
-      held,
+      held: tapped,
       pressedGear,
     };
   }
@@ -845,7 +887,8 @@ function seedStateFor(
   // the form goes on as *+*'s.
   const refused = placed === null && at.pressed !== null && typed.has(PLACE_FIELDS[at.pressed.kind].id);
   const place = refused ? null : at.pressed;
-  const inherited = seedValues(initialFormValues(seed, offeredGear));
+  const lastSeed = seedValues(initialFormValues(seed, offeredGear));
+  const inherited = at.awaited === null ? lastSeed : withPlace(lastSeed, at.awaited, null);
   const carried =
     place === null || at.carriesOther ? inherited : withPlace(inherited, place.kind === 'site' ? 'center' : 'site', null);
   const seeded = withBackGasSeeded(carried, 'create');
@@ -864,6 +907,7 @@ function seedStateFor(
   // seeds fresh, *from the water body*, and one in the ocean seeds salt behind a hidden row, even
   // over a fresh stored before the rule existed. The site the dive was opened from answers here too.
   const last = placeColumns(seeded);
+  const held = placed === null && place !== null && answering === null ? heldAt(place, { held: tapped, typed, inherited: last }) : tapped;
   const opened = { answering: null, place, held: new Map<SiteDefaultField, string | null>(), inherited: last };
   values = { ...values, ...answersOver(values, opened.held, fillsBeside('create', opened)) };
   // §6's pair outranks carry-over's, and the place the dive was opened from. Its row is already
@@ -886,6 +930,7 @@ function seedStateFor(
     placeKey,
     place,
     values,
+    resetTo: values,
     paths: marked,
     cleared,
     typed,
@@ -1324,6 +1369,8 @@ interface ControlledPlaceFieldProps {
   /** The screen's one claim on the picker, shared by both rows — `true` from a press until the
    * form is focused again. See the screen's `pickerOpenRef`. */
   pickerOpenRef: RefObject<boolean>;
+  /** Where the place this row is waiting for stands (`comingTo`, in the screen); `null` when none is to come. */
+  coming: 'running' | 'failed' | null;
 }
 
 /**
@@ -1341,6 +1388,10 @@ interface ControlledPlaceFieldProps {
  * a carried one has the return mark right before it. Only an empty row, plain or cleared, ends in ›,
  * 10 pt after its word and centred on the row: with nothing in it, the › is what says that the row
  * opens a page, and there is no value to line up.
+ *
+ * **A row whose place is on its way says so where the name will be** (#181): *Downloading…*, and under
+ * it that it fills in by itself. When the download failed the row is *Not set* again, and what stands
+ * under it says why. It opens the picker meanwhile, and a pick is the answer.
  *
  * **The whole row is the press** (§0.6: "the whole row is the field") — label and value alike,
  * as `FormField`'s card is. The card takes a press nothing inside it takes and is no control of
@@ -1412,13 +1463,14 @@ function PlaceField({
   diveContext,
   signedIn,
   pickerOpenRef,
+  coming,
   kind,
   id,
   place,
 }: ControlledPlaceFieldProps & { kind: PlaceKind; id: string | null; place: CaptionedPlace | null }) {
   const styles = makeStyles(scheme);
   // Nothing for a name without an id — a carried value from old data names no row.
-  const caption = id === null ? null : formatHeldPlace(place, signedIn);
+  const caption = id !== null ? formatHeldPlace(place, signedIn) : coming === null ? null : comingNote(kind, coming);
   // A finger on the value slot, which the card never sees: the card fills for it all the same (#5).
   const [held, setHeld] = useState(false);
 
@@ -1435,7 +1487,10 @@ function PlaceField({
         // `OptionChips`' own guard: the tag is a claim about what the row holds, so it is drawn
         // only over a row that holds nothing.
         const cleared = carryOver.cleared.has(name) && placeName === null;
-        const shown = placeName ?? (cleared ? clearedAnnouncement() : notRecorded());
+        const shown = placeName ?? (cleared ? clearedAnnouncement() : coming === 'running' ? t('form.placeDownloading') : notRecorded());
+        // What a waiting row says goes into its label whole: a browser has no hints to say it in.
+        const waiting = placeName === null && coming !== null;
+        const spoken = !waiting ? shown : `${shown}${coming === 'running' ? '' : '.'} ${caption}`;
 
         // The same guard the other way: the mark is a claim about a value, so it needs one to lead.
         const marked = carryOver.paths.has(name) && placeName !== null;
@@ -1484,10 +1539,10 @@ function PlaceField({
                 onPressIn={() => setHeld(true)}
                 onPressOut={() => setHeld(false)}
                 accessibilityRole="button"
-                accessibilityLabel={t(marked ? 'field.labelValueCarried' : 'field.labelValue', { label, value: shown })}
+                accessibilityLabel={t(marked ? 'field.labelValueCarried' : 'field.labelValue', { label, value: spoken })}
                 // The label hides what is drawn inside the press, so the caption is said here —
                 // a screen reader hears where the row lives as a sighted diver reads it.
-                accessibilityHint={caption ?? undefined}
+                accessibilityHint={waiting ? undefined : (caption ?? undefined)}
               >
                 {placeName !== null ? (
                   <CarriedValue carried={marked} scheme={scheme} style={styles.formFieldPlaceName}>
@@ -1511,6 +1566,12 @@ function PlaceField({
       }}
     />
   );
+}
+
+/** What stands under a row whose place is on its way (#181). */
+function comingNote(kind: PlaceKind, coming: 'running' | 'failed'): string {
+  if (kind === 'site') return t(coming === 'running' ? 'form.siteFillsIn' : 'form.sitesDownloadFailed');
+  return t(coming === 'running' ? 'form.centreFillsIn' : 'form.centresDownloadFailed');
 }
 
 /** What a picker field reads as while it holds nothing. Deliberately neutral — §1's "only
@@ -2225,7 +2286,9 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   const sourceId = seedDive?.id ?? null;
   // The place this dive was opened from (#157), read once the last dive is known: how far apart the two
   // are decides whether the last dive's other place carries. Ready at once for every other form.
-  const at = usePlaceToLog(mode === 'create' ? from : null, resolved ? seedDive : undefined);
+  // One the first download has not brought yet is waited for with the form open (#181).
+  const download = useCatalogueDownload();
+  const at = usePlaceToLog(mode === 'create' ? from : null, resolved ? seedDive : undefined, download);
   const placeKey = placeKeyOf(at);
 
   // Everything derived from the seed dive, held as one piece of state keyed by the id it
@@ -2265,14 +2328,21 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
     at.ready &&
     (carried.sourceId !== sourceId || carried.units !== units || carried.offeredKey !== offeredKey || carried.placeKey !== placeKey)
   ) {
-    setCarried(
-      seedStateFor(
-        mode, seedDive, units, offeredGear, at,
-        carried.place, carried.typed, carried.cleared, carried.fromSite, carried.pairs, carried.fromWaterBody,
-        carried.answering, carried.held, carried.pressedGear,
-      ),
+    const next = seedStateFor(
+      mode, seedDive, units, offeredGear, at,
+      carried.place, carried.typed, carried.cleared, carried.fromSite, carried.pairs, carried.fromWaterBody,
+      carried.answering, carried.held, carried.pressedGear,
     );
+    const placeAlone = carried.sourceId === sourceId && carried.units === units && carried.offeredKey === offeredKey;
+    setCarried(placeAlone ? landedOn(carried, next) : next);
   }
+
+  /** Where the place a row waits for stands. Nowhere once the diver has answered the row themselves: it
+   * is theirs, and the place that comes later leaves it (`seedStateFor`). */
+  const comingTo = (kind: PlaceKind): 'running' | 'failed' | null => {
+    if (at.awaited !== kind || carried.typed.has(PLACE_FIELDS[kind].id)) return null;
+    return download === 'failed' ? 'failed' : 'running';
+  };
 
   /**
    * **What the *Fill in* page asks, decided once** (`FillAsk`): `null` until the dives read has
@@ -2363,7 +2433,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   // already absent: `useDives()` never hands one back.
   const history = target === null ? dives : dives.filter((d) => d.id !== target.id);
 
-  const { control, handleSubmit, setValue, getValues, setFocus, formState } = useForm<DiveFormInput, unknown, DiveFormValues>({
+  const { control, handleSubmit, setValue, getValues, setFocus, formState, register, resetField, getFieldState } = useForm<DiveFormInput, unknown, DiveFormValues>({
     resolver: zodResolver(diveFormSchema),
     defaultValues: carried.values,
     // `values`, not a second `defaultValues`: react-hook-form only ever reads
@@ -2380,7 +2450,8 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
     // so a form opened on `/dive/<id>/edit` renders once before its dive exists, and
     // `defaultValues` (read once, at construction) would leave it showing a blank new-dive
     // form over a real dive forever.
-    values: carried.values,
+    // A place that lands alone is not one of these: see `landing` below.
+    values: carried.resetTo,
     // A field the diver has already typed into keeps what they typed rather than being
     // silently overwritten the moment the real carry-over data lands — only a field
     // nothing has touched yet is safe to re-sync.
@@ -2401,7 +2472,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
    * **Derived, not stored with the seed**, so a gesture that lands between a newer dive being drawn and
    * the form being reset to it brings its own answer, written after that reset.
    */
-  const { answering, held, place: openedFrom, inherited: lastSaid, values: seedValues } = carried;
+  const { answering, held, place: openedFrom, inherited: lastSaid, values: seedValues, resetTo } = carried;
   const answers = useMemo(
     () =>
       answering === null && held.size === 0
@@ -2409,6 +2480,28 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         : answersOver(seedValues, held, fillsBeside(mode, { answering, place: openedFrom, held, inherited: lastSaid })),
     [mode, answering, held, openedFrom, lastSaid, seedValues],
   );
+  /**
+   * **A place that lands alone is laid into its own fields** (#181, `landedOn`), each as a reset would
+   * have it: the seed's value where the diver has not been, and theirs kept as their change where they
+   * have. Once more after the next whole reset too, which react-hook-form skips when its values are the
+   * ones it was last given.
+   */
+  const landing = useRef(false);
+  useEffect(() => {
+    const alone = seedValues !== resetTo;
+    if (!alone && !landing.current) return;
+    landing.current = alone;
+    const lay = (field: PlaceSeededField) => {
+      const own = getFieldState(field).isDirty ? { value: getValues(field) } : null;
+      // Known to the form by a field of its own only from here: an id has no row.
+      register(field);
+      // `keepDirty`: whether the diver changed anything is not for a place to say. Asked anew, it would be
+      // the size the form assumed for the cylinder (#44), which nobody typed.
+      resetField(field, { defaultValue: seedValues[field] ?? null, keepTouched: true, keepError: true, keepDirty: true });
+      if (own !== null) setValue(field, own.value, { shouldDirty: true });
+    };
+    PLACE_SEEDED_FIELDS.forEach(lay);
+  }, [seedValues, resetTo, getFieldState, getValues, register, resetField, setValue]);
   // Declared after `useForm`, so it runs right after the reset it corrects, in the same pass.
   // `shouldDirty` settles both ways: it records a row that differs from the new seed and forgets one
   // that no longer does.
@@ -3233,10 +3326,11 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   /**
    * The way out, on *Cancel* and after a save: back to where the form was opened from. With nothing
    * beneath it — a form reloaded in a browser — that is the logbook, or the page of the place the dive
-   * was opened from (#157), unless this phone turned out not to hold it.
+   * was opened from (#157), unless this phone turned out not to hold it. One still on its way has a page
+   * that says so.
    */
   const leave = () => {
-    if (from === null || (at.ready && at.pressed === null)) backToDives();
+    if (from === null || (at.ready && at.pressed === null && at.awaited === null)) backToDives();
     else backToPlace(from.kind, from.id);
   };
 
@@ -3380,6 +3474,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         diveContext={diveContext}
         signedIn={signedIn}
         pickerOpenRef={pickerOpenRef}
+        coming={comingTo('site')}
       />
     ),
     maxDepthM: (
@@ -3835,6 +3930,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
             diveContext={diveContext}
             signedIn={signedIn}
             pickerOpenRef={pickerOpenRef}
+            coming={comingTo('center')}
           />
         </View>
 

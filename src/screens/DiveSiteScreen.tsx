@@ -19,12 +19,14 @@ import { OwnVersionLine, publicPositionLine, publicValueLine } from '../componen
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
 import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { placeStateOf } from '../domain/placeState';
 import { db } from '../db/client';
 import { dropOwnField } from '../db/placeVersions';
 import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
+import { usePlaceMissing } from '../db/usePlaceMissing';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useDiveSites } from '../db/useDiveSites';
 import { usePlaceVersion } from '../db/usePlaceVersion';
@@ -124,13 +126,18 @@ import { type ColorScheme } from '../theme/tokens';
  * depth* rather than *Depth*: the two numbers sit inches apart and the shorter label is exactly
  * the confusion M2o's report says bit.
  *
- * ── The three states, kept apart ──────────────────────────────────────────────────────────
+ * ── The four states, kept apart ──────────────────────────────────────────────────────────
  *
  * A site this device does not hold, a catalogue that could not be read, and a catalogue that has
  * not answered yet are three different things and each gets its own branch — §10's "a screen with
  * no answer must not state one", which `DiveDetailScreen`'s not-found branch records at length:
  * `useLiveQuery` hands back `[]` on the renders before its query returns, so *"Site not found"*
  * said unconditionally would be a claim about a database nothing has yet asked.
+ *
+ * **The fourth is a site that is still on its way** (#181): the first download of the catalogue is
+ * running, or failed and will be tried again. A link from the website opens this page in a browser
+ * that has never opened the app, and the site it names was not missing there. The page says what the
+ * Map tab says, and it fills in by itself.
  *
  * **A merged site is "not found", and that is the answer rather than a gap** (§5, M2r).
  * `db/catalogue.ts`'s `pickable` hands back live, `status = 'active'` rows only, so a duplicate an
@@ -422,12 +429,16 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
 
   const viewer = usePlaceViewer();
   const catalogue = useDiveSites();
+  // A site that is not here may be on its way: a link from the website opens this page in a browser that
+  // has never opened the app (#181). The Map tab's own words say so, and the page fills in by itself.
+  const download = useCatalogueDownload();
   const { dives, numbers, resolved: logbookResolved, error: logbookError } = useDives();
   // Task 6's row sparkline map — its own hook, read alongside `useDives()` with neither of its
   // own `resolved`/`error` consulted: a failed sample-series read must not blank this screen
   // the way a failed DIVES read does.
   const { shapes } = useDiveSampleShapes();
   const site = catalogue.sites.find((row) => row.id === id);
+  const missing = usePlaceMissing('site', id ?? '', site === undefined && catalogue.resolved && download === 'done');
   // #93: the researched document (the phone's copy, then a fresh one) and the region list, each its
   // own read — asked here, above the not-found branch, so the hooks run in one order every render.
   // Only for a place this phone holds: a stale link to a merged place asks the server nothing.
@@ -443,12 +454,14 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           <BackButton styles={styles} onPress={back} />
         </View>
         <View style={styles.centerFill}>
-          {/* Three states, one branch each. A failed read must never read as "not found", and a
+          {/* Four states, one branch each. A failed read must never read as "not found", and a
               read that has not answered says nothing at all — the frame is drawn, and the sentence
               arrives under it when there is one (§10, `DiveDetailScreen`). */}
           {catalogue.error !== undefined && <Text style={styles.messageText}>{catalogueUnreadable()}</Text>}
-          {catalogue.error === undefined && catalogue.resolved && (
-            <Text style={styles.messageText}>{t('site.notFound')}</Text>
+          {catalogue.error === undefined && catalogue.resolved && (missing || download === 'running' || download === 'failed') && (
+            <Text style={styles.messageText}>
+              {t(missing ? 'site.notFound' : download === 'failed' ? 'map.downloadFailed' : 'map.downloading')}
+            </Text>
           )}
         </View>
       </View>

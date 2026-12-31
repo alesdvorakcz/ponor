@@ -9,6 +9,7 @@ import { Platform, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
+import { usePlaceMissing } from '../db/usePlaceMissing';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -19,6 +20,7 @@ import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { type Dive, type DiveCenter, type OwnVersion } from '../domain/types';
 import { en } from '../i18n/en';
 import { setActiveLanguage } from '../i18n';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { setPlaceSharing } from '../db/catalogue';
 import { useTrusted } from '../db/useTrusted';
@@ -61,6 +63,9 @@ jest.mock('../db/placeVersions', () => ({
   dropOwnField: jest.fn(),
 }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
+// Whether the place was looked for by itself and not found; `usePlaceMissing.test.ts` owns the rule.
+jest.mock('../db/usePlaceMissing', () => ({ usePlaceMissing: jest.fn((_kind: string, _id: string, asks: boolean) => asks) }));
 // Task 6's row sparkline map — its own hook, mocked on its own for the same reason `useDives`
 // above is: a live database read this screen must be renderable without.
 jest.mock('../db/useDiveSampleShapes', () => ({ useDiveSampleShapes: jest.fn() }));
@@ -410,7 +415,7 @@ it('stands the page’s parts in the column with no gap, its title on the screen
   expect(content.paddingTop).toBe(StyleSheet.flatten(makeStyles('light').siteContent)?.paddingTop);
 });
 
-// --- The three states of a centre that is not here ------------------------------------------
+// --- The four states of a centre that is not here ------------------------------------------
 
 /**
  * §10: a screen with no answer must not state one. `useLiveQuery` hands back `[]` on the renders
@@ -426,6 +431,29 @@ it('states nothing about a catalogue it has not read yet', async () => {
 it('says the centre is not here once it has looked', async () => {
   mockUseDiveCenters.mockReturnValue(catalogueState([]));
   expect(textIn(await show())).toContain('Centre not found.');
+});
+
+// #181: a link from the website opens a page in a browser that has never opened the app. The centre is
+// not missing there, it is on its way, and it opens by itself when it comes.
+it.each([
+  ['running', 'Downloading dive sites and centres…'],
+  ['failed', 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.'],
+  // Not asked yet: neither is known.
+  ['unread', null],
+] as const)('does not say that a centre is not here while the first download is %s', async (download, says) => {
+  jest.mocked(useCatalogueDownload).mockReturnValue(download);
+  mockUseDiveCenters.mockReturnValue(catalogueState([]));
+  const text = textIn(await show());
+  jest.mocked(useCatalogueDownload).mockReturnValue('done');
+  expect(text).toEqual(['‹ Back', ...(says === null ? [] : [says])]);
+});
+
+// The list is read again a moment after the last page of the download, and until then lacks what that brought.
+it('does not say so before the centre itself was looked for', async () => {
+  jest.mocked(usePlaceMissing).mockReturnValueOnce(false);
+  mockUseDiveCenters.mockReturnValue(catalogueState([]));
+  expect(textIn(await show())).toEqual(['‹ Back']);
+  expect(usePlaceMissing).toHaveBeenLastCalledWith('center', expect.any(String), true);
 });
 
 // A failed read must never read as "not found": one is a broken device, the other is a centre

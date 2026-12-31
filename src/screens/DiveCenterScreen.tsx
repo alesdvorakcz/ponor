@@ -11,12 +11,14 @@ import { PlaceDivesSection } from '../components/place/PlaceDivesSection';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
 import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { placeStateOf } from '../domain/placeState';
 import { db } from '../db/client';
 import { dropOwnField } from '../db/placeVersions';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
+import { usePlaceMissing } from '../db/usePlaceMissing';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { usePlaceVersion } from '../db/usePlaceVersion';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -77,13 +79,15 @@ import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type 
  * `center_id` is decided by that id alone, so this page never claims another centre's dives; and
  * every dive with this centre counts (#40), one written before diving included.
  *
- * ── The three states, kept apart ──────────────────────────────────────────────────────────
+ * ── The four states, kept apart ──────────────────────────────────────────────────────────
  *
  * A centre this device does not hold, a catalogue that could not be read, and a catalogue that
  * has not answered yet are three different things and each gets its own branch — §10's "a screen
  * with no answer must not state one", which `DiveDetailScreen`'s own not-found branch records at
  * length: `useLiveQuery` hands back `[]` on the renders before its query returns, so *"Centre not
  * found"* said unconditionally would be a claim about the database that nothing has yet asked it.
+ * The fourth is a centre that is still on its way, while the first download of the catalogue runs or
+ * has failed (#181, `DiveSiteScreen`).
  *
  * `db/catalogue.ts`'s `pickable` is what decides whether a centre is here at all: live, and
  * `status = 'active'`. So a centre an admin merged away is **not found** rather than shown beside
@@ -251,6 +255,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // #55: the place as held beside the diver's version of it, and which of its fields are theirs —
   // asked above the not-found branch, so the hooks run in one order every render.
   const own = usePlaceVersion('center', id ?? null);
+  // A centre that is not here may be on its way: a link from the website opens this page in a browser that
+  // has never opened the app (#181). The Map tab's own words say so, and the page fills in by itself.
+  const download = useCatalogueDownload();
   const { dives, numbers, resolved: logbookResolved, error: logbookError } = useDives();
   // Task 6's row sparkline map — its own hook, read alongside `useDives()` with neither of its
   // own `resolved`/`error` consulted: a failed sample-series read must not blank this screen
@@ -258,6 +265,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   const { shapes } = useDiveSampleShapes();
 
   const center = catalogue.centers.find((row) => row.id === id);
+  const missing = usePlaceMissing('center', id ?? '', center === undefined && catalogue.resolved && download === 'done');
 
   if (center === undefined) {
     return (
@@ -266,12 +274,14 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           <BackButton styles={styles} />
         </View>
         <View style={styles.centerFill}>
-          {/* Three states, one branch each. A failed read must never read as "not found", and
+          {/* Four states, one branch each. A failed read must never read as "not found", and
               a read that has not answered says nothing at all — the frame is drawn, and the
               sentence arrives under it when there is one (§10, `DiveDetailScreen`). */}
           {catalogue.error !== undefined && <Text style={styles.messageText}>{catalogueUnreadable()}</Text>}
-          {catalogue.error === undefined && catalogue.resolved && (
-            <Text style={styles.messageText}>{t('centre.notFound')}</Text>
+          {catalogue.error === undefined && catalogue.resolved && (missing || download === 'running' || download === 'failed') && (
+            <Text style={styles.messageText}>
+              {t(missing ? 'centre.notFound' : download === 'failed' ? 'map.downloadFailed' : 'map.downloading')}
+            </Text>
           )}
         </View>
       </View>
