@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { classifyOsmTags, displayName } from './classify.mjs';
+import { classifyOsmTags, isNamedWreck, displayName } from './classify.mjs';
 
 test('a tagged dive centre or dive shop is a centre', () => {
   assert.equal(classifyOsmTags({ amenity: 'dive_centre' }), 'centre');
@@ -66,4 +66,13 @@ test('springboard diving and pools are not dive places', () => {
 test('the name falls back to scuba_diving:name', () => {
   assert.equal(displayName({ 'scuba_diving:name': 'Kempervennen' }), 'Kempervennen');
   assert.equal(displayName({}), null);
+});
+
+test('isNamedWreck: a wreck with a name, whatever its depth, and no other element', () => {
+  assert.equal(isNamedWreck({ name: 'Kelpstone', historic: 'wreck' }), true);
+  assert.equal(isNamedWreck({ name: 'Kelpstone', 'seamark:type': 'wreck', depth: '80' }), true);
+  assert.equal(isNamedWreck({ historic: 'wreck' }), false);
+  assert.equal(isNamedWreck({ name: 'Kelpstone', sport: 'scuba_diving' }), false);
+  // The queue's rule does not change: such a wreck is still no candidate by its tags alone.
+  assert.equal(classifyOsmTags({ name: 'Kelpstone', historic: 'wreck' }), 'skip');
 });

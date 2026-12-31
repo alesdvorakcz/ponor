@@ -2772,3 +2772,24 @@ describe('formatNoMaxDepth and formatNoCountry', () => {
     }
   });
 });
+
+describe('formatCreditLine for a place OpenStreetMap does not have (#236)', () => {
+  // The licence is Submersion's in all three: Wikidata and the buoys came through its catalogue.
+  it.each([
+    ['submersion', 'Place data © Submersion contributors, ODbL.', 'Data o místě © přispěvatelé Submersion, ODbL.'],
+    ['wikidata', 'Place data from Wikidata, through the Submersion catalogue, ODbL.', 'Data o místě z Wikidat, přes katalog Submersion, ODbL.'],
+    [
+      'fknms',
+      'Place data from NOAA’s Florida Keys buoys, through the Submersion catalogue, ODbL.',
+      'Data o místě z bójí NOAA na Florida Keys, přes katalog Submersion, ODbL.',
+    ],
+  ] as const)('names %s in both languages', (kind, english, czech) => {
+    expect(formatCreditLine({ kind })).toBe(english);
+    setActiveLanguage('cs');
+    try {
+      expect(formatCreditLine({ kind })).toBe(czech);
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});

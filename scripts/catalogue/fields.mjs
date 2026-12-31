@@ -98,6 +98,13 @@ export const FOUND_FIELDS = [
   'region_id',
 ];
 
+/**
+ * The provenance words that say what somebody found out or decided about a place, not where it came from
+ * (#236): a place is imported when a row of any other source names it. A place a diver added has research's
+ * alone once it was marked (#148).
+ */
+export const NOT_A_SOURCE = ['research', 'centre_research', 'owner'];
+
 /** @param {'dive_sites' | 'dive_centers'} table */
 export const suggestibleOf = (table) => (table === 'dive_sites' ? SITE_SUGGESTIBLE : CENTRE_SUGGESTIBLE);
 

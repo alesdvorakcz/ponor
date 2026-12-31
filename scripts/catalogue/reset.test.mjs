@@ -101,6 +101,20 @@ test('research’s values are what a researched place goes back to', () => {
   assert.equal(planReset(state).restores[0].values.max_depth_m, 16);
 });
 
+test('a place two sources have goes back to OpenStreetMap’s values, whichever row came first; one no source names stays (#236)', () => {
+  const state = imported([want(element(1), result())]);
+  const osm = state.provenance.get('osm:node/1');
+  const listed = { ...osm, source: 'wikidata', source_id: 'wikidata_Q1', last_values: { ...osm.last_values, name: 'The list’s name', source: 'wikidata' } };
+  state.provenance = new Map([['wikidata:wikidata_Q1', listed], ...state.provenance]);
+  state.places.get('id-1').values.name = 'Spoiled';
+  assert.deepEqual(planReset(state).restores.map(({ values }) => [values.name, values.source]), [['Place 1', 'osm']]);
+
+  for (const source of ['research', 'centre_research', 'owner']) {
+    const only = { ...emptyState(), places: state.places, provenance: new Map([[`${source}:x`, { ...osm, source, source_id: 'x' }]]) };
+    assert.deepEqual(planReset(only), { restores: [], unchanged: 0 }, source);
+  }
+});
+
 // ---- the command, on the throwaway --------------------------------------------------------------
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -194,6 +208,64 @@ test('the reset: refused without the marker; on a marked project it undoes the t
     const again = node('reset.mjs', []);
     assert.match(again.stdout, /0 imported places to put back/);
   } finally {
+    await client.end();
+  }
+});
+
+test('the reset puts a place of another source back too, a joined one once, and its confirmed pin with it (#236)', integration, async () => {
+  const client = await freshCatalogue();
+  const q = async (sql, params) => (await client.query(sql, params)).rows;
+  try {
+    const ALONE = '01a2c65d-0000-7000-8000-00000000000a';
+    const JOINED = '01a2c65d-0000-7000-8000-00000000000b';
+    const DIVERS = '01a2c65d-0000-7000-8000-00000000000d';
+    const place = (id, name, lat) => ({ id, source: 'wikidata', source_id: `wikidata_${id.at(-1)}`, name, lat, lon: 14.5, page: 'https://data.example/q', read_at: '2026-12-30' });
+    const read = (id, name, lat) => result({ key: `site:${id}`, osm: { id: null, name, lat, lon: 14.5, tags: {} } });
+    // The fixture's reef, node/1, is the one the owner says is ours too, with our pin.
+    const repo = repoWith([read(ALONE, 'Stone Gate', 36.2), read(JOINED, 'Kelpstone', 35.93), read(DIVERS, 'My quarry', 35.7)]);
+    writeFileSync(path.join(repo, 'other-places.jsonl'), [place(ALONE, 'Stone Gate', 36.2), place(JOINED, 'Kelpstone', 35.93)].map((row) => `${JSON.stringify(row)}\n`).join(''));
+    writeFileSync(path.join(repo, 'answers.jsonl'), `${JSON.stringify({ question: 'same_place', id: JOINED, key: 'osm:node/1', answer: 'yes', pin: 'ours' })}\n`);
+    // A diver's own place that research has read: in no list, so it is nobody's to put back.
+    await q(
+      `insert into public.dive_sites (id, name, country, location, status, approved_at, approved_via)
+       values ($1, 'My quarry', 'MT', extensions.st_setsrid(extensions.st_makepoint(14.5, 35.7), 4326)::extensions.geography, 'active', now(), 'review')`,
+      [DIVERS],
+    );
+    const imported = node('import.mjs', ['--input', FIXTURE, '--repo', repo, '--write']);
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.match(node('import.mjs', ['--input', FIXTURE, '--repo', repo, '--write']).stdout, /Nothing to write/);
+
+    const sites = async () =>
+      new Map(
+        (
+          await q(`select id, name, source, status, max_depth_m, country, extensions.st_y(location::extensions.geometry) as lat from public.dive_sites order by id`)
+        ).map(({ id, ...rest }) => [id, rest]),
+      );
+    const before = await sites();
+    assert.deepEqual([before.get(ALONE).source, before.get(ALONE).lat], ['wikidata', 36.2]);
+    assert.deepEqual([before.get(JOINED).name, before.get(JOINED).source, before.get(JOINED).lat], ['Invented Reef', 'osm', 35.93]);
+
+    await q("update public.dive_sites set name = 'Spoiled', max_depth_m = 99, updated_at = now() where id = any($1)", [[ALONE, JOINED, DIVERS]]);
+    await q('update public.dive_sites set location = null where id = $1', [JOINED]);
+    await q('insert into public.site_edits (site_id, fields) values ($1, \'{"name": "X"}\'), ($2, \'{"name": "Y"}\')', [ALONE, DIVERS]);
+    await q('create table public.ponor_test_project (marked_at timestamptz not null default now())');
+    await q('insert into public.ponor_test_project default values');
+    assert.match(node('reset.mjs', []).stdout, /^2 imported places to put back/);
+    const reset = node('reset.mjs', ['--write']);
+    assert.equal(reset.status, 0, reset.stderr);
+
+    const after = await sites();
+    assert.deepEqual([after.get(ALONE), after.get(JOINED)], [before.get(ALONE), before.get(JOINED)]);
+    assert.equal(after.get(DIVERS).name, 'Spoiled');
+    assert.deepEqual((await q('select site_id from public.site_edits')).map((row) => row.site_id), [DIVERS]);
+    assert.deepEqual((await q('select distinct site_id from public.dive_site_facts')).map((row) => row.site_id), [DIVERS]);
+
+    assert.equal(node('import.mjs', ['--input', FIXTURE, '--repo', repo, '--write']).status, 0);
+    assert.equal((await q('select count(distinct site_id)::int as n from public.dive_site_facts'))[0].n, 3);
+    assert.match(node('import.mjs', ['--input', FIXTURE, '--repo', repo, '--write']).stdout, /Nothing to write/);
+    assert.match(node('reset.mjs', []).stdout, /^0 imported places to put back/);
+  } finally {
+    await client.query('drop table if exists public.ponor_test_project');
     await client.end();
   }
 });

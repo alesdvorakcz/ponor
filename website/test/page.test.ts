@@ -26,7 +26,7 @@ const saidIn = (value: unknown): string[] =>
     : [];
 
 const SITES = [ENDS.full, ENDS.rich, ENDS.prohibited, ENDS.unconfirmed, ENDS.bare, ENDS.nameless, ENDS.onlyKind, ENDS.onlyBan, ENDS.onlyUnclear, ENDS.nothing, ENDS.hostile, ENDS.damaged, ENDS.long];
-const CREDIT = 'Place data © OpenStreetMap contributors, under the ODbL.';
+const CREDIT = 'Place data © OpenStreetMap contributors and Submersion contributors, under the ODbL.';
 
 describe('a site’s page, as it is sent (#181)', () => {
   it.each(SITES)('has every word of what there is to say: %s', async (end) => {

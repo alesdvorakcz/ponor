@@ -17,7 +17,7 @@ import { distanceKm, holds } from '../catalogue/regions.mjs';
 import { altNames, maxDepthM, nameOf, siteTypesOf } from '../osm/map.mjs';
 import { REACH_KM } from './centre-values.mjs';
 import { readPlaces } from './leads.mjs';
-import { folded, isSharedName, oneName } from './names.mjs';
+import { folded, isSharedName, namesMatch } from './names.mjs';
 import { CENTRES, repoPaths, researchRepo } from './paths.mjs';
 import { clean, distance, plural } from './print.mjs';
 import { readQueue, readResults } from './state.mjs';
@@ -143,22 +143,7 @@ export function collect(results, places, { newId = uuidv7 } = {}) {
 
 // ---- match ----------------------------------------------------------------------------------
 
-// How a place and a site go together by name: `same`, `shared` when many places have that name, `alike`
-// when only much of it is the same, or null.
-function byName(place, site) {
-  let found = null;
-  for (const { name } of place.names) {
-    const mine = foldedOf(name);
-    for (const other of site.names) {
-      const theirs = foldedOf(other);
-      if (mine.plain === theirs.plain) {
-        if (!isSharedName(name)) return 'same';
-        found = 'shared';
-      } else if (found === null && oneName(mine, theirs)) found = 'alike';
-    }
-  }
-  return found;
-}
+const byName = (place, site) => namesMatch(place.names.map(({ name }) => name), site.names, foldedOf);
 
 const isRefused = (place, site) => place.not.some(({ key }) => key === site.key);
 

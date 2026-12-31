@@ -103,7 +103,7 @@ describe('PlacePage', () => {
     });
 
     it.each([
-      ['import', 'Approved 3 Oct · from the OpenStreetMap import'],
+      ['import', 'Approved 3 Oct · by the import'],
       ['trusted', 'Approved 3 Oct · through trust · from ana@example.com'],
       ['existing', 'Public before review existed · from ana@example.com'],
     ])('says how a place approved %s got there', async (via, line) => {

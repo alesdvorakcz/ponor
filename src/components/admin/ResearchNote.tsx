@@ -275,7 +275,7 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
   const sub = [
     t('admin.research.site'),
     ...(status === null ? [] : [t(`admin.research.status.${status}`)]),
-    ...(place.approvedVia === 'import' ? [t('admin.research.fromOsm')] : []),
+    ...(place.approvedVia === 'import' ? [t('admin.research.imported')] : []),
     ...(researched === '' ? [] : [t('admin.research.researched', { date: researched })]),
   ].join(METADATA_SEPARATOR);
   const header = <PaneHead kicker={t(`admin.research.kicker.${kind}`)} title={name} lines={[sub]} />;

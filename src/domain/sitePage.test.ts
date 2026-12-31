@@ -220,6 +220,16 @@ describe('creditLines', () => {
   it('gives osm alone for a dive-links place without details', () => {
     expect(creditLines({ details: null, source: 'osm', offlineCopyAt: null })).toEqual([{ kind: 'osm' }]);
   });
+
+  it.each(['submersion', 'wikidata', 'fknms'] as const)('credits %s for a place it gave (#236)', (source) => {
+    expect(creditLines({ details: null, source, offlineCopyAt: null })).toEqual([{ kind: source }]);
+  });
+
+  it('credits nobody for a position a web page prints, which is among the sources, nor for a word it does not know (#236)', () => {
+    for (const source of ['page', 'something_new', 'toString']) {
+      expect(creditLines({ details: null, source, offlineCopyAt: null })).toEqual([]);
+    }
+  });
   it('gives none for a diver\'s site', () => {
     expect(creditLines({ details: null, source: null, offlineCopyAt: null })).toEqual([]);
   });

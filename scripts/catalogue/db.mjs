@@ -22,7 +22,7 @@
 // holds out of each, stamped with the transaction's start, so they are stamped again with the rest.
 import { readFileSync } from 'node:fs';
 
-import { fieldsOf } from './fields.mjs';
+import { NOT_A_SOURCE, fieldsOf } from './fields.mjs';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 export const MAX_WRITE_MS = 30_000;
@@ -177,8 +177,9 @@ const chunks = (rows) => {
 /**
  * What the import and the reset decide from: provenance, every imported place, the research stamps and
  * details of imported sites, the regions and which of them places point at, and the admin's open
- * *Research first* marks. `ownIds` are places divers added that research has a result for (#148): the
- * first time, no provenance row names them.
+ * *Research first* marks. `ownIds` are places no provenance row may name yet: the ones divers added that
+ * research has a result for (#148), and every id of the list of other sources, which nobody else may have
+ * (#236).
  */
 export const readState = async (client, ownIds = []) => {
   const provenance = new Map(
@@ -390,7 +391,7 @@ const insertSuggestions = async (run, suggestions) => {
 /** Writes an import plan (plan.mjs) and a region plan (regions.mjs). Returns what it wrote. */
 export const applyImport = async (client, plan, regionPlan) => {
   const nothing =
-    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.layers.length + plan.suggestions.length === 0 &&
+    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.forgets.length + plan.layers.length + plan.suggestions.length === 0 &&
     regionPlan.upserts.length + regionPlan.retire.length === 0;
   if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, marks: 0, ms: 0 };
 
@@ -422,6 +423,14 @@ export const applyImport = async (client, plan, regionPlan) => {
     // After the places, which a suggestion on a new one points at; in the transaction, so a run refused
     // whole files none.
     await insertSuggestions(run, plan.suggestions);
+
+    // The row of a source a place is not from after all (#236), before its right one is written.
+    if (plan.forgets.length > 0) {
+      await run(
+        "delete from public.catalogue_provenance where source || ':' || source_id in (select value from jsonb_array_elements_text($1::jsonb))",
+        JSON.stringify(plan.forgets),
+      );
+    }
 
     // A key never moves to another place. A row this run would point elsewhere means the catalogue
     // changed after this run read it — another import, most likely — and the whole run is refused,
@@ -521,8 +530,9 @@ export const applyImport = async (client, plan, regionPlan) => {
 export const NOT_A_TEST_PROJECT =
   'This project is not marked as a test project, and the reset runs only on one that is. Nothing was changed.';
 
-const IMPORTED_SITES = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_sites'";
-const IMPORTED_CENTERS = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_centers'";
+const IMPORTED = `select place_id from public.catalogue_provenance where source not in (${NOT_A_SOURCE.map((word) => `'${word}'`).join(', ')})`;
+const IMPORTED_SITES = `${IMPORTED} and place_table = 'dive_sites'`;
+const IMPORTED_CENTERS = `${IMPORTED} and place_table = 'dive_centers'`;
 // A version's id is a site's or a centre's id, so the imported places are both sets.
 const IMPORTED_PLACES = `${IMPORTED_SITES} union ${IMPORTED_CENTERS}`;
 // A report (#57) names its place by kind and id, with no foreign key: the server's words for a kind.

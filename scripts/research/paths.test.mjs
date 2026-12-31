@@ -27,4 +27,6 @@ test('repoPaths lays out the research repo', () => {
   assert.equal(p.cache, '/r/.cache/pages');
   assert.equal(p.state, '/r/state');
   assert.equal(p.failures, '/r/state/failures.jsonl');
+  assert.equal(p.others, '/r/other-places.jsonl');
+  assert.equal(p.answers, '/r/answers.jsonl');
 });

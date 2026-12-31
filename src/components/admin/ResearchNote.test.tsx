@@ -90,7 +90,7 @@ describe('ResearchNoteReview', () => {
     expect(fetchPlace).toHaveBeenCalledWith({}, 'site', SITE_ID);
     expect(screen.getByText('Research note · position')).toBeTruthy();
     expect(screen.getByText('Rt Example')).toBeTruthy();
-    expect(screen.getByText('Site · public · from OpenStreetMap · researched 5 Dec')).toBeTruthy();
+    expect(screen.getByText('Site · public · imported · researched 5 Dec')).toBeTruthy();
     expect(screen.getByText(/^The pin sits on the harbour wall/u)).toBeTruthy();
     for (const label of ['Move the pin', 'Edit', 'Hide…', 'Close the note']) expect(screen.getByLabelText(label)).toBeTruthy();
     expect(screen.queryByLabelText('It is real · close the note')).toBeNull();
@@ -348,7 +348,7 @@ describe('ResearchNoteReview', () => {
     setActiveLanguage('cs');
     await open();
     expect(screen.getByText('Poznámka výzkumu · poloha')).toBeTruthy();
-    expect(screen.getByText('Lokalita · veřejná · z OpenStreetMap · prozkoumáno 5. 12.')).toBeTruthy();
+    expect(screen.getByText('Lokalita · veřejná · z importu · prozkoumáno 5. 12.')).toBeTruthy();
     for (const label of ['Posunout špendlík', 'Upravit', 'Skrýt…', 'Uzavřít poznámku']) expect(screen.getByLabelText(label)).toBeTruthy();
     expect(screen.getByText('example.com · citace nalezena')).toBeTruthy();
   });

@@ -53,6 +53,34 @@ test('the report names the places research renamed, with the old and the new nam
   assert.match(text, /name corrected by research[^\n]*\(1\):\n {4}id-7 node\/7 "Cannon Ref" → "Cannon\\u001b\[31m Reef"/);
 });
 
+test('the report counts the other sources’ sites, and lists what waits, was joined or is to be merged', () => {
+  const plan = emptyPlan();
+  Object.assign(plan.listed, {
+    joined: Array.from({ length: 25 }, (_, i) => ({ id: `id-1${i}`, sourceId: 'node/1', newSourceId: 'wikidata_Q1', from: 'Kelpstone', to: 'Kelpstone Wreck' })),
+    banAside: [{ id: 'id-1', sourceId: 'node/1', newSourceId: 'wikidata_Q1' }],
+    idTaken: [{ id: 'id-7', sourceId: 'wikidata_Q7' }],
+    waitingSamePlace: Array.from({ length: 25 }, (_, i) => ({ id: `id-2${i}`, sourceId: 'wikidata_Q2', newSourceId: 'node/2', from: 'Kelp', to: 'Kelp', why: 'near, 1100 m' })),
+    samePlaceTwice: [{ id: 'id-3', sourceId: 'wikidata_Q3', newSourceId: 'node/3' }],
+    waitingUnclear: ['wikidata_Q4'],
+    leftTheList: [{ id: 'id-5', sourceId: 'wikidata_Q5' }],
+    answersUnused: [{ id: 'id-6', sourceId: 'node/6', why: 'same_place: yes' }],
+  });
+  const text = formatSummary({ plan, regionPlan, built: { ...built, others: [{}, {}] }, researchFiles: 5, osmAsOf: null, write: false });
+  assert.match(text, /^Other sources: 2 sites$/m);
+  // Every one: once written, no run takes a join back, so the owner has to see it before.
+  assert.match(text, /one place from two sources[^\n]*\(25\):\n {4}id-10 node\/1 → wikidata_Q1 "Kelpstone" → "Kelpstone Wreck"/);
+  assert.match(text, /id-124 node\/1/);
+  assert.match(text, /diving is prohibited[^\n]*\(1\):\n {4}id-1 node\/1 → wikidata_Q1/);
+  assert.match(text, /id is taken[^\n]*\(1\):\n {4}id-7 wikidata_Q7/);
+  assert.match(text, /the same place or two\?[^\n]*\(25\):\n {4}id-20 wikidata_Q2 → node\/2 "Kelp" → "Kelp" — near, 1100 m/);
+  assert.match(text, /id-224 wikidata_Q2/);
+  assert.match(text, /merge them \(1\):\n {4}id-3 wikidata_Q3 → node\/3/);
+  assert.match(text, /places of other sources not imported[^\n]*\(1\):\n {4}wikidata_Q4/);
+  assert.match(text, /gone from the list[^\n]*\(1\):\n {4}id-5 wikidata_Q5/);
+  assert.match(text, /answers about a place[^\n]*\(1\):\n {4}id-6 node\/6 — same_place: yes/);
+  assert.doesNotMatch(formatSummary({ plan: emptyPlan(), regionPlan, built, researchFiles: 5, osmAsOf: null, write: false }), /Other sources/);
+});
+
 test('the report counts suggestions and the list titles say filed', () => {
   const plan = emptyPlan();
   plan.suggestions = [
