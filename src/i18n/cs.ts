@@ -613,6 +613,9 @@ export const cs = {
 
       contactUs: 'Napište nám',
       helpNote: 'Dotazy, potíže nebo něco v katalogu, co tam nemá být.',
+      privacy: 'Soukromí',
+      openPrivacy: 'Otevřít Soukromí na webu',
+      privacyUrl: 'https://ponor.app/cs/privacy',
       version: 'Verze',
 
       destructiveSection: 'Mazání',
@@ -2213,6 +2216,7 @@ export const cs = {
       signInHeading: 'Přihlášení',
       signUpHeading: 'Nový účet',
       signUpNote: 'Pošleme vám e-mail s odkazem pro potvrzení adresy. Otevřete ho na tomto telefonu a budete přihlášeni.',
+      privacyNote: 'Soukromí: co uchováváme a proč',
       noNewAccountsTitle: 'Dnes už nový účet založit nejde',
       noNewAccountsText:
         'K novému účtu posíláme e-mail a dnešní počet už je vyčerpaný. Zkuste to prosím zítra. Deník zatím funguje v telefonu dál.',

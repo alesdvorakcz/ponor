@@ -6366,6 +6366,18 @@ function build(scheme: ColorScheme) {
       gap: 6,
     },
     accountCaptionText: captionText,
+    // *Privacy: what we keep, and why* (#15): it reads as one more line of the caption over it, on the
+    // caption's text edge and 6 under it, but it is a row — a finger high, filled across the column while
+    // held — with the line-size ↗ after its words, on their first line.
+    accountPrivacy: {
+      minHeight: 48,
+      marginTop: 6,
+      paddingHorizontal: 4,
+      justifyContent: 'center',
+    },
+    accountPrivacyRow: { flexDirection: 'row' },
+    accountPrivacyMark: { height: captionText.lineHeight, justifyContent: 'center' },
+    accountPrivacyLabel: { ...captionText, flexShrink: 1 },
     // A link that could not be used, said plainly (§10: "a local save failure is shown to the
     // diver"), and a failed sign-out's words on *Account & data* (#163). `noticeBanner`'s shape,
     // exactly as the other notices take it.

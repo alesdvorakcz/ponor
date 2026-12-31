@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '../components/ActionButton';
@@ -32,9 +32,10 @@ import { t, useT } from '../i18n';
 import { backToCenters } from '../navigation/leaveScreen';
 import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
 import { useLogDive } from '../navigation/useLogDive';
-import { openAddressInMaps } from '../platform/mapsLink';
+import { mapsSearchUrl, openAddressInMaps } from '../platform/mapsLink';
 import { mailtoUrl, openContactUrl, telUrl } from '../platform/openContact';
 import { isOpenableWebsite, openWebsite } from '../platform/openWebsite';
+import { outsideLink } from '../platform/outsideLink';
 import { showOnMap } from '../platform/showOnMap';
 import { RowMark } from '../components/RowMark';
 import { pressedStyle } from '../theme/pressed';
@@ -429,7 +430,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             <LinkRow
               label={t('field.address')}
               value={address}
-              onOpen={() => openAddressInMaps(address)}
+              leads={{ url: mapsSearchUrl(address, Platform.OS), open: () => openAddressInMaps(address) }}
               announce={t('centre.showAddress', { address })}
               under={ownLine('address', true)}
               styles={styles}
@@ -442,7 +443,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             <LinkRow
               label={t('field.phone')}
               value={phone}
-              onOpen={telHref === null ? null : () => void openContactUrl(telHref)}
+              leads={telHref === null ? null : { url: telHref, open: openContactUrl }}
               announce={t('centre.call', { phone })}
               mono
               under={ownLine('phone', telHref !== null)}
@@ -456,7 +457,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             <LinkRow
               label={t('field.email')}
               value={email}
-              onOpen={mailHref === null ? null : () => void openContactUrl(mailHref)}
+              leads={mailHref === null ? null : { url: mailHref, open: openContactUrl }}
               announce={t('centre.mail', { email })}
               under={ownLine('email', mailHref !== null)}
               styles={styles}
@@ -474,7 +475,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             <LinkRow
               label={t('field.website')}
               value={siteWeb}
-              onOpen={isOpenableWebsite(siteWeb) ? () => void openWebsite(siteWeb) : null}
+              leads={isOpenableWebsite(siteWeb) ? { url: siteWeb, open: openWebsite } : null}
               announce={t('common.open', { name: siteWeb })}
               under={ownLine('website', isOpenableWebsite(siteWeb))}
               styles={styles}
@@ -573,7 +574,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
  *
  * The caller decides whether the text is something the app will hand to the outside world
  * (`platform/openWebsite.ts`, `openContact.ts`, `mapsLink.ts`: §4.1's owners of that) and passes
- * `onOpen` only if it is. **`null` is a plain `FactRow`**: a bare `aquasplit.hr`, a phone of
+ * `leads` only if it is. **`null` is a plain `FactRow`**: a bare `aquasplit.hr`, a phone of
  * "ask at the bar" is shown and not pressable, because a row that looked pressable and did
  * nothing is the dead control §0.6 objects to four separate times, and guessing a scheme on
  * another diver's behalf invents a fact about somebody else's shop.
@@ -590,7 +591,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
 function LinkRow({
   label,
   value,
-  onOpen,
+  leads,
   announce,
   mono = false,
   under,
@@ -599,20 +600,20 @@ function LinkRow({
 }: {
   label: string;
   value: string;
-  onOpen: (() => void) | null;
+  /** Where the press leads and what hands it over, or `null` for a value that opens nothing. */
+  leads: { url: string; open: (url: string) => unknown } | null;
   announce: string;
   mono?: boolean;
   under?: ReactNode;
   styles: Styles;
   scheme: ColorScheme;
 }) {
-  if (onOpen === null) return <FactRow label={label} value={value} mono={mono} under={under} styles={styles} />;
+  if (leads === null) return <FactRow label={label} value={value} mono={mono} under={under} styles={styles} />;
   return (
     <>
       <Pressable
+        {...outsideLink(leads.url, leads.open)}
         style={pressedStyle(styles, 'row', styles.formField)}
-        onPress={onOpen}
-        accessibilityRole="link"
         accessibilityLabel={announce}
       >
         <View style={styles.centerLinkRow}>

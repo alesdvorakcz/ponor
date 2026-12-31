@@ -6,6 +6,8 @@ import { SUPPORT_EMAIL } from '../domain/support';
 import { t, useT } from '../i18n';
 import { appVersion } from '../platform/appVersion';
 import { mailtoUrl, openContactUrl } from '../platform/openContact';
+import { openWebsite } from '../platform/openWebsite';
+import { outsideLink } from '../platform/outsideLink';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
@@ -15,8 +17,9 @@ const supportHref = mailtoUrl(SUPPORT_EMAIL);
 
 /**
  * About (#163): the page Settings' *Help* section (#57) became. Settings is a hub of rows that
- * open pages; this one holds what is not a setting at all: one row to write to us, and since #23 the
- * version, which is what we ask for first when something went wrong.
+ * open pages; this one holds what is not a setting at all: a row to write to us, since #15 one that
+ * leads to the privacy policy, and since #23 the version, which is what we ask for first when something
+ * went wrong.
  * Its shell — the back control, the title, a scroll that ends on the device's bottom clearance —
  * is `SettingsPage`'s, which every page of the hub without a text field shares.
  */
@@ -55,6 +58,21 @@ export default function AboutScreen() {
           <Text style={styles.settingsCaptionText}>{t('settings.helpNote')}</Text>
         </View>
       </View>
+      {/* *Privacy* (#15): the website's page, in the app's language, since the App Store wants it inside
+          the app. No address beside the name: nobody copies this one, as they do the mail's. The ↗ is
+          not read out, so the label says that the press leads to the web. */}
+      <Pressable
+        {...outsideLink(t('settings.privacyUrl'), openWebsite)}
+        style={pressedStyle(styles, 'row', styles.formField)}
+        accessibilityLabel={t('settings.openPrivacy')}
+      >
+        <View style={[styles.formFieldRow, styles.settingsValueRow]}>
+          <Text style={styles.settingsHelpLabel}>{t('settings.privacy')}</Text>
+          <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
+            <RowMark kind="out" scheme={scheme} />
+          </View>
+        </View>
+      </Pressable>
       {/* Nothing to press, so no mark and *Signed in as*'s muted name. The value can be selected, to
           paste into the mail above. */}
       <View style={styles.formField}>

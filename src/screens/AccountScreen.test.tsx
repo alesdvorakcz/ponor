@@ -42,6 +42,9 @@ import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { setActiveLanguage, t as t0 } from '../i18n';
 import { useLinkFailedSince } from '../platform/linkTab';
+import { openWebsite } from '../platform/openWebsite';
+import { outsideLink } from '../platform/outsideLink';
+import { outsideLink as webOutsideLink } from '../platform/outsideLink.web';
 import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { makeStyles } from '../theme/styles';
@@ -83,6 +86,10 @@ jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }))
 // The keyboard, as a switch: down unless a test raises it, so every older test sees the screen
 // at rest exactly as it did.
 jest.mock('../platform/linkTab', () => ({ ...jest.requireActual('../platform/linkTab'), useLinkFailedSince: jest.fn(() => null) }));
+// The phone's own, unless a test asks for the browser's twin (#15).
+jest.mock('../platform/outsideLink', () => ({ outsideLink: jest.fn(jest.requireActual('../platform/outsideLink').outsideLink) }));
+// The browser is outside Ponor: that it was asked for is all this screen can promise.
+jest.mock('../platform/openWebsite', () => ({ ...jest.requireActual('../platform/openWebsite'), openWebsite: jest.fn(async () => {}) }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 // Whether today's mails are used up (#14), as a switch too: they are not, unless a test says so. When
 // it turns is the hook's own suite's.
@@ -1143,6 +1150,55 @@ describe('the sign-in form', () => {
     expect(screenText(t)).toContain('We’ll email you a link');
   });
 
+  // What happens to the address and the logbook is said where they are handed over (#15, board b15, pick
+  // 2 A), and asks for nothing: a line that leads to the page, with no box to tick.
+  const privacyLine = (t: RenderResult) => t.root!.queryAll((n) => n.props?.accessibilityRole === 'link');
+
+  it.each([
+    ['en', 'Create an account', 'We’ll email you a link', 'Privacy: what we keep, and why', 'https://ponor.app/privacy'],
+    ['cs', 'Vytvořit si účet', 'Pošleme vám e-mail', 'Soukromí: co uchováváme a proč', 'https://ponor.app/cs/privacy'],
+  ] as const)('leads from a new account, and from nothing else, to what we keep and why (%s)', async (language, create, mail, words, address) => {
+    (openWebsite as jest.Mock).mockClear();
+    setActiveLanguage(language);
+    try {
+      const t = await render(<AccountScreen />);
+      expect(privacyLine(t)).toHaveLength(0);
+      await pressControl(t, create);
+      const [line] = privacyLine(t);
+      expect(line!.queryAll((n) => n.type === 'Text').map((n) => n.children)).toEqual([[words]]);
+      expect(line!.queryAll((n) => n.props?.testID === 'row-mark-out')).toHaveLength(1);
+      expect(textIn(t).indexOf(words)).toBeGreaterThan(textIn(t).findIndex((said) => said.startsWith(mail)));
+      await act(async () => {
+        fireEvent.press(line!);
+      });
+      expect((openWebsite as jest.Mock).mock.calls).toEqual([[address]]);
+      // A finger's height, though it looks like the caption over it.
+      expect(StyleSheet.flatten([line!.props.style].flat()).minHeight).toBe(48);
+      await cleanup();
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+
+  // On a small phone the line pushed *Create account* under the bar over the keys. It was read before
+  // the typing began, as the mark and the three words were, so it folds away with them (#154).
+  it('puts that line away while the keyboard is up', async () => {
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Create an account');
+    expect(privacyLine(t)).toHaveLength(1);
+    await cleanup();
+    (useKeyboardShown as jest.Mock).mockReturnValue(true);
+    try {
+      const typing = await render(<AccountScreen />);
+      await pressControl(typing, 'Create an account');
+      expect(privacyLine(typing)).toHaveLength(0);
+      expect(screenText(typing)).toContain('We’ll email you a link');
+      await cleanup();
+    } finally {
+      (useKeyboardShown as jest.Mock).mockReturnValue(false);
+    }
+  });
+
   // The return key closed the keyboard; now it walks address → password → sign in.
   it('walks from the address to the password, and signs in from the password', async () => {
     const t = await render(<AccountScreen />);
@@ -1469,6 +1525,8 @@ describe('when no new account can be made today', () => {
     expect(buttonLabels(t)).toEqual(['Go back', 'I already have an account']);
     // The note about the mail that would follow goes with the form it was about.
     expect(screenText(t)).not.toContain('We’ll email you a link');
+    // And so does what we would keep: nothing is handed over today (#15).
+    expect(screenText(t)).not.toContain('Privacy');
   });
 
   it('keeps the rest of the screen, a kept logbook’s line included', async () => {
@@ -1586,6 +1644,34 @@ describe('an act on its way (#151)', () => {
     expect(ringsIn(findControl(t, 'Sign in'))).toBe(0);
     expect(dimmed(t, 'Create an account')).toBe(false);
     expect(dimmed(t, 'Forgot password?')).toBe(false);
+  });
+
+  // The line to *Privacy* leads out of the app, and stands back with the rest while an account is made (#15).
+  it('holds the line to Privacy back while a new account is on its way', async () => {
+    (openWebsite as jest.Mock).mockClear();
+    const settle = holdAuthenticate();
+    const t = await render(<AccountScreen />);
+    const line = () => t.root!.queryAll((n) => n.props?.accessibilityRole === 'link')[0]!;
+    const waits = () => [line().props.style].flat(Infinity).includes(WAITING);
+    await pressControl(t, 'Create an account');
+    await typeCredentials(t, 'ales@example.com', 'hunter2hunter2');
+    expect([waits(), line().props.accessibilityState]).toEqual([false, { disabled: false }]);
+
+    await pressControl(t, 'Create account');
+
+    expect([waits(), line().props.accessibilityState]).toEqual([true, { disabled: true }]);
+    await act(async () => {
+      fireEvent.press(line());
+    });
+    expect(openWebsite).not.toHaveBeenCalled();
+    // In a browser the row is a real link, which no `disabled` holds back: it is given nowhere to go.
+    expect((outsideLink as jest.Mock).mock.lastCall?.[0]).toBeNull();
+    expect(webOutsideLink(null, openWebsite)).not.toHaveProperty('href');
+
+    await act(async () => {
+      settle({ kind: 'failed', message: credentialsRejected() });
+    });
+    expect(waits()).toBe(false);
   });
 
   // Since #152 *Forgot password?* sends nothing itself: the ring turns in *Send link*, a button that holds

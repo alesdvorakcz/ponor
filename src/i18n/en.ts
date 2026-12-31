@@ -701,6 +701,13 @@ export const en = {
        */
       contactUs: 'Contact us',
       helpNote: 'Questions, problems, or something in the catalogue that shouldn’t be there.',
+      /** The privacy policy (#15), a page of the website in each of the app's languages. Its address is
+       * here because it goes with the language; `website/test/textPages.test.ts` holds it to a page
+       * that is there and is called this. */
+      privacy: 'Privacy',
+      /** What a screen reader says of the row, whose ↗ it does not read. */
+      openPrivacy: 'Open Privacy on the web',
+      privacyUrl: 'https://ponor.app/privacy',
       version: 'Version',
 
       /**
@@ -2507,6 +2514,8 @@ export const en = {
       signInHeading: 'Sign in',
       signUpHeading: 'New account',
       signUpNote: 'We’ll email you a link to confirm the address. Open it on this phone and you’re signed in.',
+      /** #15: a line under it that opens `settings.privacyUrl`. */
+      privacyNote: 'Privacy: what we keep, and why',
       /** #14: in place of the New account form on a day whose mails are used up. */
       noNewAccountsTitle: 'No new accounts today',
       noNewAccountsText:

@@ -20,6 +20,7 @@ import { FormPage } from '../components/FormPage';
 import { WalkField } from '../components/WalkField';
 import { NewPasswordForm } from '../components/NewPasswordForm';
 import { NoNewAccounts } from '../components/NoNewAccounts';
+import { RowMark } from '../components/RowMark';
 import {
   authenticate,
   credentialRefusal,
@@ -43,6 +44,8 @@ import type { LogbookOwner } from '../db/syncState';
 import { t, useT, type TranslationKey } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { useLinkFailedSince } from '../platform/linkTab';
+import { openWebsite } from '../platform/openWebsite';
+import { outsideLink } from '../platform/outsideLink';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
 import { useBackPress } from '../hooks/useDismiss';
@@ -913,6 +916,27 @@ export default function AccountScreen() {
             <View style={styles.accountCaption}>
               <Text style={styles.accountCaptionText}>{t('account.signUpNote')}</Text>
             </View>
+          )}
+          {/* **What we keep, said where it is handed over** (#15, the owner's pick): the website's
+              *Privacy*, in the app's language. It leads there and asks for nothing — no box to tick,
+              since none of it rests on consent. With the form it is about, so not on a day without one.
+              It folds away while the keyboard is up, as the mark and the three words do (#154): it was
+              read before the typing began, and on a small phone it pushed *Create account* under the bar. */}
+          {mode === 'signUp' && !closed && !keyboardShown && (
+            <Pressable
+              {...outsideLink(busy ? null : t('settings.privacyUrl'), openWebsite)}
+              style={pressedStyle(styles, 'row', waitingIf(styles, styles.accountPrivacy, busy))}
+              disabled={busy}
+              accessibilityState={{ disabled: busy }}
+            >
+              <View style={styles.accountPrivacyRow}>
+                <Text style={styles.accountPrivacyLabel}>{t('account.privacyNote')}</Text>
+                {/* On the first line where a large text size breaks the words over two (§0.6). */}
+                <View style={styles.accountPrivacyMark}>
+                  <RowMark kind="out" size="line" scheme={scheme} />
+                </View>
+              </View>
+            </Pressable>
           )}
         </View>
     </FormPage>
