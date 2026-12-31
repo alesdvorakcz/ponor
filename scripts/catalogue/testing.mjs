@@ -116,3 +116,52 @@ export const stateAfter = (plan, before = emptyState()) => {
   }
   return state;
 };
+
+const CENTRE_PAGE = 'https://kelp.example/';
+/** A published fact of a centre's (scripts/research/centre-schema.json). */
+export const centreFact = (field, value, over = {}) => ({
+  field,
+  value,
+  quote: `${value}, as the page has it`,
+  source: { url: CENTRE_PAGE, final_url: null, read_at: '2026-12-01' },
+  evidence_check: 'found',
+  published: true,
+  unpublished_because: null,
+  ...over,
+});
+/** A site a centre's page names. */
+export const centreSite = (name, over = {}) => ({
+  name,
+  quote: `We dive ${name}`,
+  url: `${CENTRE_PAGE}sites`,
+  goes_there: true,
+  abroad: false,
+  max_depth_m: null,
+  depth_quote: null,
+  types: [],
+  where: null,
+  coordinates: null,
+  evidence_check: 'found',
+  published: true,
+  unpublished_because: null,
+  ...over,
+});
+export const deadWebsite = (url) => ({ kind: 'dead_website', date: null, quote: null, url, evidence_check: 'found', reason: 'http-404' });
+/** A researched dive centre with every key its schema requires; `over` replaces parts. */
+export const centreResult = (over = {}) => ({
+  key: 'osm:node/5',
+  osm: { id: 'node/5', name: 'Kelp Divers', lat: 35.9, lon: 14.5, tags: { amenity: 'dive_centre' } },
+  research_version: 1,
+  researched_at: '2026-12-01T12:00:00.000Z',
+  found: true,
+  found_because: 'The page names the centre and its street.',
+  kind: 'dive_centre',
+  website_proof: 'held',
+  signs: [],
+  facts: [],
+  differs: [],
+  sites: [],
+  review_notes: [],
+  effort: { searches: 1, pages_read: 1, pages_unreadable: 0, unreadable: [] },
+  ...over,
+});

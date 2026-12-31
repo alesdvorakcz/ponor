@@ -281,6 +281,22 @@ export const overlay = (osm, research) => {
 };
 
 /**
+ * OpenStreetMap's values of a centre with the layer research has over them (centres.mjs): the fields it filled,
+ * and its services and agencies after OpenStreetMap's own.
+ */
+const centreOverlay = (osm, found) => {
+  const out = { ...osm };
+  for (const [field, value] of Object.entries(found ?? {})) {
+    if (isEmpty(value)) continue;
+    out[field] = Array.isArray(value) ? [...new Set([...(osm[field] ?? []), ...value])] : value;
+  }
+  return out;
+};
+
+/** A place's source with research laid over it, as each kind of place takes it. */
+export const laid = (table, osm, research) => (table === 'dive_centers' ? centreOverlay(osm, research) : overlay(osm, research));
+
+/**
  * `values` with what the owner decided laid over them; a field the owner said nothing of is not in `owner`.
  * What else their row remembers (`pin_from`, `said`, `dived`: beside.mjs) is no value of the place.
  */

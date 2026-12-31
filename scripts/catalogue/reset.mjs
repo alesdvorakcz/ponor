@@ -18,7 +18,7 @@ import { capValues } from './caps.mjs';
 import { NOT_A_TEST_PROJECT, applyReset, connectionConfig, countResetRows, isTestProject, readState } from './db.mjs';
 import { NOT_A_SOURCE, fieldsOf, sameValue } from './fields.mjs';
 import { describeError } from './summary.mjs';
-import { overlay, withOwner } from './values.mjs';
+import { laid, withOwner } from './values.mjs';
 
 /**
  * Which imported places differ from their sources' last values — a field, a merge, a tombstone or the review's state —
@@ -39,8 +39,8 @@ export const planReset = (state) => {
     const place = state.places.get(row.place_id);
     if (place === undefined || place.table !== row.place_table) continue;
     const table = row.place_table;
-    const research = said.get(`research:${row.place_id}`) ?? null;
-    const target = capValues(table, withOwner(overlay(row.last_values, research), said.get(`owner:${row.place_id}`)));
+    const research = said.get(`${table === 'dive_centers' ? 'centre_research' : 'research'}:${row.place_id}`) ?? null;
+    const target = capValues(table, withOwner(laid(table, row.last_values, research), said.get(`owner:${row.place_id}`)));
     const values = Object.fromEntries(fieldsOf(table).map((f) => [f, target[f] ?? null]));
     // A region retired since (it left regions.json once no site pointed at it) is not pointed at again.
     if (values.region_id) {

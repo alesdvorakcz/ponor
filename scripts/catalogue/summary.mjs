@@ -34,6 +34,7 @@ const LISTS = [
   ['bothChanged', 'both changed — ours kept; the source’s value filed as a suggestion'],
   ['osmUnderResearch', 'OSM changed under a value research set — kept; OSM’s value filed as a suggestion'],
   ['hiddenByResearch', 'hidden — research found no dive site here'],
+  ['leftOut', 'dive centres left out on the owner’s word — not imported, or hidden'],
   ['renamedByResearch', 'name corrected by research — OpenStreetMap’s stays as another name'],
   ['regionByResearch', 'region from research, not from the position'],
   ['vanished', 'gone from OpenStreetMap — left as they are, for the admin'],

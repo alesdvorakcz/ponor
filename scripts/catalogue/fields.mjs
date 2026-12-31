@@ -98,6 +98,9 @@ export const FOUND_FIELDS = [
   'region_id',
 ];
 
+/** What the research of a dive centre may fill in (#236): its contacts, and what it offers. Nothing else is taken from it. */
+export const CENTRE_FOUND = ['website', 'phone', 'email', 'address', 'opening_hours', 'services', 'agencies'];
+
 /**
  * The provenance words that say what somebody found out or decided about a place, not where it came from
  * (#236): a place is imported when a row of any other source names it. A place a diver added has research's

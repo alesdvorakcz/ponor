@@ -39,7 +39,7 @@ function websitesOf(result) {
 }
 
 /** How we know a centre's website; read from the result itself where the check did not say so yet. */
-function proofOf(result) {
+export function proofOf(result) {
   if (result.website_proof !== undefined) return result.website_proof;
   const { tags, lat, lon } = result.osm;
   if (websitesIn(websiteOf(tags)).length > 0) return 'held';
