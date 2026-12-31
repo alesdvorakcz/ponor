@@ -16,6 +16,8 @@ const ROOM = 1 / 4;
 /** The dot and the line around it, in pixels: the board's (b181). */
 const LOOK: Record<MarkKind, { radius: number; line: number }> = {
   here: { radius: 10, line: 3 },
+  // Not a dot: a square of the page's own (`squareElement`), as a centre is in the app.
+  centre: { radius: 13, line: 2.5 },
   confirmed: { radius: 5, line: 1.5 },
   other: { radius: 4, line: 1.4 },
 };
@@ -24,12 +26,21 @@ const KINDS: readonly MarkKind[] = ['other', 'confirmed', 'here'];
 
 function nameElement({ properties: { kind, name, path } }: Mark): HTMLElement {
   const element = document.createElement(path === null ? 'span' : 'a');
-  element.className = kind === 'here' ? 'map-name map-name-here' : 'map-name';
+  element.className = kind === 'here' || kind === 'centre' ? 'map-name map-name-here' : 'map-name';
   element.textContent = name;
   if (path !== null) element.setAttribute('href', path);
   // *Near here* on the page has the same places, for a keyboard and a screen reader too.
   element.setAttribute('aria-hidden', 'true');
   element.tabIndex = -1;
+  return element;
+}
+
+/** The app's shop in a square (`mapMarks.tsx`). */
+function squareElement(): HTMLElement {
+  const element = document.createElement('span');
+  element.className = 'map-centre';
+  element.setAttribute('aria-hidden', 'true');
+  element.innerHTML = '<svg viewBox="0 0 13 13"><path d="M1.5 5 2.6 1.5h7.8L11.5 5M1.5 5v6.5h10V5M1.5 5h10M5 11.5V8h3v3.5"/></svg>';
   return element;
 }
 
@@ -80,6 +91,9 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
     },
   });
 
+  for (const { properties, geometry } of marks.features) {
+    if (properties.kind === 'centre') new Marker({ element: squareElement() }).setLngLat(geometry.coordinates).addTo(map);
+  }
   const names = marks.features.map((mark) => {
     const written = nameElement(mark);
     const marker = new Marker({ element: written, anchor: 'left' }).setLngLat(mark.geometry.coordinates).addTo(map);

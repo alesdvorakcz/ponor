@@ -5,7 +5,9 @@ import { lineOfRow, placesFile } from './placesFile';
 import { placesFileOf } from './placesFileMade';
 
 const REGION = { id: '0199aa00-1111-7222-8333-0199aa00eeee', name: 'Long Bay', sites: 2 };
-const index: CatalogueIndex = { sites: 3, confirmed: 1, regions: [REGION, { id: 'x', name: 'Чёрное море', sites: 1 }], countries: [{ code: 'EG', sites: 2, confirmed: 1 }] };
+const index: CatalogueIndex = {
+  sites: 3, confirmed: 1, regions: [REGION, { id: 'x', name: 'Чёрное море', sites: 1 }], countries: [{ code: 'EG', sites: 2, confirmed: 1 }], centres: [],
+};
 const site = (more: Partial<ListedSite>): ListedSite => ({
   end: '0199aa00bbcc', name: 'Kelpstone Reef', altNames: [], latitude: 10.5, longitude: 20.25, country: 'EG', regionId: REGION.id, siteTypes: ['reef', 'wall'], minDepthM: 5,
   maxDepthM: 18.5, research: 'verified', notice: null, ...more,

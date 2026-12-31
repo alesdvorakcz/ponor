@@ -5,6 +5,7 @@
 export const appLinks = {
   home: '/app/',
   site: (id: string): string => `/app/site/${id}`,
+  centre: (id: string): string => `/app/center/${id}`,
   /** A new dive with the site filled in (#157). */
   logDive: (id: string): string => `/app/dive/new?site=${id}`,
 };

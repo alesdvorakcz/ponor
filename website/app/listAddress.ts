@@ -38,8 +38,8 @@ export function regionsAt(param: string, regions: CatalogueIndex['regions']): Ca
   return slug === '' ? [] : regions.filter((region) => slugOf(region.name) === slug);
 }
 
-/** The code of the country an address stands for, among those that have a site. */
-export function countryAt(param: string, countries: CatalogueIndex['countries']): string | null {
+/** The code of the country an address stands for, among those given. */
+export function countryAt(param: string, countries: readonly { code: string }[]): string | null {
   const path = `/country/${slugOf(param)}`;
   return countries.find(({ code }) => countryPath(code) === path)?.code ?? null;
 }

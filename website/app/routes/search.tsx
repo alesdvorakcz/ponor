@@ -3,7 +3,7 @@ import { data, Link } from 'react-router';
 import { answered, ledTo } from '../answer';
 import { KEPT } from '../answerHeaders';
 import { askCatalogue, CatalogueUnavailable } from '../catalogue';
-import { readFound, readIndex, readNear, readPlaces } from '../catalogueLists';
+import { readCentres, readFound, readIndex, readNear, readPlaces } from '../catalogueLists';
 import { ClosingBand } from '../components/ClosingBand';
 import { DrawnWorld } from '../components/DrawnWorld';
 import { Footer } from '../components/Footer';
@@ -36,10 +36,10 @@ export function loader({ url, context }: Route.LoaderArgs) {
       askCatalogue(env, 'website_index', {}).then(readIndex),
       askCatalogue(env, 'website_search', { p_text: wanted }).then(readFound),
     ]);
-    const everything = first.more ? readPlaces(await askCatalogue(env, 'website_places', {})) : [];
-    const found = foundIn(wanted, first, () => everything);
+    const everything = first.more ? await askCatalogue(env, 'website_places', {}) : null;
+    const found = foundIn(wanted, first, () => ({ sites: readPlaces(everything), centres: readCentres(everything) }));
     const view = searchView(wanted, index, found, []);
-    if (view.areas.length + view.sites.length > 0) return data({ kind: 'search' as const, view }, TEN_MINUTES);
+    if (view.areas.length + view.sites.length > 0 || view.centres !== null) return data({ kind: 'search' as const, view }, TEN_MINUTES);
 
     try {
       const near = readNear(await askCatalogue(env, 'search_sites', { p_query: wanted, p_limit: NEAREST }));
@@ -81,8 +81,17 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
               <li><Link to="/regions">{words.allRegions}</Link></li>
               <li><Link to="/countries">{words.allCountries}</Link></li>
             </ul>
-          ) : view.areas.length + view.sites.length > 0 ? (
-            <PlaceList places={[...view.areas, ...view.sites]} />
+          ) : view.areas.length + view.sites.length > 0 || view.centres !== null ? (
+            <>
+              {view.areas.length + view.sites.length > 0 && <PlaceList places={[...view.areas, ...view.sites]} />}
+              {view.centres !== null && (
+                <section className="found-centres">
+                  <h2>{text.centre.all}</h2>
+                  {view.centres.note !== null && <p>{view.centres.note}</p>}
+                  <PlaceList places={view.centres.places} />
+                </section>
+              )}
+            </>
           ) : (
             <Link className="button-outline" to="/map">
               {words.openMap}

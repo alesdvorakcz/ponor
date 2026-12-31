@@ -19,7 +19,7 @@ export function appProblems(options: { nothing: string; ask: (address: string) =
 export function problems(options: {
   pages: Page[];
   /** A page, and what the links to follow from it begin with, one after another. */
-  trail: { from: Pick<Page, 'path' | 'title'>; links: string[] };
+  trails: readonly ({ from: Pick<Page, 'path' | 'title'>; links: string[] })[];
   /** Files that no page of these names. */
   files: string[];
   /** What the website says at an address nobody has. */

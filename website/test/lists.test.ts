@@ -59,10 +59,10 @@ describe('all the regions and all the countries (#181)', () => {
   it('has the countries by name under their letters', async () => {
     const page = await pageAt('/countries');
     expect(page.words).toContain('7 countries');
-    // Åland is under A, and Monaco has only a dive centre.
+    // Åland is under A, and Monaco, which has only a dive centre, under no letter.
     expect(page.words).toMatch(/A Åland Islands 1 C Czechia 5 E Egypt 62 F Fiji 2 S St\. Lucia 1 Sudan 41 T Türkiye 1/);
-    expect(page.words).not.toContain('Monaco');
-    expect(page.links.filter((link) => link.startsWith('/country/'))).toEqual(['/country/aland-islands', '/country/czechia', '/country/egypt', '/country/fiji', '/country/st-lucia', '/country/sudan', '/country/turkiye']);
+    expect(page.words).toMatch(/Türkiye 1 With dive centres only Monaco 1/);
+    expect(page.links.filter((link) => link.startsWith('/country/'))).toEqual(['/country/aland-islands', '/country/czechia', '/country/egypt', '/country/fiji', '/country/st-lucia', '/country/sudan', '/country/turkiye', '/country/monaco/centres']);
   });
 });
 
@@ -138,7 +138,7 @@ describe('an address of a list that is not right (#181)', () => {
   });
 
   it.each([
-    '/region/nowhere', '/region/', '/region', '/region/-', '/country/monaco', '/country/eg', '/country/', '/region/long-bay?page=0', '/region/long-bay?page=3', '/region/long-bay?page=x',
+    '/region/nowhere', '/region/', '/region', '/region/-', '/country/eg', '/country/', '/region/long-bay?page=0', '/region/long-bay?page=3', '/region/long-bay?page=x',
     '/region/long-bay?kind=nonsense', '/region/long-bay?kind=canyon', '/region/long-bay?kind=wreck&page=2', '/region/long-bay/x', '/region/%E0%A4%A',
   ])('%s is nobody’s', async (path) => {
     expect([path, (await ask(path)).status]).toEqual([path, 404]);

@@ -49,7 +49,7 @@ describe('what the search field offers (#181)', () => {
   });
 
   it.each(['red', 'coral', 'kelp stone 0', 'line', 'stone', 'pond', 'škola', 'fiji', 'an', '100%', 'garden', 'the quarry', 'turkey', 'saint'])('offers nothing that is not on the page of %s', (typed) => {
-    const page = searchView(typed, index, foundIn(typed, readFound(functions.website_search!({ p_text: typed })), () => everything), []);
+    const page = searchView(typed, index, foundIn(typed, readFound(functions.website_search!({ p_text: typed })), () => ({ sites: everything, centres: [] })), []);
     const { areas, sites } = suggest(file, typed);
     expect(page.areas).toEqual(expect.arrayContaining(areas));
     expect(page.sites).toEqual(expect.arrayContaining(sites));

@@ -1,4 +1,4 @@
-import type { DiveSite } from '@app/domain/types';
+import type { DiveCenter, DiveSite } from '@app/domain/types';
 
 import { placeEnd } from './address';
 import { CatalogueUnavailable } from './catalogue';
@@ -10,12 +10,17 @@ export type ListedSite = Pick<
   'name' | 'altNames' | 'latitude' | 'longitude' | 'country' | 'regionId' | 'siteTypes' | 'minDepthM' | 'maxDepthM' | 'research' | 'notice'
 > & { end: string };
 
+/** A dive centre as the lists have it. */
+export type ListedCentre = Pick<DiveCenter, 'name' | 'latitude' | 'longitude' | 'country' | 'services'> & { end: string };
+
 export interface CatalogueIndex {
   sites: number;
   confirmed: number;
   regions: { id: string; name: string; sites: number }[];
-  /** Those with a site. One that has only dive centres joins them when centres have pages. */
+  /** Those with a site. */
   countries: { code: string; sites: number; confirmed: number }[];
+  /** Those with a dive centre, with a site or without one. */
+  centres: { code: string; centres: number }[];
 }
 
 const unreadable = (asked: string): never => {
@@ -63,6 +68,10 @@ export function readIndex(value: unknown): CatalogueIndex {
       const [code, sites, confirmed] = [text(row.country), figure(row.sites) ?? 0, figure(row.confirmed) ?? 0];
       return code === null || sites === 0 ? [] : [{ code, sites, confirmed }];
     }),
+    centres: rows(value.countries).flatMap((row) => {
+      const [code, centres] = [text(row.country), figure(row.centres) ?? 0];
+      return code === null || centres === 0 ? [] : [{ code, centres }];
+    }),
   };
 }
 
@@ -71,13 +80,26 @@ export function readPlaces(value: unknown): ListedSite[] {
   return listIn(isRow(value) ? value.sites : null, 'website_places').flatMap(shortRow);
 }
 
+/** The short row of a centre, in both answers too. What it offers came later, and an older answer is read without it. */
+function shortCentre(row: unknown): ListedCentre[] {
+  if (!Array.isArray(row)) return [];
+  const [ending, name, latitude, longitude, country, services] = row as unknown[];
+  const itsEnd = end(ending);
+  return itsEnd === null ? [] : [{ end: itsEnd, name: text(name), ...position(latitude, longitude), country: text(country), services: words(services) }];
+}
+
+/** The dive centres of the same answer. */
+export function readCentres(value: unknown): ListedCentre[] {
+  return listIn(isRow(value) ? value.centres : null, 'website_places').flatMap(shortCentre);
+}
+
 /** `website_search` gives a hundred places at most, and says how many there are, centres among them. */
 const MOST_FOUND = 100;
 
-export function readFound(value: unknown): { sites: ListedSite[]; more: boolean } {
+export function readFound(value: unknown): { sites: ListedSite[]; centres: ListedCentre[]; more: boolean } {
   const asked = 'website_search';
   if (!isRow(value)) return unreadable(asked);
-  return { sites: listIn(value.sites, asked).flatMap(shortRow), more: figureIn(value.total, asked) > MOST_FOUND };
+  return { sites: listIn(value.sites, asked).flatMap(shortRow), centres: listIn(value.centres, asked).flatMap(shortCentre), more: figureIn(value.total, asked) > MOST_FOUND };
 }
 
 /**

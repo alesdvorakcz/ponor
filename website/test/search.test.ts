@@ -49,13 +49,14 @@ describe('the search (#181)', () => {
   });
 
   // The server gives a hundred places in all, and dive centres, which have no page yet, among them.
-  it('leaves no site out because of dive centres', async () => {
+  it('leaves no site out because of dive centres, nor a centre because of sites', async () => {
     const stone = await search('stone');
     expect(sitesIn(stone.links)).toHaveLength(100);
     expect(h1(stone.body)).toBe('The first 100 of 101 dive sites');
     const line = await search('line');
-    expect(h1(line.body)).toBe('2 dive sites');
+    expect(h1(line.body)).toBe('2 dive sites and 98 dive centres');
     expect(line.words).not.toContain('Add a word');
+    expect(stone.words).toContain('Dive centres The first 100 of 101. Stone Divers 1 Egypt');
   });
 
   it.each([
@@ -91,8 +92,8 @@ describe('the search (#181)', () => {
     expect(page.html).not.toContain('never-to-be-seen');
   });
 
-  it('leads to the map when there is nothing near either, and when only a dive centre is called that', async () => {
-    for (const q of ['xyzzy', 'bubble house', 'monaco divers']) {
+  it('leads to the map when there is nothing near either', async () => {
+    for (const q of ['xyzzy', 'bubble hose']) {
       const page = await search(q);
       expect([q, page.status, h1(page.body)]).toEqual([q, 200, 'Nothing by that name']);
       expect(page.words).toContain('Try fewer words, or the name of the nearest town.');

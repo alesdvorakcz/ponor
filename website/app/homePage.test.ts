@@ -10,6 +10,7 @@ const index: CatalogueIndex = {
     ...Array.from({ length: 13 }, (_, at) => ({ id: String(at), name: `Bay ${String.fromCharCode(77 - at)}`, sites: 5 })),
     { id: 'x', name: '東京湾', sites: 9 },
   ],
+  centres: [],
   countries: [{ code: 'EG', sites: 262, confirmed: 1 }, { code: 'QQ', sites: 400, confirmed: 0 }],
 };
 const nowhere = { latitude: null, longitude: null, research: 'verified' } as ListedSite;

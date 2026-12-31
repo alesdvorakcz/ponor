@@ -32,6 +32,11 @@ export function sitePath(place: { end: string; name: string | null }): string {
   return `/site/${slug === '' ? '' : `${slug}-`}${place.end}`;
 }
 
+/** The one right address of a dive centre. */
+export function centrePath(place: { end: string; name: string | null }): string {
+  return sitePath(place).replace('/site/', '/centre/');
+}
+
 /**
  * The end a site is found by, out of whatever stands in its address: any name before it, none, or the
  * whole id. Null when there is no end, which is a page nobody has.
@@ -47,6 +52,9 @@ const listPath = (list: string, name: string | null): string | null => {
 
 /** A region's list. Null for a name that leaves an address nothing to be found by. */
 export const regionPath = (name: string): string | null => listPath('region', name);
+
+/** A country's dive centres, a page beside its sites. */
+export const centresPath = (country: string): string => `${country}/centres`;
 
 /** A country's list, by its English name; null for a code nobody knows. */
 export const countryPath = (code: string): string | null => listPath('country', countryName(code));

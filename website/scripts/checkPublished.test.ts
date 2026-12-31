@@ -51,7 +51,7 @@ const found = (answers: Record<string, Answer>, tries = 1) => {
     asked.push(address);
     return Promise.resolve(answers[address] ?? { status: 404, headers: {}, body: '' });
   };
-  return problems({ pages: PAGES, trail: TRAIL, files: FILES, nothing: NOTHING, isBuilt, ask, tries, pause: 0 }).then((said) => ({ said, asked }));
+  return problems({ pages: PAGES, trails: [TRAIL], files: FILES, nothing: NOTHING, isBuilt, ask, tries, pause: 0 }).then((said) => ({ said, asked }));
 };
 
 describe('what is asked of ponor.app once the website is on it (#181)', () => {
@@ -92,7 +92,7 @@ describe('what is asked of ponor.app once the website is on it (#181)', () => {
     const late = answers['/about'];
     let times = 0;
     const ask = (address: string) => Promise.resolve(address === '/about' && (times += 1) < 3 ? html('<div id="root">') : (answers[address] ?? late!));
-    expect(await problems({ pages: PAGES, trail: TRAIL, files: FILES, nothing: NOTHING, isBuilt, ask, tries: 3, pause: 0 })).toEqual([]);
+    expect(await problems({ pages: PAGES, trails: [TRAIL], files: FILES, nothing: NOTHING, isBuilt, ask, tries: 3, pause: 0 })).toEqual([]);
     expect(times).toBe(3);
   });
 
@@ -100,9 +100,9 @@ describe('what is asked of ponor.app once the website is on it (#181)', () => {
     const answers = right();
     let times = 0;
     const ask = (address: string) => (address === '/about' && (times += 1) < 2 ? Promise.reject(new Error('fetch failed')) : Promise.resolve(answers[address]!));
-    expect(await problems({ pages: PAGES, trail: TRAIL, files: FILES, nothing: NOTHING, isBuilt, ask, tries: 2, pause: 0 })).toEqual([]);
+    expect(await problems({ pages: PAGES, trails: [TRAIL], files: FILES, nothing: NOTHING, isBuilt, ask, tries: 2, pause: 0 })).toEqual([]);
     const cut = (address: string) => (address === '/about' ? Promise.reject(new Error('fetch failed')) : Promise.resolve(answers[address]!));
-    expect(await problems({ pages: PAGES, trail: TRAIL, files: FILES, nothing: NOTHING, isBuilt, ask: cut, tries: 2, pause: 0 })).toEqual(['/about did not answer: fetch failed']);
+    expect(await problems({ pages: PAGES, trails: [TRAIL], files: FILES, nothing: NOTHING, isBuilt, ask: cut, tries: 2, pause: 0 })).toEqual(['/about did not answer: fetch failed']);
   });
 });
 

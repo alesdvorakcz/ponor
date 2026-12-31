@@ -20,6 +20,8 @@ interface Drawing {
   signal: AbortSignal;
   pageScrolls: boolean;
   hash?: boolean;
+  /** Dive centres, drawn as squares as in the app: hollow, since none is more certain than another. */
+  centres?: boolean;
   /** What is to be seen when the map opens. */
   bounds: Bounds;
   /** Where it was before it was taken away to be drawn anew; it opens there. */
@@ -54,6 +56,26 @@ export interface DrawnPlaces {
   inView: () => number[];
 }
 
+/** Points of the image to one of the screen, enough for any. */
+const SHARP = 3;
+
+/** A centre's mark as a picture: MapLibre has circles to draw, and no squares. */
+function squareImage(fill: string, line: string): ImageData {
+  const [side, width] = [12, 1.6];
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = side * SHARP;
+  const pen = canvas.getContext('2d')!;
+  pen.scale(SHARP, SHARP);
+  pen.beginPath();
+  pen.roundRect(width / 2, width / 2, side - width, side - width, 3);
+  pen.fillStyle = fill;
+  pen.fill();
+  pen.lineWidth = width;
+  pen.strokeStyle = line;
+  pen.stroke();
+  return pen.getImageData(0, 0, side * SHARP, side * SHARP);
+}
+
 const featuresOf = (marks: readonly ListMark[], wanted: (mark: ListMark) => boolean) => ({
   type: 'FeatureCollection' as const,
   features: marks.flatMap((mark, at) =>
@@ -63,7 +85,7 @@ const featuresOf = (marks: readonly ListMark[], wanted: (mark: ListMark) => bool
 
 /** Draws the map into `element` and answers when it is drawn; when it is not, `openMap` says why. */
 export async function drawPlacesMap(element: HTMLElement, marks: readonly ListMark[], drawing: Drawing): Promise<DrawnPlaces> {
-  const { title, dark, signal, pageScrolls, hash = false, bounds, camera = null, onPress, onRest, onMove } = drawing;
+  const { title, dark, signal, pageScrolls, hash = false, centres = false, bounds, camera = null, onPress, onRest, onMove } = drawing;
   const aim = (map: MapLibreMap) => {
     if (camera !== null) map.jumpTo(camera);
     else map.fitBounds(bounds, { padding: ROOM, maxZoom: NEAREST, animate: false });
@@ -80,6 +102,14 @@ export async function drawPlacesMap(element: HTMLElement, marks: readonly ListMa
       drawn.addSource('places', { type: 'geojson', data: featuresOf(marks, () => true) });
       const layer = (id: string, filter: ExpressionSpecification, radius: ExpressionSpecification | number, line: ExpressionSpecification | number, [fill, edge]: [string, string]) =>
         drawn.addLayer({ id, type: 'circle', source: 'places', filter, paint: { 'circle-radius': radius, 'circle-stroke-width': line, 'circle-color': fill, 'circle-stroke-color': edge } });
+      if (centres) {
+        drawn.addImage('centre', squareImage(ground, ink), { pixelRatio: SHARP });
+        for (const id of ['places-other', 'places-confirmed']) {
+          drawn.addLayer({ id, type: 'symbol', source: 'places', filter: ['==', ['get', 'confirmed'], id === 'places-confirmed' ? 1 : 0], layout: { 'icon-image': 'centre', 'icon-allow-overlap': true, 'icon-size': byZoom(0.75, 0.85, 1.1, 1.3) } });
+        }
+        layer('places-chosen', ['==', ['get', 'at'], -1], 11, 3, [ink, ground]);
+        return;
+      }
       layer('places-other', ['==', ['get', 'confirmed'], 0], byZoom(1.7, 2.4, 3.5, 4), byZoom(0.7, 1, 1.4, 1.4), [ground, quiet]);
       layer('places-confirmed', ['==', ['get', 'confirmed'], 1], byZoom(2.1, 3, 4.4, 5), byZoom(0.7, 1.1, 1.5, 1.5), [ink, ground]);
       layer('places-chosen', ['==', ['get', 'at'], -1], 10, 3, [ink, ground]);

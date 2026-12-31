@@ -135,6 +135,7 @@ export default function SitePage({ loaderData }: Route.ComponentProps) {
             </p>
           </section>
         )}
+        {view.centres !== null && <NearList places={view.centres.places} heading={text.centre.goHere} note={view.centres.note} />}
         <NearList places={view.near} />
         <SourceList view={view} />
       </main>

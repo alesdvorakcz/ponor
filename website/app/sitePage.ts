@@ -40,6 +40,7 @@ import {
 
 import { countryPath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
+import { centreLine } from './centreWords';
 import { breadcrumbs } from './head';
 import { t } from './i18n';
 import { joined, listed, lower, orNull } from './joined';
@@ -52,6 +53,8 @@ import { text } from './text';
 export interface Fact {
   label: string;
   value: string;
+  /** Where a press on the value leads, off this website. */
+  href?: string;
   /** A figure is written in the figures' own letters. */
   figure: boolean;
   /** What stands under it, smaller: the sources' other figures, or their own wording. */
@@ -90,17 +93,19 @@ export interface SitePageView {
   factSources: number[];
   history: SourcedText | null;
   near: PlaceLine[];
+  /** The dive centres that go there, by their own websites. */
+  centres: { note: string | null; places: PlaceLine[] } | null;
   sources: { n: number; title: string | null; url: string | null; about: string | null }[];
   researched: string | null;
 }
 
 const LONGEST_SUMMARY = 155;
 
-const positionOf = (place: { latitude: number | null; longitude: number | null }): string | null =>
+export const positionOf = (place: { latitude: number | null; longitude: number | null }): string | null =>
   place.latitude === null || place.longitude === null ? null : `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`;
 
 /** An address a browser may be sent to. Research's documents are written by a script out of the web. */
-function webAddress(url: string | null): string | null {
+export function webAddress(url: string | null): string | null {
   try {
     return url !== null && ['http:', 'https:'].includes(new URL(url).protocol) ? url : null;
   } catch {
@@ -108,7 +113,7 @@ function webAddress(url: string | null): string | null {
   }
 }
 
-function summaryOf(description: string): string {
+export function summaryOf(description: string): string {
   const line = description.replace(/\s+/g, ' ').trim();
   if (line.length <= LONGEST_SUMMARY) return line;
   const cut = line.slice(0, LONGEST_SUMMARY + 1);
@@ -116,7 +121,7 @@ function summaryOf(description: string): string {
   return `${words.replace(/[\s,;:.–-]+$/, '')}…`;
 }
 
-export function sitePageView({ site, region, details, near }: Extract<SiteAnswer, { kind: 'site' }>): SitePageView {
+export function sitePageView({ site, region, details, near, centres }: Extract<SiteAnswer, { kind: 'site' }>): SitePageView {
   const name = named(site.name);
   const address = ORIGIN + sitePath({ end: placeEnd(site.id), name: site.name });
   const country = site.country === null ? null : countryName(site.country);
@@ -253,6 +258,13 @@ export function sitePageView({ site, region, details, near }: Extract<SiteAnswer
     factSources: sectionSources(details?.fieldSources, [...(kinds.length === 0 ? [] : ['siteTypes' as const]), ...facts.flatMap(({ from }) => (from === null ? [] : [from]))], known),
     history,
     near: near.map((place) => placeLine(place, null, place.distanceKm === null ? null : formatDistance(place.distanceKm, 'metric'))),
+    centres:
+      centres.nearest.length === 0
+        ? null
+        : {
+            note: centres.total > centres.nearest.length ? text.centre.nearest(centres.nearest.length, centres.total) : null,
+            places: centres.nearest.map(centreLine),
+          },
     sources: (details?.sources ?? []).map((source) => ({
       n: source.n,
       title: formatSourceTitle(source),

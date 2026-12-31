@@ -8,7 +8,7 @@ import { SITE_TYPE_VALUES, type SiteType } from '@app/domain/types';
 import { wordsOf } from '@app/domain/words';
 import { countryName, formatPlaceToken } from '@app/format/display';
 
-import { countryPath, regionPath } from './address';
+import { centresPath, countryPath, regionPath } from './address';
 import type { CatalogueIndex, ListedSite } from './catalogueLists';
 import { breadcrumbs } from './head';
 import { joined, lower } from './joined';
@@ -24,9 +24,9 @@ const words = text.lists;
 const landOf = (code: string): string => countryName(code) ?? code;
 
 /** Rows of a page. */
-const HUNDRED = 100;
+export const HUNDRED = 100;
 
-interface Page {
+export interface Page {
   address: string;
   title: string;
   summary: string;
@@ -42,9 +42,20 @@ export interface ListLink {
   count: string;
 }
 
+/** A country's two lists, and which of them stands here. */
+export interface ListSwitch {
+  sites: { count: string; path: string };
+  centres: { count: string; path: string };
+  shown: 'sites' | 'centres';
+}
+
+/** From a country's sites to its centres and back; null where it has only one of the two. */
+export const switchOf = (path: string, sites: number, centres: number, shown: ListSwitch['shown']): ListSwitch | null =>
+  sites === 0 || centres === 0 ? null : { sites: { count: text.lists.count(sites), path }, centres: { count: text.lists.count(centres), path: centresPath(path) }, shown };
+
 const SITES = { text: text.allSites, path: '/map' };
 
-function page(path: string, crumbs: Page['crumbs'], heading: string, title: string, summary: string): Page {
+export function page(path: string, crumbs: Page['crumbs'], heading: string, title: string, summary: string): Page {
   const address = ORIGIN + path;
   return { address, title: `${title} · Ponor`, summary, structured: [breadcrumbs(crumbs, { text: heading, address })], crumbs, heading };
 }
@@ -71,12 +82,21 @@ export function regionsView(index: CatalogueIndex): RegionsView {
 export interface CountriesView extends Page {
   about: string;
   letters: { letter: string; countries: ListLink[] }[];
+  /** Those with dive centres and no site we know: they have no page of sites to lead to. */
+  onlyCentres: ListLink[];
 }
 
 export function countriesView(index: CatalogueIndex): CountriesView {
-  const countries = index.countries
-    .map(({ code, sites }) => ({ name: landOf(code), path: countryPath(code), count: words.count(sites), folded: foldForMatching(landOf(code)) }))
-    .sort((a, b) => (a.folded < b.folded ? -1 : a.folded > b.folded ? 1 : 0));
+  const inOrder = (countries: { code: string; path: string | null; count: number }[]) =>
+    countries
+      .map(({ code, path, count }) => ({ name: landOf(code), path, count: words.count(count), folded: foldForMatching(landOf(code)) }))
+      .sort((a, b) => (a.folded < b.folded ? -1 : a.folded > b.folded ? 1 : 0));
+  const countries = inOrder(index.countries.map(({ code, sites }) => ({ code, path: countryPath(code), count: sites })));
+  const withSites = new Set(index.countries.map(({ code }) => code));
+  const others = index.centres.flatMap(({ code, centres }) => {
+    const path = withSites.has(code) ? null : countryPath(code);
+    return path === null ? [] : [{ code, path: centresPath(path), count: centres }];
+  });
   const letters = new Map<string, ListLink[]>();
   for (const { folded, ...country } of countries) {
     const letter = folded.slice(0, 1).toUpperCase();
@@ -86,12 +106,15 @@ export function countriesView(index: CatalogueIndex): CountriesView {
     ...page('/countries', [SITES], words.countries(countries.length), text.countries, words.countriesSummary),
     about: words.whatCountries(index.sites),
     letters: [...letters].map(([letter, its]) => ({ letter, countries: its })),
+    onlyCentres: inOrder(others).map(({ name, path, count }) => ({ name, path, count })),
   };
 }
 
 export interface SitesView extends Page {
   /** A list narrowed to a kind says what the whole one says, and is not offered to search engines. */
   repeats: boolean;
+  /** To the country's dive centres. */
+  switch: ListSwitch | null;
   figures: string;
   /** A region's countries, the one with the most sites first. */
   countries: ListLink[];
@@ -113,6 +136,8 @@ interface SitesOf {
   name: string;
   from: 'regions' | 'countries';
   regionNames: ReadonlyMap<string, string>;
+  /** How many dive centres the country has. */
+  centres?: number;
 }
 
 const isConfirmed = (site: ListedSite): boolean => site.research === 'verified';
@@ -121,7 +146,7 @@ const isConfirmed = (site: ListedSite): boolean => site.research === 'verified';
 const listOf = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 /** Null for a part of the list there is nothing in: a page nobody has. */
-export function sitesView({ sites, asked, path, name, from, regionNames }: SitesOf): SitesView | null {
+export function sitesView({ sites, asked, path, name, from, regionNames, centres = 0 }: SitesOf): SitesView | null {
   const ofKind = asked.kind === null ? sites : sites.filter((site) => site.siteTypes.includes(asked.kind as SiteType));
   // A region's sites are read by name. A country's begin with the ones somebody confirmed.
   const apart = from === 'countries';
@@ -169,6 +194,7 @@ export function sitesView({ sites, asked, path, name, from, regionNames }: Sites
       summary,
     ),
     repeats: kindWord !== null,
+    switch: switchOf(path, sites.length, centres, 'sites'),
     figures: told,
     countries: countries.map(([code, count]) => ({ name: landOf(code), path: countryPath(code), count: words.count(count) })),
     kinds:
