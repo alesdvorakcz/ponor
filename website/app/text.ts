@@ -108,6 +108,25 @@ export const text = {
     before: 'The hundred before',
   },
 
+  /** The search. */
+  searchPage: {
+    hint: 'A dive site, a region or a country',
+    region: 'Region',
+    country: 'Country',
+    and: ' and ',
+    alsoCalled: (name: string): string => `Also called ${name}`,
+    first: (n: number): string => `The first ${count(n)} dive sites`,
+    fewer: 'Add a word to find fewer.',
+    nothing: 'Nothing by that name',
+    nothingText: 'Try fewer words, or the name of the nearest town. The map shows every place we know.',
+    nearest: 'These are the nearest.',
+    openMap: 'Open the map',
+    world: 'World map with the places found',
+    theMap: 'The map',
+    allRegions: 'All the regions',
+    allCountries: 'All the countries',
+  },
+
   /** The closing band. *For your phone* joins it when the app is in the stores. */
   band: {
     title: 'Been there? Keep it in Ponor.',

@@ -9,6 +9,7 @@ export default [
   route('countries', 'routes/countries.tsx'),
   route('country/:country', 'routes/country.tsx'),
   route('map', 'routes/map.tsx'),
+  route('search', 'routes/search.tsx'),
   route('places.json', 'routes/places[.]json.ts'),
   route('about', 'routes/about.tsx'),
   route('support', 'routes/contact.tsx'),

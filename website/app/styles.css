@@ -789,6 +789,159 @@ a.list-link:hover span:first-child {
   border-top: 1px solid var(--border);
 }
 
+/* The search */
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 16px 0 17px;
+  border: 1.5px solid var(--fg);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.search-field:focus-within {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: 400 17px/24px var(--sans);
+  appearance: none;
+}
+
+.search-field input::placeholder {
+  color: var(--fg-muted);
+  opacity: 1;
+}
+
+/* A phone's keyboard has a key for it. */
+.search-field .button-primary {
+  display: none;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  font-family: var(--sans);
+  cursor: pointer;
+}
+
+/* Said to a screen reader alone: the field says it to everybody else. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.found {
+  padding: 16px var(--side) 40px;
+}
+
+.found h1 {
+  margin: 26px 0 10px;
+  font-size: 34px;
+  line-height: 38px;
+  letter-spacing: -1px;
+}
+
+.found h1.found-count {
+  margin: 16px 0 12px;
+  color: var(--fg-muted);
+  font: 400 14px/22px var(--mono);
+  letter-spacing: 0;
+}
+
+.found-words > p {
+  margin-bottom: 18px;
+}
+
+.found-count + p {
+  margin-top: -6px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.ways {
+  margin-top: 26px;
+}
+
+.ways a {
+  display: block;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
+  text-decoration: none;
+}
+
+.ways a:hover {
+  text-decoration: underline;
+}
+
+/* The drawn world. A phone's list of places found stands alone. */
+
+.drawn {
+  position: relative;
+  aspect-ratio: 1152 / 560;
+  mask-image: linear-gradient(transparent, #000 10%);
+}
+
+.found .drawn {
+  display: none;
+}
+
+.drawn-land,
+.drawn svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.drawn-land {
+  background: var(--surface);
+  mask: url('./world/land.svg') 0 0 / 100% 100% no-repeat;
+}
+
+.drawn use {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.drawn-ring {
+  stroke: var(--fg-muted);
+  stroke-width: 9px;
+}
+
+.drawn-hollow {
+  stroke: var(--surface);
+  stroke-width: 6px;
+}
+
+.drawn-halo {
+  stroke: var(--bg);
+  stroke-width: 11.5px;
+}
+
+.drawn-dot {
+  stroke: var(--fg);
+  stroke-width: 8.5px;
+}
+
 .sources {
   display: flex;
   flex-direction: column;
@@ -1440,6 +1593,45 @@ a.list-link:hover span:first-child {
     font-size: 32px;
     line-height: 36px;
     letter-spacing: -0.8px;
+  }
+
+  .found {
+    display: grid;
+    grid-template-columns: minmax(0, 616fr) minmax(0, 480fr);
+    column-gap: 56px;
+    align-items: start;
+    padding: 44px var(--side) 72px;
+  }
+
+  .found h1 {
+    font-size: 40px;
+    line-height: 44px;
+  }
+
+  .found h1.found-count {
+    margin: 22px 0 14px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .found .drawn {
+    display: block;
+    position: sticky;
+    top: 24px;
+    margin-top: 104px;
+  }
+
+  .search-field {
+    height: 60px;
+    padding-right: 7px;
+  }
+
+  .search-field .button-primary {
+    display: flex;
+  }
+
+  .search-field input {
+    font-size: 19px;
   }
 
   .sites-head {
