@@ -1989,9 +1989,10 @@ a.list-link:hover span:first-child {
     padding: 22px 0 0;
   }
 
+  /* Smaller in the narrowest columns, where a long word would be broken. */
   .look-one strong {
-    font-size: 32px;
-    line-height: 36px;
+    font-size: clamp(26px, 2.9vw, 32px);
+    line-height: 1.13;
   }
 
   .look-why {

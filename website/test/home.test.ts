@@ -42,7 +42,7 @@ describe('the front page of ponor.app (#181)', () => {
 
   it('has three places worth a look, each with why, between the world and the lists', () => {
     expect(home.words).toMatch(/Open the map Worth a look A wreck Åland Wreck Åland Islands A British cargo ship[^.]*\.[^.]*\. For the animals Lucky Reef St\. Lucia Thresher sharks[^.]*\.[^.]*\. Like nowhere else Blue Cave Türkiye A crack [^.]*\.[^.]*\. Regions/);
-    expect(home.links).toEqual(expect.arrayContaining(['/site/aland-wreck-42d4ef96207f', '/site/lucky-reef-0938dc901c29', '/site/blue-cave-994351fc0138']));
+    expect(home.links).toEqual(expect.arrayContaining(['/site/aland-wreck-42d4ef96207f', '/site/lucky-reef-08ea91775f32', '/site/blue-cave-994351fc0138']));
   });
 
   it('has the regions and the countries with the most sites first, and the way to all of them', () => {

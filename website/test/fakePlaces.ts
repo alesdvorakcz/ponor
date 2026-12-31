@@ -51,7 +51,7 @@ export const PLACES: MadeUpPlace[] = [
   { end: ending('dd', 1), name: 'East of the Line', at: [-17, 179.5], country: 'FJ', region: REGIONS.far.id, kinds: ['reef'], research: 'verified' },
   { end: ending('dd', 2), name: 'West of the Line', at: [-17.5, -179.5], country: 'FJ', region: REGIONS.far.id, kinds: ['reef'], research: 'verified' },
   // The ends of these three are real ones, of places worth a look, so that the front page has its section.
-  { end: '0938dc901c29', name: 'Lucky Reef', at: [13.9, -61], country: 'LC', region: null, research: 'verified' },
+  { end: '08ea91775f32', name: 'Lucky Reef', at: [13.9, -61], country: 'LC', region: null, research: 'verified' },
   { end: '994351fc0138', name: 'Blue Cave', at: [36, 30], country: 'TR', region: null, research: 'verified' },
   { end: '42d4ef96207f', name: 'Åland Wreck', at: [60, 20], country: 'AX', region: null, kinds: ['wreck'], research: 'verified' },
   { end: ending('ee', 2), name: '100% <b>Bold</b> Reef', at: null, country: null, region: null, kinds: ['reef'], research: null },

@@ -15,14 +15,13 @@ import { headTags } from '../head';
 import { homeView } from '../homePage';
 import { ORIGIN } from '../origin';
 import { text } from '../text';
+import { dayOf } from '../worthALookView';
 import type { Route } from './+types/home';
-
-const DAY_MS = 86_400_000;
 
 export function loader({ context }: Route.LoaderArgs) {
   return answered(async () => {
     const { index, sites } = await everything(context.get(catalogueEnv));
-    return data({ kind: 'home' as const, view: homeView(index, sites, Math.floor(Date.now() / DAY_MS)) });
+    return data({ kind: 'home' as const, view: homeView(index, sites, dayOf(Date.now())) });
   });
 }
 

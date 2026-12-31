@@ -4,7 +4,7 @@ import { endFromParam } from './address';
 import type { ListedSite } from './catalogueLists';
 import { text } from './text';
 import { WORTH_A_LOOK } from './worthALook';
-import { lookView } from './worthALookView';
+import { dayOf, lookView } from './worthALookView';
 
 const site = (end: string, more: Partial<ListedSite> = {}): ListedSite => ({
   end, name: `Place ${end.slice(-2)}`, altNames: [], latitude: 1, longitude: 2, country: 'EG', regionId: 'red', siteTypes: ['wreck'], minDepthM: 17, maxDepthM: 30, research: 'verified', notice: null, ...more,
@@ -18,7 +18,6 @@ const LIST = {
 } as const;
 const all = [end(1, 1), end(1, 2), end(2, 1), end(2, 2), end(2, 3), end(3, 1), end(3, 2)].map((its) => site(its));
 const regions = [{ id: 'red', name: 'Red Sea' }];
-const firsts = (day: number, sites = all) => lookView(sites, regions, day, LIST)?.map(({ places }) => places[0]?.hook);
 
 describe('places worth a look (#181)', () => {
   it('says of each what it is, where, how deep, and why somebody would go', () => {
@@ -32,18 +31,28 @@ describe('places worth a look (#181)', () => {
     expect(view?.[0]?.places[0]).toMatchObject({ where: 'Egypt', depth: null });
   });
 
-  it('has others the next day, the same ones all day, and each of them in turn', () => {
-    expect(firsts(20_818)).toEqual(firsts(20_818));
-    expect(firsts(20_819)).not.toEqual(firsts(20_818));
-    expect(new Set([0, 1, 2].map((day) => firsts(day)?.[1])).size).toBe(3);
+  it('has the same ones all day, by UTC', () => {
+    const midnight = Date.UTC(2027, 0, 1);
+    expect([midnight, midnight + 86_399_999, midnight + 86_400_000, midnight - 1].map((ms) => dayOf(ms) - dayOf(midnight))).toEqual([0, 0, 1, -1]);
+    expect(Number.isInteger(dayOf(midnight + 1))).toBe(true);
   });
 
-  it('does not show tomorrow what a press shows today', () => {
-    for (let day = 0; day < 13; day++) {
-      const today = lookView(WHOLE, regions, day)!;
-      const tomorrow = lookView(WHOLE, regions, day + 1)!;
-      today.forEach(({ places }, at) => expect(tomorrow[at]?.places[0]).not.toEqual(places[1]));
+  it('has others the next day, not those of the first press, and gives each its day, however long the list is', () => {
+    for (let length = 7; length <= 20; length++) {
+      const group = Array.from({ length }, (_, at) => [String(at + 1).padStart(12, '0'), `${at}.`] as const);
+      const its = group.map(([param]) => site(param));
+      const days = Array.from({ length: length * 3 }, (_, day) => lookView(its, regions, day, { wrecks: group, animals: group, unlike: group })!);
+      for (const kind of [0, 1, 2]) {
+        const shown = days.map((view) => view[kind]!.places.slice(0, 2).map(({ hook }) => hook));
+        for (let from = 0; from < days.length; from += length) expect(new Set(shown.slice(from, from + length).map(([first]) => first)).size, `${length}`).toBe(length);
+        shown.slice(1).forEach(([first], day) => expect(shown[day], `${length}, day ${day}`).not.toContain(first));
+      }
     }
+  });
+
+  it('puts an animal’s place beside every one like nowhere else in time', () => {
+    const pairs = new Set(Array.from({ length: 13 * 13 }, (_, day) => lookView(WHOLE, regions, day)!.slice(1).map(({ places }) => places[0]?.path).join()));
+    expect(pairs.size).toBeGreaterThan(160);
   });
 
   it('passes over a place that left the catalogue, is not confirmed any more, or may not be dived', () => {
@@ -51,6 +60,12 @@ describe('places worth a look (#181)', () => {
       expect(lookView(less, regions, 0, LIST)?.[0]?.places.map(({ hook }) => hook)).toEqual(['Another wreck.']);
     }
     expect(lookView([site(end(1, 1), { notice: 'sensitive' }), ...all.slice(1)], regions, 0, LIST)?.[0]?.places).toHaveLength(2);
+  });
+
+  it('stays with the day’s others when an import takes one away', () => {
+    const [left] = lookView(WHOLE, regions, 3)!.map(({ places }) => places[5]!);
+    const fewer = WHOLE.filter(({ end: its }) => !left!.path.endsWith(its));
+    expect(lookView(fewer, regions, 3)!.map(({ places }) => places[0])).toEqual(lookView(WHOLE, regions, 3)!.map(({ places }) => places[0]));
   });
 
   it('is not there when one of the three would be empty', () => {
@@ -69,7 +84,7 @@ describe('the list of them (#181)', () => {
     expect(new Set(entries.map(([param]) => endFromParam(param))).size).toBe(entries.length);
   });
 
-  it('says why in a sentence or two, no longer than three lines of a laptop’s column', () => {
+  it('says why in a sentence or two, in 150 characters at most', () => {
     for (const [param, hook] of entries) {
       expect(hook, param).toMatch(/^[A-Z][^"']*\.$/);
       expect(hook.length, param).toBeLessThanOrEqual(150);
