@@ -1093,15 +1093,15 @@ a.list-link:hover span:first-child {
 /* Every site at once: finer, or Europe is one spot. */
 .front-world .drawn-ring,
 .front-world .drawn-dot {
-  stroke-width: 3px;
+  stroke-width: 2.6px;
 }
 
 .front-world .drawn-hollow {
-  stroke-width: 1.6px;
+  stroke-width: 1.4px;
 }
 
 .front-world .drawn-halo {
-  stroke-width: 4px;
+  stroke-width: 3.4px;
 }
 
 .sources {
@@ -1220,6 +1220,31 @@ a.list-link:hover span:first-child {
   font-weight: 500;
   line-height: 44px;
   text-decoration: underline;
+}
+
+.band-ways .button-primary {
+  margin-top: 0;
+}
+
+.band.band-app {
+  padding-bottom: 0;
+}
+
+/* The foot of the band cuts them off, as the edge of a table would. */
+.band-screens {
+  display: flex;
+  gap: 13px;
+}
+
+.band-screens img {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  max-width: 262px;
+  height: auto;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 17px 17px 0 0;
 }
 
 .band-dives li {
@@ -1841,15 +1866,15 @@ a.list-link:hover span:first-child {
 
   .front-world .drawn-ring,
   .front-world .drawn-dot {
-    stroke-width: 5.5px;
+    stroke-width: 4.6px;
   }
 
   .front-world .drawn-hollow {
-    stroke-width: 3.5px;
+    stroke-width: 2.8px;
   }
 
   .front-world .drawn-halo {
-    stroke-width: 7px;
+    stroke-width: 6px;
   }
 
   .front-legend {
@@ -1944,6 +1969,29 @@ a.list-link:hover span:first-child {
 
   .band-words {
     gap: 20px;
+  }
+
+  .band.band-app {
+    gap: 72px;
+    align-items: stretch;
+    height: 430px;
+    padding-top: 0;
+    overflow: hidden;
+  }
+
+  .band-app .band-words {
+    justify-content: center;
+  }
+
+  .band-screens {
+    gap: 28px;
+    padding-top: 26px;
+  }
+
+  .band-screens img {
+    flex: none;
+    width: clamp(190px, 20.5vw, 262px);
+    border-radius: 25px 25px 0 0;
   }
 
   .band h2 {

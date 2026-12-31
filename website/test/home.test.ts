@@ -53,6 +53,34 @@ describe('the front page of ponor.app (#181)', () => {
     expect(await answer.text()).toContain('The dive sites can’t be read right now');
   });
 
+  it('shows two screens of the app, each with its size and a text for whoever does not see it', async () => {
+    const pictures = [...home.body.matchAll(/<img [^>]*>/g)].map(([tag]) => tag);
+    expect(pictures).toHaveLength(2);
+    for (const tag of pictures) {
+      expect(tag).toMatch(/alt="[^"]{15,}"/);
+      expect(tag).toContain('width="524"');
+      expect(tag).toContain('height="904"');
+      expect(tag).toContain('loading="lazy"');
+      const file = await fetch(website + (/src="([^"]*)"/.exec(tag)?.[1] ?? ''));
+      expect([file.status, file.headers.get('content-type')]).toEqual([200, 'image/png']);
+      expect((await file.arrayBuffer()).byteLength).toBeLessThan(40_000);
+    }
+  });
+
+  it.each(['/', '/regions', '/region/long-bay', '/map', '/about', '/cs/privacy', '/site/kelp-stone-001-aa0000000001'])('gives a shared link of %s a picture, by its whole address', async (path) => {
+    const { html } = await readPage(website + path);
+    const said = Object.fromEntries([...html.matchAll(/<meta (?:property|name)="((?:og:image|twitter)[^"]*)" content="([^"]*)"\/>/g)].map((match) => [match[1], match[2]]));
+    expect(said).toEqual({
+      'og:image': expect.stringMatching(/^https:\/\/ponor\.app\/assets\/share-[\w-]+\.png$/),
+      'og:image:width': '1200',
+      'og:image:height': '630',
+      'og:image:alt': 'Ponor: a map of dive sites, a logbook for your dives',
+      'twitter:card': 'summary_large_image',
+    });
+    const picture = await fetch(website + new URL(said['og:image'] ?? '').pathname);
+    expect([picture.status, picture.headers.get('content-type')]).toEqual([200, 'image/png']);
+  });
+
   it('is where the name of every page leads', async () => {
     for (const path of ['/', '/regions', '/about', '/cs/privacy', '/nobody-has-this']) {
       expect((await readPage(website + path)).body, path).toMatch(/<a [^>]*class="wordmark"[^>]*href="\/"/);
