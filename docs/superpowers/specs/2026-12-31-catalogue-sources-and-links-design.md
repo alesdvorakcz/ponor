@@ -11,7 +11,7 @@ session's own is marked *my call*, and the owner may still correct it.
 ## Intent
 
 A diver who opens Ponor for the first time should find the sites they know, with the pin where people dive, and
-a centre that says where it goes. The research holds all of that, and today about 520 places, 98 right positions
+a centre that says where it goes. The research holds all of that, and today about 520 places, the right pin of 98 more
 and every fact about a centre have nowhere to go. #22's rule decides what is urgent: whatever changes the shape
 of stored data goes in before release, because every phone then holds a copy of it.
 
@@ -296,7 +296,7 @@ carries `source` as it does today.
 | 1 (#196) | `site_ids`, `center_site_links`, the two functions, the merge; on the phone the column, its type and the export, with no reader yet | file 17, with additions to files 2, 8 and 10 and *Applying #196* in `supabase/README.md`; Drizzle 0023 |
 | 2 (#236) | the list of other sources, one place from two, wrecks without a depth, bans, the answers file, the credits in the app and on the website | none |
 | 3 (#236) | `positions` in research, confirmed positions in the import, the 98 prepared for the owner | none |
-| 4 (#236) | centres' facts, the three questions about centres, the links | none |
+| 4 (#236) | centres' facts, the two questions about centres, the links | none |
 
 1 can be built beside 2 and 3. 4 needs all three. **All four, and the import after them, come before the release
 (owner).** If 3 or 4 is late, the release need not wait for it, because they change no stored data and no build:
