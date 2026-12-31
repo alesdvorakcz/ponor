@@ -82,8 +82,8 @@ person's word lost to a later import; two pins for one wreck; a place whose sour
 
 **On the phone and in the pull**: `dive_centers.site_ids`, a JSON array of site ids, `[]` when there is none, in
 the order of the ids so that it never changes for no reason. Whoever shows it sorts it. It is the server's to
-write, as `source` is: a phone never pushes it. **A reader skips an id it does not hold and a site that is
-hidden, merged or deleted.** The export carries it with the centre's other columns (*my call*).
+write, as `source` is: what a phone sends in it is ignored. **A reader skips an id it does not hold and a site
+that is hidden, merged or deleted.** The export carries it with the centre's other columns (*my call*).
 
 **On the server**: `center_site_links`, one row for a centre and a site.
 
@@ -280,8 +280,9 @@ carries `source` as it does today.
 
 - One change to stored data, in two migrations: file 17 on the server and Drizzle 0023 on the phone. All else is
   scripts, text and the app's credit lines.
-- The owner pastes the SQL, so the app and ponor.app have to work before he has, in either order: a centre that
-  comes without the column has no sites.
+- **The owner pastes *Applying #196* before PR 1 is merged**, as for #144: ponor.app goes out at the merge, and
+  a build that knows a column refuses a row without it (`fromWireRow`). An older build drops the column and
+  keeps syncing. (Corrected while planning: this said the order did not matter.)
 - Phones that pulled a centre with a build that has no such column have to get it again after they update, by
   the rule of DESIGN.md §10 for a pulled column, in the narrower form of 0022, for the account's download and a
   guest's.
