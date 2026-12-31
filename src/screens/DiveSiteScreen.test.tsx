@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, within, type RenderResult } fr
 import { Platform, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
+import { usePlaceMissing } from '../db/usePlaceMissing';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useDiveRegions } from '../db/useDiveRegions';
@@ -57,6 +58,8 @@ jest.mock('../db/placeVersions', () => ({
 }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
+// Whether the place was looked for by itself and not found; `usePlaceMissing.test.ts` owns the rule.
+jest.mock('../db/usePlaceMissing', () => ({ usePlaceMissing: jest.fn((_kind: string, _id: string, asks: boolean) => asks) }));
 // Task 6's row sparkline map — its own hook, mocked on its own for the same reason `useDives`
 // above is: a live database read this screen must be renderable without.
 jest.mock('../db/useDiveSampleShapes', () => ({ useDiveSampleShapes: jest.fn() }));
@@ -598,6 +601,14 @@ it.each([
   const text = textIn(await show());
   jest.mocked(useCatalogueDownload).mockReturnValue('done');
   expect(text).toEqual(['‹ Back', ...(says === null ? [] : [says])]);
+});
+
+// The list is read again a moment after the last page of the download, and until then lacks what that brought.
+it('does not say so before the site itself was looked for', async () => {
+  jest.mocked(usePlaceMissing).mockReturnValueOnce(false);
+  mockUseDiveSites.mockReturnValue(catalogueState([]));
+  expect(textIn(await show())).toEqual(['‹ Back']);
+  expect(usePlaceMissing).toHaveBeenLastCalledWith('site', expect.any(String), true);
 });
 
 // A failed read must never read as "not found": one is a broken device, the other is a site that

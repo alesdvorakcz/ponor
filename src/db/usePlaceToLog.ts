@@ -52,8 +52,9 @@ async function readPlaceToLog(
  *
  * **A place that is not here may be on its way** (#181): a link names one in a browser that has never
  * opened the app, and the first `download` is still running. The answer is `ready` at once, so the form
- * opens, and `awaited` says which kind of place is to come. When the download is over the place is asked
- * for again, and only then is one that is not found not here.
+ * opens, and `awaited` says which kind of place is to come. It is asked for again each time the download
+ * moves on, and only when that is over is one that is not found not here. **The last dive's place can come
+ * as late**, so how far apart the two are is measured again then as well.
  */
 export function usePlaceToLog(
   from: PressedPlace | null,
@@ -65,11 +66,10 @@ export function usePlaceToLog(
   const siteId = last?.siteId ?? null;
   const centerId = last?.centerId ?? null;
   const asked = kind === null || last === undefined ? null : JSON.stringify([kind, id, siteId, centerId]);
-  // `whole`: every place this phone is to hold was here when the read was made.
-  const [read, setRead] = useState<{ asked: string; whole: boolean; answer: Answer } | null>(null);
-  const whole = download === 'done';
-  // Nothing a later read could add: the place is found, or it was looked for among all of them.
-  const settled = read !== null && read.asked === asked && (read.whole || read.answer.pressed !== null);
+  // `during`: how the download was going when the read was made.
+  const [read, setRead] = useState<{ asked: string; during: CatalogueDownload; answer: Answer } | null>(null);
+  // Looked for among all the places this phone is to hold, so a later read could add nothing.
+  const settled = read !== null && read.asked === asked && read.during === 'done';
 
   useEffect(() => {
     if (settled || asked === null || kind === null || id === null) return;
@@ -77,20 +77,22 @@ export function usePlaceToLog(
     void readPlaceToLog({ kind, id }, siteId, centerId).then(({ found, last: lastAt }) => {
       if (!wanted) return;
       setRead((before) => {
-        const pressed = found ?? before?.answer.pressed ?? null;
+        const held = before?.answer.pressed ?? null;
+        const pressed = held !== null && held.kind === kind && held.place.id === id ? held : found;
         const answer = pressed === null ? NO_PLACE : { pressed, carriesOther: carriesOtherPlace(lastAt, pointOf(pressed.place)) };
-        return { asked, whole, answer };
+        return { asked, during: download, answer };
       });
     });
     return () => {
       wanted = false;
     };
-  }, [asked, kind, id, siteId, centerId, whole, settled]);
+  }, [asked, kind, id, siteId, centerId, download, settled]);
 
   if (kind === null) return { ready: true, awaited: null, ...NO_PLACE };
-  const missing = read !== null && read.answer.pressed === null && !read.whole;
-  // How the download is going has not been read yet, so neither *on its way* nor *not here* is known.
-  if (missing && download === 'unread') return { ready: false, awaited: null, ...NO_PLACE };
+  const missing = read !== null && read.answer.pressed === null && read.during !== 'done';
+  // Whether it is on its way or not here is not known: how the download is going was unread when the place
+  // was looked for, and it is unread still, or it was over all the time.
+  if (missing && (download === 'unread' || (download === 'done' && read.during === 'unread'))) return { ready: false, awaited: null, ...NO_PLACE };
   // Said on through a read for a newer last dive: the place is still to come.
   const awaited = missing ? kind : null;
   if (read === null || read.asked !== asked) return { ready: false, awaited, ...NO_PLACE };

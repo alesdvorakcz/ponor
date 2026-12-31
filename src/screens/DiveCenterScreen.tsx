@@ -18,6 +18,7 @@ import { db } from '../db/client';
 import { dropOwnField } from '../db/placeVersions';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
+import { usePlaceMissing } from '../db/usePlaceMissing';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { usePlaceVersion } from '../db/usePlaceVersion';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -264,6 +265,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   const { shapes } = useDiveSampleShapes();
 
   const center = catalogue.centers.find((row) => row.id === id);
+  const missing = usePlaceMissing('center', id ?? '', center === undefined && catalogue.resolved && download === 'done');
 
   if (center === undefined) {
     return (
@@ -276,9 +278,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               a read that has not answered says nothing at all — the frame is drawn, and the
               sentence arrives under it when there is one (§10, `DiveDetailScreen`). */}
           {catalogue.error !== undefined && <Text style={styles.messageText}>{catalogueUnreadable()}</Text>}
-          {catalogue.error === undefined && catalogue.resolved && download !== 'unread' && (
+          {catalogue.error === undefined && catalogue.resolved && (missing || download === 'running' || download === 'failed') && (
             <Text style={styles.messageText}>
-              {t(download === 'done' ? 'centre.notFound' : download === 'failed' ? 'map.downloadFailed' : 'map.downloading')}
+              {t(missing ? 'centre.notFound' : download === 'failed' ? 'map.downloadFailed' : 'map.downloading')}
             </Text>
           )}
         </View>

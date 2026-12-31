@@ -206,14 +206,49 @@ describe('while the catalogue is on its way', () => {
     await waitFor(() => expect(result.current).toEqual({ ready: true, pressed: null, awaited: null, carriesOther: true }));
   });
 
-  it('does not ask again for a place it found before the end', async () => {
-    const { result, rerender } = await show(HERE, null, 'running');
-    await waitFor(() => expect(result.current).toMatchObject({ ready: true, pressed: { place: { id: 'here' } }, awaited: null }));
-    mockGetSite.mockClear();
-    await rerender({ last: null, download: 'done' });
+  // A signed-in diver's dives come first and the places after them, so where the last dive was is known late.
+  it('measures from the last dive’s place once that has come, and keeps the place as it was read', async () => {
+    const { result, rerender } = await show(HERE, at('late-far'), 'running');
+    await waitFor(() => expect(result.current).toMatchObject({ ready: true, pressed: { place: { name: 'Blue Hole' } }, awaited: null, carriesOther: true }));
+    await applyPulledDiveSites(db, [
+      publicSite({ id: 'late-far', latitude: 0, longitude: 40 }),
+      { ...here, name: 'Renamed meanwhile', updatedAt: '2027-01-01T00:00:00.000Z' },
+    ]);
+    await rerender({ last: at('late-far'), download: 'done' });
+    await waitFor(() => expect(result.current.carriesOther).toBe(false));
+    expect(result.current).toMatchObject({ ready: true, pressed: { place: { name: 'Blue Hole' } }, awaited: null });
+  });
+
+  it('finds a place that is here when the download fails after it', async () => {
+    const { result, rerender } = await show(LATE, null, 'running');
+    await waitFor(() => expect(result.current.awaited).toBe('site'));
+    await applyPulledDiveSites(db, [late]);
+    await rerender({ last: null, download: 'failed' });
+    await waitFor(() => expect(result.current).toMatchObject({ ready: true, pressed: { place: { name: 'Vrak Teti' } }, awaited: null }));
+  });
+
+  // The device has the whole catalogue, and says so a moment after the place was looked for.
+  it('never says that a place is on its way on a device that has them all', async () => {
+    const said: (string | null)[] = [];
+    const { result, rerender } = await renderHook(
+      ({ download }: { download: CatalogueDownload }) => {
+        const now = usePlaceToLog({ kind: 'site', id: 'gone' }, null, download);
+        said.push(now.awaited);
+        return now;
+      },
+      { initialProps: { download: 'unread' as CatalogueDownload } },
+    );
     await readsLanded();
-    expect(mockGetSite).not.toHaveBeenCalled();
-    expect(result.current).toMatchObject({ ready: true, pressed: { place: { id: 'here' } } });
+    await rerender({ download: 'done' });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(said.filter(Boolean)).toEqual([]);
+  });
+
+  it('does not answer for another place than the one it is asked about', async () => {
+    const { result, rerender } = await renderHook(({ from }: { from: PressedPlace }) => usePlaceToLog(from, null, 'done'), { initialProps: { from: HERE } });
+    await waitFor(() => expect(result.current.pressed).not.toBeNull());
+    await rerender({ from: { kind: 'site', id: 'gone' } });
+    await waitFor(() => expect(result.current).toEqual({ ready: true, pressed: null, awaited: null, carriesOther: true }));
   });
 
   // The device has not been asked yet: neither *on its way* nor *not here* is known.
