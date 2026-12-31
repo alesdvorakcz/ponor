@@ -9,7 +9,7 @@ import { joined, SEPARATOR } from './joined';
 import { areasNamed, askable, foldedSites, sitesNamed } from './matching';
 import { countryOf, type PlaceLine, placeLine } from './placeWords';
 import { text } from './text';
-import { marksPath } from './world/projection';
+import { marksOf, type WorldMarks } from './world/marks';
 
 const words = text.searchPage;
 
@@ -43,12 +43,6 @@ export function foundIn(wanted: string, { sites, more }: { sites: readonly Liste
   return { sites: its.slice(0, HUNDRED).map(({ one }) => one), all: its.length };
 }
 
-/** The places found, as two paths of dots on the drawn world. */
-export interface WorldMarks {
-  confirmed: string;
-  other: string;
-}
-
 export interface SearchView {
   wanted: string;
   title: string;
@@ -59,13 +53,6 @@ export interface SearchView {
   sites: PlaceLine[];
   /** Null when there is nothing to draw. */
   world: WorldMarks | null;
-}
-
-function worldOf(sites: readonly ListedSite[]): WorldMarks | null {
-  const at = (wanted: boolean) =>
-    marksPath(sites.flatMap((site) => (site.latitude === null || site.longitude === null || (site.research === 'verified') !== wanted ? [] : [[site.longitude, site.latitude] as const])));
-  const [confirmed, other] = [at(true), at(false)];
-  return confirmed === '' && other === '' ? null : { confirmed, other };
 }
 
 export function searchView(wanted: string, index: CatalogueIndex, found: Found, near: readonly ListedSite[]): SearchView {
@@ -105,6 +92,6 @@ export function searchView(wanted: string, index: CatalogueIndex, found: Found, 
     note: nothing ? (near.length === 0 ? words.nothingText : words.nearest) : found.all > found.sites.length ? words.fewer : null,
     areas: [...regions, ...countries],
     sites: shown.map(line),
-    world: worldOf(shown),
+    world: marksOf(shown),
   };
 }

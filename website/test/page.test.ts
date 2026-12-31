@@ -129,7 +129,7 @@ describe('the pages that are not a place (#181, strip 2)', () => {
     expect(page.html).toContain('<title>This place is no longer here</title>');
   });
 
-  it.each(['/nothing', '/site/ss-kelpstone', `/site/anything-${ENDS.nobody}`, '/'])('says that nothing is at %s, and leads to the places', async (path) => {
+  it.each(['/nothing', '/site/ss-kelpstone', `/site/anything-${ENDS.nobody}`])('says that nothing is at %s, and leads to the places', async (path) => {
     const page = await pageAt(path);
     expect(page.words).toContain('There is nothing at this address');
     expect(page.words).toContain('The link may be old, or a letter in it may be missing. The map shows every place we know.');

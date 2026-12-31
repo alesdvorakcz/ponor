@@ -19,11 +19,10 @@ const Mark = () => (
 export function Header({ search = true }: { search?: boolean }) {
   return (
     <header className="header">
-      {/* Not a `Link`: the root is still the browser app's, and only ponor.app can say so. */}
-      <a className="wordmark" href="/" aria-label={text.home}>
+      <Link className="wordmark" to="/" aria-label={text.home}>
         <Mark />
         <span>PONOR</span>
-      </a>
+      </Link>
       <nav className="header-pages" aria-label={text.mainPages}>
         <Link to="/map">{text.map}</Link>
         <Link to="/regions">{text.regions}</Link>

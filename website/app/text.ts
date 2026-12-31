@@ -45,6 +45,17 @@ export const text = {
   mapOfSites: (name: string) => `Map of the dive sites of ${name}`,
   readAbout: 'Read about it',
 
+  /** The front page. */
+  front: {
+    title: 'Ponor · A map of dive sites, a logbook for your dives',
+    summary: 'Every dive site Ponor knows on one map: where it is, how deep it is and what is down there. And a free logbook for your own dives.',
+    heading: (all: number, countries: number): string => `${some(all, 'dive site', 'dive sites')} in ${some(countries, 'country', 'countries')}`,
+    about: (confirmed: number): string =>
+      `Ponor is a free map of dive sites and a logbook for your own dives. For ${count(confirmed)} of the sites it says what is down there, how deep it is, what to watch for, and where we read it.`,
+    allRegions: (n: number): string => `All ${some(n, 'region', 'regions')}`,
+    allCountries: (n: number): string => `All ${some(n, 'country', 'countries')}`,
+  },
+
   /** The map page. */
   worldMap: {
     title: 'Every dive site on a map',
