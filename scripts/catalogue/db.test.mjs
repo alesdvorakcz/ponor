@@ -589,15 +589,15 @@ test('two places the owner says are one are merged as the admin would, with all 
   }
 });
 
-test('one that stays and is new goes in before anything is merged into it', integration, async () => {
+test('of two the catalogue holds one of, that one stays and the other does not go in', integration, async () => {
   const client = await freshCatalogue();
   try {
     const first = { ...twins(), elements: twins().elements.filter(({ id }) => id !== 2) };
     await applyImport(client, await overDb(client, first), noRegions);
-    await applyImport(client, await overDb(client, twins(oneIsTwo)), noRegions);
-    const { 'node/1': one, 'node/2': two } = await idsBy(client);
-    const { rows } = await client.query('select merged_into from public.dive_sites where id = $1', [one]);
-    assert.equal(rows[0].merged_into, two);
+    const before = await idsBy(client);
+    const written = await applyImport(client, await overDb(client, twins(oneIsTwo)), noRegions);
+    assert.deepEqual([written.inserted, written.merges], [0, 0]);
+    assert.deepEqual(await idsBy(client), before);
     quiet(await overDb(client, twins(oneIsTwo)));
   } finally {
     await client.end();

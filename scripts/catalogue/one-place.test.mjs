@@ -48,16 +48,14 @@ test('of two the catalogue does not hold yet only the one that stays goes in', (
   }
 });
 
-test('one that stays and is new takes the place of the one the catalogue holds', () => {
-  const state = stateAfter(run({ elements: [element(1, MALTA)], results: [of(1)] }));
-  const inputs = two({ answers: one([A, B]) });
-  const plan = run(inputs, state);
-  assert.deepEqual(plan.inserts.map(({ id, sourceId }) => [id, sourceId]), [[plan.merges[0].into, 'node/2']]);
-  assert.equal(plan.merges[0].id, 'new-1');
-  assert.deepEqual(alive(settles(inputs, plan, state)), [plan.merges[0].into]);
-  // …and a new one that is to go adds nothing.
-  const other = stateAfter(run({ elements: [element(2, MALTA)], results: [of(2)] }));
-  quiet(run({ ...two({ answers: one([A, B]) }), elements: [element(1, MALTA), element(2, MALTA)] }, other));
+test('a place that is there stays before one that is not, so nothing is moved', () => {
+  for (const [first, told] of [[1, one([A, B])], [2, one([A, B])]]) {
+    const state = stateAfter(run({ elements: [element(first, MALTA)], results: [of(first)] }));
+    const inputs = two({ answers: told });
+    const plan = run(inputs, state);
+    assert.deepEqual([mergesOf(plan), plan.inserts, plan.listed.twinLeftOut.length], [[], [], 1]);
+    settles(inputs, plan, state);
+  }
 });
 
 test('a place this run hides does not take the other one with it', () => {
@@ -67,7 +65,7 @@ test('a place this run hides does not take the other one with it', () => {
   const out = two({ answers: { ...one([A, B]), leaveOut: new Map([[B, { key: B, answer: 'yes', at: day(6) }]]) } });
   for (const inputs of [none, out]) {
     const plan = run(inputs, state);
-    assert.deepEqual(mergesOf(plan), []);
+    assert.deepEqual(mergesOf(plan), [{ id: 'new-2', into: 'new-1' }]);
     assert.deepEqual(alive(settles(inputs, plan, state)), ['new-1']);
   }
 });
@@ -86,7 +84,7 @@ test('a place that comes back in this run can be the one that stays', () => {
   assert.deepEqual([mergesOf(run(inputs, byHand)), alive(settles(inputs, run(inputs, byHand), byHand))], [[], ['new-1']]);
 });
 
-test('two that would both be gone stay as they are, and the run goes on', () => {
+test('where the one named would be gone by the merge itself, the other one stays', () => {
   // Once the two are one, nothing keeps the line of the other source apart from it any more, and its newer
   // research finds no dive site there. Then it is the merge that hides the place.
   const inputs = {
@@ -98,9 +96,7 @@ test('two that would both be gone stay as they are, and the run goes on', () => 
   assert.deepEqual(alive(state), ['new-1', 'new-2']);
   const told = { ...inputs, answers: one([B, A]) };
   const plan = run(told, state);
-  assert.deepEqual([mergesOf(plan), plan.listed.mergedByOwner], [[], []]);
-  assert.deepEqual(plan.listed.answersUnused, [{ sourceId: 'node/2', newSourceId: 'node/1', why: 'one_place: yes, but this run would leave no place to be seen, or make it another one' }]);
-  assert.deepEqual(alive(settles(told, plan, state)), ['new-1', 'new-2']);
+  assert.equal(alive(settles(told, plan, state)).length, 1);
 });
 
 test('several in one become one, in a row and in a star, whichever answer came first', () => {
@@ -127,16 +123,16 @@ test('a no keeps two apart, and comes too late for two that are one', () => {
   assert.deepEqual(plan.listed.answersUnused, [{ sourceId: 'node/1', newSourceId: 'node/2', why: 'one_place: no, but they are one since an earlier run' }]);
 });
 
-test('a no takes back what a place was given of the one left out for it', () => {
+test('an answer about the pin of a site left out is listed, and a yes about its line is one about the place that stays', () => {
   const position = new Map([[A, { key: A, answer: 'here', ...BALI, url: 'https://wrecks.example/', at: day(6) }]]);
-  const told = (answer) => two({ results: [of(1), of(2, { verdict: 'unclear' })], answers: { ...one([A, B, answer]), position } });
-  const state = stateAfter(run(told('yes')));
-  assert.deepEqual([...state.places.values()].map(({ values }) => [values.location.latitude, values.research]), [[BALI.lat, 'verified']]);
-  const apart = settles(told('no'), run(told('no'), state), state);
-  assert.deepEqual([...apart.places.values()].map(({ values }) => [values.name, values.location.latitude, values.research]), [
-    ['Kelpstone Reef', north(MALTA, 80).lat, 'unclear'],
-    ['Kelpstone', BALI.lat, 'verified'],
-  ]);
+  const pin = run(two({ answers: { ...one([A, B]), position } }));
+  assert.deepEqual(whys(pin), ['position: here, but the site is left out for being one with another: answer about that one']);
+  assert.equal(pin.inserts[0].values.location.latitude, north(MALTA, 80).lat);
+
+  const inputs = { ...two(), others: [line('Stone Gate', 900)], results: [of(1), of(2), found()], answers: withLine(one([A, B]), [A, 'yes', 'ours']) };
+  const plan = run(inputs);
+  assert.deepEqual(plan.inserts.map(({ sourceId, values }) => [sourceId, values.location.latitude]), [['node/2', north(MALTA, 900).lat]]);
+  settles(inputs, plan);
 });
 
 test('an answer that can do nothing is listed with the reason', () => {
@@ -153,7 +149,7 @@ test('an answer that can do nothing is listed with the reason', () => {
   const elsewhere = stateAfter(run({ elements: [...two().elements, element(3, BALI)], results: [of(1), of(2), of(3)] }));
   Object.assign(elsewhere.places.get('new-1'), { merged_into: 'new-3' }).values.status = 'merged';
   const three = { elements: [...two().elements, element(3, BALI)], results: [of(1), of(2), of(3)] };
-  assert.deepEqual(why({ ...three, answers: one([A, B]) }, elsewhere), ['one_place: yes, but the place of osm:node/1 was merged into another']);
+  assert.deepEqual(mergesOf(run({ ...three, answers: one([A, B]) }, elsewhere)), [{ id: 'new-3', into: 'new-2' }], 'one the admin merged is the place it went into');
   const centre = { elements: [element(1, MALTA), { type: 'node', id: 5, ...MALTA, tags: { name: 'Kelp Divers', amenity: 'dive_centre' } }], results: [of(1)] };
   assert.deepEqual(why({ ...centre, answers: one([A, 'osm:node/5']) }, stateAfter(run(centre))), ['one_place: yes, but osm:node/5 is a dive centre']);
 });
@@ -172,14 +168,12 @@ test('what the admin did before stands: merged the other way round is one all th
   assert.equal(after.places.get('new-3').merged_into, 'new-2');
 });
 
-test('what the owner said of the pin of the one that goes counts for the one that stays, in the same run', () => {
+test('what the owner said of the pin of a place that is merged counts for the one that stays, in the same run', () => {
   const position = new Map([[A, { key: A, answer: 'here', ...BALI, url: 'https://wrecks.example/', at: day(6) }]]);
   const inputs = two({ answers: { ...one([A, B]), position } });
-  for (const state of [stateAfter(run(two())), stateAfter(run({ elements: [element(1, MALTA)], results: [of(1)] })), undefined]) {
-    const plan = run(inputs, state);
-    const after = settles(inputs, plan, state);
-    assert.deepEqual(alive(after).map((id) => after.places.get(id).values.location.latitude), [BALI.lat]);
-  }
+  const state = stateAfter(run(two()));
+  const after = settles(inputs, run(inputs, state), state);
+  assert.deepEqual(alive(after).map((id) => after.places.get(id).values.location.latitude), [BALI.lat]);
 });
 
 test('what the owner said of a line and the one that goes is said of the one that stays', () => {
@@ -332,30 +326,20 @@ test('a ban of the place that goes is listed on every run, also when its researc
     assert.deepEqual(plan.listed.banAside, [{ id: 'new-2', sourceId: 'node/2', newSourceId: 'node/1' }]);
     assert.equal(run(told, settles(told, plan, state)).listed.banAside.length, 1);
   }
-  // A place that is not in the catalogue yet has no id to tell.
-  assert.deepEqual(run({ ...banned, answers: one([A, B]) }).listed.banAside, [{ sourceId: 'node/2', newSourceId: 'node/1' }]);
+  assert.deepEqual(run({ ...banned, answers: one([A, B]) }).listed.banAside.map(({ sourceId, newSourceId }) => [sourceId, newSourceId]), [['node/2', 'node/1']]);
 });
 
-test('the pin of a yes about the one that goes is the pin of the one that stays, in the same run', () => {
+test('a yes about a line and a place that is merged leads the line to the one that stays', () => {
   const base = { ...two(), others: [line('Stone Gate', 900)], results: [of(1), of(2), found()] };
-  const ours = north(MALTA, 900).lat;
-  const lat = (state) => alive(state).map((id) => state.places.get(id).values.location.latitude);
   const told = { ...base, answers: withLine(one([A, B]), [A, 'yes', 'ours']) };
-  const joined = stateAfter(run({ ...base, answers: withLine(answers(), [A, 'yes', 'ours']) }));
-  const onlyA = stateAfter(run({ elements: [two().elements[0]], results: [of(1)] }));
-  for (const state of [undefined, joined, onlyA, stateAfter(run({ ...base, others: [] }))]) assert.deepEqual(lat(settles(told, run(told, state), state)), [ours]);
-  // Of two yeses about the two the later one counts.
-  const both = { ...base, answers: withLine(one([A, B]), [A, 'yes', 'osm', 3], [B, 'yes', 'ours', 4]) };
+  const lat = (state) => alive(state).map((id) => state.places.get(id).values.location.latitude);
   const state = stateAfter(run({ ...base, others: [] }));
-  assert.deepEqual(lat(settles(both, run(both, state), state)), [ours]);
-});
-
-test('a pin kept where the one left out had it stays when that one is deleted from the map', () => {
-  const position = new Map([[A, { key: A, answer: 'keep', at: day(6) }]]);
-  const told = { ...two(), elements: [element(1, north(MALTA, 3000)), two().elements[1]], answers: { ...one([A, B]), position } };
-  const state = settles(told, run(told));
-  assert.deepEqual([...state.places.values()].map(({ values }) => values.location.latitude), [north(MALTA, 3000).lat]);
-  quiet(run({ ...told, elements: [told.elements[1]] }, state));
+  assert.deepEqual(lat(settles(told, run(told, state), state)), [north(MALTA, 900).lat]);
+  // One that was joined before goes along; whose pin is right is then to be said about the one that stays.
+  const joined = stateAfter(run({ ...base, answers: withLine(answers(), [A, 'yes', 'ours']) }));
+  const plan = run(told, joined);
+  assert.equal(alive(settles(told, plan, joined)).length, 1);
+  assert.deepEqual(whys(plan), ['same_place: yes, but our place was merged into another']);
 });
 
 test('a place the catalogue has lost stops nothing', () => {
@@ -376,25 +360,14 @@ test('an answer about a hidden place is listed', () => {
   const state = stateAfter(run(two()));
   state.places.get('new-1').values.status = 'hidden';
   const plan = run(two({ answers: one([A, B]) }), state);
-  assert.deepEqual([mergesOf(plan), whys(plan)], [[], ['one_place: yes, but the place of osm:node/1 is hidden']]);
+  assert.deepEqual([mergesOf(plan), whys(plan)], [[], ['one_place: yes, but one of the two is hidden']]);
   const none = two({ results: [of(1, { verdict: 'no' }), of(2, { verdict: 'no' })], answers: one([A, B]) });
-  assert.deepEqual(whys(run(none)), ['one_place: yes, but neither would be shown']);
-});
-
-test('a line that has the name of the one left out is no stranger to the one that stays', () => {
-  const base = { elements: [element(1, MALTA), element(2, north(MALTA, 80), { name: 'Stone Gate' })], results: [of(1), of(2)], answers: one([A, B]) };
-  const told = { ...base, others: [line('Kelpstone', 20)], results: [...base.results, found()] };
-  for (const state of [undefined, stateAfter(run({ ...base, answers: answers() }))]) assert.equal(alive(settles(told, run(told, state), state)).length, 1);
-});
-
-test('what was given for one of a row is taken back when the row is broken anywhere', () => {
-  const position = new Map([[A, { key: A, answer: 'here', ...BALI, url: 'https://wrecks.example/', at: day(6) }]]);
-  const row = { ...many(3), answers: { ...one([A, B], [B, C]), position } };
-  const state = settles(row, run(row));
-  assert.deepEqual([...state.places.values()].map(({ values }) => values.location.latitude), [BALI.lat]);
-  const broken = { ...row, answers: { ...one([A, B, 'no', 7], [B, C]), position } };
-  const after = settles(broken, run(broken, state), state);
-  assert.deepEqual(alive(after).map((id) => after.places.get(id).values.location.latitude).sort(), [BALI.lat, many(3).elements[2].lat].sort());
+  assert.deepEqual(whys(run(none)), ['one_place: yes, but as one neither would be shown']);
+  // Of two that are one already there is nothing left to tell.
+  const done = stateAfter(run(two()));
+  merge(done, 'new-1', 'new-2');
+  done.places.get('new-2').values.status = 'hidden';
+  assert.deepEqual(whys(run(two({ answers: one([A, B]) }), done)), []);
 });
 
 // ---- and what its second pass found in the mending ----
@@ -414,8 +387,7 @@ test('nothing is merged into a line’s place the run only took the new one for,
     answers: one([A, C], [B, C]),
   };
   const plan = run(told, state);
-  assert.ok(!mergesOf(plan).some(({ into }) => into === ID), 'nothing goes into the line’s place');
-  for (const { id, into } of mergesOf(plan)) assert.deepEqual([id, plan.inserts.some((row) => row.id === into)], ['new-1', true]);
+  assert.deepEqual([mergesOf(plan), plan.listed.twinLeftOut.length], [[], 2], 'the one that is there stays');
 });
 
 test('without an answer of the owner’s a merge by the admin changes nothing in what a line may join', () => {
@@ -444,13 +416,17 @@ test('a ban is measured against the place that is shown, by whatever key an answ
   assert.equal(run(two({ answers: one([A, B]) }), byHand).listed.banAside.length, 1);
 });
 
-test('two are not one through a third no source has, unless that one was said to be a place there is', () => {
+test('two hang together through a third no source has any more', () => {
   const X = 'osm:node/9';
   const state = stateAfter(run(many(2)));
-  const plan = run({ ...many(2), answers: one([A, X], [B, X]) }, state);
-  assert.deepEqual([mergesOf(plan), whys(plan)], [[], Array(2).fill('one_place: yes, but no source has osm:node/9')]);
-  const row = { ...many(2), answers: one([A, X], [X, B]) };
-  assert.deepEqual(mergesOf(run(row, state)), [{ id: 'new-1', into: 'new-2' }]);
+  assert.deepEqual(mergesOf(run({ ...many(2), answers: one([A, X], [X, B]) }, state)), [{ id: 'new-1', into: 'new-2' }]);
+  // One left out stays left out when the site it was named with is gone, or waits to be read again.
+  const wreck = { ...element(3, MALTA), tags: { name: 'Kelpstone 3', historic: 'wreck' } };
+  const told = one([A, C], [B, C]);
+  const inputs = { elements: [...many(2).elements, wreck], results: [of(1), of(2), of(3, { verdict: 'unclear' })], answers: told };
+  const after = settles(inputs, run(inputs));
+  assert.equal(alive(after).length, 1);
+  for (const now of [{ elements: many(2).elements }, { results: [of(1), of(2)] }]) quiet(run({ ...inputs, ...now }, after));
 });
 
 test('a no about a line counts for the place its element was merged into by the admin', () => {
@@ -467,4 +443,75 @@ test('the report names a place by its own element', () => {
   merge(state, 'new-2', 'new-3');
   const { mergedByOwner } = run({ ...many(3), answers: one([A, B]) }, state).listed;
   assert.deepEqual(mergedByOwner.map(({ id, sourceId, newSourceId, to }) => [id, sourceId, newSourceId, to]), [['new-1', 'node/1', 'node/3', 'Kelpstone 3']]);
+});
+
+// ---- and what the third one found: nothing rests on a guess, and what is let be is said ----
+
+test('a line is not taken for the site its place is said not to be', () => {
+  // The admin merged the first element into the line's place; the second lies next to the line under its name.
+  const base = { elements: [element(1, MALTA, { name: 'Rock' })], others: [line('Kelpstone', 60)], results: [of(1), found()] };
+  const state = stateAfter(run(base));
+  merge(state, 'new-1', ID);
+  const next = { ...base, elements: [...base.elements, element(2, north(MALTA, 80))], results: [...base.results, of(2)] };
+  assert.equal(run(next, state).listed.joined.length, 1);
+  const told = { ...next, answers: one([A, B, 'no']) };
+  const plan = run(told, state);
+  assert.deepEqual([plan.listed.joined, plan.listed.waitingSamePlace], [[], []]);
+  assert.equal(alive(settles(told, plan, state)).length, 2);
+  // Nor before the catalogue has the line, when the owner said which of the two it is.
+  const gone = { ...next, elements: [next.elements[1]], answers: withLine(one([A, B, 'no']), [A, 'yes', 'osm']) };
+  assert.deepEqual(run(gone).listed.joined, []);
+});
+
+test('a yes about a site that was merged does not lead a line to the one it is said not to be', () => {
+  const base = { elements: [element(1, MALTA), element(2, north(MALTA, 900), { name: 'Reef' })], results: [of(1), of(2)] };
+  const state = stateAfter(run(base));
+  merge(state, 'new-1', 'new-2');
+  const lines = { others: [line('Stone Gate', 60)], results: [...base.results, found()] };
+  assert.equal(run({ ...base, ...lines, answers: withLine(answers(), [A, 'yes', 'osm']) }, state).listed.joined.length, 1);
+  const inputs = { ...base, ...lines, answers: withLine(answers(), [A, 'yes', 'osm'], [B, 'no', undefined, 5]) };
+  const plan = run(inputs, state);
+  assert.deepEqual([plan.listed.joined, whys(plan)], [[], ['same_place: yes, but its place was merged into another']]);
+  settles(inputs, plan, state);
+});
+
+test('of two yeses about a line the one about the place that stays says whose pin is right, in the same run', () => {
+  const inputs = { ...many(2), others: [line('Stone Gate', 300)], results: [of(1), of(2), found()], answers: withLine(one([A, B]), [A, 'yes', 'osm', 2], [B, 'yes', 'ours', 3]) };
+  const state = stateAfter(run(many(2)));
+  const after = settles(inputs, run(inputs, state), state);
+  assert.deepEqual(alive(after).map((id) => after.places.get(id).values.location.latitude), [north(MALTA, 300).lat]);
+});
+
+test('two that are shown both after all are listed', () => {
+  // The line is the first one by the owner's word, and no dive site by its research. So the second cannot stay for
+  // them both, and the first goes in; now both are in the catalogue, and the next run merges them.
+  const reef = { elements: [element(2, MALTA, { name: 'Reef' })] };
+  const state = stateAfter(run(reef));
+  const inputs = {
+    elements: [...reef.elements, element(1, north(MALTA, 150))],
+    others: [line('Kelpstone', 60)],
+    results: [of(1, { verdict: 'unclear' }), found({ verdict: 'no', researched_at: '2026-11-30T12:00:00.000Z' })],
+    answers: withLine(one([A, B]), [A, 'yes', 'ours', 2]),
+  };
+  const plan = run(inputs, state);
+  const after = stateAfter(plan, state);
+  assert.equal(alive(after).length, 2);
+  assert.deepEqual(whys(plan), ['one_place: yes, but both are in the catalogue only from this run on: the next one merges them']);
+  assert.equal(alive(settles(inputs, run(inputs, after), after)).length, 1);
+});
+
+test('one this run hides is listed when the other goes in for them both', () => {
+  const state = stateAfter(run({ elements: [element(1, MALTA)] }));
+  const inputs = { ...many(2), others: [line('Kelpstone', 60)], results: [of(2), found({ verdict: 'no' })], answers: withLine(one([B, A]), [A, 'yes', 'osm']) };
+  const plan = run(inputs, state);
+  assert.deepEqual([plan.inserts.map(({ sourceId }) => sourceId), whys(plan)], [['node/2'], ['one_place: yes, but one of the two is hidden']]);
+  settles(inputs, plan, state);
+});
+
+test('an answer about a site no source has is listed also by the run that merges the others', () => {
+  const state = stateAfter(run(many(2)));
+  const inputs = { ...many(2), answers: one([A, B], [C, B]) };
+  const plan = run(inputs, state);
+  assert.deepEqual([mergesOf(plan).length, whys(plan)], [1, ['one_place: yes, but no source has osm:node/3']]);
+  assert.deepEqual(whys(run(inputs, settles(inputs, plan, state))), whys(plan));
 });

@@ -18,10 +18,10 @@ const isShown = (place) => place !== undefined && place.approved !== false && (p
 /**
  * The catalogue as it will be once `plan` is written: `idOf` a research key, the place that is by now, merges
  * followed, or null when there is none to see; `isActive` whether a place is shown; `sites`, every active one by
- * its names and position. `stands` are the keys of places that are one with another by the
- * owner's word, with the key of that one (one-place.mjs).
+ * its names and position. `leftOut` are the sites that are another place by the owner's word, with that place's
+ * id or key (one-place.mjs).
  */
-export const catalogueAfter = (state, plan, stands = new Map()) => {
+export const catalogueAfter = (state, plan, leftOut = new Map()) => {
   const places = new Map([...state.places]);
   for (const { id, table, values } of plan.inserts) places.set(id, { table, values, merged_into: null, deleted_at: null });
   for (const { id, values } of plan.updates) places.set(id, { ...places.get(id), values });
@@ -35,7 +35,7 @@ export const catalogueAfter = (state, plan, stands = new Map()) => {
     if (row.source === 'osm') keys.set(`${row.place_table} osm:${row.source_id}`, row.place_id);
     else if (row.last_values.our_id) keys.set(`${row.place_table} site:${row.last_values.our_id}`, row.place_id);
   }
-  for (const [key, stays] of stands) keys.set(`dive_sites ${key}`, keys.get(`dive_sites ${stays}`));
+  for (const [key, stays] of leftOut) keys.set(`dive_sites ${key}`, keys.get(`dive_sites ${stays}`) ?? stays);
 
   const idOf = (key, table) => {
     let id = keys.get(`${table} ${key}`) ?? (key.startsWith('site:') ? key.slice('site:'.length) : undefined);
@@ -50,6 +50,7 @@ export const catalogueAfter = (state, plan, stands = new Map()) => {
   return {
     idOf,
     isActive: (id) => places.get(id)?.values.status === 'active',
+    noticeOf: (id) => places.get(id)?.values.notice ?? null,
     sites: [...places]
       .filter(([, place]) => place.table === 'dive_sites' && isShown(place) && place.values.status === 'active' && place.values.location)
       .map(([id, { values }]) => ({ key: id, names: [values.name, ...(values.alt_names ?? [])].filter(Boolean), location: values.location })),

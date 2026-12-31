@@ -2,197 +2,190 @@
 // of a reef, a wreck and the buoys above it. Nothing but a person can tell. (A line of the list of other sources and
 // an element are told apart by `same_place`, beside.mjs.)
 //
-// THE RUN MERGES THEM as the admin would (`merge_place`, file 10): the dives follow, and nothing takes it back. So
-// it is made sure of before anything is planned, and from then on the run sees the catalogue as if the admin had
-// merged them before it. Of a place the catalogue does not hold yet there is nothing to merge: it is left out, and
-// what the owner said of it is said of the one that stays.
+// THE RUN MERGES THEM as the admin would (`merge_place`, file 10), and nothing takes that back. So it does only what
+// is plain, and tells the owner about the rest:
+//   both are in the catalogue      the one is merged into the other
+//   one of them is                 it stays, and the other is left out: nothing moves
+//   neither is                     the one the owner named goes in, and the other is left out
+//   anything speaks against it     nothing is done, and the answer is listed
+// Nothing here rests on what the run itself would guess of a place, only on what the catalogue holds and people said.
+// From then on the run sees the catalogue as if the admin had merged the places before it.
 //
-// WHICH ONE STAYS is `into`, and of several in a row the last. One that would not be shown cannot be it (research
-// found no dive site there, or has not verified the wreck; the owner left it out; the admin hid it): then the next
-// one stays, for the place is there all the same. A hidden one is not merged: it is out of the way, and when it
-// comes back it is asked about again. What the catalogue holds may have been merged already, by an earlier run or
-// by the admin: the place it went into is meant then.
-//
-// WHAT THE OWNER SAID OF ONE OF THEM IS SAID OF THE PLACE: where it is, and which line of the list it is or is not.
-// It is heard by the key of the one that stays (`stands`), for as long as the answers make them one.
+// A PLACE IS MEANT BY ANY OF ITS KEYS: one merged before, by a run or by the admin, is the place it went into. So
+// answers hang together by the places they name, and the last run's work is no stranger to the next one.
 import { keyOf } from './beside.mjs';
-import { goesIn } from './plan.mjs';
+import { NOT_A_SOURCE } from './fields.mjs';
 
-const isDeleted = (place) => (place?.deleted_at ?? null) !== null;
-const inShort = (key) => key.slice('osm:'.length);
-const time = ({ at }) => Date.parse(at);
+const inShort = (key) => (key.startsWith('osm:') ? key.slice('osm:'.length) : key);
 const isYes = ({ answer }) => answer === 'yes';
 const isNo = ({ answer }) => answer === 'no';
-const newestFirst = (rows) => [...rows].sort((a, b) => time(b) - time(a));
+const lineKey = (id) => `site:${id}`;
 
-/** What `links` (pairs) hold together, as sets. */
-const setsOf = (links) => {
-  const setOf = new Map();
-  for (const pair of links) {
-    const together = new Set(pair.flatMap((one) => [one, ...(setOf.get(one) ?? [])]));
-    for (const one of together) setOf.set(one, together);
+/** Things that hang together: `add` ties two, `rootOf` names the set one is in. */
+const knots = () => {
+  const up = new Map();
+  const rootOf = (one) => {
+    let root = one;
+    while (up.has(root)) root = up.get(root);
+    return root;
+  };
+  const add = (a, b) => {
+    const [one, other] = [rootOf(a), rootOf(b)];
+    if (one !== other) up.set(one, other);
+  };
+  return { add, rootOf };
+};
+
+/** The catalogue's sites by key, and where each has gone. */
+const placesIn = (state) => {
+  const heldBy = new Map();
+  const centres = new Set();
+  for (const { source, source_id: sourceId, place_table: table, place_id: id, last_values: last } of state.provenance.values()) {
+    if (NOT_A_SOURCE.includes(source)) continue;
+    const key = source === 'osm' ? `osm:${sourceId}` : lineKey(last.our_id);
+    if (table === 'dive_sites') heldBy.set(key, id);
+    else centres.add(key);
   }
-  return [...new Set(setOf.values())];
-};
-
-/** The keys the answers `said` are about: the one to stay first, and then the next ones where it cannot. */
-const inOrder = (said, nodeOf) => {
-  const goes = new Set(said.map(({ key }) => nodeOf(key)));
-  const stays = said.map(({ into }) => into);
-  return [...new Set([...stays.filter((key) => !goes.has(nodeOf(key))), ...stays, ...said.map(({ key }) => key)])];
-};
-
-/**
- * What the owner's answers make of the places of this run.
- *
- * @param wants what `withState` makes of the sources before anything is merged
- * @param known the keys of every site OpenStreetMap has: one that is no want waits for an answer first
- * @param without the groups (`groups` of an earlier call) that are not to be made one after all
- * Returns
- *   merges   the catalogue's places to merge, `{ id, into, readAt }`. None goes into one that goes itself.
- *   leftOut  the keys of the ones it does not hold
- *   stands   the key of every one that is not there by itself any more → the key of the one that stays
- *   twins    by the key of the place that stays, what was left out for it
- *   ids      by its key, the id of a new place something is merged into
- *   groups   what was made one, `{ group, stays, id, isGuess }`: the key of the one that stays, its id unless it is
- *            new, and whether that is a place this run only takes it for
- */
-export const decideTwins = (wants, { onePlace, samePlace, known, without = new Set(), state, newId }) => {
-  const listed = { mergedByOwner: [], twinLeftOut: [], banAside: [], answersUnused: [] };
-  const decided = { merges: [], leftOut: new Set(), stands: new Map(), twins: new Map(), ids: new Map(), groups: [], listed };
-  if (onePlace.size === 0) return decided;
-
-  const rowsOf = (source, table = 'dive_sites') => [...state.provenance.values()].filter((row) => row.source === source && row.place_table === table);
-  const [foundIn, saidOf] = ['research', 'owner'].map((source) => new Map(rowsOf(source).map((row) => [row.place_id, row.last_values])));
-  const heldBy = new Map(rowsOf('osm').map((row) => [`osm:${row.source_id}`, row.place_id]));
-  const keyAt = new Map([...heldBy].map(([key, id]) => [id, key]));
-  const centres = new Set([...rowsOf('osm', 'dive_centers').map((row) => `osm:${row.source_id}`), ...wants.filter(({ table }) => table === 'dive_centers').map(keyOf)]);
-  const sites = wants.filter(({ table, source }) => table === 'dive_sites' && source === undefined);
-  const wantBy = new Map(sites.map((want) => [keyOf(want), want]));
-
-  // An element drawn anew is of a place its key does not name yet. So is one this run would join to a place of the
-  // list, but that is only the run's own guess: one to stay is that place, and one to go leaves it alone.
-  const ownPlaceOf = (key) => heldBy.get(key) ?? wantBy.get(key)?.formerly?.place_id;
-  const placeOf = (key) => ownPlaceOf(key) ?? wantBy.get(key)?.line?.placeId;
   const lastOf = (id) => {
     const seen = new Set();
     for (let next = state.places.get(id)?.merged_into; next && !seen.has(next); next = state.places.get(id)?.merged_into) seen.add((id = next));
     return id;
   };
-  /**
-   * Whether a place of the catalogue is shown once this run is written. What hid it may be over and what hides it
-   * new, by plan.mjs' rule: one a person hid or showed against what the sources said stays as they left it.
-   */
-  const isShownAfter = ({ values: { status }, approved }, want, id) => {
-    const wordOf = (...words) => (words.includes('hidden') ? 'hidden' : 'active');
-    const [found, said] = [foundIn.get(id)?.status, saidOf.get(id)?.status];
-    const before = wordOf(found, said);
-    const now = wordOf(want?.research?.status ?? found, want?.owner === undefined ? said : want.owner?.status);
-    return approved !== false && (status === before ? now : status) === 'active';
+  return { heldBy, centres, lastOf };
+};
+
+/**
+ * What the owner's answers make of the places of this run.
+ *
+ * @param built what `buildDesired` made of the sources
+ * @param hidden the places and new sites that would not be shown, as an earlier try found: none of them can stay
+ * @param back the hidden places this run shows again, as an earlier try found: those are merged as well
+ * Returns
+ *   merges   the catalogue's places to merge, `{ id, into, readAt }`
+ *   leftOut  the key of each site that is left out → the place that stays: its id, or its key when it is new
+ *   groups   what is one, `{ stays, isNew, letBe }`: the place that stays (as in `leftOut`), and the catalogue's places
+ *            that were not merged, each with the answers about it
+ *   listed   for the report
+ */
+export const decideTwins = (built, { onePlace, samePlace }, state, { hidden = new Set(), back = new Set() } = {}) => {
+  const listed = { mergedByOwner: [], twinLeftOut: [], answersUnused: [] };
+  const decided = { merges: [], leftOut: new Map(), groups: [], listed };
+  if (onePlace.size === 0) return decided;
+
+  const { heldBy, centres, lastOf } = placesIn(state);
+  const isSite = ({ table }) => table === 'dive_sites';
+  const wantBy = new Map(built.desired.filter(isSite).map((want) => [keyOf(want), want]));
+  const waits = new Set(built.unread.filter(isSite).map(keyOf));
+  for (const want of built.desired) if (!isSite(want)) centres.add(keyOf(want));
+  const keyAt = new Map([...heldBy].filter(([key]) => key.startsWith('osm:')).map(([key, id]) => [id, key]));
+
+  const problemOf = (key) => {
+    if (centres.has(key)) return `${key} is a dive centre`;
+    if (!heldBy.has(key)) return undefined;
+    const place = state.places.get(lastOf(heldBy.get(key)));
+    if (place === undefined) return `the catalogue has lost the place of ${key}`;
+    return (place.deleted_at ?? null) === null ? undefined : `the place of ${key} was deleted`;
   };
-  /** Whether diving at a place is banned: by its research, or by a person who said so where research did not. */
-  const isBanned = (want, id) => {
-    const held = state.places.get(id)?.values.notice;
-    return (want?.result ? want.result.notice : held) === 'prohibited' || (held === 'prohibited' && foundIn.get(id)?.notice !== 'prohibited');
-  };
-  const member = (key) => {
-    const [want, own] = [wantBy.get(key), ownPlaceOf(key)];
-    const id = lastOf(placeOf(key));
-    const place = state.places.get(id);
-    const isThere = place !== undefined || want !== undefined;
-    const problem = [
-      [centres.has(key), `${key} is a dive centre`],
-      [own !== undefined && place === undefined, `the catalogue has lost the place of ${key}`],
-      [isDeleted(place), `the place of ${key} was deleted`],
-      [!isThere && known.has(key), `${key} waits to be told from another place first`],
-    ].find(([is]) => is)?.[1];
-    const isShown = isThere && problem === undefined && (place === undefined ? goesIn(want) : isShownAfter(place, want, id));
-    // The place it is, by whatever key; its own key where the catalogue holds none.
-    return { key, node: own === undefined ? key : id, want, own, id, place, isThere, problem, isShown, isBanned: isBanned(want, own ?? id), name: place?.values.name ?? want?.osm.name };
-  };
-  const members = new Map([...onePlace.values()].flatMap(({ key, into }) => [key, into]).map((key) => [key, member(key)]));
+  /** The place a key is by now, or the key itself where the catalogue holds none. */
+  const nodeOf = (key) => (heldBy.has(key) ? lastOf(heldBy.get(key)) : key);
   const unused = ({ key, into, answer }, why) => listed.answersUnused.push({ sourceId: inShort(key), newSourceId: inShort(into), why: `one_place: ${answer}, but ${why}` });
 
-  // The answers that hold two places together. One about a place that is none, or that somebody merged elsewhere
-  // since, holds nothing: what else was said to be one with it is not one with the other for that. Nor is it
-  // through one no source has, unless that one is said to be a place that is there, as one left out once was.
-  const sound = newestFirst([...onePlace.values()].filter(isYes)).filter((answer) => {
-    const [goes, stays] = [members.get(answer.key), members.get(answer.into)];
-    const isElsewhere = goes.own !== undefined && goes.own !== goes.id && goes.id !== stays.id;
-    const problem = goes.problem ?? stays.problem ?? (isElsewhere ? `the place of ${goes.key} was merged into another` : undefined);
+  const yeses = [...onePlace.values()].filter(isYes).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const sound = yeses.filter((answer) => {
+    const problem = problemOf(answer.key) ?? problemOf(answer.into);
     if (problem !== undefined) unused(answer, problem);
-    else for (const one of [goes, stays]) if (!one.isThere) unused(answer, `no source has ${one.key}`);
     return problem === undefined;
   });
-  const leads = (key, seen = new Set()) => members.get(key).isThere || (!seen.has(key) && sound.some((answer) => answer.key === key && leads(answer.into, new Set([...seen, key]))));
-  const holds = sound.filter(({ into }) => leads(into));
-  // The place a key is by now, also of one no answer here names: the admin may have merged it into one of these.
-  const nodeOf = (key) => members.get(key)?.node ?? lastOf(heldBy.get(key));
-  const nodesOf = ({ key, into }) => [key, into].map(nodeOf);
-  for (const answer of [...onePlace.values()].filter(isNo)) {
-    const [one, other] = nodesOf(answer);
-    if (one === other) unused(answer, 'they are one since an earlier run');
-  }
-  // What keeps two places apart: a no about the two, and one about a line of the list that is one with the other.
-  const linePlaces = new Map([...state.provenance.values()].filter(({ last_values: last }) => last.our_id).map((row) => [row.last_values.our_id, lastOf(row.place_id)]));
-  const nos = [
-    ...[...onePlace.values()].filter(isNo).map((answer) => ({ nodes: nodesOf(answer), names: [answer.key, answer.into] })),
-    ...[...samePlace.values()].filter(isNo).map(({ id, key }) => ({ nodes: [linePlaces.get(id), nodeOf(key)], names: [`site:${id}`, key] })),
-  ].filter(({ nodes: [one, other] }) => one !== other && other !== undefined);
 
-  for (const nodes of setsOf(holds.map(nodesOf))) {
-    const said = holds.filter((answer) => nodes.has(nodesOf(answer)[0]));
-    const all = inOrder(said, nodeOf).map((key) => members.get(key));
-    const against = nos.find((no) => no.nodes.every((node) => nodes.has(node)));
-    const group = all.map(({ key }) => key).join(' ');
-    const stays = all.find(({ isShown }) => isShown);
-    const why =
-      against !== undefined
-        ? `${against.names.join(' and ')} are two by another answer`
-        : stays === undefined
-          ? 'neither would be shown'
-          : without.has(group)
-            ? 'this run would leave no place to be seen, or make it another one'
-            : undefined;
-    if (why !== undefined) {
-      for (const answer of said) if (members.get(answer.key).isThere && members.get(answer.into).isThere) unused(answer, why);
+  // What would be one if every yes were followed, those about lines too. A no between two of it stops it all: a
+  // merge cannot be taken back, and an answer can.
+  const all = knots();
+  for (const { key, into } of sound) all.add(nodeOf(key), nodeOf(into));
+  for (const { id, key } of [...samePlace.values()].filter(isYes)) all.add(nodeOf(lineKey(id)), nodeOf(key));
+  const against = new Map();
+  for (const [one, other] of [
+    ...[...onePlace.values()].filter(isNo).map(({ key, into }) => [key, into]),
+    ...[...samePlace.values()].filter(isNo).map(({ id, key }) => [lineKey(id), key]),
+  ]) {
+    const [a, b] = [nodeOf(one), nodeOf(other)];
+    if (a !== b && all.rootOf(a) === all.rootOf(b)) against.set(all.rootOf(a), `${one} and ${other} are two by another answer`);
+  }
+  for (const answer of [...onePlace.values()].filter(isNo)) if (nodeOf(answer.key) === nodeOf(answer.into)) unused(answer, 'they are one since an earlier run');
+
+  const ties = knots();
+  for (const { key, into } of sound) ties.add(nodeOf(key), nodeOf(into));
+  const groups = new Map();
+  for (const answer of sound) {
+    const root = ties.rootOf(nodeOf(answer.key));
+    groups.set(root, [...(groups.get(root) ?? []), answer]);
+  }
+  const isHeld = (node) => state.places.has(node);
+  const nameOf = (node) => inShort(keyAt.get(node) ?? node);
+  const titleOf = (node) => state.places.get(node)?.values.name ?? wantBy.get(node)?.osm.name;
+
+  for (const said of groups.values()) {
+    // The one to stay first: named by an answer as the one that stays, and by none as the one that goes.
+    const goes = new Set(said.map(({ key }) => nodeOf(key)));
+    const stays = said.map(({ into }) => nodeOf(into));
+    const nodes = [...new Set([...stays.filter((node) => !goes.has(node)), ...stays, ...goes])];
+    const held = nodes.filter(isHeld);
+    const news = nodes.filter((node) => wantBy.has(node) && !isHeld(node));
+    const tell = (why) => said.forEach((answer) => unused(answer, why));
+
+    const no = against.get(all.rootOf(nodes[0]));
+    if (no !== undefined) {
+      tell(no);
       continue;
     }
-
-    const isNew = stays.place === undefined;
-    const into = isNew ? newId() : stays.id;
-    decided.groups.push({ group, stays: stays.key, id: isNew ? undefined : into, isGuess: !isNew && stays.own === undefined });
-    // What the place is planned from: the element of the one it was merged into, where it was.
-    const lead = isNew ? stays.want : sites.find((want) => placeOf(keyOf(want)) === into);
-    const isShownBanned = isBanned(lead, into);
-    // By its own element, whichever key the answers name the place by: they may name one merged into it.
-    const nameOf = ({ key, id }) => inShort(keyAt.get(id) ?? key);
-    for (const one of all) {
-      if (one === stays) continue;
-      const item = { sourceId: inShort(one.key), newSourceId: inShort(stays.key) };
-      if (one.own === undefined && one.want !== undefined) {
-        decided.leftOut.add(one.key);
-        // One whose element is gone has nobody to tell: it keeps what it was told before.
-        if (lead !== undefined) decided.twins.set(keyOf(lead), [...(decided.twins.get(keyOf(lead)) ?? []), one.want]);
-        listed.twinLeftOut.push(item);
-      } else if (one.own !== undefined && one.id !== into) {
-        if (!one.isShown) {
-          for (const answer of said) if ([answer.key, answer.into].includes(one.key)) unused(answer, `the place of ${one.key} is hidden`);
-          continue;
-        }
-        if (!decided.merges.some(({ id }) => id === one.id)) {
-          decided.merges.push({ id: one.id, into, readAt: one.place.readAt });
-          listed.mergedByOwner.push({ id: one.id, sourceId: nameOf(one), newSourceId: nameOf(stays), from: one.name, to: stays.name });
-          if (isNew) decided.ids.set(stays.key, into);
-        }
-      }
-      decided.stands.set(one.key, stays.key);
-      if (one.isBanned && !isShownBanned) listed.banAside.push({ ...(isNew && !decided.ids.has(stays.key) ? {} : { id: into }), sourceId: item.newSourceId, newSourceId: item.sourceId });
+    // One that is not there may still be what two others have in common.
+    const isAlone = held.length + news.length < 2;
+    for (const answer of nodes.length > 1 ? said : []) {
+      const missing = [answer.key, answer.into].find((key) => !isHeld(nodeOf(key)) && !wantBy.has(key));
+      const isLink = said.filter(({ key, into }) => [key, into].includes(missing)).length > 1;
+      if (missing !== undefined && (isAlone || !isLink)) unused(answer, waits.has(missing) ? `${missing} waits for its research` : `no source has ${missing}`);
     }
-    if (stays.isBanned && !isShownBanned) listed.banAside.push({ ...(isNew ? {} : { id: into }), sourceId: nameOf(stays), newSourceId: inShort(stays.key) });
+    if (held.length + news.length === 0) continue;
+    // A place that is there before one that is not: then there is nothing to move, and nothing to take back.
+    const one = [...held, ...news].find((node) => !hidden.has(node) && state.places.get(node)?.approved !== false);
+    if (one === undefined) {
+      if (nodes.length > 1) tell('as one neither would be shown');
+      continue;
+    }
+    const isNew = !isHeld(one);
+    const letBe = [];
+    for (const node of held) {
+      if (node === one) continue;
+      const place = state.places.get(node);
+      // A new one goes in only where none of the catalogue's can stay, and nothing is merged into it.
+      if (isNew || (place.values.status !== 'active' && !back.has(node))) {
+        letBe.push({ id: node, about: said.filter(({ key, into }) => [key, into].some((name) => nodeOf(name) === node)) });
+        continue;
+      }
+      decided.merges.push({ id: node, into: one, readAt: place.readAt });
+      listed.mergedByOwner.push({ id: node, sourceId: nameOf(node), newSourceId: nameOf(one), from: titleOf(node), to: titleOf(one) });
+    }
+    for (const node of news) {
+      if (node === one) continue;
+      decided.leftOut.set(node, one);
+      listed.twinLeftOut.push({ sourceId: inShort(node), newSourceId: nameOf(one) });
+    }
+    decided.groups.push({ stays: one, isNew, letBe });
   }
   return decided;
 };
+
+/** The answers about the places that were let be, for the report: `isActive` is of the catalogue as the run leaves it. */
+export const saidOfLetBe = (groups, isActive) =>
+  groups.flatMap(({ letBe }) =>
+    letBe.flatMap(({ id, about }) =>
+      about.map(({ key, into }) => ({
+        id,
+        sourceId: inShort(key),
+        newSourceId: inShort(into),
+        why: `one_place: yes, but ${isActive(id) ? 'both are in the catalogue only from this run on: the next one merges them' : 'one of the two is hidden'}`,
+      })),
+    ),
+  );
 
 /** The catalogue with `merges` made, as the database will hold it: places merged into one that goes now go along. */
 export const merged = (state, merges) => {
@@ -204,46 +197,70 @@ export const merged = (state, merges) => {
   return { ...state, places: new Map(places) };
 };
 
-/** What `buildDesired` made of the sources without the places left out, and with what is known of them given to the ones that stay. */
-export const withoutTwins = (built, { leftOut, twins, ids }) => {
-  const given = (wants) =>
-    wants
-      .filter((want) => want.table !== 'dive_sites' || !leftOut.has(keyOf(want)))
-      .map((want) => {
-        const [id, theirs] = want.table === 'dive_sites' ? [ids.get(keyOf(want)), twins.get(keyOf(want))] : [];
-        return { ...want, ...(theirs === undefined ? {} : { twins: theirs }), ...(id === undefined ? {} : { id, becomes: id }) };
-      });
-  return { ...built, desired: given(built.desired), unread: given(built.unread) };
-};
-
-/** One answer about a line of the list by the key it is heard by; `about` is what it was given about. */
-const heardBy = (row, key) => ({ ...row, key, about: row.about ?? `${row.id} ${row.key}` });
-const rowsBy = (rows) => new Map(rows.map((row) => [`${row.id} ${row.key}`, row]));
-
-/** The owner's answers with what they said of a line and a place that goes said of the one that stays. The later one counts. */
-export const saidOfTwins = (answers, stands) => ({
-  ...answers,
-  stands,
-  asked: answers.samePlace,
-  samePlace: rowsBy([...answers.samePlace.values()].sort((a, b) => time(a) - time(b)).map((row) => heardBy(row, stands.get(row.key) ?? row.key))),
-});
+/** What `buildDesired` made of the sources without the sites left out. */
+export const withoutTwins = (built, leftOut) => ({ ...built, desired: built.desired.filter((want) => want.table !== 'dive_sites' || !leftOut.has(keyOf(want))) });
 
 /**
- * The owner's answers for the first look, when nobody knows yet which one stays: a line that is not one of them is
- * none of them, and a yes to one is over once a no to another came later.
+ * The owner's answers for a run that leaves sites out and merges others. A yes about a line and a site left out is one
+ * about the site that stays. `apart` is `samePlace` with every no between two places, of either kind, said of all
+ * that is one with the one or the other by these answers, or merged before: the run must not guess a line to be any of
+ * them.
  */
-export const saidOfAll = (answers) => {
-  const yeses = [...answers.onePlace.values()].filter(isYes);
+export const answersFor = (answers, state, leftOut) => {
+  const { heldBy, lastOf } = placesIn(state);
+  const elementAt = new Map([...heldBy].filter(([key, id]) => key.startsWith('osm:') && lastOf(id) === id).map(([key, id]) => [id, key]));
   const samePlace = new Map(answers.samePlace);
-  for (const keys of setsOf(yeses.map(({ key, into }) => [key, into]))) {
-    const about = [...answers.samePlace.values()].filter(({ key }) => keys.has(key));
-    for (const id of new Set(about.map((row) => row.id))) {
-      const last = newestFirst(about.filter((row) => row.id === id))[0];
-      for (const key of keys) {
-        if (isNo(last)) samePlace.set(`${id} ${key}`, heardBy(last, key));
-        else if (key !== last.key) samePlace.delete(`${id} ${key}`);
-      }
+  for (const row of answers.samePlace.values()) {
+    if (!isYes(row) || !leftOut.has(row.key)) continue;
+    const stays = leftOut.get(row.key);
+    const key = elementAt.get(stays) ?? stays;
+    if (key.startsWith('osm:') && !samePlace.has(`${row.id} ${key}`)) samePlace.set(`${row.id} ${key}`, { ...row, key });
+    samePlace.delete(`${row.id} ${row.key}`);
+  }
+
+  const one = knots();
+  for (const [key, id] of heldBy) one.add(key, lastOf(id));
+  for (const { key, into } of [...answers.onePlace.values()].filter(isYes)) one.add(key, into);
+  const noes = [
+    ...[...answers.samePlace.values()].filter(isNo).map(({ id, key, at }) => [lineKey(id), key, at]),
+    ...[...answers.onePlace.values()].filter(isNo).map(({ key, into, at }) => [key, into, at]),
+  ];
+  const [elements, lines] = [new Map(), new Map()];
+  const put = (map, root, item) => map.set(root, (map.get(root) ?? new Set()).add(item));
+  for (const key of [...heldBy.keys(), ...[...answers.onePlace.values()].flatMap(({ key, into }) => [key, into]), ...noes.flatMap(([a, b]) => [a, b])]) {
+    if (key.startsWith('osm:')) put(elements, one.rootOf(key), key);
+    else put(lines, one.rootOf(key), key.slice('site:'.length));
+  }
+  for (const { id, key } of [...answers.samePlace.values()].filter(isYes)) put(lines, one.rootOf(key), id);
+  const apart = new Map(samePlace);
+  for (const [a, b, at] of noes) {
+    for (const [line, element] of [[a, b], [b, a]].map((ends) => ends.map(one.rootOf))) {
+      for (const id of lines.get(line) ?? []) for (const key of elements.get(element) ?? []) if (!samePlace.has(`${id} ${key}`)) apart.set(`${id} ${key}`, { id, key, answer: 'no', at });
     }
   }
-  return { ...answers, asked: answers.samePlace, samePlace };
+  return { ...answers, samePlace, apart, leftOut };
+};
+
+/**
+ * The bans nobody would see: on a site that was left out, or a place that was merged, now or before, where the one that
+ * stays has none. `idOf` and `noticeOf` are of the catalogue as the run leaves it.
+ */
+export const bansAside = (built, groups, leftOut, state, { idOf, noticeOf }) => {
+  const { heldBy, lastOf } = placesIn(state);
+  const resultOf = new Map(built.desired.filter(({ table, result }) => table === 'dive_sites' && result).map((want) => [keyOf(want), want.result]));
+  const foundIn = new Map([...state.provenance.values()].filter(({ source }) => source === 'research').map((row) => [row.place_id, row.last_values]));
+  /** By its research; and by a person who said so where research did not. */
+  const isBanned = (key) => {
+    const id = heldBy.get(key);
+    const held = state.places.get(id)?.values.notice;
+    const result = resultOf.get(key);
+    return (result === undefined ? held : result.notice) === 'prohibited' || (held === 'prohibited' && foundIn.get(id)?.notice !== 'prohibited');
+  };
+  return groups.flatMap(({ stays, isNew }) => {
+    const id = isNew ? idOf(stays) : stays;
+    if (noticeOf(id) === 'prohibited') return [];
+    const theirs = [...[...heldBy].filter(([, at]) => at !== id && lastOf(at) === id).map(([key]) => key), ...[...leftOut].filter(([, into]) => into === stays).map(([key]) => key)];
+    const name = [...heldBy].find(([key, at]) => at === id && key.startsWith('osm:'))?.[0] ?? stays;
+    return theirs.filter(isBanned).map((key) => ({ id, sourceId: inShort(name), newSourceId: inShort(key) }));
+  });
 };

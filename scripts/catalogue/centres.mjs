@@ -22,7 +22,7 @@ import { urlKey } from '../research/centre-values.mjs';
 import { websitesIn } from '../research/centre-queue.mjs';
 import { loadDomainLists, tenantOf } from '../research/domains.mjs';
 import { CAPS } from './caps.mjs';
-import { isOver, keyOf, keysIn } from './beside.mjs';
+import { isOver, keyOf } from './beside.mjs';
 import { countryAt } from './country.mjs';
 import { CENTRE_FOUND, NOT_A_SOURCE, SET_FIELDS } from './fields.mjs';
 import { readFolder } from './research.mjs';
@@ -140,7 +140,7 @@ export const withCentres = (desired, { results, answers, state }) => {
   // Whether a site belongs is asked by the same word, and beside.mjs has heard it, unless the place is over.
   const siteRows = [...state.provenance.values()].filter(({ source, place_table: table }) => table === 'dive_sites' && !NOT_A_SOURCE.includes(source));
   const over = new Set();
-  const sites = new Set(desired.filter((want) => !isCentre(want)).flatMap(keysIn));
+  const sites = new Set(desired.filter((want) => !isCentre(want)).flatMap((want) => [keyOf(want), ...(want.beneath ? [`site:${want.beneath.values.our_id}`] : [])]));
   for (const { source, source_id: sourceId, place_id: id, last_values: last } of siteRows) {
     const key = source === 'osm' ? `osm:${sourceId}` : `site:${last.our_id}`;
     (isOver(state.places.get(id)) ? over : sites).add(key);
