@@ -4,7 +4,7 @@ Issues #236 and the data half of #196. The research of dive sites and dive centr
 the import knows one source of places, OpenStreetMap, and nothing about centres. This document says how the
 catalogue holds the rest, so that the last change to the shape of stored data is settled before the first public
 release. The owner picked every decision marked **(owner)** in conversation on 2026-12-30 and 31. A call of the
-session's own is marked *my call*, and the owner may still correct it.
+session's own is marked *my call*, and the owner may still correct it. **The owner approved it on 2026-12-31.**
 
 **Nothing here runs the import.** It runs once all research has finished and the owner has confirmed it again.
 
