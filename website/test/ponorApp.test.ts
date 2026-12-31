@@ -22,11 +22,15 @@ const isOurs = (address: string) =>
   });
 
 describe('the part of ponor.app that is the website’s so far (#181)', () => {
-  it.each(PAGES)('%s is, with anything after it', (path) => {
+  it.each([...PAGES, '/site/x-0199aa00bbcc', '/region/red-sea', '/country/egypt', '/regions', '/countries', '/map', '/search'])('%s is, with anything after it', (path) => {
     for (const address of [path, `${path}?utm_source=x`, `${path}/`]) expect(isOurs(address), address).toBe(true);
   });
 
-  it.each(['/', '/app', '/app/', '/app/about', '/map', '/regions', '/mail/x.png', '/robots.txt', '/admin'])('%s is still the app’s', (address) => {
+  it.each(['/places.json', '/places.json?x=1', '/map.data', '/search.data?q=reef', '/region/red-sea.data'])('%s, which a page asks for, is', (address) => {
+    expect(isOurs(address)).toBe(true);
+  });
+
+  it.each(['/', '/?x=1', '/app', '/app/', '/app/about', '/app/map', '/app/site/x', '/mail/x.png', '/robots.txt', '/sitemap.xml', '/admin'])('%s is still the app’s', (address) => {
     expect(isOurs(address)).toBe(false);
   });
 
@@ -40,8 +44,7 @@ describe('the part of ponor.app that is the website’s so far (#181)', () => {
     const inside = [...body.matchAll(/<a [^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes('data-discover'));
     expect(inside.length).toBeGreaterThan(2);
     for (const tag of inside) expect(isOurs(/href="([^"]*)"/.exec(tag)?.[1] ?? ''), tag).toBe(true);
-    // What it leads to outside itself: the app, by its root or by a page both of them have.
-    expect(body).not.toMatch(/href="\/(?:regions|countries|search)|action="/);
+    for (const [, form] of body.matchAll(/<form [^>]*action="([^"]*)"/g)) expect(isOurs(form ?? ''), form).toBe(true);
   });
 
   // Wrangler adds the routes one by one, so a deploy cut short must not leave a page without its files.

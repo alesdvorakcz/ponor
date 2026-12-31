@@ -1,20 +1,13 @@
-import { Link } from 'react-router';
-
 import type { SitePageView } from '../sitePage';
 import { text } from '../text';
+import { Crumbs } from './Crumbs';
 import { NoticeCard } from './NoticeCard';
 
 /** What a site is, at a glance: on the map of a laptop, and under the map of a phone. */
 export function PlacePanel({ view }: { view: SitePageView }) {
   return (
     <div className="panel">
-      <nav aria-label={text.where}>
-        <ol className="crumbs">
-          {view.crumbs.map((crumb) => (
-            <li key={crumb.text}>{crumb.path === null ? crumb.text : <Link to={crumb.path}>{crumb.text}</Link>}</li>
-          ))}
-        </ol>
-      </nav>
+      <Crumbs crumbs={view.crumbs} className="crumbs crumbs-of-site" />
       <h1>{view.name}</h1>
       {view.depth !== null && (
         <p className="panel-depth">

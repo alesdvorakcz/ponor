@@ -5,7 +5,7 @@ import { describe, expect, inject, it } from 'vitest';
 
 import { readSiteAnswer } from '../app/siteAnswer';
 import { sitePageView } from '../app/sitePage';
-import { answers, ENDS, HOSTILE } from './fakeCatalogue';
+import { answers, ENDS, HOSTILE, idOf } from './fakeCatalogue';
 import { readPage } from './readPage';
 
 const website = inject('website');
@@ -47,6 +47,18 @@ describe('a site’s page, as it is sent (#181)', () => {
     expect(await drawn(ENDS.full)).toEqual(['The site', 'What to expect', 'Hazards', 'History', 'Near here', 'Sources']);
     expect(await drawn(ENDS.bare)).toEqual([]);
     expect(await drawn(ENDS.nothing)).toEqual([]);
+  });
+
+  // A quarter of the places nobody has confirmed has no source, and can be wrong all the same.
+  it.each([
+    ['with sources', ENDS.full, 1],
+    ['with a kind and no source', ENDS.onlyKind, 1],
+    ['that nobody may dive at', ENDS.onlyBan, 1],
+    ['known by its position alone, which asks for what is missing', ENDS.bare, 0],
+  ])('says once where to say that something is wrong: a site %s', async (_what, end, times) => {
+    const { words, links } = await pageAt(pathOf(end));
+    expect(words.match(/Something wrong\?/g) ?? []).toHaveLength(times);
+    expect(links).toContain(`/app/site/${idOf(end)}`);
   });
 
   it('is told to a browser and a search engine by its title, a few words and one address', async () => {

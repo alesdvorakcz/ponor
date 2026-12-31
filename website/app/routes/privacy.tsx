@@ -8,7 +8,7 @@ export const meta = () => headOf(textPages.privacy.en);
 export default function PrivacyPage() {
   return (
     <TextPage page={textPages.privacy.en}>
-      <p className="words-quiet">Last changed on 30 December 2026.</p>
+      <p className="words-quiet">Last changed on 31 December 2026.</p>
       <p><strong>In short</strong></p>
       <ul>
         <li>Without an account, your logbook stays on your device.</li>
@@ -28,6 +28,7 @@ export default function PrivacyPage() {
       <p>We keep these three because we need to keep the catalogue right, answer you, and keep the service running and safe (in the words of the law, our legitimate interests).</p>
       <h2>What the app asks the server</h2>
       <p>This is the same with an account and without one. The app downloads the dive sites and centres. When you look for a place, it sends what you typed, and your position if you allowed it, to find places near you. When you add a place, it sends its name and position, to find out whether we have it already. When you open a site’s page, it asks for that site. The server answers and doesn’t save the question.</p>
+      <p>This website’s search sends what you typed too, once you start it. It is then also in the address of the page with the results, and Cloudflare keeps that page for ten minutes for whoever looks for the same words. It doesn’t say who did.</p>
       <p>Without an account nothing from your logbook is sent.</p>
       <h2>Your position</h2>
       <p>Ponor uses it only if you allow it: to show you on the map while a map is open, to find places near you, and to mark a new place where you are. It never follows you in the background. It is saved only when you save it as the position of a dive site or a centre. You can take the permission back in your phone’s or browser’s settings.</p>

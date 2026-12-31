@@ -86,9 +86,21 @@ h1:focus-visible {
   color: var(--action-fg);
 }
 
+/* A link in most places, and a button where it does something on the page. */
 .button-outline {
+  flex: none;
   border: 1px solid var(--fg-muted);
+  background: none;
+  color: var(--fg);
+  font-family: var(--sans);
   font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.world-head .button-outline {
+  height: 48px;
+  padding: 0 18px;
 }
 
 /* The header */
@@ -120,7 +132,14 @@ h1:focus-visible {
   height: 24px;
 }
 
-.header-pages {
+.lens {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+
+.header-pages,
+.header .search {
   display: none;
 }
 
@@ -134,6 +153,15 @@ h1:focus-visible {
   line-height: 34px;
   text-decoration: none;
   white-space: nowrap;
+}
+
+.header-lens {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-right: -13px;
 }
 
 /* The map and the panel */
@@ -161,7 +189,9 @@ h1:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 
-.map p {
+.map p,
+.map noscript {
+  max-width: 320px;
   font-size: 15px;
   line-height: 23px;
 }
@@ -194,6 +224,53 @@ h1:focus-visible {
 
 .map .maplibregl-ctrl.maplibregl-ctrl-attrib a {
   color: inherit;
+}
+
+/* What a mark is, over the map: at its foot on a phone, beside the mark on a laptop. */
+.map-card {
+  position: absolute;
+  inset: auto 12px 36px;
+  z-index: 2;
+  color: var(--fg);
+  text-align: left;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 16px 18px 6px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 28%);
+}
+
+.card strong {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.card-depth {
+  font: 500 17px/24px var(--mono);
+  white-space: nowrap;
+}
+
+.card-about {
+  grid-column: 1 / -1;
+  color: var(--fg-muted);
+  font-size: 14.5px;
+  line-height: 20px;
+}
+
+.card a {
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 44px;
 }
 
 /* A phone's map is too small for names. */
@@ -243,7 +320,7 @@ h1:focus-visible {
 }
 
 /* A phone begins with the region: the lists are at the foot of its page. */
-.crumbs li:first-child:not(:last-child) {
+.crumbs-of-site li:first-child:not(:last-child) {
   display: none;
 }
 
@@ -252,12 +329,14 @@ h1:focus-visible {
   margin: 0 9px;
 }
 
-.crumbs li:first-child + li::before {
+.crumbs-of-site li:first-child + li::before {
   content: none;
 }
 
 .panel h1,
-.state h1 {
+.state h1,
+.listing h1,
+.sites h1 {
   font-size: 46px;
   line-height: 47px;
   letter-spacing: -0.036em;
@@ -424,7 +503,7 @@ h1:focus-visible {
   padding: 36px var(--side) 20px;
 }
 
-.near a {
+.places a {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -433,11 +512,11 @@ h1:focus-visible {
   text-decoration: none;
 }
 
-.near a:hover strong {
+.places a:hover strong {
   text-decoration: underline;
 }
 
-.near-name {
+.place-name {
   flex: 1;
   min-width: 0;
   color: var(--fg-muted);
@@ -445,25 +524,485 @@ h1:focus-visible {
   line-height: 20px;
 }
 
-.near-name strong,
-.near-name > span {
+.place-name strong,
+.place-name > span {
   display: block;
 }
 
-.near-name strong {
+.place-name strong {
   color: var(--fg);
   font-size: 16px;
   font-weight: 500;
   line-height: 23px;
 }
 
-.near-depth {
+.place-depth {
   font: 400 15px/20px var(--mono);
   white-space: nowrap;
 }
 
-.near-distance {
+.place-end {
   display: none;
+}
+
+/* All the regions, all the countries */
+
+.listing {
+  padding: 22px var(--side) 40px;
+}
+
+.listing h1,
+.sites h1 {
+  margin: 12px 0;
+}
+
+.listing-about {
+  max-width: 720px;
+  margin-bottom: 26px;
+  text-wrap: pretty;
+}
+
+.list-link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--border);
+  font-size: 16px;
+  line-height: 22px;
+  text-decoration: none;
+}
+
+a.list-link:hover span:first-child {
+  text-decoration: underline;
+}
+
+.list-link .figure {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 14px;
+}
+
+.part {
+  border-top: 1px solid var(--border);
+}
+
+.part summary {
+  position: relative;
+  padding: 15px 28px 15px 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.part summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Which way it opens: a corner, turned. */
+.part summary::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  margin-top: -7px;
+  border: solid var(--fg-muted);
+  border-width: 0 1.7px 1.7px 0;
+  transform: rotate(45deg);
+}
+
+.part[open] summary::after {
+  margin-top: -3px;
+  transform: rotate(225deg);
+}
+
+.part h2 {
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+
+.part-figures {
+  display: block;
+  margin-top: 2px;
+  color: var(--fg-muted);
+  font: 400 13.5px/19px var(--mono);
+}
+
+.part .list-links {
+  padding: 0 0 14px 16px;
+}
+
+.letters section {
+  padding-bottom: 22px;
+}
+
+.letters h2 {
+  padding-bottom: 6px;
+  color: var(--fg-muted);
+  font: 500 15px/22px var(--mono);
+  letter-spacing: 0;
+}
+
+/* The sites of a region or a country */
+
+.sites-head {
+  padding: 22px var(--side) 18px;
+}
+
+.sites-list {
+  padding: 0 var(--side) 40px;
+}
+
+.sites-figures {
+  font: 400 15px/22px var(--mono);
+}
+
+.sites-countries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 28px;
+}
+
+.sites-countries .figure {
+  color: var(--fg-muted);
+  font-size: 14px;
+}
+
+/* One row, moved with a finger: the list is what the page is for. */
+.kinds {
+  display: flex;
+  gap: 8px;
+  margin: 18px calc(-1 * var(--side)) 0;
+  padding: 2px var(--side);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.kinds a,
+.kinds button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: none;
+  color: var(--fg);
+  font: 500 15px/20px var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kinds .figure {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.kinds [aria-current],
+.kinds [aria-pressed='true'] {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-fg);
+}
+
+.sites-group {
+  margin-top: 20px;
+}
+
+.sites-group h2 {
+  margin-bottom: 8px;
+}
+
+.sites-group > p {
+  margin-bottom: 14px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.sites-group + .sites-group {
+  margin-top: 36px;
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.pages a {
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 44px;
+}
+
+/* The map page: the map, what is in view under it, and on a laptop beside it */
+
+.world .map {
+  height: calc(100svh - 172px);
+  min-height: 320px;
+}
+
+/* A little of the map stays over the list it leads to. */
+.world-list {
+  padding: 0 var(--side) 40px;
+  scroll-margin-top: 120px;
+}
+
+.world-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 92px;
+}
+
+.world h1 {
+  font-size: 22px;
+  line-height: 27px;
+  letter-spacing: -0.5px;
+  text-wrap: balance;
+}
+
+.world .kinds {
+  margin-top: 0;
+  margin-bottom: 14px;
+}
+
+.world-list > p {
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.world-list .places + p {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* The search */
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 16px 0 17px;
+  border: 1.5px solid var(--fg);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.search-field:focus-within {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: 400 17px/24px var(--sans);
+  appearance: none;
+}
+
+.search-field input::placeholder {
+  color: var(--fg-muted);
+  opacity: 1;
+}
+
+/* A phone's keyboard has a key for it. */
+.search-field .button-primary {
+  display: none;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  font-family: var(--sans);
+  cursor: pointer;
+}
+
+/* A browser's own cross is in a blue of its own. Escape empties the field, as everywhere. */
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* What the field offers while somebody types: under it, over the page. */
+.search {
+  position: relative;
+}
+
+.offers {
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto;
+  z-index: 3;
+  padding: 8px 0 6px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 14px 44px rgb(0 0 0 / 24%);
+}
+
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 18px;
+  text-decoration: none;
+}
+
+.offer[aria-selected='true'],
+.offer:hover {
+  background: var(--bg);
+}
+
+.offer .place-name strong {
+  line-height: 22px;
+}
+
+.offer .place-depth {
+  font-size: 14px;
+}
+
+.offer-everything {
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 26px;
+  text-decoration: underline;
+}
+
+.offer + .offer-everything,
+.offer + .offer-first-site {
+  position: relative;
+  margin-top: 9px;
+}
+
+.offer + .offer-everything::before,
+.offer + .offer-first-site::before {
+  content: '';
+  position: absolute;
+  inset: -5px 18px auto;
+  border-top: 1px solid var(--border);
+}
+
+/* Said to a screen reader alone: the field says it to everybody else. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.found {
+  padding: 16px var(--side) 40px;
+}
+
+.found h1 {
+  margin: 26px 0 10px;
+  font-size: 34px;
+  line-height: 38px;
+  letter-spacing: -1px;
+}
+
+.found h1.found-count {
+  margin: 16px 0 12px;
+  color: var(--fg-muted);
+  font: 400 14px/22px var(--mono);
+  letter-spacing: 0;
+}
+
+.found-words p {
+  margin-bottom: 18px;
+}
+
+.found-count + p {
+  margin-top: -6px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.ways {
+  margin-top: 26px;
+}
+
+.ways a {
+  display: block;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
+  text-decoration: none;
+}
+
+.ways a:hover {
+  text-decoration: underline;
+}
+
+/* The drawn world. A phone's list of places found stands alone. */
+
+.drawn {
+  position: relative;
+  aspect-ratio: 1152 / 560;
+  mask-image: linear-gradient(transparent, #000 10%);
+}
+
+.found .drawn {
+  display: none;
+}
+
+.drawn-land,
+.drawn svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.drawn-land {
+  background: var(--surface);
+  mask: url('./world/land.svg') 0 0 / 100% 100% no-repeat;
+}
+
+.drawn use {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.drawn-ring {
+  stroke: var(--fg-muted);
+  stroke-width: 9px;
+}
+
+.drawn-hollow {
+  stroke: var(--surface);
+  stroke-width: 6px;
+}
+
+.drawn-halo {
+  stroke: var(--bg);
+  stroke-width: 11.5px;
+}
+
+.drawn-dot {
+  stroke: var(--fg);
+  stroke-width: 8.5px;
 }
 
 .sources {
@@ -471,6 +1010,13 @@ h1:focus-visible {
   flex-direction: column;
   gap: 10px;
   padding: 16px var(--side) 40px;
+}
+
+.correction {
+  padding: 16px var(--side) 40px;
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 21px;
 }
 
 .sources li {
@@ -700,6 +1246,11 @@ h1:focus-visible {
 }
 
 @media (prefers-color-scheme: dark) {
+  .card,
+  .offers {
+    border-color: var(--border);
+  }
+
   .band {
     border-top: 1px solid var(--border);
     background: var(--surface);
@@ -713,7 +1264,7 @@ h1:focus-visible {
 @media (min-width: 900px) {
   :root {
     /* 64 px on a laptop, less on a narrow window; a very wide one keeps the text in the middle. */
-    --side: max(clamp(32px, 5vw, 64px), calc(50% - 576px));
+    --side: max(clamp(32px, 5vw, 64px), calc(50vw - 576px));
   }
 
   h2,
@@ -752,6 +1303,63 @@ h1:focus-visible {
 
   .header-pages a:hover {
     text-decoration: underline;
+  }
+
+  .header-lens,
+  .phone-only {
+    display: none;
+  }
+
+  .header .search {
+    display: block;
+    flex: 0 1 250px;
+    min-width: 0;
+  }
+
+  /* Wider than its field: a name and where it is do not fit there. */
+  .header .offers {
+    right: 0;
+    left: auto;
+    width: 400px;
+  }
+
+  .header-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface);
+    color: var(--fg-muted);
+  }
+
+  .header-search:focus-within {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+  }
+
+  .header-search .lens {
+    width: 17px;
+    height: 17px;
+  }
+
+  .header-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--fg);
+    font: 400 15px/20px var(--sans);
+    appearance: none;
+  }
+
+  .header-search input::placeholder {
+    color: var(--fg-muted);
+    opacity: 1;
   }
 
   .header-app {
@@ -901,21 +1509,21 @@ h1:focus-visible {
     padding: 72px var(--side) 56px;
   }
 
-  .near a {
+  .places a {
     gap: 24px;
     padding: 15px 0;
   }
 
-  .near-name strong {
+  .place-name strong {
     font-size: 17px;
   }
 
-  .near-depth {
+  .place-depth {
     width: 92px;
     text-align: right;
   }
 
-  .near-distance {
+  .place-end {
     display: block;
     width: 70px;
     color: var(--fg-muted);
@@ -923,7 +1531,210 @@ h1:focus-visible {
     text-align: right;
   }
 
-  .sources {
+  .listing {
+    padding: 48px var(--side) 56px;
+  }
+
+  .listing h1,
+  .sites h1 {
+    margin: 16px 0;
+    font-size: 72px;
+    line-height: 74px;
+  }
+
+  .listing-about {
+    margin-bottom: 44px;
+    font-size: 19px;
+    line-height: 30px;
+  }
+
+  /* There is room for every part: what is closed is shown too, and there is nothing to press. */
+  .part {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    column-gap: 56px;
+    padding: 28px 0 34px;
+    border-top: 2px solid var(--fg);
+  }
+
+  .part::details-content {
+    grid-column: 2;
+    grid-row: 1;
+    content-visibility: visible;
+  }
+
+  .part summary {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 0;
+    pointer-events: none;
+  }
+
+  .part summary::after {
+    display: none;
+  }
+
+  .part h2 {
+    font-size: 25px;
+    line-height: 30px;
+    letter-spacing: -0.6px;
+    text-wrap: balance;
+  }
+
+  .part-figures {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .part .list-links {
+    padding: 0;
+    columns: 3 176px;
+    column-gap: 40px;
+  }
+
+  .letters {
+    columns: 4 200px;
+    column-gap: 40px;
+  }
+
+  .letters section {
+    break-inside: avoid;
+  }
+
+  .kinds {
+    flex-wrap: wrap;
+    margin-right: 0;
+    margin-left: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .list-links li {
+    break-inside: avoid;
+  }
+
+  .letters h2 {
+    break-after: avoid;
+  }
+
+  .map-card {
+    inset: 0 auto auto 0;
+  }
+
+  .map-card > div {
+    position: absolute;
+    top: var(--card-top, 0);
+    left: var(--card-left, 0);
+    width: 290px;
+  }
+
+  .sites-with-map {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 44%);
+  }
+
+  .sites-with-map .sites-head,
+  .sites-with-map .sites-list {
+    padding-right: 56px;
+  }
+
+  .world {
+    display: grid;
+    grid-template-columns: calc(var(--side) + 396px) minmax(0, 1fr);
+    height: calc(100svh - 76px);
+    min-height: 560px;
+  }
+
+  .world .map {
+    grid-area: 1 / 2;
+    height: auto;
+    min-height: 0;
+    padding-left: 0;
+  }
+
+  .world-list {
+    grid-area: 1 / 1;
+    padding: 26px 28px 26px var(--side);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+  }
+
+  .world-head {
+    min-height: 0;
+    padding-bottom: 14px;
+  }
+
+  .world h1 {
+    font-size: 32px;
+    line-height: 36px;
+    letter-spacing: -0.8px;
+  }
+
+  .found {
+    display: grid;
+    grid-template-columns: minmax(0, 616fr) minmax(0, 480fr);
+    column-gap: 56px;
+    align-items: start;
+    padding: 44px var(--side) 72px;
+  }
+
+  .found h1 {
+    font-size: 40px;
+    line-height: 44px;
+  }
+
+  .found h1.found-count {
+    margin: 22px 0 14px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .found .drawn {
+    display: block;
+    position: sticky;
+    top: 24px;
+    margin-top: 104px;
+  }
+
+  .search-field {
+    height: 60px;
+    padding-right: 7px;
+  }
+
+  .search-field .button-primary {
+    display: flex;
+  }
+
+  .search-field input {
+    font-size: 19px;
+  }
+
+  .sites-head {
+    padding: 48px var(--side) 0;
+  }
+
+  .sites-list {
+    padding-bottom: 72px;
+  }
+
+  /* It stands still while the list goes by. */
+  .map-of-places {
+    position: sticky;
+    top: 0;
+    grid-area: 1 / 2 / span 2;
+    height: min(100svh, 900px);
+    /* A site's map keeps this side free for its panel. */
+    padding-left: 0;
+  }
+
+  .sites-figures {
+    font-size: 17px;
+    line-height: 26px;
+  }
+
+  .sources,
+  .correction {
     padding: 0 var(--side) 72px;
   }
 

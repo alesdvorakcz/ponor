@@ -2,8 +2,16 @@
  * **The website's own sentences** (#181), and nowhere else. What the app has a word for is asked of the
  * app (`t`, `@app/format/display`); here is only what a phone never says.
  */
+const count = (n: number): string => n.toLocaleString('en-US');
+const some = (n: number, one: string, more: string): string => `${count(n)} ${n === 1 ? one : more}`;
+const sites = (n: number): string => some(n, 'site', 'sites');
+
 export const text = {
   find: 'Find a dive site',
+  map: 'Map',
+  regions: 'Regions',
+  countries: 'Countries',
+  search: 'Search',
   openApp: 'Open the app',
   about: 'What is Ponor',
   contact: 'Contact',
@@ -15,6 +23,8 @@ export const text = {
   credit: 'Place data © OpenStreetMap contributors, under the ODbL. The texts are Ponor’s own words.',
 
   allSites: 'Dive sites',
+  /** The part of the world of a region nobody has put in one yet (`regionParts.ts`). */
+  moreRegions: 'More regions',
   diveSite: 'dive site',
   depth: 'Depth',
   waterTemperature: 'Water temperature',
@@ -31,6 +41,24 @@ export const text = {
   near: 'Near here',
   mapOf: (name: string) => `Map of the dive sites around ${name}`,
   noMap: 'The map could not be loaded.',
+  mapNeedsScript: 'The map needs JavaScript. The list has every site on it.',
+  mapOfSites: (name: string) => `Map of the dive sites of ${name}`,
+  readAbout: 'Read about it',
+
+  /** The map page. */
+  worldMap: {
+    title: 'Every dive site on a map',
+    summary: 'Every dive site on Ponor on one map: move it, press a mark, and read what is down there, how deep it is and what to watch for.',
+    needsScript: 'The map needs JavaScript.',
+    byList: 'You can also go by ',
+    byRegion: 'region',
+    or: ' or by ',
+    byCountry: 'country',
+    inView: (n: number): string => `${sites(n)} on this map`,
+    showList: 'Show the list',
+    closer: 'Move closer to see the rest.',
+    nothing: 'No dive site here. Move the map, or make it smaller.',
+  },
   researched: (date: string, sources: number) => `Researched ${date} from ${sources} ${sources === 1 ? 'source' : 'sources'}.`,
   wrong: 'Something wrong?',
   correct: 'Suggest a correction in the app.',
@@ -48,6 +76,58 @@ export const text = {
     title: 'The dive sites can’t be read right now',
     text: 'The trouble is on our side. Try again in a minute. Your logbook in the app works without us.',
     again: 'Try again',
+  },
+
+  /** The lists: all the regions, all the countries, and the sites of one. */
+  lists: {
+    count,
+    sites,
+    diveSites: (n: number): string => some(n, 'dive site', 'dive sites'),
+    regions: (n: number): string => some(n, 'region', 'regions'),
+    countries: (n: number): string => some(n, 'country', 'countries'),
+    /** *316 sites, 193 of them confirmed*. */
+    confirmed: (all: number, confirmed: number): string => {
+      if (all === 1) return `${sites(all)}, ${confirmed === 1 ? 'confirmed' : 'not confirmed yet'}`;
+      if (confirmed === 0) return `${sites(all)}, none of them confirmed yet`;
+      return `${sites(all)}, ${confirmed === all ? 'all' : count(confirmed)} of them confirmed`;
+    },
+    whatRegions: 'A region is a sea, a stretch of coast or a group of lakes that divers speak of as one place.',
+    inNoRegion: (n: number): string => `${sites(n)} ${n === 1 ? 'is' : 'are'} in none of them: look for ${n === 1 ? 'it' : 'those'} by ${n === 1 ? 'its' : 'their'} country.`,
+    whatCountries: (n: number): string => `${some(n, 'dive site', 'dive sites')}, and how many of them are in each country.`,
+    regionsSummary: 'Every region with a dive site on Ponor, by part of the world, and how many sites each has.',
+    countriesSummary: 'Every country with a dive site on Ponor, by name, and how many sites each has.',
+    summary: (sites: string, where: string): string => `${sites} ${where}. Where each one is, how deep it is and what is down there.`,
+    all: 'All',
+    kinds: 'Kinds of site',
+    pages: 'More of this list',
+    confirmedOnes: 'Confirmed',
+    otherOnes: 'Not confirmed yet',
+    otherOnesText: 'We have not confirmed that divers dive there.',
+    page: (n: number): string => `page ${n}`,
+    next: (n: number, all: number): string => `Next ${count(n)} of ${count(all)}`,
+    before: 'The hundred before',
+  },
+
+  /** The search. */
+  searchPage: {
+    hint: 'A dive site, a region or a country',
+    region: 'Region',
+    country: 'Country',
+    and: ' and ',
+    alsoCalled: (name: string): string => `Also called ${name}`,
+    first: (n: number, all: number): string => `The first ${count(n)} of ${count(all)} dive sites`,
+    fewer: 'Add a word to find fewer.',
+    nothing: 'Nothing by that name',
+    nothingText: 'Try fewer words, or the name of the nearest town. The map shows every place we know.',
+    nearest: 'These are the nearest.',
+    openMap: 'Open the map',
+    offers: 'Places by that name',
+    offered: (n: number): string => some(n, 'place', 'places'),
+    everything: (typed: string): string => `Everything for “${typed}”`,
+    world: 'World map with the places found',
+    theMap: 'The map',
+    allRegions: 'All the regions',
+    allCountries: 'All the countries',
   },
 
   /** The closing band. *For your phone* joins it when the app is in the stores. */

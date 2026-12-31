@@ -8,7 +8,7 @@ export const meta = () => headOf(textPages.privacy.cs);
 export default function PrivacyPageInCzech() {
   return (
     <TextPage page={textPages.privacy.cs}>
-      <p className="words-quiet">Naposledy změněno 30. prosince 2026.</p>
+      <p className="words-quiet">Naposledy změněno 31. prosince 2026.</p>
       <p><strong>Stručně</strong></p>
       <ul>
         <li>Bez účtu zůstává váš deník ve vašem zařízení.</li>
@@ -28,6 +28,7 @@ export default function PrivacyPageInCzech() {
       <p>Tyto tři skupiny uchováváme, protože potřebujeme mít katalog v pořádku, odpovídat vám a udržet službu v chodu a v bezpečí (řečí zákona jde o naše oprávněné zájmy).</p>
       <h2>Na co se aplikace ptá serveru</h2>
       <p>Platí to s účtem i bez něj. Aplikace si stahuje lokality a centra. Když hledáte místo, odešle, co jste napsali, a pokud jste to povolili, i vaši polohu, aby našla místa ve vašem okolí. Když místo přidáváte, odešle jeho název a polohu, aby zjistila, jestli ho už nemáme. Když otevřete stránku lokality, vyžádá si údaje o ní. Server odpoví a dotaz si neukládá.</p>
+      <p>Také hledání na tomto webu odešle, co jste napsali, jakmile ho spustíte. Je to pak i v adrese stránky s výsledky a Cloudflare tu stránku deset minut uchovává pro každého, kdo hledá totéž. Kdo hledal, v ní není.</p>
       <p>Bez účtu se z deníku neodesílá nic.</p>
       <h2>Vaše poloha</h2>
       <p>Ponor ji používá, jen když mu to povolíte: aby vás ukázal na otevřené mapě, našel místa ve vašem okolí a označil nové místo tam, kde jste. Na pozadí vás nikdy nesleduje. Poloha se uloží, jen když ji sami uložíte jako polohu lokality nebo centra. Povolení můžete kdykoli zrušit v nastavení telefonu nebo prohlížeče.</p>

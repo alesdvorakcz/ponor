@@ -112,6 +112,23 @@ catalogue, each time another site and none answered from the cache.
 - **On a slow phone** (a processor four times slower, 1.6 Mb/s, 150 ms) the first text stands after 0.5 to 0.8 s and
   the map after 6 to 7 s. The bar was 2 s; the browser app takes 11 to 21 s to show the same words.
 
+**Measured again on 2026-12-31**, on the second part's preview, over the real catalogue: 24 requests of each kind,
+four at once, none answered from the cache. Nothing was refused.
+
+| Page | Median | 90 % within | Highest | The whole answer, median |
+|---|---|---|---|---|
+| all the regions / all the countries | 13 / 11 | 46 / 34 | 58 / 45 | 0.25 s |
+| a region / a country, the twenty largest | 24 / 17 | 74 / 45 | 82 / 56 | 0.34 s |
+| a search | 10 | 52 | 62 | 0.8 s |
+| the map page | 5 | 22 | 38 | 0.12 s |
+| the file of all sites | 46 | 87 | 108 | 1.4 s |
+
+- **The lists cost more than a site's page, and the file of all sites the most**, four to five times what the plan
+  allows on paper. It is made once in ten minutes at most in each of Cloudflare's places, and without it only the
+  map page and the names offered while typing are missing: every list and the search itself stand without it.
+- **On a slow phone** the first text stands after 0.6 to 2 s, the bar, with the page computed for that visit.
+- All pull requests share one preview, so the one that was put up last is what stands there.
+
 If it still does not fit, there are two ways, chosen with the numbers in hand: the $5 plan, or **another host
 for the same code**, since React Router is not tied to Cloudflare. Compared on 2026-12-24: Vercel's free plan
 counts computing by the month (4 hours) rather than by the request, stops when they are used up, and is for
@@ -183,9 +200,10 @@ in `website/`, in place of the plain files in the app's `public/` agreed on #15 
 still to stay at the root. They can go live on routes of their own before the switch (*Going live*). If the
 switch comes first, a link to a page that has no words yet is left out (*my call*).
 
-**Not on the board yet**, and drawn there and approved before their code: `/regions` and `/countries`, the
-address nobody has, search on a laptop, a centre's page and centres in lists and on maps, and everything in
-*Signed in*. The text pages take the look of a site's text and are not drawn, as the issue's *Decisions* say.
+**All of these but the centres are drawn and picked** (2026-12-31): the front page with the drawn world and two
+real screens of the app (3 C, 4 B), the regions by part of the world (5 B), the search with the drawn world beside it
+(6 B). Still to be drawn, and approved before their code: a centre's page, centres in lists and on maps, and everything
+in *Signed in*. The text pages take the look of a site's text and are not drawn, as the issue's *Decisions* say.
 
 ## What the server answers
 
@@ -392,8 +410,9 @@ A visit to any page also keeps the free Supabase project from falling asleep (#1
 deploy puts back what the file still names: the app's project then answers `/` with the way to `/app/` again.
 
 **In pull requests**, as #76 did it; only the last closes #181: (1) the SQL and a site's page with all its
-states, on a preview address, with the computing measured; (2) the other pages, the switch, and what both change
-in DESIGN.md's §9 and §10; (3) dive centres; (4) what a signed-in diver sees, and the way to sign in and back;
+states, on a preview address, with the computing measured; (2) the other pages and the switch, which became three on
+2026-12-31: first the app waits for the place a link names, then every page but the front one stands on `ponor.app` at
+its own address, then the front page, the sitemap and the switch, small enough to be read whole; (3) dive centres; (4) what a signed-in diver sees, and the way to sign in and back;
 (5) the pictures for shared links. The SQL for all of them comes with the first, so it is pasted once.
 DESIGN.md's §4 and §5 are brought up to date with it. The text pages are a small one of their own, any time
 after the first. The fourth can only be tried for real once website and app share the address, so it follows the

@@ -8,8 +8,19 @@ const Leaves = () => (
   </svg>
 );
 
+/**
+ * Where the page's words come from, and where to say that one is wrong. A site nobody has researched has
+ * no sources, and still something that can be wrong. The one known by its position alone asks for more
+ * than that already, in a sentence of its own.
+ */
 export function SourceList({ view }: { view: SitePageView }) {
-  if (view.sources.length === 0) return null;
+  if (view.sources.length === 0) {
+    return view.onlyPlace ? null : (
+      <p className="correction">
+        {text.wrong} <a href={view.inApp}>{text.correct}</a>
+      </p>
+    );
+  }
   return (
     <section className="sources">
       <h2>{view.headings.sources}</h2>

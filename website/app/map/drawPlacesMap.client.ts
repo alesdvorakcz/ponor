@@ -1,0 +1,134 @@
+/** **A map of many sites** (#181): beside a region's or a country's list, and the map page's own. */
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+
+import { openMap } from './baseMap.client';
+import type { Bounds, ListMark } from './placesMapData';
+
+/** Zoomed no nearer than this for a list with one site, or with all of them in one bay. */
+const NEAREST = 10;
+/** Kept free around the outermost marks, in pixels. */
+const ROOM = 40;
+/** How far from a mark's middle it still answers: a mark is some ten pixels, and a finger is not. */
+const REACH = { mouse: 12, touch: 24 };
+
+/** As the board has them (b181): small over the whole world, and a site page's size close by. */
+const byZoom = (at1: number, at5: number, at7: number, at10: number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], 1, at1, 4.75, at5, 7, at7, 10, at10];
+
+interface Drawing {
+  title: string;
+  dark: boolean;
+  signal: AbortSignal;
+  pageScrolls: boolean;
+  hash?: boolean;
+  /** What is to be seen when the map opens. */
+  bounds: Bounds;
+  /** Where it was before it was taken away to be drawn anew; it opens there. */
+  camera?: Camera | null;
+  /** A mark was pressed, by its place among `marks`, or the map beside them. */
+  onPress: (at: number | null) => void;
+  /** The map was moved, and stands. */
+  onRest?: () => void;
+  /** The map is being moved: what stands beside a mark goes with it. */
+  onMove?: () => void;
+}
+
+/** Where a map looks. */
+export interface Camera {
+  center: [longitude: number, latitude: number];
+  zoom: number;
+}
+
+export interface DrawnPlaces {
+  camera: () => Camera;
+  /** Gives the map the focus, for the arrows to move it. */
+  focus: () => void;
+  /** Draws one mark larger, or none. */
+  choose: (at: number | null) => void;
+  /** Leaves on the map only the marks that are wanted. */
+  only: (wanted: (mark: ListMark) => boolean) => void;
+  /** Where in the element a mark stands now, in pixels. */
+  spot: (at: number) => { x: number; y: number } | null;
+  /** Moves what is drawn up by so many pixels, for a card that would lie over its mark. */
+  lift: (pixels: number) => void;
+  /** The marks in view, those left off the map among them. */
+  inView: () => number[];
+}
+
+const featuresOf = (marks: readonly ListMark[], wanted: (mark: ListMark) => boolean) => ({
+  type: 'FeatureCollection' as const,
+  features: marks.flatMap((mark, at) =>
+    wanted(mark) ? [{ type: 'Feature' as const, properties: { at, confirmed: mark[2] }, geometry: { type: 'Point' as const, coordinates: [mark[0], mark[1]] } }] : [],
+  ),
+});
+
+/** Draws the map into `element` and answers when it is drawn; when it is not, `openMap` says why. */
+export async function drawPlacesMap(element: HTMLElement, marks: readonly ListMark[], drawing: Drawing): Promise<DrawnPlaces> {
+  const { title, dark, signal, pageScrolls, hash = false, bounds, camera = null, onPress, onRest, onMove } = drawing;
+  // Looked at before the map is there: it reads the address, and writes its own into one that says nothing.
+  const said = hash && /^#[\d.-]+\/[\d.-]+\/[\d.-]+/.test(window.location.hash);
+  const aim = (map: MapLibreMap) => {
+    if (camera !== null) map.jumpTo(camera);
+    else if (!said) map.fitBounds(bounds, { padding: ROOM, maxZoom: NEAREST, animate: false });
+  };
+
+  const map = await openMap(element, {
+    title,
+    dark,
+    pageScrolls,
+    hash,
+    signal,
+    aim,
+    dress: (drawn, { ink, ground, quiet }) => {
+      drawn.addSource('places', { type: 'geojson', data: featuresOf(marks, () => true) });
+      const layer = (id: string, filter: ExpressionSpecification, radius: ExpressionSpecification | number, line: ExpressionSpecification | number, [fill, edge]: [string, string]) =>
+        drawn.addLayer({ id, type: 'circle', source: 'places', filter, paint: { 'circle-radius': radius, 'circle-stroke-width': line, 'circle-color': fill, 'circle-stroke-color': edge } });
+      layer('places-other', ['==', ['get', 'confirmed'], 0], byZoom(1.7, 2.4, 3.5, 4), byZoom(0.7, 1, 1.4, 1.4), [ground, quiet]);
+      layer('places-confirmed', ['==', ['get', 'confirmed'], 1], byZoom(2.1, 3, 4.4, 5), byZoom(0.7, 1.1, 1.5, 1.5), [ink, ground]);
+      layer('places-chosen', ['==', ['get', 'at'], -1], 10, 3, [ink, ground]);
+    },
+  });
+
+  // The world goes round: of a mark's many places the one nearest to the middle of the map.
+  const beside = (longitude: number) => longitude + 360 * Math.round((map.getCenter().lng - longitude) / 360);
+  const spot = (at: number) => {
+    const mark = marks[at];
+    return mark === undefined ? null : map.project([beside(mark[0]), mark[1]]);
+  };
+
+  map.on('click', ({ point, originalEvent }) => {
+    const reach = 'pointerType' in originalEvent && originalEvent.pointerType !== 'mouse' ? REACH.touch : REACH.mouse;
+    const near = map
+      .queryRenderedFeatures([[point.x - reach, point.y - reach], [point.x + reach, point.y + reach]], { layers: ['places-other', 'places-confirmed'] })
+      .flatMap(({ properties }) => {
+        const at = Number(properties.at);
+        const its = spot(at);
+        return its === null ? [] : [{ at, away: Math.hypot(its.x - point.x, its.y - point.y) }];
+      })
+      .sort((a, b) => a.away - b.away)[0];
+    onPress(near?.at ?? null);
+  });
+  for (const id of ['places-other', 'places-confirmed']) {
+    map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
+    map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
+  }
+  if (onMove !== undefined) map.on('move', onMove);
+  if (onRest !== undefined) map.on('moveend', onRest);
+
+  return {
+    camera: () => {
+      const { lng, lat } = map.getCenter();
+      return { center: [lng, lat], zoom: map.getZoom() };
+    },
+    focus: () => map.getCanvas().focus(),
+    choose: (at) => map.setFilter('places-chosen', ['==', ['get', 'at'], at ?? -1]),
+    only: (wanted) => void map.getSource<GeoJSONSource>('places')?.setData(featuresOf(marks, wanted)),
+    spot,
+    lift: (pixels) => void map.panBy([0, pixels], { duration: 200 }),
+    inView: () => {
+      const seen = map.getBounds();
+      const [south, north, half] = [seen.getSouth(), seen.getNorth(), (seen.getEast() - seen.getWest()) / 2];
+      const middle = map.getCenter().lng;
+      return marks.flatMap(([longitude, latitude], at) => (latitude >= south && latitude <= north && Math.abs(beside(longitude) - middle) <= half ? [at] : []));
+    },
+  };
+}

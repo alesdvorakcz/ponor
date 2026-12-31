@@ -11,7 +11,6 @@ import type { SourcedText } from '@app/domain/siteDetails';
 import {
   creditLines,
   knownSources,
-  listMark,
   markCards,
   sectionSources,
   type SiteRow,
@@ -24,7 +23,6 @@ import {
   formatAltitude,
   formatAltNames,
   formatDistance,
-  formatMarkWord,
   formatMonthsLabel,
   formatPlaceToken,
   formatSalinity,
@@ -37,16 +35,17 @@ import {
   formatVariants,
   formatWaterBody,
   formatWreck,
-  isDisplayableDepth,
   METADATA_SEPARATOR,
-  unnamedSite,
 } from '@app/format/display';
 
 import { countryPath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
+import { breadcrumbs } from './head';
 import { t } from './i18n';
+import { joined, listed, lower, orNull } from './joined';
 import { siteMapData, type SiteMapData } from './map/siteMapData';
 import { ORIGIN } from './origin';
+import { type Depth, depthOf, depthText, named, type PlaceLine, placeLine } from './placeWords';
 import type { SiteAnswer } from './siteAnswer';
 import { text } from './text';
 
@@ -57,12 +56,6 @@ export interface Fact {
   figure: boolean;
   /** What stands under it, smaller: the sources' other figures, or their own wording. */
   under: string[];
-}
-
-/** A depth with one end known says which: *to 15 m*. */
-export interface Depth {
-  lead: string | null;
-  figure: string;
 }
 
 export interface SitePageView {
@@ -96,27 +89,12 @@ export interface SitePageView {
   facts: Fact[];
   factSources: number[];
   history: SourcedText | null;
-  near: { path: string; name: string; about: string | null; depth: string | null; distance: string | null }[];
+  near: PlaceLine[];
   sources: { n: number; title: string | null; url: string | null; about: string | null }[];
   researched: string | null;
 }
 
 const LONGEST_SUMMARY = 155;
-
-const lower = (word: string): string => word.slice(0, 1).toLowerCase() + word.slice(1);
-/** *Drift, reef, wall*: the first with its capital. */
-const listed = (words: readonly string[]): string => words.map((word, at) => (at === 0 ? word : lower(word))).join(', ');
-const orNull = (line: string): string | null => (line === '' ? null : line);
-const joined = (parts: readonly (string | null)[], by: string): string => parts.filter((part) => part !== null && part !== '').join(by);
-const named = (name: string | null): string => name?.trim() || unnamedSite();
-
-const depthOf = (min: number | null, max: number | null): Depth | null => {
-  const figure = formatSiteRange(min, max, 'depth', 'metric');
-  if (figure === null) return null;
-  if (!isDisplayableDepth(min)) return { lead: text.to, figure };
-  return { lead: isDisplayableDepth(max) ? null : text.from, figure };
-};
-export const depthText = (depth: Depth | null): string | null => (depth === null ? null : joined([depth.lead, depth.figure], ' '));
 
 const positionOf = (place: { latitude: number | null; longitude: number | null }): string | null =>
   place.latitude === null || place.longitude === null ? null : `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`;
@@ -234,13 +212,7 @@ export function sitePageView({ site, region, details, near }: Extract<SiteAnswer
     title: `${joined([name, orNull(area)], ', ')}: ${joined([kinds[0] === undefined ? text.diveSite : `${lower(kinds[0])} dive`, depthText(depth)], ', ')}`,
     summary,
     structured: [
-      {
-        '@context': 'https://schema.org',
-        '@type': 'BreadcrumbList',
-        itemListElement: [...crumbs.filter((crumb) => crumb.path !== null).map((crumb) => ({ name: crumb.text, item: `${ORIGIN}${crumb.path}` })), { name, item: address }].map(
-          (step, at) => ({ '@type': 'ListItem', position: at + 1, ...step }),
-        ),
-      },
+      breadcrumbs(crumbs, { text: name, address }),
       {
         '@context': 'https://schema.org',
         '@type': 'Place',
@@ -280,18 +252,7 @@ export function sitePageView({ site, region, details, near }: Extract<SiteAnswer
     // The kinds are in the panel, which has no line of sources: what they rest on is counted here, as in the app.
     factSources: sectionSources(details?.fieldSources, [...(kinds.length === 0 ? [] : ['siteTypes' as const]), ...facts.flatMap(({ from }) => (from === null ? [] : [from]))], known),
     history,
-    near: near.map((place) => {
-      const mark = listMark(place);
-      return {
-        path: sitePath(place),
-        name: named(place.name),
-        about: orNull(
-          joined([listed(wordsOf(place.siteTypes).map((kind) => formatPlaceToken('siteTypes', kind))), mark && formatMarkWord(mark)], METADATA_SEPARATOR),
-        ),
-        depth: depthText(depthOf(place.minDepthM, place.maxDepthM)),
-        distance: place.distanceKm === null ? null : formatDistance(place.distanceKm, 'metric'),
-      };
-    }),
+    near: near.map((place) => placeLine(place, null, place.distanceKm === null ? null : formatDistance(place.distanceKm, 'metric'))),
     sources: (details?.sources ?? []).map((source) => ({
       n: source.n,
       title: formatSourceTitle(source),

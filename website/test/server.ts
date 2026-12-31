@@ -11,6 +11,8 @@ declare module 'vitest' {
     website: string;
     /** The same Worker as a pull request's preview is put up (`.github/workflows/website.yml`). */
     preview: string;
+    /** The same Worker with a catalogue that answers nothing but errors. */
+    asleep: string;
     catalogue: string;
   }
 }
@@ -42,11 +44,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
   await website.ready;
   const preview = await start({ PREVIEW: '1' });
   await preview.ready;
+  const asleep = await start({ SUPABASE_URL: `${catalogue.url}/asleep` });
+  await asleep.ready;
 
   project.provide('website', (await website.url).origin);
   project.provide('preview', (await preview.url).origin);
+  project.provide('asleep', (await asleep.url).origin);
   project.provide('catalogue', catalogue.url);
   return async () => {
+    await asleep.dispose();
     await preview.dispose();
     await website.dispose();
     await catalogue.stop();
