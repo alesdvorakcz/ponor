@@ -53,6 +53,8 @@ const LISTS = [
   ['samePlaceTwice', 'one place, and two in the catalogue — merge them'],
   ['waitingUnclear', 'places of other sources not imported — research has not verified them'],
   ['leftTheList', 'gone from the list of other sources — left as they are'],
+  ['linksPrinted', 'positions a dive centre prints that may be one of our sites — not linked'],
+  ['linksNoSite', 'sites a dive centre goes to that the catalogue has not — not linked'],
   ['answersUnused', 'answers that changed nothing — the place is not in the sources any more, or for the reason given'],
   ['skippedNo', 'not imported — research found no dive site here'],
   ['skippedWreck', 'charted wrecks not imported — research has not verified them'],
@@ -75,6 +77,12 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
     `Research results read: ${researchFiles}${built.researchWithoutSite.length ? ` (${built.researchWithoutSite.length} with no OSM site to go to)` : ''}`,
     counts('dive_sites', plan.counts.dive_sites),
     counts('dive_centers', plan.counts.dive_centers),
+    ...(built.centres?.read > 0
+      ? [
+          `Dive centres researched: ${built.centres.read}, ${built.centres.proven} with a website proven their own; ${built.centres.filled} fields filled from them`,
+          `Sites dive centres go to: ${built.centres.links} links, ${plan.links.upserts.length} to write, ${plan.links.deletes.length} to take back`,
+        ]
+      : []),
     ...(divers.filled + divers.unchanged + divers.inReview > 0
       ? [`Researched places divers added: ${divers.filled} filled in, ${divers.unchanged} unchanged, ${divers.inReview} in review`]
       : []),

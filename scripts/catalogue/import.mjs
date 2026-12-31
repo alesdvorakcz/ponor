@@ -15,6 +15,7 @@ import { uuidv7 } from 'uuidv7';
 
 import { classifyOsmTags, displayName, isNamedWreck } from '../osm/classify.mjs';
 import { loadOverpass, position, runtimeError } from '../osm/overpass.mjs';
+import { readPlaces } from '../research/leads.mjs';
 import { repoPaths, researchRepo } from '../research/paths.mjs';
 import { noAnswers, readAnswers } from './answers.mjs';
 import { besideOsm, fromSources, isOver } from './beside.mjs';
@@ -22,6 +23,7 @@ import { readCentreResults, withCentres } from './centres.mjs';
 import { countryAt } from './country.mjs';
 import { applyImport, connectionConfig, readState } from './db.mjs';
 import { isCountryCode } from './fields.mjs';
+import { catalogueAfter, planLinks, wantedLinks } from './links.mjs';
 import { readOthers, withPage } from './others.mjs';
 import { planImport } from './plan.mjs';
 import { planRegions, readRegions, regionAt, regionRefsAfter } from './regions.mjs';
@@ -190,18 +192,22 @@ export const withState = (built, results, regions, state, answers = noAnswers(),
 };
 
 /** What a run does, from what `buildDesired` made of the sources and what the catalogue holds. */
-export const planBuilt = (built, { results, regions, answers, centres }, state, newId) => {
+export const planBuilt = (built, { results, regions, answers = noAnswers(), centres = [], places = [] }, state, newId) => {
   const { desired, own, researchWithoutSite, notes, centres: counts } = withState(built, results, regions, state, answers, centres);
   const lookUp = {
     countryAt: ({ latitude, longitude }) => countryAt(latitude, longitude),
     regionAt: (location, country) => regionAt(regions, location, country),
   };
-  return { plan: planImport(desired, state, newId, lookUp, own, notes), built: { ...built, researchWithoutSite, centres: counts } };
+  const plan = planImport(desired, state, newId, lookUp, own, notes);
+  const wanted = wantedLinks({ centres, places, answers, catalogue: catalogueAfter(state, plan) });
+  plan.links = planLinks(wanted, state.links ?? []);
+  Object.assign(plan.listed, wanted.listed);
+  return { plan, built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
 };
 
 /** `planBuilt` from the sources themselves. */
-export const decide = ({ elements, results, regions, others, answers, centres }, state, newId) =>
-  planBuilt(buildDesired(elements, results, regions, others), { results, regions, answers, centres }, state, newId);
+export const decide = ({ elements, results, regions, others, answers, centres, places }, state, newId) =>
+  planBuilt(buildDesired(elements, results, regions, others), { results, regions, answers, centres, places }, state, newId);
 
 async function main(argv, env) {
   const write = argv.includes('--write');
@@ -218,6 +224,7 @@ async function main(argv, env) {
   let answers;
   let answersFile;
   let centres;
+  let places;
   try {
     const repo = researchRepo({ argv, env, cwd: process.cwd() });
     // Read as "no research", a wrong folder would insert places research rejected and retire every region.
@@ -229,6 +236,7 @@ async function main(argv, env) {
     answersFile = paths.answers;
     answers = readAnswers(answersFile);
     centres = readCentreResults(paths.centres);
+    places = readPlaces(repo);
   } catch (error) {
     console.error(`${error.message}. Nothing was written.`);
     return 1;
@@ -256,18 +264,18 @@ async function main(argv, env) {
     if (!existsSync(answersFile) && [...state.provenance.values()].some(({ source }) => source === 'owner')) {
       throw new Error('answers.jsonl is not in the research repo, and the catalogue holds the owner’s answers.');
     }
-    const { plan, built } = planBuilt(sources, { results, regions, answers, centres }, state, uuidv7);
+    const { plan, built } = planBuilt(sources, { results, regions, answers, centres, places }, state, uuidv7);
     const regionPlan = planRegions(regions, state.regions, regionRefsAfter(plan, state));
     console.log(
       formatSummary({ plan, regionPlan, built, researchFiles: results.length, osmAsOf: data.osm3s?.timestamp_osm_base ?? null, write }),
     );
     if (write) {
       const written = await applyImport(client, plan, regionPlan);
-      const total = written.inserted + written.updated + written.provenance + written.layers + written.suggestions + written.regions;
+      const total = written.inserted + written.updated + written.provenance + written.layers + written.suggestions + written.regions + written.links;
       console.log(
         total === 0
           ? 'Nothing to write: the catalogue already says what the sources say.'
-          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.marks} marks answered, ${written.regions} regions; ${written.suggestions} suggestions filed.`,
+          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.marks} marks answered, ${written.regions} regions, ${written.links} links of dive centres; ${written.suggestions} suggestions filed.`,
       );
     }
     return 0;

@@ -233,6 +233,8 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
       answersUnused: [],
       hiddenByResearch: [],
       leftOut: [],
+      linksNoSite: [],
+      linksPrinted: [],
       tombstoned: [],
       merged: [],
       likelyRekeyed: [],

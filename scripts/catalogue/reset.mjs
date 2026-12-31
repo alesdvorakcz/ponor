@@ -85,13 +85,14 @@ async function main(argv, env) {
     console.log(`Review-queue rows on imported sites to clear: ${rows.queueRows}`);
     console.log(`Divers' versions of imported places to clear: ${rows.versionRows}`);
     console.log(`Research facts and review notes on imported sites to clear: ${rows.researchRows}`);
+    console.log(`Links of dive centres to their sites to clear: ${rows.linkRows}`);
     if (!write) {
       console.log('Dry run — nothing changed. Run again with --write to apply.');
       return 0;
     }
     const done = await applyReset(client, plan);
     console.log(
-      `Written in ${(done.ms / 1000).toFixed(1)} s: put back ${done.restored} places; cleared ${done.queueRows} queue rows, ${done.versionRows} versions and ${done.researchRows} research rows.`,
+      `Written in ${(done.ms / 1000).toFixed(1)} s: put back ${done.restored} places; cleared ${done.queueRows} queue rows, ${done.versionRows} versions, ${done.researchRows} research rows and ${done.linkRows} links of dive centres.`,
     );
     console.log("Run the import next: it reloads research's facts and notes, and the country and region of places that had been moved.");
     return 0;

@@ -74,7 +74,13 @@ export const emptyState = () => ({
   regionRefs: new Set(),
   foreignRegionRefs: new Set(),
   marks: new Map(),
+  links: [],
 });
+
+const linksAfter = ({ upserts, deletes } = { upserts: [], deletes: [] }, before = []) => {
+  const isIn = (rows) => (row) => rows.some((one) => one.center_id === row.center_id && one.site_id === row.site_id);
+  return [...before.filter((row) => !isIn(upserts)(row) && !isIn(deletes)(row)), ...upserts.map((row) => ({ ...structuredClone(row), origin: 'research', removed_at: null }))];
+};
 
 /**
  * The state a database would hold after `plan` (planImport's) is written over `before` — a small
@@ -90,6 +96,7 @@ export const stateAfter = (plan, before = emptyState()) => {
     regionRefs: new Set(before.regionRefs),
     foreignRegionRefs: new Set(before.foreignRegionRefs),
     marks: new Map([...before.marks].filter(([, notes]) => !notes.some((id) => plan.marks.includes(id)))),
+    links: linksAfter(plan.links, before.links),
   };
   for (const { table, id, values } of plan.inserts) {
     state.places.set(id, { table, values: structuredClone(values), merged_into: null, deleted_at: null, approved: true });

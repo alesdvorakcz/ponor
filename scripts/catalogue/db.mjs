@@ -179,7 +179,8 @@ const chunks = (rows) => {
  * details of imported sites, the regions and which of them places point at, and the admin's open
  * *Research first* marks. `ownIds` are places no provenance row may name yet: the ones divers added that
  * research has a result for (#148), and every id of the list of other sources, which nobody else may have
- * (#236).
+ * (#236). What an imported place was merged into is read too, a diver's own place as well: a dive centre goes
+ * on to it. `links` are the sites dive centres go to, with who says so (#196).
  */
 export const readState = async (client, ownIds = []) => {
   const provenance = new Map(
@@ -199,7 +200,8 @@ export const readState = async (client, ownIds = []) => {
               approved_at is not null as approved,
               (approved_at is null or approved_via is null or rejected_at is not null or rejection_note is not null) as unreviewed
          from public.${table}
-        where id in (select place_id from public.catalogue_provenance where place_table = $1) or id = any($2::uuid[])`,
+        where id in (select place_id from public.catalogue_provenance where place_table = $1) or id = any($2::uuid[])
+           or id in (select merged_into from public.${table} where merged_into is not null)`,
       [table, table === 'dive_sites' ? ownIds : []],
     );
     for (const row of rows) {
@@ -265,7 +267,9 @@ export const readState = async (client, ownIds = []) => {
   );
   for (const { id, site_id: siteId } of open) marks.set(siteId, [...(marks.get(siteId) ?? []), id]);
 
-  return { provenance, places, layersMeta, details, regions, regionRefs, foreignRegionRefs, marks };
+  const { rows: links } = await client.query('select center_id, site_id, origin, removed_at, evidence from public.center_site_links');
+
+  return { provenance, places, layersMeta, details, regions, regionRefs, foreignRegionRefs, marks, links };
 };
 
 /** Whether the project says it is a test project (supabase/README.md, *Marking a project as a test project*). */
@@ -388,12 +392,46 @@ const insertSuggestions = async (run, suggestions) => {
   }
 };
 
+const LINK = { center_id: 'uuid', site_id: 'uuid' };
+
+/**
+ * Research's links between dive centres and sites (links.mjs), and then the lists of the centres they are of,
+ * by the one function that makes them (file 17). Returns the centres whose list changed, to be stamped. A link a
+ * person has decided since the run read it refuses the run, as a place edited since does.
+ */
+const writeLinks = async (run, { upserts, deletes, centers }) => {
+  if (centers.length === 0) return [];
+  const written = async (sql, rows) => {
+    for (const chunk of chunks(rows)) if ((await run(sql, JSON.stringify(chunk))).rowCount !== chunk.length) throw new Error(CHANGED_SINCE_READ);
+  };
+  await written(
+    `insert into public.center_site_links as l (center_id, site_id, origin, evidence, created_at, updated_at)
+     select r.center_id, r.site_id, 'research', r.evidence, clock_timestamp(), clock_timestamp()
+       from ${recordset({ ...LINK, evidence: 'jsonb' })}
+     on conflict (center_id, site_id) do update set evidence = excluded.evidence, updated_at = clock_timestamp()
+      where l.origin = 'research'`,
+    upserts,
+  );
+  await written(
+    `delete from public.center_site_links as l using ${recordset(LINK)}
+      where l.center_id = r.center_id and l.site_id = r.site_id and l.origin = 'research'`,
+    deletes,
+  );
+  return refreshLists(run, centers);
+};
+
+const refreshLists = async (run, centers) =>
+  (await run('select id from public.refresh_center_sites(array(select value::uuid from jsonb_array_elements_text($1::jsonb))) as changed (id)', JSON.stringify(centers))).rows.map(({ id }) => id);
+
+const NO_LINKS = { upserts: [], deletes: [], centers: [] };
+
 /** Writes an import plan (plan.mjs) and a region plan (regions.mjs). Returns what it wrote. */
 export const applyImport = async (client, plan, regionPlan) => {
+  const links = plan.links ?? NO_LINKS;
   const nothing =
-    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.forgets.length + plan.layers.length + plan.suggestions.length === 0 &&
+    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.forgets.length + plan.layers.length + plan.suggestions.length + links.centers.length === 0 &&
     regionPlan.upserts.length + regionPlan.retire.length === 0;
-  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, marks: 0, ms: 0 };
+  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, marks: 0, links: 0, ms: 0 };
 
   return inTransaction(client, async (run, stamp) => {
     // Regions first: a site may point at a region this run brings.
@@ -504,10 +542,13 @@ export const applyImport = async (client, plan, regionPlan) => {
       );
     }
 
+    const relisted = await writeLinks(run, links);
+
     // Last: the stamps phones pull by (see the header).
     await stamp('dive_regions', [...regionPlan.upserts.map((region) => region.id), ...regionPlan.retire]);
     for (const table of ['dive_sites', 'dive_centers']) {
-      await stamp(table, [...plan.inserts, ...plan.updates].filter((row) => row.table === table).map((row) => row.id));
+      const written = [...plan.inserts, ...plan.updates].filter((row) => row.table === table).map((row) => row.id);
+      await stamp(table, [...new Set([...written, ...(table === 'dive_centers' ? relisted : [])])]);
     }
     // …and the divers' versions the run's updates folded (file 11's trigger, see the header).
     await stamp('place_versions', plan.updates.map((row) => row.id), true);
@@ -520,6 +561,7 @@ export const applyImport = async (client, plan, regionPlan) => {
       suggestions: plan.suggestions.length,
       regions: regionPlan.upserts.length + regionPlan.retire.length,
       marks: plan.marks.length,
+      links: links.upserts.length + links.deletes.length,
     };
   });
 };
@@ -538,6 +580,9 @@ const IMPORTED_PLACES = `${IMPORTED_SITES} union ${IMPORTED_CENTERS}`;
 // A report (#57) names its place by kind and id, with no foreign key: the server's words for a kind.
 const IMPORTED_REPORTS = `(kind = 'site' and target_id in (${IMPORTED_SITES})) or (kind = 'centre' and target_id in (${IMPORTED_CENTERS}))`;
 
+// A link is of two places, and test state when either is imported (#196).
+const IMPORTED_LINKS = `center_id in (${IMPORTED_CENTERS}) or site_id in (${IMPORTED_SITES})`;
+
 /** The test state the reset clears on imported sites, counted (what a dry run reports). */
 export const countResetRows = async (client) => {
   const { rows } = await client.query(`select
@@ -548,12 +593,14 @@ export const countResetRows = async (client) => {
     + (select count(*) from public.reports where ${IMPORTED_REPORTS}) as queue_rows,
       (select count(*) from public.dive_site_facts where site_id in (${IMPORTED_SITES}))
     + (select count(*) from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})) as research_rows,
+      (select count(*) from public.center_site_links where ${IMPORTED_LINKS}) as link_rows,
       (select count(*) from public.place_versions
         where deleted_at is null and id in (${IMPORTED_PLACES})) as version_rows`);
   return {
     queueRows: Number(rows[0].queue_rows),
     researchRows: Number(rows[0].research_rows),
     versionRows: Number(rows[0].version_rows),
+    linkRows: Number(rows[0].link_rows),
   };
 };
 
@@ -563,7 +610,8 @@ export const countResetRows = async (client) => {
  * the review queues' rows on imported places (suggestions, duplicate suspicions and, since #57, reports,
  * whatever their state), divers' versions of imported places (tombstoned) and research's server-only rows of imported
  * sites deleted (server-only, never on a phone). Refuses inside the transaction when the project is
- * not marked. Divers' own places, dives, the rich detail and the regions are not touched.
+ * not marked. The links of dive centres to sites go too, a person's as well, and the lists made from them (#196).
+ * Divers' own places, dives, the rich detail and the regions are not touched.
  */
 export const applyReset = async (client, plan) =>
   inTransaction(client, async (run, stamp) => {
@@ -597,12 +645,15 @@ export const applyReset = async (client, plan) =>
     const researchRows =
       (await counted(`delete from public.dive_site_facts where site_id in (${IMPORTED_SITES})`)) +
       (await counted(`delete from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})`));
+    const unlinked = await run(`delete from public.center_site_links where ${IMPORTED_LINKS} returning center_id`);
+    const relisted = await refreshLists(run, [...new Set(unlinked.rows.map((row) => row.center_id))]);
     for (const table of ['dive_sites', 'dive_centers']) {
-      await stamp(table, plan.restores.filter((row) => row.table === table).map((row) => row.id));
+      const restored = plan.restores.filter((row) => row.table === table).map((row) => row.id);
+      await stamp(table, [...new Set([...restored, ...(table === 'dive_centers' ? relisted : [])])]);
     }
     // Last, the versions: the ones tombstoned above, and the ones a restore folded (file 11's trigger)
     // before them, stamped again with the places (see the header).
     const versionIds = new Set([...tombstoned.rows.map((row) => row.id), ...plan.restores.map((row) => row.id)]);
     await stamp('place_versions', [...versionIds], true);
-    return { restored: plan.restores.length, queueRows, researchRows, versionRows };
+    return { restored: plan.restores.length, queueRows, researchRows, versionRows, linkRows: unlinked.rowCount };
   });
