@@ -26,14 +26,17 @@ describe('the ground under a site’s map (#181)', () => {
     await act(async () => root.unmount());
     ground.remove();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('says that the map could not be loaded, and still where the place is', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.mocked(drawSiteMap).mockRejectedValue(new Error('no tiles'));
     await show();
-    await vi.waitFor(() => expect(ground.textContent).toBe(`The map could not be loaded.${POSITION}`));
+    // After three tries, which take four seconds (`untilItComes.ts`).
+    await vi.waitFor(() => expect(ground.textContent).toBe(`The map could not be loaded.${POSITION}`), 8_000);
     expect(ground.querySelector('.map-drawn')).toBeNull();
-  });
+  }, 10_000);
 
   it('says only where the place is while the map is on its way, and once it stands', async () => {
     let drawn = () => {};

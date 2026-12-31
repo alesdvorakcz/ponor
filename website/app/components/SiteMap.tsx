@@ -3,6 +3,7 @@ import { useCallback, useRef } from 'react';
 import type { SiteMapData } from '../map/siteMapData';
 import { useDrawnMap } from '../map/useDrawnMap';
 import { text } from '../text';
+import { script } from '../untilItComes';
 
 /**
  * **The map a site's page begins with** (#181, board b181). The server sends its ground with the position
@@ -13,7 +14,7 @@ export function SiteMap({ data, name, position }: { data: SiteMapData; name: str
   const canvas = useRef<HTMLDivElement>(null);
   const draw = useCallback(
     async (element: HTMLElement, { dark, signal }: { dark: boolean; signal: AbortSignal }) => {
-      const { drawSiteMap } = await import('../map/drawSiteMap.client');
+      const { drawSiteMap } = await script(() => import('../map/drawSiteMap.client'));
       signal.throwIfAborted();
       const covered = () => parseFloat(getComputedStyle(element.parentElement ?? element).paddingLeft);
       await drawSiteMap(element, data, { title: text.mapOf(name), covered, dark, signal });

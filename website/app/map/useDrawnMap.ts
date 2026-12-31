@@ -1,5 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
+import { loadAnew } from '../loadAnew';
+import { untilItComes } from '../untilItComes';
 import { afterSeenFor } from './whileSeen';
 
 const DARK = '(prefers-color-scheme: dark)';
@@ -8,7 +10,8 @@ const DARK = '(prefers-color-scheme: dark)';
  * Draws a map over the ground the server sent, once the page stands and is looked at, and again when the
  * browser turns dark or light. `draw` is what brings MapLibre in, and must be the same one until there is
  * another map to draw. `keep` takes from a map that is about to be drawn anew what the next one is to
- * begin with. If the map does not come, the ground says so.
+ * begin with. If the map does not come, the ground says so, and **one that comes after that still takes its
+ * place** (`untilItComes.ts`).
  */
 export function useDrawnMap<T, K = null>(
   canvas: RefObject<HTMLElement | null>,
@@ -32,15 +35,17 @@ export function useDrawnMap<T, K = null>(
       const { signal } = drawing;
       drawn.current = null;
       setState('waiting');
+      const failed = () => setState('failed');
       try {
         await new Promise<void>((seen) => void afterSeenFor(document, 0, seen));
         signal.throwIfAborted();
-        const made = await draw(element, { dark: scheme.matches, signal, kept });
+        const made = await untilItComes(() => draw(element, { dark: scheme.matches, signal, kept }), { signal, failed });
         if (signal.aborted) return;
         drawn.current = made;
         setState('drawn');
       } catch {
-        if (!signal.aborted) setState('failed');
+        // What is left is a script that did not come, and the page is loaded anew for it, once.
+        if (!signal.aborted && !loadAnew()) failed();
       }
     };
     void redraw();

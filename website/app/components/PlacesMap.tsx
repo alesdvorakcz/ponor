@@ -5,6 +5,7 @@ import type { Camera, DrawnPlaces } from '../map/drawPlacesMap.client';
 import type { ListMark, PlacesMapData } from '../map/placesMapData';
 import { useDrawnMap } from '../map/useDrawnMap';
 import { text } from '../text';
+import { script } from '../untilItComes';
 import { PlaceCard } from './PlaceCard';
 
 /** How far above a card at the map's foot its mark is kept, in pixels. */
@@ -52,7 +53,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, wanted = nu
 
   const draw = useCallback(
     async (element: HTMLElement, { dark, signal, kept }: { dark: boolean; signal: AbortSignal; kept: Camera | null }) => {
-      const { drawPlacesMap } = await import('../map/drawPlacesMap.client');
+      const { drawPlacesMap } = await script(() => import('../map/drawPlacesMap.client'));
       signal.throwIfAborted();
       const drawn: DrawnPlaces = await drawPlacesMap(element, marks, {
         title,

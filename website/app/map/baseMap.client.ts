@@ -16,8 +16,8 @@ const STYLE = {
   dark: 'https://tiles.openfreemap.org/styles/dark',
 };
 
-/** A map that has not drawn by then, in a tab somebody looks at, is not coming. */
-const LONGEST_WAIT_MS = 10_000;
+/** How long a map that has its marks waits for the rest, in a tab somebody looks at. */
+const REST_MS = 3_000;
 
 /** The page's own colours, which the marks and the names on the map are in. */
 export interface Inks {
@@ -46,8 +46,9 @@ interface Opening {
 }
 
 /**
- * Opens a map in `element` and answers when it is drawn. It is refused where the browser cannot draw
- * it, where the map's server does not answer, and after ten seconds.
+ * Opens a map in `element` and answers when it is drawn, or three seconds after our marks are on it: one
+ * name or one square that is late is no reason to show nothing. It is refused where the browser cannot
+ * draw it and where the map's server does not give its style.
  */
 export async function openMap(element: HTMLElement, { title, dark, pageScrolls, hash = false, signal, aim, dress }: Opening): Promise<MapLibreMap> {
   setWorkerUrl(workerUrl);
@@ -91,12 +92,15 @@ export async function openMap(element: HTMLElement, { title, dark, pageScrolls, 
     });
 
     await new Promise<void>((drawn, failed) => {
-      const forget = afterSeenFor(document, LONGEST_WAIT_MS, () => failed(new Error('the map took too long')));
+      let forget: (() => void) | null = null;
       const settle = (how: () => void) => () => {
-        forget();
+        forget?.();
         how();
       };
       map.once('load', settle(drawn));
+      map.on('sourcedata', () => {
+        if (forget === null && map.getSource('places') !== undefined && map.isSourceLoaded('places')) forget = afterSeenFor(document, REST_MS, drawn);
+      });
       signal.addEventListener('abort', settle(() => failed(signal.reason as Error)), { once: true });
       // Without its style there is no map. A square missing later is a hole in one that stands.
       map.on('error', ({ error }) => {
