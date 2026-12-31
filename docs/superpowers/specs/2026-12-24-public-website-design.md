@@ -112,6 +112,23 @@ catalogue, each time another site and none answered from the cache.
 - **On a slow phone** (a processor four times slower, 1.6 Mb/s, 150 ms) the first text stands after 0.5 to 0.8 s and
   the map after 6 to 7 s. The bar was 2 s; the browser app takes 11 to 21 s to show the same words.
 
+**Measured again on 2026-12-31**, on the second part's preview, over the real catalogue: 24 requests of each kind,
+four at once, none answered from the cache. Nothing was refused.
+
+| Page | Median | 90 % within | Highest | The whole answer, median |
+|---|---|---|---|---|
+| all the regions / all the countries | 13 / 11 | 46 / 34 | 58 / 45 | 0.25 s |
+| a region / a country, the twenty largest | 24 / 17 | 74 / 45 | 82 / 56 | 0.34 s |
+| a search | 10 | 52 | 62 | 0.8 s |
+| the map page | 5 | 22 | 38 | 0.12 s |
+| the file of all sites | 46 | 87 | 108 | 1.4 s |
+
+- **The lists cost more than a site's page, and the file of all sites the most**, four to five times what the plan
+  allows on paper. It is made once in ten minutes at most in each of Cloudflare's places, and without it only the
+  map page and the names offered while typing are missing: every list and the search itself stand without it.
+- **On a slow phone** the first text stands after 0.6 to 2 s, the bar, with the page computed for that visit.
+- All pull requests share one preview, so the one that was put up last is what stands there.
+
 If it still does not fit, there are two ways, chosen with the numbers in hand: the $5 plan, or **another host
 for the same code**, since React Router is not tied to Cloudflare. Compared on 2026-12-24: Vercel's free plan
 counts computing by the month (4 hours) rather than by the request, stops when they are used up, and is for
