@@ -86,9 +86,21 @@ h1:focus-visible {
   color: var(--action-fg);
 }
 
+/* A link in most places, and a button where it does something on the page. */
 .button-outline {
+  flex: none;
   border: 1px solid var(--fg-muted);
+  background: none;
+  color: var(--fg);
+  font-family: var(--sans);
   font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.world-head .button-outline {
+  height: 48px;
+  padding: 0 18px;
 }
 
 /* The header */
@@ -734,6 +746,49 @@ a.list-link:hover span:first-child {
   line-height: 44px;
 }
 
+/* The map page: the map, what is in view under it, and on a laptop beside it */
+
+.world .map {
+  height: calc(100svh - 172px);
+  min-height: 320px;
+}
+
+/* A little of the map stays over the list it leads to. */
+.world-list {
+  padding: 0 var(--side) 40px;
+  scroll-margin-top: 120px;
+}
+
+.world-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 92px;
+}
+
+.world h1 {
+  font-size: 22px;
+  line-height: 27px;
+  letter-spacing: -0.5px;
+  text-wrap: balance;
+}
+
+.world .kinds {
+  margin-top: 0;
+  margin-bottom: 14px;
+}
+
+.world-list > p {
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.world-list .places + p {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
 .sources {
   display: flex;
   flex-direction: column;
@@ -1353,6 +1408,38 @@ a.list-link:hover span:first-child {
   .sites-with-map .sites-head,
   .sites-with-map .sites-list {
     padding-right: 56px;
+  }
+
+  .world {
+    display: grid;
+    grid-template-columns: calc(var(--side) + 396px) minmax(0, 1fr);
+    height: calc(100svh - 76px);
+    min-height: 560px;
+  }
+
+  .world .map {
+    grid-area: 1 / 2;
+    height: auto;
+    min-height: 0;
+    padding-left: 0;
+  }
+
+  .world-list {
+    grid-area: 1 / 1;
+    padding: 26px 28px 26px var(--side);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+  }
+
+  .world-head {
+    min-height: 0;
+    padding-bottom: 14px;
+  }
+
+  .world h1 {
+    font-size: 32px;
+    line-height: 36px;
+    letter-spacing: -0.8px;
   }
 
   .sites-head {

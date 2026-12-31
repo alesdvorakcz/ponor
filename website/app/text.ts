@@ -44,6 +44,21 @@ export const text = {
   mapNeedsScript: 'The map needs JavaScript. The list has every site on it.',
   mapOfSites: (name: string) => `Map of the dive sites of ${name}`,
   readAbout: 'Read about it',
+
+  /** The map page. */
+  worldMap: {
+    title: 'Every dive site on a map',
+    summary: 'Every dive site on Ponor on one map: move it, press a mark, and read what is down there, how deep it is and what to watch for.',
+    needsScript: 'The map needs JavaScript.',
+    byList: 'You can also go by ',
+    byRegion: 'region',
+    or: ' or by ',
+    byCountry: 'country',
+    inView: (n: number): string => `${sites(n)} on this map`,
+    showList: 'Show the list',
+    closer: 'Move closer to see the rest.',
+    nothing: 'No dive site here. Move the map, or make it smaller.',
+  },
   researched: (date: string, sources: number) => `Researched ${date} from ${sources} ${sources === 1 ? 'source' : 'sources'}.`,
   wrong: 'Something wrong?',
   correct: 'Suggest a correction in the app.',

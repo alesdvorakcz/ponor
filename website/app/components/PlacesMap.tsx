@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { cardPlace } from '../map/cardPlace';
 import type { DrawnPlaces } from '../map/drawPlacesMap.client';
-import type { PlacesMapData } from '../map/placesMapData';
+import type { ListMark, PlacesMapData } from '../map/placesMapData';
 import { useDrawnMap } from '../map/useDrawnMap';
 import { text } from '../text';
 import { PlaceCard } from './PlaceCard';
@@ -10,12 +10,26 @@ import { PlaceCard } from './PlaceCard';
 /** How far above a card at the map's foot its mark is kept, in pixels. */
 const CLEAR = 24;
 
+interface PlacesMapProps {
+  data: PlacesMapData;
+  /** What the map is called to a screen reader. */
+  title: string;
+  /** Said in the map's place to somebody without JavaScript. */
+  needsScript: string;
+  /** A page that is there for its map: a wheel and one finger move it, and its address says where it is. */
+  whole?: boolean;
+  /** Which marks to leave on it; all of them without this. */
+  wanted?: ((mark: ListMark) => boolean) | null;
+  /** The marks in view, each time the map comes to rest. */
+  onView?: (inView: number[]) => void;
+}
+
 /**
- * **The map beside a list** (#181): every site of it, and what one is when its mark is pressed. The list
- * says the same without it, so a page without JavaScript, or a map that does not come, loses nothing
- * but the map.
+ * **A map of many sites** (#181), and what one of them is when its mark is pressed. A list beside it says
+ * the same without it, so a page without JavaScript, or a map that does not come, loses nothing but the
+ * map.
  */
-export function PlacesMap({ data: { marks, bounds }, name }: { data: PlacesMapData; name: string }) {
+export function PlacesMap({ data: { marks, bounds }, title, needsScript, whole = false, wanted = null, onView }: PlacesMapProps) {
   const canvas = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const chosen = useRef<number | null>(null);
@@ -36,25 +50,36 @@ export function PlacesMap({ data: { marks, bounds }, name }: { data: PlacesMapDa
       const { drawPlacesMap } = await import('../map/drawPlacesMap.client');
       look.signal.throwIfAborted();
       const drawn: DrawnPlaces = await drawPlacesMap(element, marks, {
-        title: text.mapOfSites(name),
+        title,
         bounds,
-        pageScrolls: true,
+        pageScrolls: !whole,
+        hash: whole,
         onPress: (at) => {
           chosen.current = at;
           setShown(at);
           drawn.choose(at);
         },
         onMove: () => follow(drawn),
+        onRest: () => onView?.(drawn.inView()),
         ...look,
       });
       drawn.choose(chosen.current);
+      onView?.(drawn.inView());
       return drawn;
     },
-    [marks, bounds, name, follow],
+    [marks, bounds, title, whole, onView, follow],
   );
   const { state, drawn } = useDrawnMap(canvas, draw);
 
-  const place = shown === null ? undefined : marks[shown]?.[3];
+  // Asked for again once the map is drawn: it is drawn with all of them.
+  useEffect(() => {
+    if (state === 'drawn' && wanted !== null) drawn.current?.only(wanted);
+    else if (state === 'drawn') drawn.current?.only(() => true);
+  }, [drawn, state, wanted]);
+
+  const pressed = shown === null ? undefined : marks[shown];
+  // A mark that is no longer on the map takes its card with it.
+  const place = pressed === undefined || (wanted !== null && !wanted(pressed)) ? undefined : pressed[3];
   const close = () => {
     chosen.current = null;
     setShown(null);
@@ -77,7 +102,7 @@ export function PlacesMap({ data: { marks, bounds }, name }: { data: PlacesMapDa
   return (
     <div className={state === 'drawn' ? 'map map-of-places map-drawn' : 'map map-of-places'} onKeyDown={(event) => event.key === 'Escape' && close()}>
       <p>{state === 'failed' && text.noMap}</p>
-      <noscript>{text.mapNeedsScript}</noscript>
+      <noscript>{needsScript}</noscript>
       <div className="map-canvas" ref={canvas} />
       {/* Read out when it comes: the press that brought it was on a picture. */}
       <div className="map-card" aria-live="polite">

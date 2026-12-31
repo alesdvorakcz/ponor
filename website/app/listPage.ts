@@ -11,10 +11,11 @@ import { countryName, formatPlaceToken } from '@app/format/display';
 import { countryPath, regionPath } from './address';
 import type { CatalogueIndex, ListedSite } from './catalogueLists';
 import { breadcrumbs } from './head';
+import { joined, lower } from './joined';
 import { type AskedOfList, listAddress } from './listAddress';
 import { placesMapData, type PlacesMapData } from './map/placesMapData';
 import { ORIGIN } from './origin';
-import { countryOf, joined, lower, type PlaceLine, placeLine } from './placeWords';
+import { countryOf, type PlaceLine, placeLine } from './placeWords';
 import { inParts } from './regionParts';
 import { text } from './text';
 

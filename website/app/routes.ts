@@ -8,6 +8,8 @@ export default [
   route('region/:region', 'routes/region.tsx'),
   route('countries', 'routes/countries.tsx'),
   route('country/:country', 'routes/country.tsx'),
+  route('map', 'routes/map.tsx'),
+  route('places.json', 'routes/places[.]json.ts'),
   route('about', 'routes/about.tsx'),
   route('support', 'routes/contact.tsx'),
   route('privacy', 'routes/privacy.tsx'),

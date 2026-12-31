@@ -42,9 +42,10 @@ import { countryPath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
 import { breadcrumbs } from './head';
 import { t } from './i18n';
+import { joined, listed, lower, orNull } from './joined';
 import { siteMapData, type SiteMapData } from './map/siteMapData';
 import { ORIGIN } from './origin';
-import { type Depth, depthOf, depthText, joined, listed, lower, named, orNull, type PlaceLine, placeLine } from './placeWords';
+import { type Depth, depthOf, depthText, named, type PlaceLine, placeLine } from './placeWords';
 import type { SiteAnswer } from './siteAnswer';
 import { text } from './text';
 

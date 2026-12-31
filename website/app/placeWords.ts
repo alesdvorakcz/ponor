@@ -1,18 +1,14 @@
 import { listMark } from '@app/domain/sitePage';
 import { wordsOf } from '@app/domain/words';
-import { countryName, formatMarkWord, formatPlaceToken, formatSiteRange, isDisplayableDepth, METADATA_SEPARATOR, unnamedSite } from '@app/format/display';
+import { countryName, formatMarkWord, formatPlaceToken, formatSiteRange, isDisplayableDepth, unnamedSite } from '@app/format/display';
 
 import { sitePath } from './address';
 import type { ListedSite } from './catalogueLists';
+import { joined, listed, orNull, SEPARATOR } from './joined';
 import { text } from './text';
 
 /** How a site is put in words wherever it is one of several: in a list, near another one, on a map. */
 
-export const lower = (word: string): string => word.slice(0, 1).toLowerCase() + word.slice(1);
-/** *Drift, reef, wall*: the first with its capital. */
-export const listed = (words: readonly string[]): string => words.map((word, at) => (at === 0 ? word : lower(word))).join(', ');
-export const orNull = (line: string): string | null => (line === '' ? null : line);
-export const joined = (parts: readonly (string | null)[], by: string): string => parts.filter((part) => part !== null && part !== '').join(by);
 export const named = (name: string | null): string => name?.trim() || unnamedSite();
 
 /** A depth with one end known says which: *to 15 m*. */
@@ -61,7 +57,7 @@ export function placeLine(
           where,
           mark === null || (mark === 'unclear' && said.unconfirmed) ? null : formatMarkWord(mark),
         ],
-        METADATA_SEPARATOR,
+        SEPARATOR,
       ),
     ),
     depth: depthText(depthOf(site.minDepthM, site.maxDepthM)),
