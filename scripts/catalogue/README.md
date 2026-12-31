@@ -309,7 +309,8 @@ above a wreck. What a `yes` does depends on what the catalogue holds:
 - **No run takes a merge back.** A dry run lists every one, and a `no` recorded before the write keeps the two
   apart; one that comes later is listed. The reset takes merged places apart, and the next import merges them again.
 - **A contradiction stops it.** What hangs together by a `yes`, of `same_place` too, or by a merge the admin made, is
-  one; a `no` between any two of that leaves all of them as they are, and the answers are listed.
+  one; a `no` between any two of that leaves all of them as they are, and the answers are listed. That holds for a
+  `no` about two that were merged before it, too: what came of the mistake is not merged any further.
 - **Of several, the one to stay** is one that an answer names as the second and none as the first. One that would not
   be shown cannot stay (research found no dive site there or has not verified the wreck, the owner left it out, the
   admin hid it); then the next one does. A hidden place is not merged.
@@ -317,8 +318,8 @@ above a wreck. What a `yes` does depends on what the catalogue holds:
   a new one has to go in beside one that is there, both are shown until the next run merges them, and it is listed.
 - **What the owner said of a place that is merged** counts for the one it went into, as after a merge by the admin.
   Of a site that is left out only a `same_place` yes does: an answer about its position is listed, to be given about the
-  one that stays. A no is followed further: a line that is not one of them is never taken for another of them.
-- Its research is not used. A ban only that one knows of is listed on every run.
+  one that stays. A no is followed further: the run does not guess a line that is not one of them to be another of them.
+- Its research is not used. A ban only that one knows of is listed on every run, also when the answer was taken back.
 - An answer that does nothing is listed with the reason: a place that was deleted, is hidden, is a dive centre, or
   that no source has. Two that are both one with a site no source has are one all the same.
 - The two are found with `scripts/research/review.mjs --only duplicate,same-name`. A line of the list of other

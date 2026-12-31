@@ -214,7 +214,7 @@ export const planBuilt = (sources, { results, regions, answers = noAnswers(), ce
   const tried = { hidden: new Set(), back: new Set() };
   for (;;) {
     const { merges, leftOut, groups, listed } = decideTwins(sources, answers, held, tried);
-    const made = planOver(withoutTwins(sources, leftOut), { results, regions, answers: answersFor(answers, held, leftOut), centres, places }, merged(held, merges), newId, leftOut);
+    const made = planOver(withoutTwins(sources, leftOut), { results, regions, answers: answersFor(answers, sources, held, leftOut), centres, places }, merged(held, merges), newId, leftOut);
     const { idOf, isActive } = made.catalogue;
     const isShown = ({ stays, isNew }) => isActive(isNew ? idOf(stays, 'dive_sites') : stays);
     const hidden = groups.filter((group) => !isShown(group)).map(({ stays }) => stays);
@@ -222,9 +222,12 @@ export const planBuilt = (sources, { results, regions, answers = noAnswers(), ce
     if (hidden.length + back.length === 0) {
       const { plan } = made;
       plan.merges = merges;
+      // The plan was made over a catalogue that has them, and that list is of what somebody else merged.
+      const isOurs = new Set(merges.map(({ id }) => id));
+      plan.listed.merged = plan.listed.merged.filter(({ id }) => !isOurs.has(id));
       for (const [list, items] of Object.entries(listed)) plan.listed[list] = [...(plan.listed[list] ?? []), ...items];
       plan.listed.answersUnused.push(...saidOfLetBe(groups, isActive));
-      plan.listed.banAside.push(...bansAside(sources, groups, leftOut, made.state, { idOf: (key) => idOf(key, 'dive_sites'), noticeOf: made.catalogue.noticeOf }));
+      plan.listed.banAside.push(...bansAside(sources, answers, leftOut, made.state, { idOf: (key) => idOf(key, 'dive_sites'), noticeOf: made.catalogue.noticeOf }));
       return { plan, built: made.built, state: made.state };
     }
     for (const one of hidden) tried.hidden.add(one);

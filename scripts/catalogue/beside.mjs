@@ -30,6 +30,8 @@ export const isOver = (place) => (place?.deleted_at ?? null) !== null || place?.
 /** The key a place's own source knows it by. */
 export const keyOf = ({ source, sourceId, id }) => (source === undefined ? `osm:${sourceId}` : `site:${id}`);
 
+const LEFT_OUT = ', but the site is left out for being one with another: answer about that one';
+
 const time = (at) => (at === undefined || at === null ? null : new Date(at).getTime());
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 const newest = (results) => results.reduce((a, b) => (time(b.researched_at) > time(a.researched_at) ? b : a));
@@ -84,6 +86,8 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   const change = (sourceId, parts) => (out[at.get(sourceId)] = { ...wantOf(sourceId), ...parts });
 
   const apart = answers.apart ?? answers.samePlace;
+  /** Whether a site is left out for being one with another (one-place.mjs). */
+  const isTwin = (sourceId) => answers.leftOut?.has(`osm:${sourceId}`) === true;
   const answerTo = (other, sourceId) => answers.samePlace.get(`${other.id} osm:${sourceId}`);
   const pinOfLine = ({ osm, from: { page, read_at } }) => ({ location: osm.location, pin_from: { page, read_at } });
   /** What the owner's yes about our line and the element says of the pin (null: OpenStreetMap's), and when. */
@@ -314,14 +318,20 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   const byKey = new Map(open.map((other) => [`site:${other.id}`, other]));
   for (const other of open) {
     // A yes about an element whose place was merged away means the place it went into, unless they said of that one
-    // as well what it is to the line.
-    for (const said of yesesOf(other)) {
+    // as well what it is to the line. Of several the last says whose pin is right.
+    for (const said of yesesOf(other).sort((a, b) => time(answerTo(other, b).at) - time(answerTo(other, a).at))) {
+      // Left out for a place that has no element to join: which one it is has to be said of that place.
+      if (isTwin(said) && other.placeId === undefined) waiting.add(other);
       const theirs = state.places.get(osmRow(said)?.place_id);
       if (!isOver(theirs) || !byKey.has(`site:${other.id}`)) continue;
       const element = elementOf(theirs.merged_into);
       if (!theirs.merged_into) unused(other, said, ', but its place was deleted');
-      else if (other.placeId !== undefined) continue;
+      else if (theirs.merged_into === other.placeId) continue;
       else if (element !== undefined && answerTo(other, element)?.answer === 'yes') unused(other, said, ', but its place was merged into another');
+      else if (other.placeId !== undefined) {
+        if (at.has(element) && apart.get(`${other.id} osm:${element}`)?.answer !== 'no') listed.samePlaceTwice.push({ id: other.placeId, sourceId: other.sourceId, newSourceId: element });
+        else unused(other, said, ', but its place was merged into another');
+      }
       else if (element !== undefined && at.has(element) && !joined.has(element) && apart.get(`${other.id} osm:${element}`)?.answer !== 'no') {
         join(other, element, pinBy(other, said));
         byKey.delete(`site:${other.id}`);
@@ -387,6 +397,11 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   for (const { id, key, answer } of answers.samePlace.values()) {
     const sourceId = key.slice('osm:'.length);
     const isKnown = at.has(sourceId) || osmRow(sourceId) !== undefined;
+    if (isTwin(sourceId)) {
+      // A no is followed for the one that stays, and so is a yes, where it could be.
+      if (answer === 'yes') listed.answersUnused.push({ id, sourceId, why: `same_place: yes${LEFT_OUT}` });
+      continue;
+    }
     if (!ourIds.has(id) || !isKnown) listed.answersUnused.push({ id, sourceId, why: `same_place: ${answer}` });
   }
 
@@ -417,7 +432,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
       [centres.has(key), ', but it is a dive centre'],
       [isIn([...waiting], key), ', but the place waits for a same_place answer first'],
       [isIn(wants.filter(isDone), key), ', but the place was deleted, or merged into one no source has'],
-      [answers.leftOut?.has(key), ', but the site is left out for being one with another: answer about that one'],
+      [isTwin(id), LEFT_OUT],
       [true, ''],
     ].find(([is]) => is)[1];
     listed.answersUnused.push({ ...(source === 'site' ? { id } : { sourceId: id }), why: `position: ${answer}${because}` });

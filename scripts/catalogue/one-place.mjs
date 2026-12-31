@@ -36,22 +36,35 @@ const knots = () => {
   return { add, rootOf };
 };
 
-/** The catalogue's sites by key, and where each has gone. */
-const placesIn = (state) => {
-  const heldBy = new Map();
-  const centres = new Set();
-  for (const { source, source_id: sourceId, place_table: table, place_id: id, last_values: last } of state.provenance.values()) {
-    if (NOT_A_SOURCE.includes(source)) continue;
+/**
+ * The catalogue's sites. `rows` are what its sources call them, `heldBy` the place of a key, `elementAt` the key of the
+ * element a place follows, `lastOf` where a place has gone. An element drawn anew leaves the key its research is filed
+ * under, and by that the place was asked about: it is heard until something of that key is among the sources again.
+ */
+const placesIn = (built, state) => {
+  const [heldBy, elementAt, centres, rows] = [new Map(), new Map(), new Set(), []];
+  const there = new Set([...built.desired, ...built.unread].map(keyOf));
+  const isSite = ({ place_table: table }) => table === 'dive_sites';
+  const all = [...state.provenance.values()];
+  for (const { source, source_id: sourceId, place_id: id } of all.filter(isSite)) {
+    if (source === 'research' && !there.has(`osm:${sourceId}`)) heldBy.set(`osm:${sourceId}`, id);
+  }
+  for (const row of all.filter(({ source }) => !NOT_A_SOURCE.includes(source))) {
+    const { source, source_id: sourceId, place_id: id, last_values: last } = row;
     const key = source === 'osm' ? `osm:${sourceId}` : lineKey(last.our_id);
-    if (table === 'dive_sites') heldBy.set(key, id);
-    else centres.add(key);
+    if (!isSite(row)) centres.add(key);
+    else {
+      heldBy.set(key, id);
+      rows.push({ key, id, sourceId });
+      if (source === 'osm') elementAt.set(id, key);
+    }
   }
   const lastOf = (id) => {
     const seen = new Set();
     for (let next = state.places.get(id)?.merged_into; next && !seen.has(next); next = state.places.get(id)?.merged_into) seen.add((id = next));
     return id;
   };
-  return { heldBy, centres, lastOf };
+  return { rows, heldBy, elementAt, centres, lastOf };
 };
 
 /**
@@ -72,12 +85,11 @@ export const decideTwins = (built, { onePlace, samePlace }, state, { hidden = ne
   const decided = { merges: [], leftOut: new Map(), groups: [], listed };
   if (onePlace.size === 0) return decided;
 
-  const { heldBy, centres, lastOf } = placesIn(state);
+  const { heldBy, elementAt, centres, lastOf } = placesIn(built, state);
   const isSite = ({ table }) => table === 'dive_sites';
   const wantBy = new Map(built.desired.filter(isSite).map((want) => [keyOf(want), want]));
   const waits = new Set(built.unread.filter(isSite).map(keyOf));
   for (const want of built.desired) if (!isSite(want)) centres.add(keyOf(want));
-  const keyAt = new Map([...heldBy].filter(([key]) => key.startsWith('osm:')).map(([key, id]) => [id, key]));
 
   const problemOf = (key) => {
     if (centres.has(key)) return `${key} is a dive centre`;
@@ -97,18 +109,18 @@ export const decideTwins = (built, { onePlace, samePlace }, state, { hidden = ne
     return problem === undefined;
   });
 
-  // What would be one if every yes were followed, those about lines too. A no between two of it stops it all: a
-  // merge cannot be taken back, and an answer can.
+  // What would be one if every yes were followed, those about lines too, and those that cannot be. A no between two of
+  // it stops it all, also when the two are one by now: a merge cannot be taken back, and an answer can.
   const all = knots();
-  for (const { key, into } of sound) all.add(nodeOf(key), nodeOf(into));
+  for (const { key, into } of yeses) all.add(nodeOf(key), nodeOf(into));
   for (const { id, key } of [...samePlace.values()].filter(isYes)) all.add(nodeOf(lineKey(id)), nodeOf(key));
   const against = new Map();
   for (const [one, other] of [
     ...[...onePlace.values()].filter(isNo).map(({ key, into }) => [key, into]),
     ...[...samePlace.values()].filter(isNo).map(({ id, key }) => [lineKey(id), key]),
   ]) {
-    const [a, b] = [nodeOf(one), nodeOf(other)];
-    if (a !== b && all.rootOf(a) === all.rootOf(b)) against.set(all.rootOf(a), `${one} and ${other} are two by another answer`);
+    const root = all.rootOf(nodeOf(one));
+    if (root === all.rootOf(nodeOf(other))) against.set(root, `${one} and ${other} are two by another answer`);
   }
   for (const answer of [...onePlace.values()].filter(isNo)) if (nodeOf(answer.key) === nodeOf(answer.into)) unused(answer, 'they are one since an earlier run');
 
@@ -120,7 +132,7 @@ export const decideTwins = (built, { onePlace, samePlace }, state, { hidden = ne
     groups.set(root, [...(groups.get(root) ?? []), answer]);
   }
   const isHeld = (node) => state.places.has(node);
-  const nameOf = (node) => inShort(keyAt.get(node) ?? node);
+  const nameOf = (node) => inShort(elementAt.get(node) ?? node);
   const titleOf = (node) => state.places.get(node)?.values.name ?? wantBy.get(node)?.osm.name;
 
   for (const said of groups.values()) {
@@ -133,7 +145,7 @@ export const decideTwins = (built, { onePlace, samePlace }, state, { hidden = ne
     const tell = (why) => said.forEach((answer) => unused(answer, why));
 
     const no = against.get(all.rootOf(nodes[0]));
-    if (no !== undefined) {
+    if (no !== undefined && nodes.length > 1) {
       tell(no);
       continue;
     }
@@ -202,19 +214,19 @@ export const withoutTwins = (built, leftOut) => ({ ...built, desired: built.desi
 
 /**
  * The owner's answers for a run that leaves sites out and merges others. A yes about a line and a site left out is one
- * about the site that stays. `apart` is `samePlace` with every no between two places, of either kind, said of all
+ * about the site that stays, the last of several, where that one has an element to say it of. `apart` is `samePlace` with every no between two places, of either kind, said of all
  * that is one with the one or the other by these answers, or merged before: the run must not guess a line to be any of
  * them.
  */
-export const answersFor = (answers, state, leftOut) => {
-  const { heldBy, lastOf } = placesIn(state);
-  const elementAt = new Map([...heldBy].filter(([key, id]) => key.startsWith('osm:') && lastOf(id) === id).map(([key, id]) => [id, key]));
+export const answersFor = (answers, built, state, leftOut) => {
+  const { heldBy, elementAt, lastOf } = placesIn(built, state);
   const samePlace = new Map(answers.samePlace);
-  for (const row of answers.samePlace.values()) {
-    if (!isYes(row) || !leftOut.has(row.key)) continue;
+  for (const row of [...answers.samePlace.values()].filter(isYes).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
+    if (!leftOut.has(row.key)) continue;
     const stays = leftOut.get(row.key);
     const key = elementAt.get(stays) ?? stays;
-    if (key.startsWith('osm:') && !samePlace.has(`${row.id} ${key}`)) samePlace.set(`${row.id} ${key}`, { ...row, key });
+    if (!key.startsWith('osm:')) continue;
+    if (!samePlace.has(`${row.id} ${key}`)) samePlace.set(`${row.id} ${key}`, { ...row, key });
     samePlace.delete(`${row.id} ${row.key}`);
   }
 
@@ -242,25 +254,25 @@ export const answersFor = (answers, state, leftOut) => {
 };
 
 /**
- * The bans nobody would see: on a site that was left out, or a place that was merged, now or before, where the one that
- * stays has none. `idOf` and `noticeOf` are of the catalogue as the run leaves it.
+ * The bans nobody would see: on a site that was left out, or a place that was merged, now or before, where the one it is
+ * by now has none. That holds for every place an answer is about, also one that has been taken back since: the merge
+ * has not. `idOf` and `noticeOf` are of the catalogue as the run leaves it.
  */
-export const bansAside = (built, groups, leftOut, state, { idOf, noticeOf }) => {
-  const { heldBy, lastOf } = placesIn(state);
-  const resultOf = new Map(built.desired.filter(({ table, result }) => table === 'dive_sites' && result).map((want) => [keyOf(want), want.result]));
+export const bansAside = (built, { onePlace }, leftOut, state, { idOf, noticeOf }) => {
+  if (onePlace.size === 0) return [];
+  const { rows, elementAt, lastOf } = placesIn(built, state);
+  const resultOf = new Map([...built.desired, ...built.others].filter(({ table, result }) => table === 'dive_sites' && result).map((want) => [keyOf(want), want.result]));
   const foundIn = new Map([...state.provenance.values()].filter(({ source }) => source === 'research').map((row) => [row.place_id, row.last_values]));
   /** By its research; and by a person who said so where research did not. */
-  const isBanned = (key) => {
-    const id = heldBy.get(key);
+  const isBanned = ({ key, id }) => {
     const held = state.places.get(id)?.values.notice;
     const result = resultOf.get(key);
     return (result === undefined ? held : result.notice) === 'prohibited' || (held === 'prohibited' && foundIn.get(id)?.notice !== 'prohibited');
   };
-  return groups.flatMap(({ stays, isNew }) => {
-    const id = isNew ? idOf(stays) : stays;
-    if (noticeOf(id) === 'prohibited') return [];
-    const theirs = [...[...heldBy].filter(([, at]) => at !== id && lastOf(at) === id).map(([key]) => key), ...[...leftOut].filter(([, into]) => into === stays).map(([key]) => key)];
-    const name = [...heldBy].find(([key, at]) => at === id && key.startsWith('osm:'))?.[0] ?? stays;
-    return theirs.filter(isBanned).map((key) => ({ id, sourceId: inShort(name), newSourceId: inShort(key) }));
+  const asked = new Set([...onePlace.values()].flatMap(({ key, into }) => [idOf(key), idOf(into)]));
+  return [...asked].filter((id) => id !== null && noticeOf(id) !== 'prohibited').flatMap((id) => {
+    const theirs = [...rows.filter((row) => row.id !== id && lastOf(row.id) === id), ...[...leftOut.keys()].filter((key) => idOf(key) === id).map((key) => ({ key, sourceId: inShort(key) }))];
+    const name = inShort(elementAt.get(id) ?? [...leftOut.values()].find((stays) => idOf(stays) === id) ?? id);
+    return theirs.filter(isBanned).map(({ sourceId }) => ({ id, sourceId: name, newSourceId: sourceId }));
   });
 };
