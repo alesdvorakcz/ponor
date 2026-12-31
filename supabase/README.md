@@ -2220,6 +2220,32 @@ A `false`, or nothing under `list`, means the block did not go up whole: paste i
 `select public.set_center_site('<centre id>', '<site id>', false);` in the SQL editor: `true` says the centre
 goes to the site, `false` that it does not, and no import changes either.
 
+### Applying #181b to a project that already has files 1–17
+
+The second part of #181 gives dive centres pages on the website. File 16's functions say more, and nothing else
+changes: `website_centre` the sites a centre goes to (`goes`, from #196's `site_ids`), `website_site` the centres
+that go to a site (`centres`, the ten nearest and how many there are), and a centre in `website_places` and
+`website_search` what it offers. The website of today reads past what it does not know, so the file can go up
+**before the website's preview is opened on this project**. One paste:
+
+```sql
+begin;
+-- the whole of migrations/20260902091500_website.sql (file 16), pasted here
+commit;
+```
+
+A second paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select position('''goes''' in pg_get_functiondef('public.website_centre(text)'::regprocedure)) > 0 as goes,
+       position('''nearest''' in pg_get_functiondef('public.website_site(text)'::regprocedure)) > 0 as centres,
+       position('c.country, c.services' in pg_get_functiondef('public.website_places(uuid, text)'::regprocedure)) > 0 as listed,
+       position('c.country, c.services' in pg_get_functiondef('public.website_search(text)'::regprocedure)) > 0 as found;
+-- expected: true, true, true, true
+```
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its

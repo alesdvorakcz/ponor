@@ -96,7 +96,7 @@ describe('what the public website asks the server (#181)', () => {
         if (byEnd) expect(body).toContain("when f.status = 'active' and f.deleted_at is null then jsonb_build_object( 'state', 'active',");
       }
     }
-    expect(reads).toBe(14);
+    expect(reads).toBe(16);
   });
 
   it('compares with the words the app knows', () => {
@@ -148,5 +148,11 @@ describe('what the public website asks the server (#181)', () => {
   it('answers what is near the same for a site and for a centre', () => {
     const near = "'near', (";
     expect(insideCall(fn('website_centre').body, near)).toBe(insideCall(fn('website_site').body, near));
+  });
+
+  it('writes a site a centre goes to as it writes one that is near', () => {
+    const { body } = fn('website_centre');
+    const [near, goes] = ["'near', (", "'goes', ("].map((head) => insideCall(insideCall(body, head), 'jsonb_build_object('));
+    expect(goes).toBe(near);
   });
 });

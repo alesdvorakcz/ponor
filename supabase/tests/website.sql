@@ -145,10 +145,16 @@ values
   (test.id('0000000001f6'), 'Kelp lost',    'XA', test.at(10.02, 20), 'merged', now(), '00000000-0000-0000-0000-000000018101', null, test.id('0000000001f2'), null, null, null, null, null, '[]', '[]', null, null),
   (test.id('0000000001f8'), 'Kelp unapproved', 'XA', test.at(10.02, 20), 'active', null, '00000000-0000-0000-0000-000000018101', null, null, null, null, null, null, null, '[]', '[]', null, null);
 
+-- Where they go (#196). a1 goes to b1, to c1 far away, to d1 which has no position, to a1, to a hidden and
+-- a deleted site, and to one nobody has. a2 has no position itself. A hidden and a pending centre go to a1 too.
+update public.dive_centers set site_ids = jsonb_build_array(test.id('0000000000b1'), test.id('0000000000c1'), test.id('0000000000d1'), test.id('0000000000a1'),
+  test.id('0000000000f1'), test.id('0000000000f2'), test.id('0000000009a9')) where id = test.id('0000000001a1');
+update public.dive_centers set site_ids = jsonb_build_array(test.id('0000000000a1')) where id in (test.id('0000000001a2'), test.id('0000000001f1'), test.id('0000000001f3'));
+
 \echo 'case: a public site answers with exactly its public columns, its region and its research'
 do $$ declare a jsonb := test.site('0000000000a1'); begin
   assert a ->> 'state' = 'active', format('state is %s', a ->> 'state');
-  assert (select array_agg(k order by k collate "C") from jsonb_object_keys(a) as k) = array['details', 'near', 'region', 'site', 'state'], 'the answer''s keys';
+  assert (select array_agg(k order by k collate "C") from jsonb_object_keys(a) as k) = array['centres', 'details', 'near', 'region', 'site', 'state'], 'the answer''s keys';
   assert (select array_agg(k order by k collate "C") from jsonb_object_keys(a -> 'site') as k) = array[
     'alt_names', 'altitude_m', 'country', 'description', 'entry', 'id', 'latitude', 'longitude', 'max_depth_m', 'min_depth_m', 'name',
     'notice', 'research', 'salinity', 'site_types', 'source', 'suitable_for', 'updated_at', 'water_body', 'wreck_name', 'wreck_sunk_year'],
@@ -227,7 +233,7 @@ end $$;
 
 \echo 'case: a public centre answers with exactly its public columns and the sites near it'
 do $$ declare a jsonb := test.centre('0000000001a1'); begin
-  assert (select array_agg(k order by k collate "C") from jsonb_object_keys(a) as k) = array['centre', 'near', 'state'], 'the answer''s keys';
+  assert (select array_agg(k order by k collate "C") from jsonb_object_keys(a) as k) = array['centre', 'goes', 'near', 'state'], 'the answer''s keys';
   assert (a -> 'centre') - 'updated_at' = jsonb_build_object(
     'id', '18100000-0000-4000-8000-0000000001a1', 'name', 'Kelp Divers', 'country', 'XA', 'latitude', 10.02, 'longitude', 20,
     'website', 'https://example.com', 'address', '1 Made Up Street', 'phone', '+000', 'email', 'dive@example.com',
@@ -236,6 +242,27 @@ do $$ declare a jsonb := test.centre('0000000001a1'); begin
   assert a -> 'centre' ? 'updated_at', 'no updated_at';
   assert test.ends(a -> 'near') = array['0000000000b1', '0000000000a1', '0000000000b2', '0000000000b3', '0000000000b4', '0000000000b5'], format('near is %s', test.ends(a -> 'near'));
   assert test.centre('0000000001a2') -> 'near' = '[]', 'a centre without a position has something near';
+end $$;
+
+\echo 'case: a centre goes to the public sites of its list, the nearest first, each as a near one is written'
+do $$ declare a jsonb := test.centre('0000000001a1'); begin
+  assert test.ends(a -> 'goes') = array['0000000000b1', '0000000000a1', '0000000000c1', '0000000000d1'], format('it goes to %s', test.ends(a -> 'goes'));
+  assert a -> 'goes' -> 0 = a -> 'near' -> 0, format('the nearest is %s here and %s there', a -> 'goes' -> 0, a -> 'near' -> 0);
+  assert a -> 'goes' -> 3 -> 'distance_km' = 'null', 'a site without a position has a distance';
+  assert test.ends(test.centre('0000000001a2') -> 'goes') = array['0000000000a1'], 'a centre without a position goes nowhere';
+end $$;
+
+\echo 'case: a site has the public centres that go there, the ten nearest, and how many there are'
+do $$ declare c jsonb := test.site('0000000000a1') -> 'centres'; begin
+  assert c ->> 'total' = '2' and test.ends(c -> 'nearest') = array['0000000001a1', '0000000001a2'], format('the centres are %s', c);
+  assert (c -> 'nearest' -> 0) - 'distance_km' = '{"end": "0000000001a1", "name": "Kelp Divers", "services": ["air"], "agencies": ["padi"]}'::jsonb, format('the first is %s', c -> 'nearest' -> 0);
+  assert (c -> 'nearest' -> 0 ->> 'distance_km')::numeric between 2.1 and 2.3 and c -> 'nearest' -> 1 -> 'distance_km' = 'null', 'how far they are';
+  assert test.site('0000000000b2') -> 'centres' = '{"total": 0, "nearest": []}', format('nobody goes to b2: %s', test.site('0000000000b2') -> 'centres');
+  insert into public.dive_centers (id, name, location, status, approved_at, site_ids)
+    select test.id('00000002' || lpad(to_hex(g), 4, '0')), 'Eleven ' || g, test.at(10.02 + g * 0.01, 20), 'active', now(), jsonb_build_array(test.id('0000000000a1')) from generate_series(1, 11) as g;
+  c := test.site('0000000000a1') -> 'centres';
+  assert c ->> 'total' = '13' and jsonb_array_length(c -> 'nearest') = 10 and c -> 'nearest' -> 9 ->> 'name' = 'Eleven 9', format('of eleven more: %s', c);
+  delete from public.dive_centers where name like 'Eleven %';
 end $$;
 
 \echo 'case: a centre that is not public answers as a site does'
@@ -260,7 +287,7 @@ do $$ declare a jsonb := test.places(); begin
   assert a -> 'sites' -> 4 = '["0000000000a1", "Kelpstone Reef", ["Stone Gate", "Brána"], 10, 20, "XA", "18100000-0000-4000-8000-0000000000e1", ["wreck", "reef"], 17, 30, "verified", "sensitive"]'::jsonb,
     format('the full site is %s', a -> 'sites' -> 4);
   assert a -> 'sites' -> 8 = '["0000000000d1", "Nowhere Known", 0, null, null, null, null, [], null, null, null, null]'::jsonb, format('the bare site is %s', a -> 'sites' -> 8);
-  assert a -> 'centres' = '[["0000000001a1", "Kelp Divers", 10.02, 20, "XA"], ["0000000001a2", "Škola Divers", null, null, "XB"]]'::jsonb, format('the centres are %s', a -> 'centres');
+  assert a -> 'centres' = '[["0000000001a1", "Kelp Divers", 10.02, 20, "XA", ["air"]], ["0000000001a2", "Škola Divers", null, null, "XB", []]]'::jsonb, format('the centres are %s', a -> 'centres');
 end $$;
 
 \echo 'case: a position in the list has five places at the most'
@@ -334,7 +361,7 @@ do $$ declare everything text; word text; begin
     assert position(word in everything) = 0, format('an answer holds %s', word);
   end loop;
   foreach word in array array['hidden', 'deleted', 'pending', 'private', 'merged', 'lost', 'dropped', 'unapproved'] loop
-    assert position(word in concat(test.index(), test.places(), test.search('kelp'), test.site('0000000000a1') -> 'near', test.centre('0000000001a1') -> 'near')) = 0, format('a list holds the %s place', word);
+    assert position(word in concat(test.index(), test.places(), test.search('kelp'), test.site('0000000000a1') -> 'near', test.centre('0000000001a1') -> 'near', test.centre('0000000001a1') -> 'goes', test.site('0000000000a1') -> 'centres')) = 0, format('a list holds the %s place', word);
   end loop;
 end $$;
 
