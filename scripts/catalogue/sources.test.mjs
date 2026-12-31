@@ -386,10 +386,12 @@ test('…and when OpenStreetMap lost the element and a new pass comes in for the
   assert.equal(stateAfter(plan, state).places.get(ID).values.location.latitude, MALTA.lat);
 });
 
-test('a no that comes after the join takes nothing apart, and is said', () => {
+test('a no that comes after the join takes only our pin back, and is said', () => {
   const state = stateAfter(run(pinned));
-  const plan = run({ ...pinned, answers: answers({ answer: 'no' }) }, state);
-  assert.deepEqual(plan.updates, []);
+  const no = { ...pinned, answers: answers({ answer: 'no', at: '2027-01-03T10:00:00.000Z' }) };
+  const plan = run(no, state);
+  assert.deepEqual(plan.updates.map(({ values }) => values.location.latitude), [pinned.elements[0].lat]);
+  settles(no, plan, state);
   assert.deepEqual(plan.listed.answersUnused, [{ id: ID, sourceId: 'node/1', why: 'same_place: no, but it is one with node/1 since an earlier run' }]);
 });
 
@@ -942,7 +944,7 @@ test('a place an admin moved is held against a line where it is now, once its el
 });
 
 test('a pin confirmed while the place has no pass to read brings its page all the same', () => {
-  const inputs = { elements: near(1100), others: [other()], results: [result(), found()] };
+  const inputs = { elements: near(1100), others: [other()], results: [result(), found({ researched_at: '2026-11-01T12:00:00.000Z' })] };
   const state = stateAfter(run(inputs));
   const yes = { ...inputs, elements: [], answers: answers({ answer: 'yes', pin: 'ours' }) };
   const plan = run(yes, state);

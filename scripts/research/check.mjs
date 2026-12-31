@@ -9,7 +9,7 @@ import { inLatinLetters, osmFacts } from '../osm/map.mjs';
 import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
-import { gives } from './positions.mjs';
+import { gives, hasPositionQuote, positionsIn } from './positions.mjs';
 import { findEntry } from './state.mjs';
 import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
 import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
@@ -260,7 +260,9 @@ export function validateDraft(draft, entry) {
       if (!sourceNs.has(p.source)) errors.push(`${at}.source ${p.source} is not one of the sources`);
       if (typeof p.quote !== 'string' || p.quote.trim() === '') errors.push(`${at}.quote must be a non-empty string`);
       else if (countWords(p.quote) > MAX_EVIDENCE_WORDS) errors.push(`${at}.quote is longer than ${MAX_EVIDENCE_WORDS} words`);
-      else if (isPlace && !gives(p.quote, p)) errors.push(`${at} is not the one its quote gives: copy that one`);
+      else if (positionsIn(p.quote).length === 0) {
+        errors.push(`${at}.quote gives no position the check can read: quote the figures with their N or S and E or W, or their minus, as the page prints them, and where it prints them another way leave it out`);
+      } else if (isPlace && !gives(p.quote, p)) errors.push(`${at} is not the one its quote gives: copy that one`);
     });
   }
   return errors;
@@ -352,7 +354,10 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
   const positions = (draft.positions ?? [])
     .map(({ lat, lon, quote, source }) => ({ lat, lon, quote, info: checkedSources.get(source) }))
     .filter(({ info }) => !info.blocked)
-    .map(({ info, ...p }) => ({ ...p, url: info.source.final_url ?? info.source.url, evidence_check: lookFor(p.quote, info) }));
+    .map(({ info, ...p }) => {
+      const evidence_check = info.raw === null ? 'unchecked' : hasPositionQuote(info.raw, p.quote) ? 'found' : 'not_found';
+      return { ...p, url: info.source.final_url ?? info.source.url, evidence_check };
+    });
   const sources = [...checkedSources.values()].map((i) => i.source);
   if (osm.source) sources.push(osm.source);
   const sourceOf = new Map(sources.map((s) => [s.n, s]));
@@ -499,6 +504,9 @@ async function checkSite(key, argv, fail) {
     not_found: count('not_found'),
     unchecked: count('unchecked'),
     published: checked.facts.filter((f) => f.published).length,
+    ...(checked.positions.length > 0
+      ? { positions: checked.positions.length, positions_found: checked.positions.filter((p) => p.evidence_check === 'found').length }
+      : {}),
     verdict: checked.verdict,
     pages_unreadable: draft.data.effort.pages_unreadable,
   }));

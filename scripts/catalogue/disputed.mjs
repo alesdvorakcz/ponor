@@ -7,6 +7,7 @@
 // conversation, and a session records it with answer.mjs; the ones answered are left out unless --all is
 // given. It reads the research repo and writes nothing. The output holds other people's sentences, so it stays
 // out of this repo like the results do.
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -21,17 +22,28 @@ import { distanceKm } from './regions.mjs';
 // A note gives the pin's own position as often as the other one, rounded as its writer liked.
 const PIN_ITSELF_KM = 0.1;
 
+const isElsewhere = ({ km }) => km > PIN_ITSELF_KM;
+
 const pageOf = (source) => source.final_url ?? source.url;
 const isDiveSite = (fact) => fact.field === 'is_dive_site' && fact.value === 'yes' && fact.published;
 
-/** Every position its pages give, `{ lat, lon, quote, url }`: research's own field, else a fact's quote, else a note. */
-const positionsOf = ({ positions = [], facts, review_notes: notes }) => {
+/**
+ * The positions its pages give, `{ lat, lon, km, quote, url }`: research's own field, then the quotes of its
+ * facts, then its notes, as far as it takes to find one off the pin. A page that agrees with the pin is told too.
+ */
+const positionsOf = ({ osm, positions = [], facts, review_notes: notes }) => {
   const read = (text, quote, url) => positionsIn(text).map(({ latitude, longitude }) => ({ lat: latitude, lon: longitude, quote, url }));
-  const quoted = positions.filter((one) => one.evidence_check === 'found' && gives(one.quote, one)).map(({ lat, lon, quote, url }) => ({ lat, lon, quote, url }));
-  if (quoted.length > 0) return quoted;
-  const inFacts = facts.filter((fact) => fact.evidence_check === 'found').flatMap(({ evidence, source }) => read(evidence, evidence, pageOf(source)));
-  if (inFacts.length > 0) return inFacts;
-  return notes.filter(({ kind }) => kind === 'position').flatMap(({ note }) => read(note, null, null));
+  const measured = (all) => all.map((one) => ({ ...one, km: distanceKm({ latitude: osm.lat, longitude: osm.lon }, one.lat, one.lon) }));
+  const found = [];
+  for (const some of [
+    positions.filter((one) => one.evidence_check === 'found' && gives(one.quote, one)).map(({ lat, lon, quote, url }) => ({ lat, lon, quote, url })),
+    facts.filter((fact) => fact.evidence_check === 'found').flatMap(({ evidence, source }) => read(evidence, evidence, pageOf(source))),
+    notes.filter(({ kind }) => kind === 'position').flatMap(({ note }) => read(note, null, null)),
+  ]) {
+    found.push(...measured(some).filter((one) => one.quote !== null || isElsewhere(one)));
+    if (found.some(isElsewhere)) break;
+  }
+  return found.filter((one, i) => found.findIndex((other) => isSamePosition(one, other)) === i);
 };
 
 /**
@@ -44,24 +56,22 @@ export const disputedPlaces = (results) =>
     .filter(({ verdict, facts, review_notes: notes }) => verdict === 'unclear' && notes.some(({ kind }) => kind === 'position') && facts.some(isDiveSite))
     .map((result) => {
       const { key, osm, facts, researched_at: researchedAt } = result;
-      const pin = { lat: osm.lat, lon: osm.lon };
-      const others = positionsOf(result)
-        .map((one) => ({ ...one, km: distanceKm({ latitude: pin.lat, longitude: pin.lon }, one.lat, one.lon) }))
-        .filter(({ km, quote }) => quote !== null || km > PIN_ITSELF_KM)
-        .filter((one, i, all) => all.findIndex((other) => isSamePosition(one, other)) === i);
+      const others = positionsOf(result);
       return {
         key,
         name: result.compact.name ?? osm.name,
-        pin,
+        pin: { lat: osm.lat, lon: osm.lon },
         others,
         note: result.review_notes.filter(({ kind }) => kind === 'position').map(({ note }) => note).join(' '),
         pages: [...new Set(facts.filter(({ source }) => source.kind !== 'osm').map(({ source }) => pageOf(source)))],
-        needsReading: others.length === 0,
+        needsReading: !others.some(isElsewhere),
         researchedAt,
       };
     });
 
 const onMap = ({ lat, lon }) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=14/${lat}/${lon}`;
+/** A page's address as one word of a shell's, whatever is in it. */
+const quoted = (url) => `'${clean(url).replaceAll("'", String.raw`'\''`)}'`;
 const round = (value) => Math.round(value * 1e6) / 1e6;
 
 const block = ({ key, name, pin, others, note, pages, needsReading }) => {
@@ -70,9 +80,9 @@ const block = ({ key, name, pin, others, note, pages, needsReading }) => {
     const at = { lat: round(lat), lon: round(lon) };
     lines.push(`  other  ${at.lat}, ${at.lon}, ${distance(km)} from the pin  ${onMap(at)}`);
     if (quote !== null) lines.push(`         “${clean(quote)}” ${clean(url)}`);
-    lines.push(`         answer.mjs position ${key} here --lat ${at.lat} --lon ${at.lon} --url ${url === null ? '<the page that gives it>' : clean(url)}`);
+    lines.push(`         answer.mjs position ${key} here --lat ${at.lat} --lon ${at.lon} --url ${url === null ? '<the page that gives it>' : quoted(url)}`);
   }
-  if (needsReading) lines.push('  no position written down: read its pages again');
+  if (needsReading) lines.push('  no other position written down: read its pages again');
   lines.push(`  note   ${clean(note)}`, ...pages.map((page) => `  page   ${clean(page)}`));
   return lines.join('\n');
 };
@@ -89,9 +99,9 @@ export const report = (results, answers) => {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const argv = process.argv.slice(2);
-    const { all } = parseArgs({ args: argv, options: { all: { type: 'boolean' }, repo: { type: 'string' } } }).values;
-    const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+    const { all, repo: named } = parseArgs({ args: process.argv.slice(2), options: { all: { type: 'boolean' }, repo: { type: 'string' } } }).values;
+    const repo = researchRepo({ argv: named === undefined ? [] : ['--repo', named], env: process.env, cwd: process.cwd() });
+    if (!existsSync(repo)) throw new Error(`The research repo is not there (${repo}): name it with --repo or PONOR_RESEARCH_DIR`);
     console.log(report(readResults(repo), all ? new Map() : readAnswers(repoPaths(repo).answers).position));
   } catch (error) {
     console.error(error.message);

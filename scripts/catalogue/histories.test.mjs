@@ -24,12 +24,17 @@ const random = (seed) => () => {
 };
 const north = (metres) => ({ lat: 35.9 + metres / 111_195, lon: 14.5 });
 
+// What the faults found so far were made of comes up three times as often as the rest.
+const OFTEN = ['the owner says where a place is', 'the owner answers', 'a result is taken out', 'a place is researched', 'a mapper adds an element', 'a mapper redraws an element'];
+const isLive = ([, place]) => place.values.status === 'active' && place.deleted_at === null;
+
 /** The sources of one history and what may happen to them. A change that says so may move no value of a place. */
 const world = (next) => {
   const pick = (...options) => options[Math.floor(next() * options.length)];
   let day = Date.parse('2026-12-01T12:00:00Z');
   const now = () => new Date((day += 86_400_000)).toISOString();
   const elements = new Map();
+  const gone = new Map();
   const lines = new Map();
   const results = new Map();
   const answers = new Map();
@@ -50,7 +55,7 @@ const world = (next) => {
         key,
         osm: { id: null, name, ...north(0), tags: line ? {} : { name, sport: 'scuba_diving' } },
         researched_at: now(),
-        verdict: pick('verified', 'verified', 'verified', 'unclear', 'no'),
+        verdict: pick('verified', 'verified', 'unclear', 'unclear', 'no'),
         notice: pick(null, null, null, 'prohibited'),
         compact: { ...result().compact, name: pick(null, null, 'Kelp Stone'), max_depth_m: pick(null, 16, 30), alt_names: pick([], ['Old Stone']) },
       }),
@@ -64,6 +69,10 @@ const world = (next) => {
   for (const key of keys()) if (next() < 0.8) research(key);
 
   const one = (map) => map.get(pick(...map.keys()));
+  const remove = (id) => {
+    if (elements.has(id)) gone.set(id, elements.get(id));
+    elements.delete(id);
+  };
   const changes = {
     'a mapper moves an element': () => Object.assign(one(elements) ?? {}, { metres: pick(0, 150, 300, 1100) }),
     'a mapper renames an element': () => Object.assign(one(elements) ?? {}, { name: pick('Kelpstone', 'Stone Gate', 'Gate of Stone') }),
@@ -71,11 +80,16 @@ const world = (next) => {
     'a mapper redraws an element': () => {
       const [id, element] = pick(...elements, ['none', null]);
       if (element === null) return;
-      elements.delete(id);
+      remove(id);
       draw({ ...element, id: made + 1, metres: element.metres + pick(0, 20, 1000) });
     },
     'a mapper adds an element': () => draw(),
-    'a mapper deletes an element': () => elements.delete(pick(...elements.keys())),
+    'a mapper deletes an element': () => remove(pick(...elements.keys())),
+    'an element comes back': () => {
+      const id = pick(...gone.keys());
+      if (id) elements.set(id, gone.get(id));
+      gone.delete(id);
+    },
     'the list moves a pin': () => Object.assign(one(lines) ?? {}, { metres: pick(0, 40, 500) }),
     'the list puts a source right': () => {
       made += 1;
@@ -84,6 +98,10 @@ const world = (next) => {
     },
     'a line leaves': () => lines.delete(pick(...lines.keys())) && lines.size === 0 && 'moves nothing',
     'a line comes back': () => lines.has(OURS) || lines.set(OURS, { metres: 0, name: 'Kelpstone', source: 'wikidata', number: 1 }),
+    'another line has the source’s id a line had': () => {
+      const isFree = ![...lines.values()].some(({ source, number }) => source === 'wikidata' && number === 1);
+      if (isFree && !lines.has(SECOND)) lines.set(SECOND, { metres: 1150, name: 'Kelpstone', source: 'wikidata', number: 1 });
+    },
     'a place is researched': () => research(pick(...keys())),
     'a result is taken out': () => results.delete(pick(...results.keys())),
     'the owner answers': () => {
@@ -102,12 +120,53 @@ const world = (next) => {
     regions: REGIONS,
     answers: { samePlace: answers, position: positions, leaveOut: new Map(), website: new Map() },
   });
-  /** Where the owner last put the element, or our line, when no other answer can be about the same place. */
-  const pinOf = (key) => (answers.size === 0 && positions.size === 1 && positions.get(key)?.answer === 'here' ? positions.get(key) : null);
-  return { pick, now, changes, inputs, pinOf };
+  return { pick, now, changes, inputs };
 };
 
-const isLive = ([, place]) => place.values.status === 'active' && place.deleted_at === null;
+/**
+ * What every place has to say after a run, worked out from all that ever happened to it rather than from what
+ * the run saw: its pin is where the last answer puts it, else where its source had it last; its word is that of
+ * the pass it shows, or `verified` where an answer about its position is newer than that pass.
+ */
+const promises = () => {
+  const placeOf = new Map(); // a place's key → the place
+  const pinOf = new Map(); // a place's key → the last latitude its source gave
+  const verdictOf = new Map(); // when a pass was made → what it says
+  return {
+    note: ({ elements, others, results }, state) => {
+      for (const { id, lat } of elements) pinOf.set(`osm:node/${id}`, lat);
+      for (const { id, lat } of others) pinOf.set(`site:${id}`, lat);
+      for (const { researched_at: made, verdict } of results) verdictOf.set(new Date(made).getTime(), verdict);
+      for (const { source, source_id: sourceId, place_id: id, last_values: last } of state.provenance.values()) {
+        if (source === 'osm') placeOf.set(`osm:${sourceId}`, id);
+        else if (last.our_id) placeOf.set(`site:${last.our_id}`, id);
+      }
+    },
+    check: ({ answers }, state, isLeftOut) => {
+      for (const [id, place] of state.places) {
+        if (!isLive([id, place]) || isLeftOut(id)) continue;
+        const keys = [...placeOf].filter(([, at]) => at === id).map(([key]) => key);
+        const positions = keys.map((key) => answers.position.get(key)).filter((row) => row !== undefined);
+        const same = [...answers.samePlace.values()].filter((row) => keys.includes(`site:${row.id}`) && keys.includes(row.key));
+        const element = [...state.provenance.values()].find(({ source, place_id: at }) => source === 'osm' && at === id)?.source_id;
+        const lead = element === undefined ? pinOf.get(keys[0]) : pinOf.get(`osm:${element}`);
+        const told = [
+          ...same.map(({ id: ours, pin, at }) => ({ at, pin: pin === 'ours' ? pinOf.get(`site:${ours}`) : lead })),
+          ...positions.map(({ key, answer, lat, at }) => ({ at, pin: answer === 'here' ? lat : key.startsWith('site:') ? pinOf.get(key) : lead })),
+        ].sort((a, b) => a.at.localeCompare(b.at));
+        // One taken back says nothing, and what stands then is for the tests by example.
+        if (!same.some(({ answer }) => answer === 'no') && !positions.some(({ answer }) => answer === 'unknown')) {
+          assert.ok(Math.abs(place.values.location.latitude - (told.at(-1)?.pin ?? lead)) < 1e-7, `the pin of ${id} is not where the last answer has it`);
+        }
+        const made = state.details.get(id)?.researched_at;
+        const verdict = made === undefined ? undefined : verdictOf.get(new Date(made).getTime());
+        const isTold = positions.some(({ answer, at }) => answer !== 'unknown' && new Date(at) >= new Date(made));
+        const word = verdict === undefined || verdict === 'no' ? null : isTold ? 'verified' : verdict;
+        assert.equal(place.values.research, word, `the word of ${id}`);
+      }
+    },
+  };
+};
 
 /** What the admin does to a live place; what they gave it is remembered in `persons`, field → value. */
 const byAdmin = {
@@ -136,7 +195,8 @@ const valuesIn = (state) => new Map([...state.places].map(([id, { values }]) => 
 
 test('no history of changes stops a run, makes it write twice, or loses what a person decided', () => {
   for (let seed = 1; seed <= HISTORIES; seed += 1) {
-    const { pick, now, changes, inputs, pinOf } = world(random(seed));
+    const { pick, now, changes, inputs } = world(random(seed));
+    const { note, check } = promises();
     const persons = new Map();
     const told = [];
     let state = emptyState();
@@ -154,12 +214,9 @@ test('no history of changes stops a run, makes it write twice, or loses what a p
         for (const [id, fields] of persons) {
           for (const [field, value] of Object.entries(fields)) assert.deepEqual(state.places.get(id).values[field], value, `the admin’s ${field} is lost`);
         }
-        for (const { source, source_id: sourceId, place_id: id } of state.provenance.values()) {
-          const pin = source === 'osm' ? pinOf(`osm:${sourceId}`) : null;
-          const place = state.places.get(id);
-          if (pin === null || !isLive([id, place]) || persons.get(id)?.location !== undefined) continue;
-          assert.deepEqual(place.values.location, { latitude: pin.lat, longitude: pin.lon }, 'the pin the owner confirmed is lost');
-        }
+        const isMerged = (id) => [...state.places].some(([from, place]) => place.merged_into && [from, place.merged_into].includes(id));
+        note(inputs(), state);
+        check(inputs(), state, (id) => persons.get(id)?.location !== undefined || isMerged(id));
         if (movesNothing) {
           for (const { id, values } of plan.updates) assert.deepEqual({ ...values, source: '' }, { ...before.get(id), source: '' }, 'a place changed for nothing');
         }
@@ -186,7 +243,7 @@ test('no history of changes stops a run, makes it write twice, or loses what a p
           byAdmin[what]({ pick, state, persons, now });
           told.push(`the admin ${what}`);
         } else {
-          const what = pick(...Object.keys(changes));
+          const what = pick(...Object.keys(changes), ...OFTEN, ...OFTEN);
           movesNothing = changes[what]() === 'moves nothing';
           told.push(what);
         }

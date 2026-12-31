@@ -328,10 +328,15 @@ name only when the place is certain (see *A wrong name*).
 - `positions`: every position a page prints for **this** place, whether it agrees with the pin or
   not: `{ "lat": …, "lon": …, "quote": …, "source": … }`, with `lat` and `lon` in decimal degrees
   (south and west are negative), the page's own words that give them, at most 25, and the source's
-  `n`. Convert degrees and minutes to five decimals; the check reads the quote and refuses other
-  figures. A position moves nothing by itself and changes no verdict: the owner reads them where the
-  pin is doubted. Never one you read off a map or worked out, nor a dive centre's, a harbour's or a
-  car park's. Leave the field out when no page prints one.
+  `n`. Convert degrees and minutes to five decimals. The quote starts and ends with the whole
+  position: the minus, or the letters or words that say north or south and east or west, are part of
+  it. The check reads the quote and refuses other figures. It reads decimal degrees (`-8.2739,
+  115.5926`) and degrees with minutes and seconds (`8° 16.434' S, 115° 35.556' E`), with a point or a
+  comma, but no grid reference, and not `O`, which is east in German and west in French. Leave out a
+  position it cannot read; when it is far from the pin, the `position` note says so.
+  A position moves nothing by itself and changes no verdict: the owner reads them where the pin is
+  doubted. Never one you read off a map or worked out, nor a dive centre's, a harbour's or a car
+  park's. Leave the field out when no page prints one.
 
 ### A wrong name
 
@@ -446,7 +451,9 @@ and sets the verdict and the notice.
   exactly or drop the fact, and run the check again. **`unchecked`**: the page cannot be read;
   find the value on another page or drop the fact. **`"unpublished_because": "value_not_in_quote"`**:
   the quote is on the page but does not write the fact's figure or name; quote the words that give
-  it, set the value the quote gives, or drop the fact. At most three such rounds.
+  it, set the value the quote gives, or drop the fact. When the line has `positions`, `positions_found`
+  says how many are on their page; for one that is not, quote it whole, with its minus or letters, or
+  drop it. At most three such rounds.
 - **Give up** (`fail.mjs`, then return `{ "key": "<key>", "failed": "<the reason>" }`) only when no
   draft passes validation, or at once when a check or the reader crashes (see the rule on crashing
   scripts under *Rules for both agents*). A site nothing could be found about is not a failure:

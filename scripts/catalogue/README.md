@@ -237,7 +237,7 @@ the list's position. An answer about a **position** settles a place whose pin re
 |---|---|
 | `here` | the pin goes there |
 | `keep` | the pin goes on following its source: OpenStreetMap, or the list for a `site:` key |
-| `unknown` | nothing; an earlier `here` or `keep` is taken back |
+| `unknown` | nothing; an earlier `here` or `keep` about the same key is taken back |
 
 After `here` and `keep` the place counts as `verified`, since its pin was all that was doubted, so a charted
 wreck or a place of another source goes in. That holds for research made before the answer. A pass made later
@@ -253,12 +253,13 @@ It quotes other people's pages, so its output stays out of this repo.
 **A confirmed pin outranks every source.** The place's country and region follow it, and the page it is from
 joins the place's sources. It is kept as a provenance row of its own (`owner`), with that page and with which
 answer it is from, and stays until a newer answer says otherwise, also when the line or the element is gone.
-Of several answers about one place's pin the last one given counts. **Without the file of answers the import
-stops** once the catalogue holds such a row: every *no* would be forgotten, and a join is not taken back. When
-OpenStreetMap moves its pin later, that is listed and filed as a suggestion. An admin's own position stays over
-it. Where the two were two places of the catalogue, the pin goes to the one that stays, once the admin has
-merged them. An answer that can change nothing, as the sources no longer have its place, is listed. The file also takes
-answers to *leave_out* and *website*, which no run reads yet.
+Of several answers about one place's pin the last one given counts, also when they were about two places the
+admin has merged since; a yes changed to a no takes its pin back and leaves the two joined. **Without the file
+of answers the import stops** once the catalogue holds such a row: every *no* would be forgotten, and a join
+is not taken back. When OpenStreetMap moves its pin later, that is listed and filed as a suggestion. An
+admin's own position stays over it. An answer that can change nothing is listed with the reason: the sources
+no longer have its place, it is a dive centre, or it waits to be told from another place first. The file also
+takes answers to *leave_out* and *website*, which no run reads yet.
 
 ### Marked sites
 

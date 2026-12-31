@@ -841,7 +841,6 @@ test('validateDraft refuses a position its quote does not give (#236)', () => {
   const errors = (...positions) => validateDraft(draftWith([DIVED], undefined, { positions }), entry);
   assert.deepEqual(errors(AT), []);
   assert.deepEqual(errors({ ...AT, lat: 1.0612 }), ['positions[0] is not the one its quote gives: copy that one']);
-  assert.match(errors({ ...AT, quote: 'the wreck lies on sand' })[0], /positions\[0\] is not the one its quote gives/);
   assert.deepEqual(errors({ ...AT, source: 7 }), ['positions[0].source 7 is not one of the sources']);
   assert.deepEqual(errors({ ...AT, lat: '1.0512' }), ['positions[0] needs lat and lon, in degrees']);
   assert.deepEqual(errors({ ...AT, lat: 91 }), ['positions[0] needs lat and lon, in degrees']);
@@ -849,4 +848,35 @@ test('validateDraft refuses a position its quote does not give (#236)', () => {
   assert.deepEqual(errors({ ...AT, quote: `${AT.quote} ${'and on '.repeat(12)}` }), ['positions[0].quote is longer than 25 words']);
   assert.deepEqual(errors('1.0512, 2.0305'), ['positions[0] must be an object']);
   assert.deepEqual(validateDraft(draftWith([DIVED], undefined, { positions: AT }), entry), ['positions must be an array']);
+});
+
+test('a position turned round by a sign or a letter its quote leaves out is not found (#236)', async () => {
+  const check = async (text, quote, lat, lon) => {
+    const draft = draftWith([], undefined, { positions: [{ lat, lon, quote, source: 1 }] });
+    assert.deepEqual(validateDraft(draft, entry), [], quote);
+    return (await run(draft, { 'https://a.example/': text })).positions[0].evidence_check;
+  };
+  const page = 'She lies at 52.3418, -5.2630 in the bay.';
+  assert.equal(await check(page, 'lies at 52.3418, -5.2630', 52.3418, -5.263), 'found');
+  assert.equal(await check(page, 'lies at 52.3418, 5.2630', 52.3418, 5.263), 'not_found');
+  const south = 'Position: \u22128.2739, 115.5926.';
+  assert.equal(await check(south, '\u22128.2739, 115.5926', -8.2739, 115.5926), 'found');
+  assert.equal(await check(south, '-8.2739, 115.5926', -8.2739, 115.5926), 'found', 'whichever minus is typed');
+  assert.equal(await check(south, '8.2739, 115.5926', 8.2739, 115.5926), 'not_found');
+  const west = 'Position: 52.3418, 5.2630 W.';
+  assert.equal(await check(west, '52.3418, 5.2630', 52.3418, 5.263), 'not_found');
+  assert.equal(await check(`${west} Another page has 52.3418, 5.2630 for it.`, '52.3418, 5.2630', 52.3418, 5.263), 'found');
+});
+
+test('validateDraft says when it cannot read the position a quote gives', () => {
+  const errors = validateDraft(draftWith([DIVED], undefined, { positions: [{ ...AT, quote: 'grid reference SM 723 237' }] }), entry);
+  assert.match(errors[0], /positions\[0\]\.quote gives no position the check can read.*leave it out/);
+});
+
+test('CLI: the counts say how many positions were found, where there are any', () => {
+  const draft = draftWith([DIVED], undefined, { positions: [AT, { ...AT, quote: 'She lies at 1.0512, 2.0305' }] });
+  const repo = tempRepo(draft);
+  writeFileSync(path.join(repo, '.cache', 'pages', `${sha1('https://a.example/')}.json`), JSON.stringify({ cachedAt: 0, page: { url: 'https://a.example/', finalUrl: 'https://a.example/', title: 't', readAt: today, kind: 'html', text: PAGE['https://a.example/'] } }));
+  const line = JSON.parse(cli(repo).stdout);
+  assert.deepEqual([line.positions, line.positions_found], [2, 1]);
 });

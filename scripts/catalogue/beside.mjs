@@ -8,8 +8,9 @@
 //   read_until  the newest pass of research any run has weighed for it, so only a newer one is news
 // and the owner's row remembers two:
 //   pin_from    the page a confirmed pin is from, for as long as the pin stands
-//   said        which answer that is, `about` what and `at` when. A run may not see it any more (a *yes* is
-//               about our line, and lines leave), and then an older answer it does see is still over.
+//   said        which answer the pin is by, `about` what and `at` when. A run may not see it any more (a *yes*
+//               is about our line, and lines leave), and then an older answer it does see is still over.
+//   dived       which answer the word `verified` is by, the same way
 // An owner who said nothing this time has taken nothing back: only a newer answer changes what they said.
 //
 // A catalogue place whose element OpenStreetMap no longer has is still there to be asked about and joined:
@@ -36,9 +37,9 @@ const newest = (results) => results.reduce((a, b) => (time(b.researched_at) > ti
  *   a run that joins the two   a verified one before any other, then the newer
  *   later                      a pass newer than every one weighed so far, whatever it says; else the one held
  * Null when the pass held is in neither: it was taken out to be made again, or left with its line, and its
- * last word stands until a newer one comes.
+ * last word stands until a newer one comes. In a run that joins the two, `verdict` is that word.
  */
-export const resultOf = (theirs, ours, { isJoin, stored, readUntil }) => {
+export const resultOf = (theirs, ours, { isJoin, stored, readUntil, verdict }) => {
   const results = [theirs, ours].filter((result) => result !== null);
   if (results.length === 0) return null;
   const held = time(stored);
@@ -48,8 +49,10 @@ export const resultOf = (theirs, ours, { isJoin, stored, readUntil }) => {
     if (fresh.length > 0) return newest(fresh);
   }
   const itself = results.find((result) => time(result.researched_at) === held) ?? null;
-  if (!isJoin || itself === null) return itself;
-  return betterResult(theirs, ours);
+  if (!isJoin) return itself;
+  const standing = itself ?? { verdict, researched_at: stored };
+  const best = results.reduce(betterResult, standing);
+  return best === standing ? itself : best;
 };
 
 /**
@@ -95,15 +98,41 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   const yesesOf = (other) => [...answers.samePlace.values()].filter(({ id, answer }) => id === other.id && answer === 'yes').map(({ key }) => key.slice('osm:'.length));
 
   // ---- what the owner said of a place, by a *yes* and by the answers to *where is it* ----
-  const placeOf = (want) => want.placeId ?? (want.source === undefined ? (osmRow(want.sourceId) ?? want.formerly)?.place_id : undefined);
-  const lineAt = new Map(lineRows.map((row) => [row.place_id, row]));
-  /** The keys a place is asked about by: its element's, its line's, and that of an element drawn anew since. */
+  const placeOf = (want) => want.placeId ?? (want.source === undefined ? ((osmRow(want.sourceId) ?? want.formerly)?.place_id ?? want.line?.placeId) : undefined);
+  const linesAt = new Map();
+  for (const row of lineRows) linesAt.set(row.place_id, [...(linesAt.get(row.place_id) ?? []), row]);
+  const lineBy = new Map(others.map((other) => [other.id, other]));
+  /** The elements whose places the admin merged into this one. */
+  const mergedElements = (want) => (mergedInto.get(placeOf(want)) ?? []).map(elementOf).filter((sourceId) => sourceId !== undefined);
+  /**
+   * The keys a place is asked about by: its element's and its lines', those of the places merged into it, and
+   * that of an element it was drawn anew from, by which it was asked about then.
+   */
   const keysOf = (want) => {
-    if (want.source !== undefined) return [`site:${want.id}`];
-    const ourId = want.beneath?.values.our_id ?? lineAt.get(placeOf(want))?.last_values.our_id;
-    const [source, first] = (ownerOf.get(placeOf(want))?.source_id ?? '').split(':');
-    const wasDrawn = source === 'osm' && first !== want.sourceId && !at.has(first);
-    return [`osm:${want.sourceId}`, ...(ourId === undefined ? [] : [`site:${ourId}`]), ...(wasDrawn ? [`osm:${first}`] : [])];
+    if (want.table !== 'dive_sites') return [];
+    const placeId = placeOf(want);
+    const lines = placeId === undefined ? [] : [placeId, ...(mergedInto.get(placeId) ?? [])].flatMap((id) => linesAt.get(id) ?? []);
+    const { said, dived } = ownerOf.get(placeId)?.last_values ?? {};
+    const drawn = [elementOf(placeId), ...[said?.about, dived?.about].filter((about) => about?.startsWith('osm:')).map((about) => about.slice('osm:'.length))];
+    const elements = [...mergedElements(want), ...drawn.filter((sourceId) => sourceId !== undefined && !at.has(sourceId))];
+    const ours = [want.beneath?.values.our_id, ...lines.map((row) => row.last_values.our_id)].filter((id) => id !== undefined);
+    const lead = want.source === undefined ? `osm:${want.sourceId}` : `site:${want.id}`;
+    return [...new Set([lead, ...elements.map((sourceId) => `osm:${sourceId}`), ...ours.map((id) => `site:${id}`)])];
+  };
+  const pinOfElement = (sourceId, answered) => ({
+    location: at.has(sourceId) ? wantOf(sourceId).osm.location : osmRow(sourceId).last_values.location,
+    pin_from: { page: `https://www.openstreetmap.org/${sourceId}`, read_at: dayOf(answered) },
+  });
+  /** Where the source a key names has the place; null for the source the place follows anyway. */
+  const sourcePin = (want, key, answered) => {
+    const id = key.slice(key.indexOf(':') + 1);
+    if (key.startsWith('osm:')) return mergedElements(want).includes(id) ? pinOfElement(id, answered) : null;
+    if (want.source !== undefined && want.id === id) return null;
+    if (lineBy.has(id)) return pinOfLine(lineBy.get(id));
+    // The line has left: the last place the list gave, and its page where the pin has been there since.
+    const { location, pin_from } = ownerOf.get(placeOf(want))?.last_values ?? {};
+    const last = lineOf.get(id)?.last_values.location;
+    return last ? { location: last, ...(pin_from && isDeepStrictEqual(last, location) ? { pin_from } : {}) } : null;
   };
   /**
    * What the owner decided of a place: where it is, by the last answer they gave, and that it is a dive site,
@@ -112,38 +141,36 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
    * stands, and null when they took it back.
    */
   const ownerWord = (want) => {
-    const positions = keysOf(want).map((key) => answers.position.get(key)).filter((row) => row !== undefined);
-    if (want.yes === undefined && positions.length === 0) return undefined;
     const placeId = placeOf(want);
-    const { location, pin_from, said } = ownerOf.get(placeId)?.last_values ?? {};
-    // Our list's pin, and once the line has left, the last one the list gave.
-    const ourPin = () => {
-      if (want.line !== undefined) return pinOfLine(want.line);
-      const last = lineAt.get(placeId)?.last_values.location;
-      if (!last) return null;
-      return { location: last, ...(pin_from && isDeepStrictEqual(last, location) ? { pin_from } : {}) };
-    };
-    const pinIn = ({ key, answer, lat, lon, url, at: answered }) => {
-      if (answer === 'here') return { location: { latitude: lat, longitude: lon }, pin_from: { page: url, read_at: dayOf(answered) } };
-      // The pin of the source it was asked about: ours, for a place that follows OpenStreetMap by now.
-      return key.startsWith('site:') && want.source === undefined ? ourPin() : null;
-    };
-    const told = positions.filter(({ answer }) => answer !== 'unknown');
-    const seen = [want.yes, ...told.map((row) => ({ about: row.key, at: row.at, pin: pinIn(row) }))].filter((one) => one !== undefined);
-    // What they last said of the pin, when this run does not see it and it was not taken back.
-    const isAbout = ({ about }) => about === said?.about;
-    if (said !== undefined && !seen.some(isAbout) && !positions.some(({ key }) => key === said.about)) {
+    const { location, pin_from, said, dived } = ownerOf.get(placeId)?.last_values ?? {};
+    const rows = keysOf(want).map((key) => answers.position.get(key)).filter((row) => row !== undefined);
+    /** Whether an answer remembered was given again since, or taken back. */
+    const isPast = ({ about }) => rows.some(({ key }) => key === about) || answers.samePlace.get(about)?.answer === 'no';
+    const yeses = want.yeses ?? [];
+    const isNews = yeses.length > 0 || rows.length > 0 || (said !== undefined && (isPast(said) || want.result !== null));
+    if (!isNews) return undefined;
+
+    const told = rows.filter(({ answer }) => answer !== 'unknown');
+    const pinIn = ({ key, answer, lat, lon, url, at: answered }) =>
+      answer === 'here' ? { location: { latitude: lat, longitude: lon }, pin_from: { page: url, read_at: dayOf(answered) } } : sourcePin(want, key, answered);
+    const seen = [...yeses, ...told.map((row) => ({ about: row.key, at: row.at, pin: pinIn(row) }))];
+    if (said !== undefined && !isPast(said) && !seen.some(({ about }) => about === said.about)) {
       seen.unshift({ ...said, pin: location ? { location, ...(pin_from ? { pin_from } : {}) } : null });
     }
-    const last = seen.length === 0 ? null : seen.reduce((a, b) => (time(b.at) >= time(a.at) ? b : a));
+    const latest = (all) => (all.length === 0 ? null : all.reduce((a, b) => (time(b.at) >= time(a.at) ? b : a)));
+    const last = latest(seen);
+
     // The pass that counts, or with none to read the one the catalogue holds.
     const [verdict, made] =
       want.result === null ? [researchOf.get(placeId)?.last_values.research ?? 'no', storedAt(placeId)] : [want.result.verdict, want.result.researched_at];
-    const isSite = verdict !== 'no' && told.some(({ at: answered }) => time(made) <= time(answered));
-    const word = { ...last?.pin, ...(isSite ? { research: 'verified' } : {}) };
+    const since = [...told.map(({ key, at: answered }) => ({ about: key, at: answered })), ...(dived === undefined || isPast(dived) ? [] : [dived])];
+    const earned = verdict === 'no' ? null : latest(since.filter((one) => time(made) <= time(one.at)));
+
+    const word = { ...last?.pin, ...(earned === null ? {} : { research: 'verified', dived: earned }) };
     // An answer that leaves the pin to its source is remembered only when there is an older one to be over.
-    if (last === null || (Object.keys(word).length === 0 && seen.length < 2 && last.about !== said?.about)) return null;
-    return { ...word, said: { about: last.about, at: last.at } };
+    const isPlain = last === null || (seen.length < 2 && last.about !== said?.about);
+    if (Object.keys(word).length === 0 && isPlain) return null;
+    return last === null ? word : { ...word, said: { about: last.about, at: last.at } };
   };
   const ownersOf = (want) => {
     const word = ownerWord(want);
@@ -173,7 +200,8 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     const placeId = (osmRow(sourceId) ?? want.formerly)?.place_id ?? other.placeId;
     const isJoin = other.row === undefined || (osmRow(sourceId) === undefined && want.formerly === undefined);
     const readUntil = other.row?.last_values.read_until;
-    const result = resultOf(want.result, other.result, { isJoin, stored: storedAt(placeId), readUntil });
+    const verdict = researchOf.get(placeId)?.last_values.research;
+    const result = resultOf(want.result, other.result, { isJoin, stored: storedAt(placeId), readUntil, verdict });
     const aside = result === want.result ? other.result : want.result;
     if (aside?.notice === 'prohibited' && result?.notice !== 'prohibited') listed.banAside.push({ id: placeId ?? other.id, sourceId, newSourceId: other.sourceId });
     const weighed = [want.result, other.result].filter((one) => one !== null).map((one) => time(one.researched_at));
@@ -183,7 +211,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
       ...(result === null ? { result: null, research: null } : result === want.result ? {} : read(other.result, want, placeId)),
       id: other.id,
       beneath: { source: other.source, sourceId: other.sourceId, values, formerly: other.formerly },
-      ...(yes === undefined ? {} : { yes }),
+      yeses: [...(want.yeses ?? []), ...(yes === undefined ? [] : [yes])],
       line: other,
     });
     joined.add(sourceId);
@@ -243,13 +271,11 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     join(other, current);
   }
 
-  // A line the admin merged into the place of an element: the owner's pin goes along, but not over a word on
-  // the line that place is joined to.
+  // A line the admin merged into the place of an element: the owner's yes goes along.
   for (const [other, survivor] of mergedLines) {
     for (const sourceId of yesesOf(other)) if (sourceId !== survivor) unused(other, sourceId, ', but our place was merged into another');
     const yes = at.has(survivor) ? pinBy(other, survivor) : undefined;
-    const isTaken = joined.has(survivor) && wantOf(survivor).beneath.values.our_id !== other.id;
-    if (yes !== undefined && !isTaken) change(survivor, { yes });
+    if (yes !== undefined) change(survivor, { yeses: [yes, ...(wantOf(survivor).yeses ?? [])] });
   }
   for (const other of open) {
     // …and the other way round: the element's place was merged into ours.
@@ -257,9 +283,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
       const from = elementOf(merged);
       const answer = from === undefined ? undefined : answerTo(other, from);
       if (answer?.answer !== 'yes') continue;
-      const location = at.has(from) ? wantOf(from).osm.location : osmRow(from).last_values.location;
-      const pinFrom = { page: `https://www.openstreetmap.org/${from}`, read_at: dayOf(answer.at) };
-      other.yes = { about: `${answer.id} ${answer.key}`, at: answer.at, pin: answer.pin === 'osm' ? { location, pin_from: pinFrom } : null };
+      other.yeses = [...(other.yeses ?? []), { about: `${answer.id} ${answer.key}`, at: answer.at, pin: answer.pin === 'osm' ? pinOfElement(from, answer.at) : null }];
     }
   }
 
@@ -342,10 +366,11 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
 
   // A joined place whose line is gone: the element's own result is news only when it is newer than all weighed.
   for (const sourceId of at.keys()) {
-    const row = lineAt.get(osmRow(sourceId)?.place_id);
+    const placeId = osmRow(sourceId)?.place_id;
     const want = wantOf(sourceId);
-    if (row === undefined || joined.has(sourceId) || want.result === null) continue;
-    const result = resultOf(want.result, null, { isJoin: false, stored: storedAt(row.place_id), readUntil: row.last_values.read_until });
+    if (!linesAt.has(placeId) || joined.has(sourceId) || want.result === null) continue;
+    const readUntil = linesAt.get(placeId).map((row) => row.last_values.read_until).reduce((a, b) => ((time(b) ?? 0) > (time(a) ?? 0) ? b : a));
+    const result = resultOf(want.result, null, { isJoin: false, stored: storedAt(placeId), readUntil });
     if (result === null) change(sourceId, { result: null, research: null });
   }
 
@@ -353,13 +378,21 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     .filter((want) => !waiting.has(want))
     .map((want) => ({ ...want, owner: ownerWord(want) }))
     .filter((want) => !want.gone || want.result !== null || want.beneath !== undefined || want.owner !== undefined);
-  const about = new Set(wants.flatMap(keysOf));
-  const held = new Set([...waiting].flatMap(keysOf));
+  const isDone = (want) => isOver(state.places.get(placeOf(want)));
+  const about = new Set(wants.filter((want) => !isDone(want)).flatMap(keysOf));
+  const isIn = (all, key) => all.some((want) => keysOf(want).includes(key));
+  const centres = new Set(desired.filter(({ table }) => table === 'dive_centers').map(({ sourceId }) => `osm:${sourceId}`));
   for (const [key, { answer }] of answers.position) {
     const [source, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     const isNoSite = wants.some((want) => keysOf(want).includes(key) && want.research?.status === 'hidden');
     if (about.has(key) && !isNoSite) continue;
-    const because = isNoSite ? ', but research found no dive site' : held.has(key) ? ', but the place waits for a same_place answer first' : '';
+    const because = [
+      [isNoSite, ', but research found no dive site'],
+      [centres.has(key), ', but it is a dive centre'],
+      [isIn([...waiting], key), ', but the place waits for a same_place answer first'],
+      [isIn(wants.filter(isDone), key), ', but the place was deleted, or merged into one no source has'],
+      [true, ''],
+    ].find(([is]) => is)[1];
     listed.answersUnused.push({ ...(source === 'site' ? { id } : { sourceId: id }), why: `position: ${answer}${because}` });
   }
   return {
