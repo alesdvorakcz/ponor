@@ -32,6 +32,7 @@
 import { capValues } from './caps.mjs';
 import { FOUND_FIELDS, IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue, suggestibleOf } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows, sameInstant } from './research.mjs';
+import { metres } from './same-place.mjs';
 import { builtFromOsm, correctName, correctedFrom, overlay } from './values.mjs';
 
 /**
@@ -446,15 +447,6 @@ const folded = (name) =>
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
-
-/** Metres between two points (haversine). */
-const metres = (a, b) => {
-  const rad = (deg) => (deg * Math.PI) / 180;
-  const h =
-    Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 +
-    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
-};
 
 /** How near a new place must be to a vanished one of the same name to be taken for it. */
 export const REKEY_METRES = 200;

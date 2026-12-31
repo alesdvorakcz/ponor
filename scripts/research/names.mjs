@@ -125,3 +125,22 @@ export const isSharedName = (name) => {
   const own = whole.split(' ').filter((word) => !/^\d+\p{L}?$/u.test(word) && !SIDE_WORDS.has(word) && !PLACE_WORDS.has(word));
   return own.length === 0 || SHARED_NAMES.has(own.join(' ')) || SHARED_NAMES.has(whole);
 };
+
+/**
+ * How two places go together by the names each has: `same`, `shared` when many places have that name,
+ * `alike` when only much of it is the same, or null. `fold` is `folded`, or a caller's that remembers.
+ */
+export function namesMatch(mine, theirs, fold = folded) {
+  let found = null;
+  for (const name of mine) {
+    const a = fold(name);
+    for (const other of theirs) {
+      const b = fold(other);
+      if (a.plain === b.plain) {
+        if (!isSharedName(name)) return 'same';
+        found = 'shared';
+      } else if (found === null && oneName(a, b)) found = 'alike';
+    }
+  }
+  return found;
+}
