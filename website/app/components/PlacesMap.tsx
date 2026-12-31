@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { cameraIn } from '../map/cameraIn';
 import { cardPlace } from '../map/cardPlace';
@@ -12,6 +12,7 @@ import { PlaceCard } from './PlaceCard';
 /** How far above a card at the map's foot its mark is kept, in pixels. */
 const CLEAR = 24;
 
+const NONE: readonly ListMark[] = [];
 const whereItWas = (drawn: DrawnPlaces): Camera => drawn.camera();
 
 interface PlacesMapProps {
@@ -23,8 +24,8 @@ interface PlacesMapProps {
   needsScript: string;
   /** A page that is there for its map: a wheel and one finger move it, and its address says where it is. */
   whole?: boolean;
-  /** Its marks are dive centres, which are squares. */
-  centres?: boolean;
+  /** Marks beside those of `data`, which can come and go: the dive centres of the map page. */
+  more?: readonly ListMark[];
   /** Which marks to leave on it; all of them without this. */
   wanted?: ((mark: ListMark) => boolean) | null;
   /** The marks in view, each time the map comes to rest. */
@@ -36,9 +37,10 @@ interface PlacesMapProps {
  * the same without it, so a page without JavaScript, or a map that does not come, loses nothing but the
  * map.
  */
-export function PlacesMap({ data, title, needsScript, whole = false, centres = false, wanted = null, onView }: PlacesMapProps) {
+export function PlacesMap({ data, title, needsScript, whole = false, more = NONE, wanted = null, onView }: PlacesMapProps) {
   // The next hundred of a list comes with the same marks, and the map is not to be drawn anew for them.
   const [{ marks, bounds }] = useState(data);
+  const all = useMemo(() => [...marks, ...more], [marks, more]);
   const canvas = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const chosen = useRef<number | null>(null);
@@ -66,7 +68,6 @@ export function PlacesMap({ data, title, needsScript, whole = false, centres = f
         bounds,
         pageScrolls: !whole,
         hash: whole,
-        centres,
         onPress: (at) => {
           chosen.current = at;
           setShown(at);
@@ -83,17 +84,23 @@ export function PlacesMap({ data, title, needsScript, whole = false, centres = f
       onView?.(drawn.inView());
       return drawn;
     },
-    [marks, bounds, title, whole, centres, onView, follow],
+    [marks, bounds, title, whole, onView, follow],
   );
   const { state, drawn } = useDrawnMap(canvas, draw, whereItWas);
 
-  // Asked for again once the map is drawn: it is drawn with all of them.
+  // Asked for again once the map is drawn: it is drawn with all of `data`.
   useEffect(() => {
-    if (state === 'drawn' && wanted !== null) drawn.current?.only(wanted);
-    else if (state === 'drawn') drawn.current?.only(() => true);
-  }, [drawn, state, wanted]);
+    if (state !== 'drawn' || drawn.current === null) return;
+    drawn.current.show(all, wanted ?? (() => true));
+    onView?.(drawn.current.inView());
+    // A mark that has gone does not come back pressed.
+    if (chosen.current === null || all[chosen.current] !== undefined) return;
+    chosen.current = null;
+    setShown(null);
+    drawn.current.choose(null);
+  }, [drawn, state, wanted, all, onView]);
 
-  const pressed = shown === null ? undefined : marks[shown];
+  const pressed = shown === null ? undefined : all[shown];
   // A mark that is no longer on the map takes its card with it.
   const place = pressed === undefined || (wanted !== null && !wanted(pressed)) ? undefined : pressed[3];
   const close = () => {

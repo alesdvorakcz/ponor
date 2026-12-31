@@ -8,7 +8,9 @@ import { nearestLongitude, regionFor } from '@app/domain/mapSites';
 import type { ListedSite } from '../catalogueLists';
 import type { PlaceLine } from '../placeWords';
 
-export type ListMark = [longitude: number, latitude: number, confirmed: 0 | 1, line: PlaceLine];
+/** What stands there: a site nobody has confirmed, one somebody has, or a dive centre. */
+export type MarkOf = 0 | 1 | 2;
+export type ListMark = [longitude: number, latitude: number, of: MarkOf, line: PlaceLine];
 /** The south-west and the north-east corner of what is to be seen. */
 export type Bounds = [[number, number], [number, number]];
 
@@ -24,14 +26,14 @@ const onMap = (latitude: number): number => Math.min(Math.max(latitude, -HIGHEST
 const rounded = (degrees: number): number => Math.round(degrees * 1e5) / 1e5;
 
 /** Null when no site has a position: there is nothing to draw. */
-export function placesMapData<T extends Pick<ListedSite, 'latitude' | 'longitude' | 'research'>>(sites: readonly T[], lineOf: (site: T) => PlaceLine): PlacesMapData | null {
+export function placesMapData<T extends Pick<ListedSite, 'latitude' | 'longitude'>>(sites: readonly T[], lineOf: (site: T) => PlaceLine, markOf: (site: T) => MarkOf): PlacesMapData | null {
   const placed = sites.flatMap((site) => (site.latitude === null || site.longitude === null ? [] : [{ site, latitude: site.latitude, longitude: site.longitude }]));
   const region = regionFor(placed);
   if (region === null) return null;
   const { latitude, longitude, latitudeDelta, longitudeDelta } = region;
   return {
     // Beside the camera the short way round the world, not a world away from it.
-    marks: placed.map(({ site, ...at }) => [rounded(nearestLongitude(at.longitude, longitude)), at.latitude, site.research === 'verified' ? 1 : 0, lineOf(site)]),
+    marks: placed.map(({ site, ...at }) => [rounded(nearestLongitude(at.longitude, longitude)), at.latitude, markOf(site), lineOf(site)]),
     bounds: [
       [rounded(longitude - longitudeDelta / 2), rounded(onMap(latitude - latitudeDelta / 2))],
       [rounded(longitude + longitudeDelta / 2), rounded(onMap(latitude + latitudeDelta / 2))],

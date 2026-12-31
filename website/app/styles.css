@@ -869,6 +869,22 @@ a.list-link:hover span:first-child {
   line-height: 26px;
 }
 
+.kinds .square {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border: 1.6px solid currentcolor;
+  border-radius: 3.5px;
+}
+
+.world-centres {
+  margin-top: 26px;
+}
+
+.world-centres h2 {
+  margin-bottom: 8px;
+}
+
 .world-list .places + p {
   padding-top: 16px;
   border-top: 1px solid var(--border);

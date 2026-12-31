@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
+import { marksOfCentres } from '../centresFile';
+import { loadCentres } from '../centresInBrowser';
 import type { Bounds, ListMark } from '../map/placesMapData';
 import { lineOfRow, type PlacesFile } from '../placesFile';
 import { loadPlaces } from '../placesInBrowser';
@@ -47,14 +49,35 @@ export function WorldMap() {
   }, []);
 
   const places = useMemo(() => (file === null ? null : onTheMap(file)), [file]);
+  const [withCentres, setWithCentres] = useState(false);
+  const [centres, setCentres] = useState<ListMark[] | null>(null);
+  const [noCentres, setNoCentres] = useState(false);
+  useEffect(() => {
+    if (!withCentres || centres !== null) return undefined;
+    const leave = new AbortController();
+    const { signal } = leave;
+    untilItComes((_one, anew) => loadCentres(anew), { signal, failed: () => setNoCentres(true) }).then(
+      (file) => signal.aborted || setCentres(marksOfCentres(file)),
+      () => {},
+    );
+    return () => leave.abort();
+  }, [withCentres, centres]);
+  const more = withCentres && centres !== null ? centres : undefined;
+
   const ofKind = useMemo(() => {
     if (places === null || kind === null) return null;
     const its = new Set(places.data.marks.filter((_mark, at) => places.rows[at]?.[6].includes(kind)));
-    return (mark: ListMark) => its.has(mark);
+    return (mark: ListMark) => mark[2] === 2 || its.has(mark);
   }, [places, kind]);
   const onView = useCallback((its: number[]) => setInView(its), []);
 
-  const seen = places === null || inView === null ? null : inView.map((at) => places.data.marks[at]).filter((mark) => mark !== undefined && (ofKind === null || ofKind(mark))) as ListMark[];
+  const seen = useMemo(() => {
+    if (places === null || inView === null) return null;
+    const all = [...places.data.marks, ...(more ?? [])];
+    // A place among marks that have gone since is nobody's.
+    const marks = inView.map((at) => all[at]).filter((mark): mark is ListMark => mark !== undefined && (ofKind === null || ofKind(mark)));
+    return { sites: marks.filter(([, , of]) => of !== 2), centres: more === undefined ? null : marks.filter(([, , of]) => of === 2) };
+  }, [places, inView, more, ofKind]);
 
   return (
     <main className="world">
@@ -64,11 +87,11 @@ export function WorldMap() {
           <noscript>{words.needsScript}</noscript>
         </div>
       ) : (
-        <PlacesMap data={places.data} title={words.title} needsScript={words.needsScript} whole wanted={ofKind} onView={onView} />
+        <PlacesMap data={places.data} more={more} title={words.title} needsScript={words.needsScript} whole wanted={ofKind} onView={onView} />
       )}
       <div className="world-list" ref={list}>
         <div className="world-head">
-          <h1>{seen === null ? words.title : words.inView(seen.length)}</h1>
+          <h1>{seen === null ? words.title : words.inView(seen.sites.length, seen.centres?.length ?? null)}</h1>
           {seen !== null && (
             <button type="button" className="button-outline phone-only" onClick={() => list.current?.scrollIntoView({ behavior: 'smooth' })}>
               {words.showList}
@@ -92,9 +115,23 @@ export function WorldMap() {
                   </button>
                 </li>
               ))}
+              <li>
+                <button type="button" aria-pressed={withCentres} onClick={() => setWithCentres(!withCentres)}>
+                  <span className="square" aria-hidden="true" />
+                  {text.centre.all}
+                </button>
+              </li>
             </ul>
-            {seen.length === 0 ? <p>{words.nothing}</p> : <PlaceList places={seen.slice(0, HUNDRED).map(([, , , line]) => line)} />}
-            {seen.length > HUNDRED && <p>{words.closer}</p>}
+            {withCentres && centres === null && noCentres && <p>{words.noCentres}</p>}
+            {seen.sites.length === 0 ? <p>{words.nothing}</p> : <PlaceList places={seen.sites.slice(0, HUNDRED).map(([, , , line]) => line)} />}
+            {seen.sites.length > HUNDRED && <p>{words.closer}</p>}
+            {seen.centres !== null && seen.centres.length > 0 && (
+              <section className="world-centres">
+                <h2>{text.centre.all}</h2>
+                <PlaceList places={seen.centres.slice(0, HUNDRED).map(([, , , line]) => line)} />
+                {seen.centres.length > HUNDRED && <p>{words.closer}</p>}
+              </section>
+            )}
           </>
         )}
       </div>

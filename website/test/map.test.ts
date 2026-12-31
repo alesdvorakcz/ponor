@@ -1,7 +1,8 @@
 import { describe, expect, inject, it } from 'vitest';
 
+import { centresFile } from '../app/centresFile';
 import { placesFile } from '../app/placesFile';
-import { PLACES } from './fakePlaces';
+import { CENTRES, PLACES } from './fakePlaces';
 import { readPage } from './readPage';
 
 const website = inject('website');
@@ -38,6 +39,21 @@ describe('the file of every site (#181)', () => {
 
   it('is not kept when the catalogue does not answer', async () => {
     const answer = await fetch(`${asleep}/places.json`);
+    expect([answer.status, answer.headers.get('cloudflare-cdn-cache-control')]).toEqual([503, 'no-store']);
+  });
+});
+
+describe('the file of every dive centre (#181)', () => {
+  it('has all of them, and is kept as a page is', async () => {
+    const answer = await fetch(`${website}/centres.json`);
+    expect([answer.status, answer.headers.get('cloudflare-cdn-cache-control')]).toEqual([200, 'public, max-age=600, stale-if-error=86400']);
+    const file = centresFile(await answer.json());
+    expect(file.centres).toHaveLength(CENTRES.length);
+    expect(file.centres.find(([, name]) => name === 'Bubble House')).toEqual(['/centre/bubble-house-ff0000000001', 'Bubble House', 10, 20, 'Courses, air', expect.any(Number)]);
+  });
+
+  it('is not kept when the catalogue does not answer', async () => {
+    const answer = await fetch(`${asleep}/centres.json`);
     expect([answer.status, answer.headers.get('cloudflare-cdn-cache-control')]).toEqual([503, 'no-store']);
   });
 });

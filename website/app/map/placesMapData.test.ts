@@ -5,7 +5,7 @@ import { placesMapData } from './placesMapData';
 
 const site = (latitude: number | null, longitude: number | null, research: 'verified' | null = 'verified') => ({ latitude, longitude, research });
 const line = (): PlaceLine => ({ path: '/site/x', name: 'X', about: null, depth: null, end: null });
-const over = (...sites: ReturnType<typeof site>[]) => placesMapData(sites, line);
+const over = (...sites: ReturnType<typeof site>[]) => placesMapData(sites, line, ({ research }) => (research === 'verified' ? 1 : 0));
 
 describe('the map beside a list (#181)', () => {
   it('has a mark for each site with a position, the confirmed ones told from the others', () => {

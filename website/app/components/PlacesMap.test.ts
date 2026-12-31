@@ -19,7 +19,7 @@ const viewOf = (asked: AskedOfList) => sitesView({ sites: SITES, asked, path: '/
 describe('a map of many sites (#181)', () => {
   let ground: HTMLElement;
   let root: Root;
-  const drawn = { choose: vi.fn(), only: vi.fn(), spot: vi.fn(() => ({ x: 50, y: 50 })), lift: vi.fn(), inView: () => [], camera: () => ({ center: [30, 20] as [number, number], zoom: 7 }), focus: vi.fn() } satisfies DrawnPlaces;
+  const drawn = { choose: vi.fn(), show: vi.fn(), spot: vi.fn(() => ({ x: 50, y: 50 })), lift: vi.fn(), inView: () => [], camera: () => ({ center: [30, 20] as [number, number], zoom: 7 }), focus: vi.fn() } satisfies DrawnPlaces;
   const show = (asked: AskedOfList) =>
     act(async () => root.render(createElement(RouterProvider, { router: createMemoryRouter([{ path: '*', element: createElement(SitesPage, { view: viewOf(asked) }) }]) })));
   const lastDrawing = () => vi.mocked(drawPlacesMap).mock.lastCall!;
