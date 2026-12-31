@@ -13,7 +13,7 @@ export async function everything(env: CatalogueEnv): Promise<{ index: CatalogueI
   const [index, answer] = await Promise.all([askCatalogue(env, 'website_index', {}).then(readIndex), askCatalogue(env, 'website_places', {})]);
   const sites = readPlaces(answer);
   if (sites.length < index.sites * NEARLY_ALL) throw new CatalogueUnavailable(`website_places gave ${sites.length} sites of ${index.sites}`);
-  // Read only for the sitemap: the front page and the file of all sites are made without them.
+  // Read only for the sitemap and the file of all centres: the front page and the file of all sites are made without them.
   const centres = () => {
     const [its, counted] = [readCentres(answer), index.centres.reduce((sum, country) => sum + country.centres, 0)];
     if (its.length < counted * NEARLY_ALL) throw new CatalogueUnavailable(`website_places gave ${its.length} centres of ${counted}`);

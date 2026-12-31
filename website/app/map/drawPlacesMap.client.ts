@@ -57,15 +57,12 @@ export interface DrawnPlaces {
 /** What answers to a press. */
 const PRESSED = ['places-centre', 'places-other', 'places-confirmed'];
 
-/** Points of the image to one of the screen, enough for any. */
-const SHARP = 3;
-
 /** A centre's mark as a picture: MapLibre has circles to draw, and no squares. */
-function squareImage(fill: string, line: string, side = 12, width = 1.6): ImageData {
+function squareImage(sharp: number, fill: string, line: string, side = 12, width = 1.6): ImageData {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = side * SHARP;
+  canvas.width = canvas.height = side * sharp;
   const pen = canvas.getContext('2d')!;
-  pen.scale(SHARP, SHARP);
+  pen.scale(sharp, sharp);
   pen.beginPath();
   pen.roundRect(width / 2, width / 2, side - width, side - width, side / 4);
   pen.fillStyle = fill;
@@ -73,8 +70,11 @@ function squareImage(fill: string, line: string, side = 12, width = 1.6): ImageD
   pen.lineWidth = width;
   pen.strokeStyle = line;
   pen.stroke();
-  return pen.getImageData(0, 0, side * SHARP, side * SHARP);
+  return pen.getImageData(0, 0, side * sharp, side * sharp);
 }
+
+/** Squares stand where they are and hide no name of the map's own, as circles do. */
+const BESIDE_NAMES = { 'icon-allow-overlap': true, 'icon-ignore-placement': true } as const;
 
 /** The one mark that is drawn larger, when it is a centre (`==`) or when it is a site (`!=`). */
 const chosen = (at: number | null, centre: '==' | '!='): FilterSpecification => ['all', ['==', ['get', 'at'], at ?? -1], [centre, ['get', 'kind'], 2]];
@@ -106,16 +106,18 @@ export async function drawPlacesMap(element: HTMLElement, marks: readonly ListMa
       const layer = (id: string, filter: FilterSpecification, radius: ExpressionSpecification | number, line: ExpressionSpecification | number, [fill, edge]: [string, string]) =>
         drawn.addLayer({ id, type: 'circle', source: 'places', filter, paint: { 'circle-radius': radius, 'circle-stroke-width': line, 'circle-color': fill, 'circle-stroke-color': edge } });
       // Squares, as in the app, and hollow: no centre is more certain than another. Under the sites, which a map for divers is for.
-      drawn.addImage('centre', squareImage(ground, ink), { pixelRatio: SHARP });
+      // As many points as the screen has: a finer picture made smaller loses whole sides on a screen that has few.
+      const pixelRatio = Math.ceil(window.devicePixelRatio);
+      drawn.addImage('centre', squareImage(pixelRatio, ground, ink), { pixelRatio });
       drawn.addLayer({
         id: 'places-centre', type: 'symbol', source: 'places', filter: ['==', ['get', 'kind'], 2],
-        layout: { 'icon-image': 'centre', 'icon-allow-overlap': true, 'icon-size': byZoom(0.4, 0.75, 1.05, 1.3) },
+        layout: { 'icon-image': 'centre', ...BESIDE_NAMES, 'icon-size': byZoom(0.6, 0.85, 1.1, 1.3) },
       });
       layer('places-other', ['==', ['get', 'kind'], 0], byZoom(1.7, 2.4, 3.5, 4), byZoom(0.7, 1, 1.4, 1.4), [ground, quiet]);
       layer('places-confirmed', ['==', ['get', 'kind'], 1], byZoom(2.1, 3, 4.4, 5), byZoom(0.7, 1.1, 1.5, 1.5), [ink, ground]);
       layer('places-chosen', chosen(null, '!='), 10, 3, [ink, ground]);
-      drawn.addImage('centre-chosen', squareImage(ink, ground, 25, 2.5), { pixelRatio: SHARP });
-      drawn.addLayer({ id: 'places-chosen-centre', type: 'symbol', source: 'places', filter: chosen(null, '=='), layout: { 'icon-image': 'centre-chosen', 'icon-allow-overlap': true } });
+      drawn.addImage('centre-chosen', squareImage(pixelRatio, ink, ground, 25, 2.5), { pixelRatio });
+      drawn.addLayer({ id: 'places-chosen-centre', type: 'symbol', source: 'places', filter: chosen(null, '=='), layout: { 'icon-image': 'centre-chosen', ...BESIDE_NAMES } });
     },
   });
 
@@ -138,10 +140,9 @@ export async function drawPlacesMap(element: HTMLElement, marks: readonly ListMa
       .sort((a, b) => a.away - b.away)[0];
     onPress(near?.at ?? null);
   });
-  for (const id of PRESSED) {
-    map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
-    map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
-  }
+  // All of them at once: a dot on a square is left while the pointer is still on the square.
+  map.on('mouseenter', PRESSED, () => (map.getCanvas().style.cursor = 'pointer'));
+  map.on('mouseleave', PRESSED, () => (map.getCanvas().style.cursor = ''));
   if (onMove !== undefined) map.on('move', onMove);
   if (onRest !== undefined) map.on('moveend', onRest);
 

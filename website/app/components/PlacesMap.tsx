@@ -28,8 +28,8 @@ interface PlacesMapProps {
   more?: readonly ListMark[];
   /** Which marks to leave on it; all of them without this. */
   wanted?: ((mark: ListMark) => boolean) | null;
-  /** The marks in view, each time the map comes to rest. */
-  onView?: (inView: number[]) => void;
+  /** The marks in view, each time the map comes to rest or is given others, and the `more` that was on it then. */
+  onView?: (inView: ListMark[], more: readonly ListMark[]) => void;
 }
 
 /**
@@ -47,6 +47,16 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
   const [shown, setShown] = useState<number | null>(null);
   // Kept from the first try to the next: MapLibre takes it out of the address with a map that did not come.
   const said = useRef<Camera | null>(null);
+  // What the drawn map was last given; nothing while it is drawn anew.
+  const standing = useRef<{ all: readonly ListMark[]; more: readonly ListMark[] } | null>(null);
+  const report = useCallback(
+    (drawn: DrawnPlaces) => {
+      if (standing.current === null) return;
+      const { all, more } = standing.current;
+      onView?.(drawn.inView().flatMap((at) => (all[at] === undefined ? [] : [all[at]])), more);
+    },
+    [onView],
+  );
 
   // The card goes with its mark while the map is moved, without React drawing the page for each step.
   const follow = useCallback((drawn: DrawnPlaces | null) => {
@@ -60,6 +70,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
 
   const draw = useCallback(
     async (element: HTMLElement, { dark, signal, kept }: { dark: boolean; signal: AbortSignal; kept: Camera | null }) => {
+      standing.current = null;
       if (whole) said.current ??= cameraIn(window.location.hash);
       const { drawPlacesMap } = await script(() => import('../map/drawPlacesMap.client'));
       signal.throwIfAborted();
@@ -74,17 +85,16 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
           drawn.choose(at);
         },
         onMove: () => follow(drawn),
-        onRest: () => onView?.(drawn.inView()),
+        onRest: () => report(drawn),
         dark,
         signal,
         camera: kept ?? said.current,
       });
       drawn.choose(chosen.current);
       follow(drawn);
-      onView?.(drawn.inView());
       return drawn;
     },
-    [marks, bounds, title, whole, onView, follow],
+    [marks, bounds, title, whole, report, follow],
   );
   const { state, drawn } = useDrawnMap(canvas, draw, whereItWas);
 
@@ -92,13 +102,14 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
   useEffect(() => {
     if (state !== 'drawn' || drawn.current === null) return;
     drawn.current.show(all, wanted ?? (() => true));
-    onView?.(drawn.current.inView());
+    standing.current = { all, more };
+    report(drawn.current);
     // A mark that has gone does not come back pressed.
     if (chosen.current === null || all[chosen.current] !== undefined) return;
     chosen.current = null;
     setShown(null);
     drawn.current.choose(null);
-  }, [drawn, state, wanted, all, onView]);
+  }, [drawn, state, wanted, all, more, report]);
 
   const pressed = shown === null ? undefined : all[shown];
   // A mark that is no longer on the map takes its card with it.

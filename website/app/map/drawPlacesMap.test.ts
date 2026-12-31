@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openMap } from './baseMap.client';
 import { drawPlacesMap } from './drawPlacesMap.client';
@@ -38,6 +38,70 @@ describe('what stands on a map of many places (#181)', () => {
     on: vi.fn(), getSource: () => ({ setData }), getCenter: () => ({ lng: 0, lat: 0 }), project: ([x, y]: [number, number]) => ({ x, y }),
     getBounds: () => ({ getSouth: () => -10, getNorth: () => 10, getEast: () => 20, getWest: () => -20 }),
   };
+
+  const opening = { title: 'x', dark: false, signal: new AbortController().signal, pageScrolls: false, bounds: WORLD, onPress: () => {} };
+
+  describe('as it is dressed', () => {
+    afterEach(() => void vi.unstubAllGlobals());
+    /** What the map is told to draw, on a screen of so many points to a pixel. */
+    const dressed = async (points = 1) => {
+      vi.stubGlobal('devicePixelRatio', points);
+      const pen = { scale() {}, beginPath() {}, roundRect() {}, fill() {}, stroke() {}, getImageData: (_x: number, _y: number, width: number) => ({ width }) };
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as never);
+      const [layers, images] = [[] as { id: string; type: string; layout?: Record<string, unknown> }[], [] as { width: number; pixelRatio: number }[]];
+      vi.mocked(openMap).mockImplementation(async (_element, { dress }) => {
+        dress({ addSource() {}, addImage: (_name: string, { width }: { width: number }, { pixelRatio }: { pixelRatio: number }) => images.push({ width, pixelRatio }), addLayer: (layer: never) => layers.push(layer) } as never, { ink: '#000', ground: '#fff', quiet: '#888' } as never);
+        return map as never;
+      });
+      await drawPlacesMap(document.createElement('div'), [], opening);
+      return { layers, images, squares: layers.filter(({ type }) => type === 'symbol') };
+    };
+
+    it('takes no name off the map for a centre’s square, as it takes none for a site’s dot', async () => {
+      const { squares } = await dressed();
+      expect(squares.map(({ id, layout }) => [id, layout?.['icon-allow-overlap'], layout?.['icon-ignore-placement']])).toEqual([['places-centre', true, true], ['places-chosen-centre', true, true]]);
+    });
+
+    it('has the centres under the sites', async () => {
+      const order = (await dressed()).layers.map(({ id }) => id);
+      expect(order.indexOf('places-centre')).toBeLessThan(Math.min(order.indexOf('places-other'), order.indexOf('places-confirmed')));
+    });
+
+    it('draws a square for the screen it is on, and none so small that a side of it is lost', async () => {
+      expect((await dressed(1)).images).toEqual([{ width: 12, pixelRatio: 1 }, { width: 25, pixelRatio: 1 }]);
+      const { images, squares } = await dressed(2.6);
+      expect(images).toEqual([{ width: 36, pixelRatio: 3 }, { width: 75, pixelRatio: 3 }]);
+      const sizes = (squares[0]?.layout?.['icon-size'] as unknown[]).slice(3).filter((_one, at) => at % 2 === 1) as number[];
+      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0.6);
+    });
+  });
+
+  describe('under a pointer', () => {
+    const heard = () => map.on.mock.calls as [type: string, ...rest: unknown[]][];
+    const KINDS = ['places-centre', 'places-confirmed', 'places-other'];
+
+    it('is what was pressed, whichever it is', async () => {
+      map.on.mockClear();
+      const onPress = vi.fn();
+      const under = { id: '' };
+      const asked = (_box: unknown, { layers }: { layers: string[] }) => (layers.includes(under.id) ? [{ properties: { at: 0 } }] : []);
+      vi.mocked(openMap).mockResolvedValue({ ...map, queryRenderedFeatures: asked } as never);
+      await drawPlacesMap(document.createElement('div'), [mark(1, 1, 2)], { ...opening, onPress });
+      const click = heard().find(([type]) => type === 'click')![1] as (event: object) => void;
+      for (const id of [...KINDS, 'water']) {
+        under.id = id;
+        click({ point: { x: 1, y: 1 }, originalEvent: {} });
+      }
+      expect(onPress.mock.calls).toEqual([[0], [0], [0], [null]]);
+    });
+
+    it('is told apart from the water as one, so a dot on a square does not take the hand away', async () => {
+      map.on.mockClear();
+      vi.mocked(openMap).mockResolvedValue(map as never);
+      await drawPlacesMap(document.createElement('div'), [], opening);
+      for (const type of ['mouseenter', 'mouseleave']) expect(heard().filter(([one]) => one === type).map(([, layers]) => [...(layers as string[])].sort())).toEqual([KINDS]);
+    });
+  });
 
   it('is chosen in its own shape, a centre’s a square', async () => {
     const setFilter = vi.fn();

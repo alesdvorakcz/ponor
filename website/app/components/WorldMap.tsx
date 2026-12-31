@@ -15,6 +15,8 @@ const words = text.worldMap;
 
 /** What the map opens on when its address says nothing: every coast somebody dives at. */
 const WORLD: Bounds = [[-168, -55], [191, 74]];
+/** Whether the dive centres are on. Kept for the visit: who comes back from one of them finds them there. */
+let centresAreOn = false;
 /** Rows of the list. More of them say less than coming closer does. */
 const HUNDRED = 100;
 
@@ -36,7 +38,7 @@ export function WorldMap() {
   const [file, setFile] = useState<PlacesFile | null>(null);
   const [failed, setFailed] = useState(false);
   const [kind, setKind] = useState<string | null>(null);
-  const [inView, setInView] = useState<number[] | null>(null);
+  const [view, setView] = useState<{ marks: ListMark[]; more: readonly ListMark[] } | null>(null);
 
   useEffect(() => {
     const leave = new AbortController();
@@ -49,35 +51,52 @@ export function WorldMap() {
   }, []);
 
   const places = useMemo(() => (file === null ? null : onTheMap(file)), [file]);
-  const [withCentres, setWithCentres] = useState(false);
+  const [withCentres, setWithCentres] = useState(centresAreOn);
   const [centres, setCentres] = useState<ListMark[] | null>(null);
   const [noCentres, setNoCentres] = useState(false);
+  const givenUp = useRef(false);
   useEffect(() => {
     if (!withCentres || centres !== null) return undefined;
     const leave = new AbortController();
     const { signal } = leave;
-    untilItComes((_one, anew) => loadCentres(anew), { signal, failed: () => setNoCentres(true) }).then(
+    // One that hangs is let go of at a press after it was said not to come, and not before: it may be slow.
+    let letGo = givenUp.current;
+    givenUp.current = false;
+    const failed = () => {
+      givenUp.current = true;
+      setNoCentres(true);
+    };
+    const ask = (_one: AbortSignal, anew: boolean) => {
+      const its = loadCentres(anew || letGo);
+      letGo = false;
+      return its;
+    };
+    untilItComes(ask, { signal, failed }).then(
       (file) => signal.aborted || setCentres(marksOfCentres(file)),
       () => {},
     );
     return () => leave.abort();
   }, [withCentres, centres]);
   const more = withCentres && centres !== null ? centres : undefined;
+  const turnCentres = () => {
+    centresAreOn = !withCentres;
+    setWithCentres(centresAreOn);
+    setNoCentres(false);
+  };
 
   const ofKind = useMemo(() => {
     if (places === null || kind === null) return null;
     const its = new Set(places.data.marks.filter((_mark, at) => places.rows[at]?.[6].includes(kind)));
     return (mark: ListMark) => mark[2] === 2 || its.has(mark);
   }, [places, kind]);
-  const onView = useCallback((its: number[]) => setInView(its), []);
+  const onView = useCallback((marks: ListMark[], its: readonly ListMark[]) => setView({ marks, more: its }), []);
 
   const seen = useMemo(() => {
-    if (places === null || inView === null) return null;
-    const all = [...places.data.marks, ...(more ?? [])];
-    // A place among marks that have gone since is nobody's.
-    const marks = inView.map((at) => all[at]).filter((mark): mark is ListMark => mark !== undefined && (ofKind === null || ofKind(mark)));
-    return { sites: marks.filter(([, , of]) => of !== 2), centres: more === undefined ? null : marks.filter(([, , of]) => of === 2) };
-  }, [places, inView, more, ofKind]);
+    if (view === null) return null;
+    const marks = view.marks.filter((mark) => ofKind === null || ofKind(mark));
+    // Counted once they are on the map: until then none of them is in view.
+    return { sites: marks.filter(([, , of]) => of !== 2), centres: more === undefined || view.more !== more ? null : marks.filter(([, , of]) => of === 2) };
+  }, [view, more, ofKind]);
 
   return (
     <main className="world">
@@ -107,7 +126,7 @@ export function WorldMap() {
           </p>
         ) : (
           <>
-            <ul className="kinds" aria-label={text.lists.kinds}>
+            <ul className="kinds" aria-label={words.shows}>
               {[null, ...places.kinds].map((one) => (
                 <li key={one}>
                   <button type="button" aria-pressed={kind === one} onClick={() => setKind(one)}>
@@ -116,13 +135,18 @@ export function WorldMap() {
                 </li>
               ))}
               <li>
-                <button type="button" aria-pressed={withCentres} onClick={() => setWithCentres(!withCentres)}>
+                <button type="button" aria-pressed={withCentres} onClick={turnCentres}>
                   <span className="square" aria-hidden="true" />
                   {text.centre.all}
                 </button>
               </li>
             </ul>
-            {withCentres && centres === null && noCentres && <p>{words.noCentres}</p>}
+            {/* There from the press on, for a screen reader to hear what comes into it. */}
+            {withCentres && (
+              <p className="world-missing" role="status">
+                {centres === null && noCentres && words.noCentres}
+              </p>
+            )}
             {seen.sites.length === 0 ? <p>{words.nothing}</p> : <PlaceList places={seen.sites.slice(0, HUNDRED).map(([, , , line]) => line)} />}
             {seen.sites.length > HUNDRED && <p>{words.closer}</p>}
             {seen.centres !== null && seen.centres.length > 0 && (

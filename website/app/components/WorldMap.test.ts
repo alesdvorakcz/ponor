@@ -8,12 +8,21 @@ import { functions } from '../../test/fakePlaces';
 import { readCentres, readIndex, readPlaces } from '../catalogueLists';
 import { marksOfCentres } from '../centresFile';
 import { centresFileOf } from '../centresFileMade';
+import type { ListMark } from '../map/placesMapData';
 import { placesFileOf } from '../placesFileMade';
 import { text } from '../text';
 
 /** A map that has everything it is shown in view. */
 let shown: readonly unknown[] = [0];
-const DRAWN = { choose() {}, show: (all: readonly unknown[]) => void (shown = all), spot: () => null, inView: () => shown.map((_one, at) => at), camera: () => ({ center: [0, 0], zoom: 1 }), focus() {}, lift() {} };
+/** What is left on it, and what the page said each time it was given something else to show. */
+let onIt: readonly ListMark[] = [];
+let saidThen: (string | undefined)[] = [];
+const show = (all: readonly ListMark[], wanted: (mark: ListMark) => boolean) => {
+  saidThen.push(document.querySelector('h1')?.textContent);
+  shown = all;
+  onIt = all.filter(wanted);
+};
+const DRAWN = { choose() {}, show, spot: () => null, inView: () => shown.map((_one, at) => at), camera: () => ({ center: [0, 0], zoom: 1 }), focus() {}, lift() {} };
 const draw = vi.hoisted(() => vi.fn());
 vi.mock('../map/drawPlacesMap.client', () => ({ drawPlacesMap: draw }));
 const FILE = placesFileOf(readIndex(functions.website_index!({})), readPlaces(functions.website_places!({})));
@@ -30,6 +39,7 @@ describe('the map page, when something on the way to it fails once (#181)', () =
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('fetch', ask.mockReset());
     shown = [0];
+    saidThen = [];
     draw.mockReset().mockImplementation(async (_element: HTMLElement, marks: readonly unknown[]) => {
       shown = marks;
       return DRAWN;
@@ -48,6 +58,10 @@ describe('the map page, when something on the way to it fails once (#181)', () =
   /** The page with nothing kept from the one before. */
   const open = async () => {
     vi.resetModules();
+    await openAgain();
+  };
+  /** Somebody who has been here is back. */
+  const openAgain = async () => {
     const { WorldMap } = await import('./WorldMap');
     await act(async () => root.render(createElement(RouterProvider, { router: createMemoryRouter([{ path: '*', element: createElement(WorldMap) }]) })));
   };
@@ -123,6 +137,7 @@ describe('the map page, when something on the way to it fails once (#181)', () =
       expect(heading()).toBe(`${placed} sites and ${CENTRES.centres.length} centres on this map`);
       expect(ground.querySelector('.world-list h2')?.textContent).toBe('Dive centres');
       expect(ground.querySelectorAll('.world-list a[href^="/centre/"]')).toHaveLength(100);
+      expect(ground.querySelector('.world-centres')?.textContent).toContain(text.worldMap.closer);
       await press();
       expect(heading()).toBe(`${placed} sites on this map`);
       expect(ground.querySelectorAll('.world-list a[href^="/centre/"]')).toHaveLength(0);
@@ -154,6 +169,8 @@ describe('the map page, when something on the way to it fails once (#181)', () =
       await pass(0);
       expect(heading()).toMatch(new RegExp(`^\\d+ sites and ${CENTRES.centres.length} centres on this map$`));
       expect(heading()).not.toContain(`${placed} sites`);
+      const wrecks = FILE.sites.filter(([, , , latitude, , , kinds]) => latitude !== null && kinds.includes('wreck'));
+      expect(onIt.map(([, , , { path }]) => path)).toEqual([...wrecks.map(([path]) => path), ...CENTRES.centres.map(([path]) => path)]);
     });
 
     it('says so when they do not come, and has the sites as before', async () => {
@@ -169,6 +186,87 @@ describe('the map page, when something on the way to it fails once (#181)', () =
       await pass(100);
       expect(ground.textContent).not.toContain('could not be loaded');
       expect(heading()).toContain('centres on this map');
+    });
+
+    it('counts none before they are on the map, also while it is drawn anew', async () => {
+      let turnDark = () => {};
+      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: (_: string, listener: () => void) => (turnDark = listener), removeEventListener: () => {} }));
+      answering(() => Response.json(CENTRES));
+      await open();
+      await isDrawn();
+      const both = `${placed} sites and ${CENTRES.centres.length} centres on this map`;
+      // The next map is on its way when they are turned on, and comes after them.
+      let come = () => {};
+      draw.mockImplementationOnce((_element: HTMLElement, marks: readonly unknown[]) => new Promise((made) => (come = () => void ((shown = marks), made(DRAWN)))));
+      await act(async () => void turnDark());
+      await pass(0);
+      await act(async () => chip().click());
+      await pass(100);
+      expect(heading()).toBe(`${placed} sites on this map`);
+      come();
+      await isDrawn();
+      expect(heading()).toBe(both);
+      saidThen = [];
+      await act(async () => void turnDark());
+      await isDrawn();
+      expect(heading()).toBe(both);
+      expect(new Set(saidThen)).toEqual(new Set([both]));
+    });
+
+    it('says that they did not come only while they are wanted, and not of a new try', async () => {
+      answering(() => new Response('null', { status: 503 }));
+      await open();
+      await isDrawn();
+      await press();
+      const said = () => ground.querySelector('[role="status"]')?.textContent ?? null;
+      expect(said()).toBe('');
+      await pass(5_000);
+      expect(said()).toBe('The dive centres could not be loaded.');
+      await press();
+      expect(ground.textContent).not.toContain('could not be loaded');
+      await press();
+      expect(said()).toBe('');
+    });
+
+    it('asks again at a press when what it asked for hangs', async () => {
+      ask.mockImplementation((address) => (address === '/centres.json' ? new Promise<Response>(() => {}) : Promise.resolve(Response.json(FILE))));
+      const asked = () => ask.mock.calls.filter(([address]) => address === '/centres.json').length;
+      await open();
+      await isDrawn();
+      await press();
+      // Turned off and on before anything is said, it waits for the one that is on its way.
+      await press();
+      await press();
+      expect(asked()).toBe(1);
+      await pass(11_000);
+      expect(ground.textContent).toContain('could not be loaded');
+      await press();
+      answering(() => Response.json(CENTRES));
+      await press();
+      await pass(100);
+      expect(asked()).toBe(2);
+      expect(heading()).toContain('centres on this map');
+    });
+
+    it('has them on for somebody who comes back from one of them', async () => {
+      answering(() => Response.json(CENTRES));
+      await open();
+      await isDrawn();
+      await press();
+      await act(async () => root.unmount());
+      root = createRoot(ground);
+      await openAgain();
+      await isDrawn();
+      await pass(0);
+      expect(chip().getAttribute('aria-pressed')).toBe('true');
+      expect(heading()).toContain('centres on this map');
+    });
+
+    it('does not call a dive centre a kind of site', async () => {
+      answering(() => Response.json(CENTRES));
+      await open();
+      await isDrawn();
+      expect(chip().closest('ul')?.getAttribute('aria-label')).toBe('What the map shows');
     });
   });
 });

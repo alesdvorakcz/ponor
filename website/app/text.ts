@@ -103,6 +103,7 @@ export const text = {
     byCountry: 'country',
     inView: (n: number, centres: number | null): string => `${centres === null ? sites(n) : `${sites(n)} and ${some(centres, 'centre', 'centres')}`} on this map`,
     noCentres: 'The dive centres could not be loaded.',
+    shows: 'What the map shows',
     showList: 'Show the list',
     closer: 'Move closer to see the rest.',
     nothing: 'No dive site here. Move the map, or make it smaller.',

@@ -877,6 +877,10 @@ a.list-link:hover span:first-child {
   border-radius: 3.5px;
 }
 
+.world-missing:not(:empty) {
+  margin-bottom: 14px;
+}
+
 .world-centres {
   margin-top: 26px;
 }

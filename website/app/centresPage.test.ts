@@ -44,6 +44,7 @@ describe('a country’s dive centres (#181, board b181 strip 11 A)', () => {
     expect([first?.places.length, first?.before, first?.next?.path, first?.next?.text]).toEqual([100, null, '/country/egypt/centres?page=2', 'Next 3 of 103']);
     expect([second?.places.length, second?.before, second?.next]).toEqual([3, '/country/egypt/centres', null]);
     expect([first?.map?.marks.length, second?.map?.marks.length]).toEqual([103, 103]);
+    expect(new Set(first?.map?.marks.map(([, , of]) => of))).toEqual(new Set([2]));
     expect([first?.address, second?.address]).toEqual(['https://ponor.app/country/egypt/centres', 'https://ponor.app/country/egypt/centres?page=2']);
     expect(of(many, [], 3)).toBeNull();
   });
