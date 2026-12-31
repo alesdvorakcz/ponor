@@ -94,6 +94,14 @@ jobs:
         run: npm run typecheck
         working-directory: website
 
+      # Before the website has the root: the app's addresses are kept from it, or nothing is put up.
+      - name: Keep ponor.app/app for the app
+        if: env.PUBLISH == 'true' && github.event_name == 'push'
+        run: node scripts/keepApp.mjs
+        working-directory: website
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
+
       # The address and the key are public by design, as in the apps. They go in as the Worker's secrets, so
       # that wrangler does not print them, and through a file, so that they are in no command.
       - name: Publish
@@ -129,9 +137,23 @@ jobs:
         env:
           URL: ${{ steps.publish.outputs.url }}
 
-      # What a preview cannot show: that the routes stand before the app, that the app is still there, and
-      # that the domain's own settings leave the pages as they are.
-      - name: Check that ponor.app has the pages, and the app
+      # What a preview cannot show. The app first: should the website answer for it, the root is given back
+      # at once, and whoever reads this failure finds the app where it was.
+      - name: Check that the app is still at ponor.app/app
+        id: app
+        if: env.PUBLISH == 'true' && github.event_name == 'push'
+        run: node scripts/checkPublished.mjs https://ponor.app --app || { code=$?; echo "code=$code" >> "$GITHUB_OUTPUT"; exit "$code"; }
+        working-directory: website
+
+      - name: Give the root back to the app
+        if: failure() && steps.app.outputs.code == '3'
+        run: node scripts/keepApp.mjs --back
+        working-directory: website
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
+
+      # And that the domain's own settings leave the pages as they are.
+      - name: Check that ponor.app has the pages
         if: env.PUBLISH == 'true' && github.event_name == 'push'
         run: node scripts/checkPublished.mjs https://ponor.app
         working-directory: website

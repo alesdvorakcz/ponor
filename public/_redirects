@@ -1,12 +1,13 @@
 # Where the addresses of ponor.app lead, as Cloudflare Pages reads this file (#229). The app is at /app;
-# the root is for a website of its own (#181). The addresses it has, which are all but the front page so
-# far, never get here: its Worker answers them first (`routes` in website/wrangler.jsonc). Every other one
-# goes to the same address in the app, its query with it: a mail's link that lands at the root keeps its
-# code.
+# the root is the website's (#181), whose Worker answers everything else before it gets here (`routes` in
+# website/wrangler.jsonc). So of ponor.app only /app comes to this file. The rules for the rest are for when
+# the website does not answer: the root given back, its day's requests used up, or this project's own
+# address. Each address then leads to the same one in the app, its query with it: a mail's link that lands at
+# the root keeps its code.
 # `scripts/web/serve.mjs` applies this same file when an export is served locally.
 #
 # · The first rule that fits is followed, and it is asked before any file is looked for.
-# · 302, never 301: a browser remembers a 301 for good, and would go past the website later.
+# · 302, never 301: a browser remembers a 301 for good, and would go past the website.
 # · A rule that leads to its own address with 200 only stops the ones after it. The answer is then what
 #   it would have been: the file, a folder's 404.html, or the app's page.
 /app         /app/              302

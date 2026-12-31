@@ -6,16 +6,19 @@
   "compatibility_flags": ["nodejs_compat"],
   // Cloudflare keeps finished pages and answers with them itself, without running the Worker.
   "cache": { "enabled": true },
-  // What the website has of ponor.app so far: everything but the front page. `/` and every other address
-  // is still the browser app's (public/_redirects), until the website takes the root (#181). A pattern
-  // without the star would leave the same address with a `?` after it to the app.
+  // The website has ponor.app but for /app, which two routes without a Worker keep for the browser app
+  // (scripts/keepApp.mjs, which the deploy runs first). `ponor.app/*`, the last, is what gives it the root.
+  // The ones before it are not needed beside it. They are here so that the root can be given back by taking
+  // one line away, and every page stays at its own address. A pattern without the star would leave the same
+  // address with a `?` after it to the app.
   // Wrangler only adds routes, one by one in this order, so the files go first: a deploy cut short leaves no
   // page without them. One that is to go is taken out here first and then taken off at Cloudflare; taken
   // off there alone, the next deploy puts it back.
   "routes": [
     "ponor.app/assets/*", "ponor.app/places.json*",
     "ponor.app/about*", "ponor.app/support*", "ponor.app/privacy*", "ponor.app/cs/*",
-    "ponor.app/site/*", "ponor.app/region/*", "ponor.app/country/*", "ponor.app/regions*", "ponor.app/countries*", "ponor.app/map*", "ponor.app/search*"
+    "ponor.app/site/*", "ponor.app/region/*", "ponor.app/country/*", "ponor.app/regions*", "ponor.app/countries*", "ponor.app/map*", "ponor.app/search*",
+    "ponor.app/*"
   ],
   "workers_dev": false,
   "env": {
