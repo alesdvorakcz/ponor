@@ -77,7 +77,7 @@ describe('the pages of words (#15, #181)', () => {
   });
 
   it('says when the privacy page last changed, the same day in both languages', async () => {
-    expect((await pageAt('/privacy')).words).toContain('Last changed on 30 December 2026.');
-    expect((await pageAt('/cs/privacy')).words).toContain('Naposledy změněno 30. prosince 2026.');
+    expect((await pageAt('/privacy')).words).toContain('Last changed on 31 December 2026.');
+    expect((await pageAt('/cs/privacy')).words).toContain('Naposledy změněno 31. prosince 2026.');
   });
 });

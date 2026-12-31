@@ -183,9 +183,10 @@ in `website/`, in place of the plain files in the app's `public/` agreed on #15 
 still to stay at the root. They can go live on routes of their own before the switch (*Going live*). If the
 switch comes first, a link to a page that has no words yet is left out (*my call*).
 
-**Not on the board yet**, and drawn there and approved before their code: `/regions` and `/countries`, the
-address nobody has, search on a laptop, a centre's page and centres in lists and on maps, and everything in
-*Signed in*. The text pages take the look of a site's text and are not drawn, as the issue's *Decisions* say.
+**All of these but the centres are drawn and picked** (2026-12-31): the front page with the drawn world and two
+real screens of the app (3 C, 4 B), the regions by part of the world (5 B), the search with the drawn world beside it
+(6 B). Still to be drawn, and approved before their code: a centre's page, centres in lists and on maps, and everything
+in *Signed in*. The text pages take the look of a site's text and are not drawn, as the issue's *Decisions* say.
 
 ## What the server answers
 
@@ -392,8 +393,9 @@ A visit to any page also keeps the free Supabase project from falling asleep (#1
 deploy puts back what the file still names: the app's project then answers `/` with the way to `/app/` again.
 
 **In pull requests**, as #76 did it; only the last closes #181: (1) the SQL and a site's page with all its
-states, on a preview address, with the computing measured; (2) the other pages, the switch, and what both change
-in DESIGN.md's §9 and §10; (3) dive centres; (4) what a signed-in diver sees, and the way to sign in and back;
+states, on a preview address, with the computing measured; (2) the other pages and the switch, which became three on
+2026-12-31: first the app waits for the place a link names, then every page but the front one stands on `ponor.app` at
+its own address, then the front page, the sitemap and the switch, small enough to be read whole; (3) dive centres; (4) what a signed-in diver sees, and the way to sign in and back;
 (5) the pictures for shared links. The SQL for all of them comes with the first, so it is pasted once.
 DESIGN.md's §4 and §5 are brought up to date with it. The text pages are a small one of their own, any time
 after the first. The fourth can only be tried for real once website and app share the address, so it follows the

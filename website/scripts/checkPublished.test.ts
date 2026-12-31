@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type Answer, problems } from './checkPublished.mjs';
 
-const TITLES: Record<string, string> = { '/about': 'What is Ponor', '/support': 'Contact' };
+const TITLES: Record<string, string> = { '/about': 'What is Ponor', '/support': 'Contact', '/regions': 'regions', '/search?q=reef': 'dive sites', '/region/red-sea': 'Red Sea', '/site/x-1': 'X' };
 const page = (path: string, more = '', { title = TITLES[path], entry = 'entry-2' } = {}) =>
   `<head><link rel="canonical" href="https://ponor.app${path}"/><link rel="stylesheet" href="/assets/root-1.css"/></head><body><h1 class="title">${title}</h1>${more}<script src="/assets/${entry}.js"></script></body>`;
 const APP_HEADERS = { 'cross-origin-opener-policy': 'same-origin' };
@@ -17,8 +17,15 @@ const right = (): Record<string, Answer> => ({
   '/app/': html('<div id="root"><script src="/app/_expo/static/js/web/entry-3.js" defer></script>', APP_HEADERS),
   '/app/_expo/static/js/web/entry-3.js': { status: 200, headers: { 'content-type': 'application/javascript' }, body: '' },
   '/': { status: 302, headers: { location: '/app/' }, body: '' },
+  '/regions': html(page('/regions', '<a href="/region/red-sea">Red Sea</a><a href="/region/zeeland">Zeeland</a>')),
+  '/region/red-sea': html(page('/region/red-sea', '<a href="/site/x-1">X</a>')),
+  '/site/x-1': html(page('/site/x-1')),
+  '/search?q=reef': html(page('/search?q=reef').replace(/<link rel="canonical"[^>]*>/, '<meta name="robots" content="noindex"/>')),
+  '/places.json': { status: 200, headers: { 'content-type': 'application/json' }, body: '{}' },
 });
-const PAGES = Object.entries(TITLES).map(([path, title]) => ({ path, title, mail: path === '/support' }));
+const PAGES = ['/about', '/support', '/search?q=reef'].map((path) => ({ path, title: TITLES[path] ?? '', mail: path === '/support', hidden: path.startsWith('/search') }));
+const TRAIL = { from: { path: '/regions', title: 'regions' }, links: ['/region/', '/site/'] };
+const FILES = ['/places.json'];
 /** The files of the build that was just published. */
 const isBuilt = (file: string) => ['/assets/root-1.css', '/assets/entry-2.js'].includes(file);
 const found = (answers: Record<string, Answer>, tries = 1) => {
@@ -27,7 +34,7 @@ const found = (answers: Record<string, Answer>, tries = 1) => {
     asked.push(address);
     return Promise.resolve(answers[address] ?? { status: 404, headers: {}, body: '' });
   };
-  return problems({ pages: PAGES, isBuilt, ask, tries, pause: 0 }).then((said) => ({ said, asked }));
+  return problems({ pages: PAGES, trail: TRAIL, files: FILES, isBuilt, ask, tries, pause: 0 }).then((said) => ({ said, asked }));
 };
 
 describe('what is asked of ponor.app once the website is on it (#181)', () => {
@@ -50,6 +57,10 @@ describe('what is asked of ponor.app once the website is on it (#181)', () => {
     ['an app that is gone', '/app/', html(page('/app/')), /^\/app\/ is not the app/],
     ['an app without its script', '/app/', html('<div id="root">', APP_HEADERS), /^\/app\/ is not the app/],
     ['an app whose script is not there', '/app/_expo/static/js/web/entry-3.js', html('<div id="root">'), /^\/app\/_expo\/static\/js\/web\/entry-3\.js is not the file/],
+    ['a search offered to search engines', '/search?q=reef', html(page('/search?q=reef')), /^\/search\?q=reef is offered to search engines/],
+    ['a list with nothing in it', '/regions', html(page('/regions')), /^\/regions leads to no \/region\//],
+    ['a place whose page is the app’s', '/site/x-1', html('<div id="root">'), /^\/site\/x-1 is not the website’s page/],
+    ['the places that do not come', '/places.json', html('<div id="root">'), /^\/places\.json is not the file/],
     ['a front door that no longer leads to the app', '/', { status: 404, headers: {}, body: '' }, /^\/ does not lead to the app \(404\)/],
   ])('says so of %s', async (_what, address, answer, problem) => {
     const { said } = await found({ ...right(), [address]: answer });
@@ -61,7 +72,7 @@ describe('what is asked of ponor.app once the website is on it (#181)', () => {
     const late = answers['/about'];
     let times = 0;
     const ask = (address: string) => Promise.resolve(address === '/about' && (times += 1) < 3 ? html('<div id="root">') : (answers[address] ?? late!));
-    expect(await problems({ pages: PAGES, isBuilt, ask, tries: 3, pause: 0 })).toEqual([]);
+    expect(await problems({ pages: PAGES, trail: TRAIL, files: FILES, isBuilt, ask, tries: 3, pause: 0 })).toEqual([]);
     expect(times).toBe(3);
   });
 
@@ -69,8 +80,8 @@ describe('what is asked of ponor.app once the website is on it (#181)', () => {
     const answers = right();
     let times = 0;
     const ask = (address: string) => (address === '/about' && (times += 1) < 2 ? Promise.reject(new Error('fetch failed')) : Promise.resolve(answers[address]!));
-    expect(await problems({ pages: PAGES, isBuilt, ask, tries: 2, pause: 0 })).toEqual([]);
+    expect(await problems({ pages: PAGES, trail: TRAIL, files: FILES, isBuilt, ask, tries: 2, pause: 0 })).toEqual([]);
     const cut = (address: string) => (address === '/about' ? Promise.reject(new Error('fetch failed')) : Promise.resolve(answers[address]!));
-    expect(await problems({ pages: PAGES, isBuilt, ask: cut, tries: 2, pause: 0 })).toEqual(['/about did not answer: fetch failed']);
+    expect(await problems({ pages: PAGES, trail: TRAIL, files: FILES, isBuilt, ask: cut, tries: 2, pause: 0 })).toEqual(['/about did not answer: fetch failed']);
   });
 });
