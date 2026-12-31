@@ -864,6 +864,15 @@ a.list-link:hover span:first-child {
   margin-bottom: 14px;
 }
 
+/* The row is moved with a finger, and at its end nobody would find the centres: here they stand after All. */
+.world .kinds li:first-child {
+  order: -2;
+}
+
+.world .kinds-centres {
+  order: -1;
+}
+
 .world-list > p {
   font-size: 16px;
   line-height: 26px;
@@ -1932,6 +1941,11 @@ a.list-link:hover span:first-child {
     margin-left: 0;
     padding: 0;
     overflow: visible;
+  }
+
+  .world .kinds li:first-child,
+  .world .kinds-centres {
+    order: 0;
   }
 
   .list-links li {

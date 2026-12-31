@@ -134,7 +134,7 @@ export function WorldMap() {
                   </button>
                 </li>
               ))}
-              <li>
+              <li className="kinds-centres">
                 <button type="button" aria-pressed={withCentres} onClick={turnCentres}>
                   <span className="square" aria-hidden="true" />
                   {text.centre.all}
