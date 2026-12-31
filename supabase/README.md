@@ -2955,3 +2955,7 @@ answered as the section says: **5, 0**.
 **The twenty-seventh run, 2026-12-31 (#196).** [Applying #196](#applying-196-to-a-project-that-already-has-files-116),
 pasted by the owner before its PR merged: the `alter` and files 8, 10 and 17 in one transaction, built from the
 PR's branch. The check answered as the section says: **'[]'::jsonb, true, true, true**.
+
+**The twenty-eighth run, 2026-12-31 (#181).** [Applying #181b](#applying-181b-to-a-project-that-already-has-files-117),
+pasted by the owner before its PR was opened: file 16 in one transaction, built from the PR's branch. The check
+answered as the section says: **true, true, true, true**.
