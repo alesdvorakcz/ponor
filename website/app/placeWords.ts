@@ -25,6 +25,24 @@ export const depthOf = (min: number | null, max: number | null): Depth | null =>
 };
 export const depthText = (depth: Depth | null): string | null => (depth === null ? null : joined([depth.lead, depth.figure], ' '));
 
+/**
+ * What has been put in words already, kept from one answer to the next. The words cost the Worker more
+ * than all the rest of a list, and thousands of sites share a few hundred of them.
+ */
+const kept = new Map<string, string | null>();
+/** `key` says which words they are, so one key is never asked for in two ways. */
+function once<T extends string | null>(key: string, say: () => T): T {
+  const known = kept.get(key);
+  if (known !== undefined) return known as T;
+  const said = say();
+  kept.set(key, said);
+  return said;
+}
+
+export const depthWords = (min: number | null, max: number | null): string | null => once(`depth ${min} ${max}`, () => depthText(depthOf(min, max)));
+export const markWords = (mark: ReturnType<typeof listMark>): string | null => (mark === null ? null : once(`mark ${mark}`, () => formatMarkWord(mark)));
+export const kindWords = (kind: string): string => once(`kind ${kind}`, () => formatPlaceToken('siteTypes', kind));
+
 /** One line of a list: every word of it, so that the browser is handed words and no rules. */
 export interface PlaceLine {
   path: string;
@@ -53,16 +71,16 @@ export function placeLine(
     about: orNull(
       joined(
         [
-          listed(wordsOf(site.siteTypes).map((kind) => formatPlaceToken('siteTypes', kind))),
+          listed(wordsOf(site.siteTypes).map(kindWords)),
           where,
-          mark === null || (mark === 'unclear' && said.unconfirmed) ? null : formatMarkWord(mark),
+          mark === null || (mark === 'unclear' && said.unconfirmed) ? null : markWords(mark),
         ],
         SEPARATOR,
       ),
     ),
-    depth: depthText(depthOf(site.minDepthM, site.maxDepthM)),
+    depth: depthWords(site.minDepthM, site.maxDepthM),
     end,
   };
 }
 
-export const countryOf = (site: Pick<ListedSite, 'country'>): string | null => (site.country === null ? null : countryName(site.country));
+export const countryOf = (site: Pick<ListedSite, 'country'>): string | null => (site.country === null ? null : once(`country ${site.country}`, () => countryName(site.country)));

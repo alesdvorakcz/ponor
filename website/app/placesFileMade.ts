@@ -1,34 +1,12 @@
 import { listMark } from '@app/domain/sitePage';
 import { wordsOf } from '@app/domain/words';
-import { countryName, formatMarkWord, formatPlaceToken } from '@app/format/display';
+import { countryName } from '@app/format/display';
 
 import { countryPath, regionPath, sitePath } from './address';
 import type { CatalogueIndex, ListedSite } from './catalogueLists';
 import { calledOf } from './countryCalled';
 import type { AreaRow, PlacesFile } from './placesFile';
-import { depthOf, depthText, named } from './placeWords';
-
-/**
- * What has been put in words already, kept from one answer to the next. The words cost more than all the
- * rest of the file, and thousands of sites share a few hundred of them.
- */
-const depths = new Map<string, string | 0>();
-const marks = new Map<string, string>();
-
-function depth(least: number | null, greatest: number | null): string | 0 {
-  const key = `${least} ${greatest}`;
-  const said = depths.get(key) ?? depthText(depthOf(least, greatest)) ?? 0;
-  depths.set(key, said);
-  return said;
-}
-
-function markWord(site: ListedSite): string | 0 {
-  const mark = listMark(site);
-  if (mark === null) return 0;
-  const said = marks.get(mark) ?? formatMarkWord(mark);
-  marks.set(mark, said);
-  return said;
-}
+import { depthWords, kindWords, markWords, named } from './placeWords';
 
 /** Makes `/places.json`. It is the most the Worker ever does for one answer, thousands of sites at once. */
 export function placesFileOf(index: CatalogueIndex, sites: readonly ListedSite[]): PlacesFile {
@@ -44,10 +22,10 @@ export function placesFileOf(index: CatalogueIndex, sites: readonly ListedSite[]
     }),
     sites: sites.map((site) => {
       const its = wordsOf(site.siteTypes);
-      for (const kind of its) kinds[kind] ??= formatPlaceToken('siteTypes', kind);
+      for (const kind of its) kinds[kind] ??= kindWords(kind);
       return [
         sitePath(site), named(site.name), site.altNames.length === 0 ? 0 : site.altNames, site.latitude, site.longitude, site.research === 'verified' ? 1 : 0,
-        its, depth(site.minDepthM, site.maxDepthM), regions.get(site.regionId ?? '') ?? -1, countries.get(site.country ?? '') ?? -1, markWord(site),
+        its, depthWords(site.minDepthM, site.maxDepthM) ?? 0, regions.get(site.regionId ?? '') ?? -1, countries.get(site.country ?? '') ?? -1, markWords(listMark(site)) ?? 0,
       ];
     }),
     kinds,
