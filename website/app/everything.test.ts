@@ -8,7 +8,7 @@ const env = { SUPABASE_URL: 'https://catalogue.example', SUPABASE_ANON_KEY: 'x' 
 /** A catalogue whose list of sites is this. */
 const answering = (places: () => Response) =>
   vi.stubGlobal('fetch', (address: string) => Promise.resolve(address.endsWith('website_places') ? places() : Response.json(functions[address.split('/').at(-1) ?? '']!({}))));
-const sites = (functions.website_places!({}) as { sites: unknown[] }).sites;
+const { sites, centres } = functions.website_places!({}) as { sites: unknown[]; centres: unknown[] };
 
 describe('the whole catalogue (#181)', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -23,6 +23,14 @@ describe('the whole catalogue (#181)', () => {
   it('may be a few sites off what was counted', async () => {
     answering(() => Response.json({ sites: sites.slice(5) }));
     expect((await everything(env)).sites).toHaveLength(PLACES.length - 5);
+  });
+
+  it('has every dive centre for whoever asks, and none at all rather than half of them', async () => {
+    answering(() => Response.json({ sites, centres }));
+    expect((await everything(env)).centres()).toHaveLength(centres.length);
+    answering(() => Response.json({ sites, centres: centres.slice(0, centres.length / 2) }));
+    const { centres: half } = await everything(env);
+    expect(half).toThrow(CatalogueUnavailable);
   });
 
   // The front page would lose its world without a word, and a sitemap would say that the rest is gone.

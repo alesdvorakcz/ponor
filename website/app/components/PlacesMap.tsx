@@ -23,6 +23,8 @@ interface PlacesMapProps {
   needsScript: string;
   /** A page that is there for its map: a wheel and one finger move it, and its address says where it is. */
   whole?: boolean;
+  /** Its marks are dive centres, which are squares. */
+  centres?: boolean;
   /** Which marks to leave on it; all of them without this. */
   wanted?: ((mark: ListMark) => boolean) | null;
   /** The marks in view, each time the map comes to rest. */
@@ -34,7 +36,7 @@ interface PlacesMapProps {
  * the same without it, so a page without JavaScript, or a map that does not come, loses nothing but the
  * map.
  */
-export function PlacesMap({ data, title, needsScript, whole = false, wanted = null, onView }: PlacesMapProps) {
+export function PlacesMap({ data, title, needsScript, whole = false, centres = false, wanted = null, onView }: PlacesMapProps) {
   // The next hundred of a list comes with the same marks, and the map is not to be drawn anew for them.
   const [{ marks, bounds }] = useState(data);
   const canvas = useRef<HTMLDivElement>(null);
@@ -64,6 +66,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, wanted = nu
         bounds,
         pageScrolls: !whole,
         hash: whole,
+        centres,
         onPress: (at) => {
           chosen.current = at;
           setShown(at);
@@ -80,7 +83,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, wanted = nu
       onView?.(drawn.inView());
       return drawn;
     },
-    [marks, bounds, title, whole, onView, follow],
+    [marks, bounds, title, whole, centres, onView, follow],
   );
   const { state, drawn } = useDrawnMap(canvas, draw, whereItWas);
 

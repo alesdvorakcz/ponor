@@ -6,6 +6,7 @@ import { ClosingBand } from './ClosingBand';
 import { Crumbs } from './Crumbs';
 import { Footer } from './Footer';
 import { Header } from './Header';
+import { ListSwitch } from './ListSwitch';
 import { PlaceList } from './PlaceList';
 import { PlacesMap } from './PlacesMap';
 
@@ -18,6 +19,7 @@ export function SitesPage({ view }: { view: SitesView }) {
         <div className="sites-head">
           <Crumbs crumbs={view.crumbs} />
           <h1>{view.heading}</h1>
+          <ListSwitch lists={view.switch} />
           <p className="sites-figures">{view.figures}</p>
           {view.countries.length > 0 && (
             <ul className="sites-countries">

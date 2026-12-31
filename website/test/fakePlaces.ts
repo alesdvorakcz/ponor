@@ -56,9 +56,8 @@ export const PLACES: MadeUpPlace[] = [
   { end: '42d4ef96207f', name: 'Åland Wreck', at: [60, 20], country: 'AX', region: null, kinds: ['wreck'], research: 'verified' },
   { end: ending('ee', 2), name: '100% <b>Bold</b> Reef', at: null, country: null, region: null, kinds: ['reef'], research: null },
 ];
-/** They have no pages yet: `total` counts them, and a list says nothing of them. */
-const CENTRES = [
-  { end: ending('ff', 1), name: 'Bubble House', at: [10, 20], country: 'EG' },
+export const CENTRES = [
+  { end: ending('ff', 1), name: 'Bubble House', at: [10, 20], country: 'EG', services: ['courses', 'air'] },
   { end: ending('ff', 2), name: 'Monaco Divers', at: [43.7, 7.4], country: 'MC' },
   // More of them than the server gives places in one answer: they come before every site that only holds the word.
   ...Array.from({ length: 101 }, (_, at) => ({ end: ending('fe', at + 1), name: `Stone Divers ${at + 1}`, at: [10, 20], country: 'EG' })),
@@ -71,7 +70,7 @@ const short = (place: MadeUpPlace) => [
   place.end, place.name, place.others ?? 0, place.at?.[0] ?? null, place.at?.[1] ?? null, place.country, place.region, place.kinds ?? [],
   place.depth?.[0] ?? null, place.depth?.[1] ?? null, place.research ?? null, place.notice ?? null,
 ];
-const shortCentre = (centre: (typeof CENTRES)[number]) => [centre.end, centre.name, ...centre.at, centre.country];
+const shortCentre = (centre: (typeof CENTRES)[number]) => [centre.end, centre.name, ...centre.at, centre.country, 'services' in centre ? centre.services : []];
 const tally = <T>(list: readonly T[], keyOf: (one: T) => string | null) => {
   const found = new Map<string, T[]>();
   for (const one of list) {
@@ -99,7 +98,7 @@ export const functions: Record<string, (asked: Asked) => unknown> = {
   },
   website_places: ({ p_region: region = null, p_country: country = null }) => ({
     sites: PLACES.filter((place) => (region === null || place.region === region) && (country === null || place.country === country)).sort(byName).map(short),
-    centres: region === null ? CENTRES.filter((centre) => country === null || centre.country === country).map(shortCentre) : [],
+    centres: region === null ? CENTRES.filter((centre) => country === null || centre.country === country).sort((a, b) => (fold(a.name) < fold(b.name) ? -1 : 1)).map(shortCentre) : [],
   }),
   website_search: ({ p_text: text }) => {
     const wanted = fold(String(text).slice(0, 100));

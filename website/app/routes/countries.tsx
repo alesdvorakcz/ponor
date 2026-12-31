@@ -9,6 +9,7 @@ import { OtherPage, otherTitle } from '../components/OtherPage';
 import { catalogueEnv } from '../context';
 import { headOfList } from '../head';
 import { countriesView } from '../listPage';
+import { text } from '../text';
 import type { Route } from './+types/countries';
 
 /** All the countries, by name. */
@@ -36,6 +37,12 @@ export default function CountriesPage({ loaderData }: Route.ComponentProps) {
           </section>
         ))}
       </div>
+      {view.onlyCentres.length > 0 && (
+        <section className="only-centres">
+          <h2>{text.centre.onlyThem}</h2>
+          <ListLinks links={view.onlyCentres} />
+        </section>
+      )}
     </Listing>
   );
 }

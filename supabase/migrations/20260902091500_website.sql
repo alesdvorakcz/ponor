@@ -7,8 +7,9 @@
 --                                  and how many sites per region
 --   website_places(region, country)
 --                                  the short list of sites and centres: of a region, of a country, or whole
---   website_site(end)              one site, its region, its research and the six nearest
---   website_centre(end)            one dive centre and the six sites nearest to it
+--   website_site(end)              one site, its region, its research, the six nearest, and the dive
+--                                  centres that go there
+--   website_centre(end)            one dive centre, the sites it goes to and the six nearest to it
 --   website_search(text)           the places whose name holds the text
 --
 -- An `end` is the last twelve characters of a place's id, which is how a page's address names it.
@@ -27,7 +28,7 @@
 --
 -- THE SHORT ROW IS AN ARRAY, since the whole list is what the website's map and suggestions download;
 -- names of keys would be most of it. It is written the same in `website_places` and `website_search`,
--- and `near` the same in `website_site` and `website_centre` (src/db/websiteRpcParity.test.ts).
+-- and `near` the same in `website_site` and `website_centre`, as `goes` is (src/db/websiteRpcParity.test.ts).
 --
 -- RE-RUNNING: `create or replace function`, the revokes and the grants. Pasting this file twice changes
 -- nothing. It adds functions and touches nothing that exists.
@@ -85,7 +86,7 @@ $$;
 -- ─── website_places — the short list ─────────────────────────────────────────────────────
 --
 -- A site: end, name, other names (0 for none), latitude, longitude, country, region, kinds, the least and
--- the greatest depth, research, notice. A centre: end, name, latitude, longitude, country. A position has
+-- the greatest depth, research, notice. A centre: end, name, latitude, longitude, country, services. A position has
 -- five places, which is a metre. A centre has no region, so a region's list has none.
 create or replace function public.website_places(p_region uuid default null, p_country text default null)
   returns jsonb
@@ -112,7 +113,7 @@ as $$
                right(c.id::text, 12), c.name,
                round(extensions.st_y(c.location::extensions.geometry)::numeric, 5)::double precision,
                round(extensions.st_x(c.location::extensions.geometry)::numeric, 5)::double precision,
-               c.country)
+               c.country, c.services)
                order by public.name_fold(c.name) collate "C", c.id), '[]'::jsonb)
         from public.dive_centers as c
        where c.approved_at is not null and c.status = 'active' and c.deleted_at is null
@@ -127,7 +128,8 @@ $$;
 --
 -- Null when nobody has the end, or when the place was never public. `gone` when it was and no longer is.
 -- `merged` with the survivor's end and name; one step, since `merge_place` (file 10) allows no chains, and
--- a survivor that is not public is `gone`. Should two rows share an end, the older one answers.
+-- a survivor that is not public is `gone`. Should two rows share an end, the older one answers. `centres`
+-- are the dive centres that go there, the ten nearest and how many there are.
 create or replace function public.website_site(p_end text)
   returns jsonb
   language sql
@@ -187,6 +189,17 @@ as $$
                    and extensions.st_dwithin(s.location, f.location, 50000)
                  order by distance_m, s.id
                  limit 6) as n
+      ),
+      'centres', (
+        select jsonb_build_object('total', count(*), 'nearest', coalesce(jsonb_agg(jsonb_build_object(
+                 'end', right(n.id::text, 12), 'name', n.name, 'services', n.services, 'agencies', n.agencies,
+                 'distance_km', round((n.distance_m / 1000)::numeric, 2)::double precision)
+                 order by n.place) filter (where n.place <= 10), '[]'::jsonb))
+          from (select c.*, extensions.st_distance(c.location, f.location) as distance_m,
+                       row_number() over (order by extensions.st_distance(c.location, f.location), c.id) as place
+                  from public.dive_centers as c
+                 where c.approved_at is not null and c.status = 'active' and c.deleted_at is null
+                   and c.site_ids ? f.id::text) as n
       )
     )
     else coalesce(
@@ -202,7 +215,9 @@ $$;
 
 -- ─── website_centre — one dive centre's page ─────────────────────────────────────────────
 --
--- The same states as a site's. `near` are the sites nearest to it: where it would take you.
+-- The same states as a site's. `goes` are the sites it goes to, by its own website (`site_ids`, #196), and
+-- `near` the ones nearest to it, for a centre nobody has read that of. A site that is not public is passed
+-- over, as every reader of `site_ids` does.
 create or replace function public.website_centre(p_end text)
   returns jsonb
   language sql
@@ -252,6 +267,19 @@ as $$
                    and extensions.st_dwithin(s.location, f.location, 50000)
                  order by distance_m, s.id
                  limit 6) as n
+      ),
+      'goes', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'end', right(n.id::text, 12), 'name', n.name, 'site_types', n.site_types, 'min_depth_m', n.min_depth_m,
+                 'max_depth_m', n.max_depth_m, 'research', n.research, 'notice', n.notice,
+                 'latitude', round(extensions.st_y(n.location::extensions.geometry)::numeric, 5)::double precision,
+                 'longitude', round(extensions.st_x(n.location::extensions.geometry)::numeric, 5)::double precision,
+                 'distance_km', round((n.distance_m / 1000)::numeric, 2)::double precision)
+                 order by n.distance_m, n.id), '[]'::jsonb)
+          from (select s.*, extensions.st_distance(s.location, f.location) as distance_m
+                  from public.dive_sites as s
+                 where s.approved_at is not null and s.status = 'active' and s.deleted_at is null
+                   and f.site_ids ? s.id::text) as n
       )
     )
     else coalesce(
@@ -316,7 +344,7 @@ as $$
                right(c.id::text, 12), c.name,
                round(extensions.st_y(c.location::extensions.geometry)::numeric, 5)::double precision,
                round(extensions.st_x(c.location::extensions.geometry)::numeric, 5)::double precision,
-               c.country)
+               c.country, c.services)
                order by p.place), '[]'::jsonb)
         from placed as p
         join public.dive_centers as c on c.id = p.id

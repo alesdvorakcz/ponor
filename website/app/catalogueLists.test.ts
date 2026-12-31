@@ -48,6 +48,7 @@ describe('the figures (#181)', () => {
       sites: 12, confirmed: 7,
       regions: [{ id: REGION, name: 'Long Bay', sites: 9 }],
       countries: [{ code: 'XA', sites: 9, confirmed: 7 }, { code: 'XC', sites: 2, confirmed: 0 }],
+      centres: [{ code: 'XA', centres: 1 }, { code: 'XB', centres: 4 }],
     });
   });
 
@@ -63,10 +64,12 @@ describe('the figures (#181)', () => {
 
 describe('what a search found (#181)', () => {
   it('is the sites, and whether there were more places than the server gives', () => {
-    expect(readFound({ total: 2, sites: [row, nothing], centres: [] })).toEqual({ sites: [read, readNothing], more: false });
-    expect(readFound({ total: 101, sites: [row], centres: [] })).toEqual({ sites: [read], more: true });
-    // A centre has no page yet, so a text that only centres answer to found nothing.
-    expect(readFound({ total: 1, sites: [], centres: [['0199aa00bbce', 'A made-up centre', 1, 2, 'XA']] })).toEqual({ sites: [], more: false });
+    expect(readFound({ total: 2, sites: [row, nothing], centres: [] })).toEqual({ sites: [read, readNothing], centres: [], more: false });
+    expect(readFound({ total: 101, sites: [row], centres: [] })).toEqual({ sites: [read], centres: [], more: true });
+    const centre = { end: '0199aa00bbce', name: 'A made-up centre', latitude: 1, longitude: 2, country: 'XA' };
+    expect(readFound({ total: 1, sites: [], centres: [['0199aa00bbce', 'A made-up centre', 1, 2, 'XA', ['air']], ['not an end']] }).centres).toEqual([{ ...centre, services: ['air'] }]);
+    // As the server answered before it said what a centre offers.
+    expect(readFound({ total: 1, sites: [], centres: [['0199aa00bbce', 'A made-up centre', 1, 2, 'XA']] }).centres).toEqual([{ ...centre, services: [] }]);
   });
 
   it('takes nothing from a whole row but what a list shows', () => {

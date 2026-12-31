@@ -1,7 +1,7 @@
 import { describe, expect, inject, it } from 'vitest';
 
 import { textPages } from '../app/textPages';
-import { PLACES } from './fakePlaces';
+import { CENTRES, PLACES } from './fakePlaces';
 import { readPage } from './readPage';
 
 const [website, asleep] = [inject('website'), inject('asleep')];
@@ -30,15 +30,19 @@ describe('what a search engine is told of ponor.app (#181)', () => {
     expect(sites.map((address) => address.slice(-12)).sort()).toEqual(PLACES.map(({ end }) => end).sort());
     // Two of the five regions share an address.
     expect(addresses.filter((address) => address.includes('/region/'))).toHaveLength(4);
-    expect(addresses.filter((address) => address.includes('/country/'))).toHaveLength(7);
+    expect(addresses.filter((address) => address.includes('/country/') && !address.endsWith('/centres'))).toHaveLength(7);
+    // Egypt's, and Monaco's, which has no page of sites.
+    expect(addresses.filter((address) => address.endsWith('/centres'))).toHaveLength(2);
+    const centres = addresses.filter((address) => address.startsWith('https://ponor.app/centre/'));
+    expect(centres.map((address) => address.slice(-12)).sort()).toEqual(CENTRES.map(({ end }) => end).sort());
     const pages = [textPages.about, textPages.contact.en, textPages.contact.cs, textPages.privacy.en, textPages.privacy.cs].map(({ path }) => path);
     expect(addresses).toEqual(expect.arrayContaining(['/', '/map', '/regions', '/countries', ...pages].map((path) => `https://ponor.app${path}`)));
-    expect(addresses).toHaveLength(sites.length + 4 + 7 + 4 + pages.length);
+    expect(addresses).toHaveLength(sites.length + centres.length + 4 + 7 + 2 + 4 + pages.length);
   });
 
   it('sends a search engine to no page that leads on or asks not to be shown', async () => {
     const { addresses } = await sitemap();
-    const some = addresses.filter((address, at) => !address.includes('/site/') || at % 9 === 0);
+    const some = addresses.filter((address, at) => !/\/(?:site|centre)\//.test(address) || at % 9 === 0);
     const wrong = await Promise.all(
       some.map(async (address) => {
         const page = await fetch(website + new URL(address).pathname, { redirect: 'manual' });

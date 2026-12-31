@@ -3,10 +3,12 @@ import { index, route, type RouteConfig } from '@react-router/dev/routes';
 export default [
   index('routes/home.tsx'),
   route('site/:place', 'routes/site.tsx'),
+  route('centre/:place', 'routes/centre.tsx'),
   route('regions', 'routes/regions.tsx'),
   route('region/:region', 'routes/region.tsx'),
   route('countries', 'routes/countries.tsx'),
   route('country/:country', 'routes/country.tsx'),
+  route('country/:country/centres', 'routes/centres.tsx'),
   route('map', 'routes/map.tsx'),
   route('search', 'routes/search.tsx'),
   route('places.json', 'routes/places[.]json.ts'),

@@ -8,8 +8,8 @@ import { unnamedSite } from '@app/format/display';
 import { sitePath } from '../address';
 import type { NearPlace, PublicSite } from '../siteAnswer';
 
-/** The page's own place, one somebody confirmed that divers dive at, and one nobody has yet. */
-export type MarkKind = 'here' | 'confirmed' | 'other';
+/** The page's own place, a site or a dive centre, one somebody confirmed that divers dive at, and one nobody has yet. */
+export type MarkKind = 'here' | 'centre' | 'confirmed' | 'other';
 
 export interface Mark {
   type: 'Feature';
@@ -30,8 +30,8 @@ const rounded = (degrees: number): number => Math.round(degrees * 1e5) / 1e5;
 
 type Positioned = Pick<PublicSite, 'name' | 'latitude' | 'longitude'>;
 
-/** Null for a site nobody knows the position of: its page has no map. */
-export function siteMapData(site: Positioned, near: readonly NearPlace[]): SiteMapData | null {
+/** Null for a place nobody knows the position of: its page has no map. */
+export function siteMapData(site: Positioned, near: readonly NearPlace[], here: 'here' | 'centre' = 'here'): SiteMapData | null {
   if (site.latitude === null || site.longitude === null) return null;
   const center: SiteMapData['center'] = [site.longitude, site.latitude];
 
@@ -47,7 +47,7 @@ export function siteMapData(site: Positioned, near: readonly NearPlace[]): SiteM
           },
         ];
   const features = [
-    ...mark(site, 'here', null),
+    ...mark(site, here, null),
     ...near.flatMap((place) => mark(place, place.research === 'verified' ? 'confirmed' : 'other', sitePath(place))),
   ];
 

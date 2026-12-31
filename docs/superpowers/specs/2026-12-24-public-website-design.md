@@ -205,8 +205,8 @@ switch comes first, a link to a page that has no words yet is left out (*my call
 
 **All of these but the centres are drawn and picked** (2026-12-31): the front page with the drawn world and two
 real screens of the app (3 C, 4 B), the regions by part of the world (5 B), the search with the drawn world beside it
-(6 B). Still to be drawn, and approved before their code: a centre's page, centres in lists and on maps, and everything
-in *Signed in*. The text pages take the look of a site's text and are not drawn, as the issue's *Decisions* say.
+(6 B). A centre's page is a site's page with other facts (10 A), and a country's centres have a page beside its sites
+(11 A). Still to be drawn, and approved before its code: everything in *Signed in*. The text pages take the look of a site's text and are not drawn, as the issue's *Decisions* say.
 
 ## What the server answers
 

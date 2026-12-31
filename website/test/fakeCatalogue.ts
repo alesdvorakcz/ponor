@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { functions, siteOfList } from './fakePlaces';
+import { centreAnswers, centreOfList, GO_THERE } from './fakeCentres';
+import { CENTRES, functions, siteOfList } from './fakePlaces';
 
 /** The key the fake wants, so that a test can look for it in what the website sends out. */
 export const FAKE_KEY = 'sb_test_never-to-be-seen';
@@ -73,6 +74,7 @@ export const answers: Record<string, unknown> = {
       sources: [book(1), book(2, { title: null }), book(3, { url: null })],
       researched_at: '2026-12-01T18:38:54.861Z',
     },
+    centres: GO_THERE,
     near: [
       { end: ENDS.bare, name: 'Škola', site_types: ['reef', 'wall'], min_depth_m: 5, max_depth_m: 18.5, research: 'verified', notice: null, latitude: 27.82, longitude: 33.92, distance_km: 5.68 },
       { end: ENDS.prohibited, name: 'Made-up Pier', site_types: [], min_depth_m: null, max_depth_m: 15, research: 'verified', notice: 'prohibited', latitude: 27.9, longitude: 33.92, distance_km: 18.3 },
@@ -149,6 +151,10 @@ export async function fakeCatalogue(): Promise<{ url: string; stop: () => Promis
       if (request.headers.apikey !== FAKE_KEY) return broken();
       response.setHeader('Content-Type', 'application/json');
 
+      if (name === 'website_centre') {
+        const itsEnd = String(args.p_end);
+        return void response.end(JSON.stringify(centreAnswers[itsEnd] ?? centreOfList(CENTRES.find(({ end }) => end === itsEnd))));
+      }
       if (name !== 'website_site') {
         const answer = functions[name];
         return answer === undefined ? broken() : void response.end(JSON.stringify(answer(args)));
