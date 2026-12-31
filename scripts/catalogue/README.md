@@ -2,8 +2,8 @@
 
 Two commands the owner runs against the project:
 
-- **`import.mjs`** loads OpenStreetMap's dive sites and centres, the research results in
-  `ponor-research` and its region list into the catalogue. Every place keeps its id across runs,
+- **`import.mjs`** loads OpenStreetMap's dive sites and centres, the dive sites other sources have
+  (#236), the research results in `ponor-research` and its region list into the catalogue. Every place keeps its id across runs,
   through `catalogue_provenance`. Run again later, it adds new places and new research, and keeps
   every correction made since.
 - **`reset.mjs`** puts every imported place back to what its sources said at the last import and
@@ -140,7 +140,10 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 - **Verdict `unclear`**: imported, marked `research = 'unclear'`. The 892 sites OSM took from
   dive-links.com are imported as `unclear` until research reads them; its verdict then replaces the
   mark.
-- **A named charted wreck with no diving tag** goes in only when research says `verified`.
+- **A named wreck with no diving tag** goes in only when research says `verified`, or when diving there is
+  banned: a ban is shown whatever the verdict (#236). A wreck charted deeper than 40 m or with no depth is
+  no candidate by its tags, and the research queue does not collect it; once it has a result all the same,
+  it goes in by this rule. One without a result is not listed, as there are thousands.
 - **The researched description** goes into `dive_sites.description`, which every phone holds.
   History, highlights, hazards, conditions, variants and sources go into `dive_site_details`, which a
   phone fetches on demand, with `field_sources` (#93): the numbers of the sources behind the
@@ -164,6 +167,60 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
   refuses a file with a key, an id or an area it cannot read, and names the region.
 - A research batch may run while the import runs. The import reads the finished results in `sites/`,
   and the next import picks up the rest.
+
+### Places of other sources
+
+`other-places.jsonl` in the research repo holds the dive sites OpenStreetMap does not have (#236,
+`others.mjs`): our id, the source and its own id of the place, the name and the position. Only those two are
+the source's; everything else about the place is what research found under `site:<id>`. No file is no such
+places.
+
+| `source` | Where from | Credited in the app as |
+|---|---|---|
+| `submersion` | Submersion's own research, in its open catalogue (ODbL) | Submersion |
+| `wikidata` | Wikidata, through that catalogue | Wikidata and Submersion |
+| `fknms` | the buoys of the Florida Keys National Marine Sanctuary, through it as well | NOAA and Submersion |
+| `page` | a position quoted from a web page | the page, which the import adds to the place's sources |
+
+- **A build that does not know a word credits nobody**, so a new source needs its line in the app and on the
+  website first.
+- **A verified place goes in**, under the id the list gives it, and so does one under a ban. An unclear one,
+  or one nobody has researched, waits and is listed. The per-field rule then decides it like any other, with
+  the list where OpenStreetMap stands. Where the list says something else than a correction, that is listed
+  and marked *held*, and never filed: the review queue calls the import's suggestions OpenStreetMap's.
+- **A place both have is one place.** Before a place is added, its names and its pin are held against
+  OpenStreetMap's sites (`same-place.mjs`):
+
+  | | |
+  |---|---|
+  | the same name within 200 m | one place, joined by the run and listed once |
+  | the same name within 5 km; a name only alike, or one many places share, within 5 km; several that could be it | the one the catalogue does not hold yet waits for the owner's answer. When it holds neither, OpenStreetMap's goes in |
+  | anything else | two places |
+
+  A joined place keeps the id it has in the catalogue, or takes the list's. It follows OpenStreetMap from
+  then on, its `source` is `osm`, and it keeps a provenance row for each source, by which every later run knows
+  it, whatever the two are called by then. Of two research results the verified one counts, then the newer. **A
+  dry run lists what it would join**: a *no* recorded before the write keeps two places apart, and no run takes a
+  join back. Two places the catalogue already holds are listed for `merge_place`.
+- A place that left the list is listed and left as it is.
+
+The list is made once, from the files that held this before, with `build-others.mjs` (`--write` adds what is
+missing and changes no line there is). A further source is further lines, and its word in `others.mjs`.
+
+### The owner's answers
+
+`answers.jsonl` in the research repo holds what only the owner can decide, one answer a line, only ever added
+to; the last answer to a question counts (`answers.mjs`). He answers in conversation, and a session records it:
+
+```bash
+node scripts/catalogue/answer.mjs same_place <our id> osm:node/1 yes --pin osm --write   # or --pin ours, or no
+```
+
+Without `--write` it says what it would add. *Whose pin is right* is part of a yes: with `ours` the place takes
+the list's position, and its country and region follow. **Such a pin outranks every source.** It is kept as a
+provenance row of its own (`owner`), and when OpenStreetMap moves its pin later, that is listed and filed as a
+suggestion. An answer about a place the sources no longer have is listed and does nothing. The file also takes
+answers to *position*, *leave_out* and *website*, which no run reads yet.
 
 ### Marked sites
 
@@ -252,7 +309,11 @@ and it asks again inside its transaction. On a marked project it:
   `dive_site_review_notes` row, the admin's too, so #56's queue can be tested more than once per
   research batch.
 
-It never touches places divers created (none has a provenance row of OpenStreetMap's, though a
+**A place is imported when a source names it** in `catalogue_provenance`, OpenStreetMap or another; research's
+and the owner's rows are not sources (`NOT_A_SOURCE`, `db.mjs`). A place two sources have goes back to
+OpenStreetMap's values, with research's and the owner's over them.
+
+It never touches places divers created (none has a source's row, though a
 researched one has research's), dives, `dive_site_details` or `dive_regions`. **Run the import next**: it reloads research's facts and notes, and it gives a place
 that had been moved the country and region of OpenStreetMap's position again. Until then it keeps those
 of where it was moved to.
@@ -279,7 +340,7 @@ node --test 'scripts/catalogue/*.test.mjs'
 ```
 
 The pure parts run anywhere, and CI runs them. The rest needs a **local throwaway** Postgres with
-files 1–9 applied, named by `PONOR_TEST_DATABASE_URL`, and is skipped without it. Those tests empty
+every migration applied (`supabase/tests/run.sh fresh` makes one), named by `PONOR_TEST_DATABASE_URL`, and is skipped without it. Those tests empty
 the catalogue and refuse any host but `localhost`. They share the database, so run them one file at a
 time:
 
@@ -295,7 +356,11 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `import.mjs` | the import command: inputs → plan → summary → write |
 | `reset.mjs` | the reset command and its plan |
 | `plan.mjs` | the import's decisions: new places, the per-field rule, marked sites, what it lists |
-| `values.mjs` | what OpenStreetMap and research each say about a place, and how they overlay |
+| `values.mjs` | what OpenStreetMap, another source and research each say about a place, and how they overlay |
+| `others.mjs`, `build-others.mjs` | the list of places from other sources, and the command that makes it (#236) |
+| `same-place.mjs` | when two sources mean one place |
+| `answers.mjs`, `answer.mjs` | what the owner decided, and the command that records it |
+| `jsonl.mjs` | reading both files, a line at a time |
 | `research.mjs` | research results as rows of the research tables, and when they are stale |
 | `regions.mjs` | the region list, the region a position lies in, and what loading the list changes |
 | `fields.mjs` | the columns the import owns, and how two values compare |

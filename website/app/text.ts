@@ -20,7 +20,7 @@ export const text = {
   mainPages: 'Main pages',
   where: 'Where it is',
   home: 'Ponor, home page',
-  credit: 'Place data © OpenStreetMap contributors, under the ODbL. The texts are Ponor’s own words.',
+  credit: 'Place data © OpenStreetMap contributors and Submersion contributors, under the ODbL. The texts are Ponor’s own words.',
 
   allSites: 'Dive sites',
   /** The part of the world of a region nobody has put in one yet (`regionParts.ts`). */

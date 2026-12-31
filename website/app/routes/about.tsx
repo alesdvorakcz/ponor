@@ -24,7 +24,7 @@ export default function AboutPage() {
         <li><strong>You can take everything out</strong> at any time, as a spreadsheet or as a file with all of it.</li>
       </ul>
       <h2>The dive sites</h2>
-      <p>The map has thousands of dive sites and dive centres. They come from OpenStreetMap and from divers who added them.</p>
+      <p>The map has thousands of dive sites and dive centres. They come from OpenStreetMap, from <a href="https://github.com/submersion-app/site-catalogue">Submersion’s open catalogue</a>, which also holds places from Wikidata and from the buoys of the Florida Keys National Marine Sanctuary, and from divers who added them.</p>
       <p>We look the sites up one by one and write down what the sources say, and the page lists them. An AI does the reading and the writing. A script then checks that every fact really stands on the page it was taken from. When we can’t confirm that people dive at a place, its page says so.</p>
       <p>A page can still be wrong or out of date. Ask a local dive centre before you go.</p>
       <h2>The colours</h2>

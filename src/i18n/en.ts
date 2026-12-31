@@ -1599,13 +1599,17 @@ export const en = {
         unclear: 'Unconfirmed place',
         unclearText: "We couldn't confirm that divers dive at this exact spot. Check with a local centre before you go.",
       },
-      /** The credit at a page's foot: research's, OpenStreetMap's (the licence asks for it), and the
+      /** The credit at a page's foot: research's, that of the source the place came from (OpenStreetMap's
+       * and Submersion's licence asks for it; the buoys and Wikidata came through Submersion, #236), and the
        * phone's own copy when the page could not ask for a fresh one — which names no cause, since a
        * failed fetch cannot tell a phone offline from a paused server (§10, #8). */
       credit: {
         researched_one: "Researched {{date}} from {{count, figure}} source. The texts are Ponor's own words.",
         researched_other: "Researched {{date}} from {{count, figure}} sources. The texts are Ponor's own words.",
         osm: 'Place data © OpenStreetMap contributors, ODbL.',
+        submersion: 'Place data © Submersion contributors, ODbL.',
+        wikidata: 'Place data from Wikidata, through the Submersion catalogue, ODbL.',
+        fknms: 'Place data from NOAA’s Florida Keys buoys, through the Submersion catalogue, ODbL.',
         saved: "Saved on this phone {{date}} · couldn't be refreshed",
       },
       /** Where *Conditions* would begin, on a place known to have detail that this phone has never
@@ -2222,7 +2226,7 @@ export const en = {
         loading: 'Loading the place…',
         aDiver: 'a diver',
         approvedFrom: 'Approved {{date}} · from {{who}}',
-        approvedImport: 'Approved {{date}} · from the OpenStreetMap import',
+        approvedImport: 'Approved {{date}} · by the import',
         approvedTrusted: 'Approved {{date}} · through trust · from {{who}}',
         approvedExisting: 'Public before review existed · from {{who}}',
         dives_one: '{{count, figure}} dive points here',

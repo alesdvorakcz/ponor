@@ -187,9 +187,17 @@ export function listMark(place: Partial<Pick<DiveSite, 'notice' | 'research'>>):
   return null;
 }
 
+/**
+ * The words of a place's `source` that somebody is credited for (#93, #236). `page` is not one: a position
+ * quoted from a web page has that page among its sources. A word this build does not know gives no line, so a
+ * new source needs a build that knows it before its places are loaded.
+ */
+const CREDITED_SOURCES = ['osm', 'submersion', 'wikidata', 'fknms'] as const;
+export type CreditedSource = (typeof CREDITED_SOURCES)[number];
+
 export type CreditLine =
   | { kind: 'researched'; at: string; count: number }
-  | { kind: 'osm' }
+  | { kind: CreditedSource }
   | { kind: 'saved'; at: string };
 
 export function creditLines(input: {
@@ -201,7 +209,8 @@ export function creditLines(input: {
   if (input.details?.researchedAt) {
     lines.push({ kind: 'researched', at: input.details.researchedAt, count: input.details.sources.length });
   }
-  if (input.source === 'osm') lines.push({ kind: 'osm' });
+  const credited = CREDITED_SOURCES.find((word) => word === input.source);
+  if (credited !== undefined) lines.push({ kind: credited });
   if (input.offlineCopyAt) lines.push({ kind: 'saved', at: input.offlineCopyAt });
   return lines;
 }

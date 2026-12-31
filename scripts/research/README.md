@@ -393,6 +393,7 @@ means that page said nothing (a missing page, a timeout). Change the list by han
 | `centre-check.mjs` | checks a centre's draft against its own pages, sets it beside what we hold and files `centres/<file>.json`; `--dry` files nothing |
 | `centre-find.mjs` | the centres of a country that we hold (`known`), and the check of those an agent found (`check`), into `finds/<CC>.json` |
 | `centre-review.mjs` | lists the centres a person should look at |
+| `other-places.jsonl`, `answers.jsonl` | in the research repo: where the sites OpenStreetMap lacks came from, and what the owner decided. The import's (`scripts/catalogue/README.md`) |
 | `places.mjs` | keeps the sites somebody names and nobody places, and links them once another source has a position |
 | `leads.mjs` | reads the places, and what a linked one tells the research of its site |
 | `closed.mjs` | prints the domains that look closed and reads each closed domain once again, to keep `closed` in `domains.json` current (#133) |
