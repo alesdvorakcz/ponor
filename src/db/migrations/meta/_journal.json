@@ -162,6 +162,13 @@
       "when": 1797350036777,
       "tag": "0022_never_expires",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798708813193,
+      "tag": "0023_center_sites",
+      "breakpoints": true
     }
   ]
 }

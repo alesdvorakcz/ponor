@@ -179,7 +179,7 @@ const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
   place_versions: { kind: 'site', fields: {}, waiting: {} },
   profiles: {},
   dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [] },
-  dive_centers: { status: 'active', services: [], agencies: [] },
+  dive_centers: { status: 'active', services: [], agencies: [], site_ids: [] },
   dive_regions: { countries: [] },
 };
 
@@ -1786,6 +1786,14 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
     const { updatedAt: _centreClock, createdBy: _centreAuthor, dirty: _centreFlag, ...centreSent } = centre;
     expect(await getDiveSite(db, site.id)).toMatchObject(siteSent);
     expect(await getDiveCenter(db, centre.id)).toMatchObject(centreSent);
+  });
+
+  it('lands a pulled site_ids in siteIds (#196)', async () => {
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'c7', name: 'Nautica Vis', site_ids: ['s1', 's2'] }));
+
+    await pullChanges(db, client);
+
+    expect(await getDiveCenter(db, 'c7')).toMatchObject({ siteIds: ['s1', 's2'] });
   });
 
   it('stores a community row the server holds without its sets with empty ones', async () => {

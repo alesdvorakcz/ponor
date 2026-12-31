@@ -160,6 +160,7 @@ const center = (over: Partial<DiveCenter> = {}): DiveCenter => ({
   openingHours: null,
   services: [],
   agencies: [],
+  siteIds: [],
   description: null,
   source: null,
   rejectedAt: null,

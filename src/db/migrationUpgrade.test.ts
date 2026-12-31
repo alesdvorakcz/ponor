@@ -690,3 +690,96 @@ describe('0022: a card says it does not expire (#144)', () => {
     });
   });
 });
+
+describe('0023: a centre lists the sites it goes to (#196)', () => {
+  it('adds site_ids, empty on every centre already kept, and keeps every row', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0023_'));
+    expect(target).toBeGreaterThan(0);
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-01T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_centers (id, name, status, services, created_at, updated_at, dirty) values
+         ('c1', 'Nautica Vis', 'active', '["air"]', '${stamp}', '${stamp}', 0),
+         ('c2', 'My own centre', 'private', '[]', '${stamp}', '${stamp}', 1)`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select id, name, services, site_ids, updated_at, dirty from dive_centers order by id').all()).toEqual([
+      { id: 'c1', name: 'Nautica Vis', services: '["air"]', site_ids: '[]', updated_at: stamp, dirty: 0 },
+      { id: 'c2', name: 'My own centre', services: '[]', site_ids: '[]', updated_at: stamp, dirty: 1 },
+    ]);
+  });
+
+  /**
+   * §10's rule for a pulled column (#91's entry), narrowed as 0022 narrowed it. A build without the column
+   * keeps syncing after *Applying #196*: it pulls a centre the import gave a list, drops `site_ids` and moves
+   * its watermark past it, and a delta pull would never send that centre again. A list can be filled only
+   * after the paste, so 0023 moves the watermark back to it, never forward, forgets the position, and stamps
+   * the clean centres since then at the epoch, so the server's copies win. **Both watermarks**, unlike 0022's:
+   * the catalogue is what a guest downloads too. No site is touched.
+   */
+  it('moves both watermarks back to the paste and re-stamps the clean centres since, so one pull brings the lists', async () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0023_'));
+    expect(target).toBeGreaterThan(0);
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const OWNER = new FakeSyncServer().uid;
+    const before = '2026-12-20T09:00:00.000Z';
+    const after = '2027-01-08T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_centers (id, name, status, created_at, updated_at, dirty) values
+         ('old', 'Pulled before', 'active', '${before}', '${before}', 0),
+         ('listed', 'Nautica Vis', 'active', '${before}', '${after}', 0),
+         ('mine', 'My own centre', 'private', '${after}', '${after}', 1);
+       insert into dive_sites (id, name, status, created_at, updated_at, dirty) values
+         ('s1', 'Teti', 'active', '${after}', '${after}', 0);
+       insert into sync_state (id, last_pulled_at, position, user_id, email) values
+         ('sync_state', '2027-01-10T08:00:00.000Z', 'opaque-position', '${OWNER}', 'diver@example.com'),
+         ('guest_catalogue', '2027-01-09T07:00:00.000Z', 'another-position', null, null)`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select id, last_pulled_at, position, user_id, email from sync_state order by id').all()).toEqual([
+      { id: 'guest_catalogue', last_pulled_at: '2026-12-31T00:00:00.000Z', position: null, user_id: null, email: null },
+      { id: 'sync_state', last_pulled_at: '2026-12-31T00:00:00.000Z', position: null, user_id: OWNER, email: 'diver@example.com' },
+    ]);
+    expect(sqlite.prepare('select id, updated_at, dirty from dive_centers order by id').all()).toEqual([
+      { id: 'listed', updated_at: '1970-01-01T00:00:00.000Z', dirty: 0 },
+      { id: 'mine', updated_at: after, dirty: 1 },
+      { id: 'old', updated_at: before, dirty: 0 },
+    ]);
+    expect(sqlite.prepare('select updated_at from dive_sites').all()).toEqual([{ updated_at: after }]);
+
+    // The pull that follows, against a server holding the centre the import gave its sites.
+    const server = new FakeSyncServer({ startAt: '2027-01-11T00:00:00.000Z' });
+    server.seed('dive_centers', { id: 'listed', name: 'Nautica Vis', status: 'active', site_ids: ['s1', 's2'], created_at: before, updated_at: after });
+    const db = drizzle(sqlite, { schema });
+    await pullChanges(db, fakeSupabaseClient(server) as unknown as ProtocolClient);
+
+    expect(sqlite.prepare(`select site_ids, updated_at from dive_centers where id = 'listed'`).get()).toEqual({
+      site_ids: '["s1","s2"]',
+      updated_at: after,
+    });
+  });
+
+  it('leaves a watermark from before the paste, and a phone that never pulled, as they are', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0023_'));
+    expect(target).toBeGreaterThan(0);
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    sqlite.exec(
+      `insert into sync_state (id, last_pulled_at, position) values
+         ('sync_state', '2026-12-15T00:00:00.000Z', 'half-way'), ('guest_catalogue', null, null)`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select id, last_pulled_at, position from sync_state order by id').all()).toEqual([
+      { id: 'guest_catalogue', last_pulled_at: null, position: null },
+      { id: 'sync_state', last_pulled_at: '2026-12-15T00:00:00.000Z', position: 'half-way' },
+    ]);
+  });
+});

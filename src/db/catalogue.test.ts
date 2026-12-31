@@ -88,6 +88,7 @@ const centre = (over: Partial<PulledCenter> = {}): PulledCenter => ({
   openingHours: null,
   services: [],
   agencies: [],
+  siteIds: [],
   description: null,
   source: null,
   rejectedAt: null,
@@ -199,6 +200,17 @@ describe('creating a site on the boat (§2.3, §5)', () => {
     expect(centre.source).toBeNull();
   });
 
+  it('cannot set the sites a centre goes to, on a create or an edit (#196)', async () => {
+    // The server renders the list from its own table and ignores a pushed one, so a phone that stored one
+    // would show sites nobody said the centre goes to until the push answered.
+    const forged = { name: 'Emperor', siteIds: ['site-1'] } as unknown as Parameters<typeof createDiveCenter>[1];
+    const centre = await createDiveCenter(db, forged, 'pending');
+    expect(centre.siteIds).toEqual([]);
+
+    await updateDiveCenter(db, centre.id, forged, null);
+    expect((await getDiveCenter(db, centre.id))?.siteIds).toEqual([]);
+  });
+
   it('cannot set a rejection on a create, site or centre (#54)', async () => {
     // The admin's rejection and the words given with it are the server's; push_changes ignores them.
     const forged = { rejectedAt: '2026-01-01T00:00:00.000Z', rejectionNote: 'no' };
@@ -214,6 +226,14 @@ describe('creating a site on the boat (§2.3, §5)', () => {
 
     expect((await getDiveSite(db, 'site-1'))?.source).toBe('osm');
     expect((await getDiveCenter(db, 'centre-1'))?.source).toBe('osm');
+  });
+
+  it('stores the sites a pull delivers on a centre, and reads a corrupt list as none (#196)', async () => {
+    await applyPulledDiveCenters(db, [centre({ siteIds: ['site-1', 'site-2'] })]);
+    expect((await getDiveCenter(db, 'centre-1'))?.siteIds).toEqual(['site-1', 'site-2']);
+
+    await db.run(sql`update dive_centers set site_ids = '["site-1"' where id = 'centre-1'`);
+    expect((await getDiveCenter(db, 'centre-1'))?.siteIds).toEqual([]);
   });
 
   it('creates a centre the same way, with its own facts', async () => {
