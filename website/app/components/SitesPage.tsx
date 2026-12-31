@@ -29,7 +29,7 @@ export function SitesPage({ view }: { view: SitesView }) {
             </ul>
           )}
         </div>
-        {view.map !== null && <PlacesMap key={view.address} data={view.map} title={text.mapOfSites(view.heading)} needsScript={text.mapNeedsScript} />}
+        {view.map !== null && <PlacesMap key={view.mapKey} data={view.map} title={text.mapOfSites(view.heading)} needsScript={text.mapNeedsScript} />}
         <div className="sites-list">
           {view.kinds.length > 0 && (
             <nav aria-label={text.lists.kinds}>

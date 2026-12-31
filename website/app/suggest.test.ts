@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { functions } from '../test/fakePlaces';
 import { readFound, readIndex, readPlaces } from './catalogueLists';
 import { placesFileOf } from './placesFileMade';
-import { searchView } from './searchPage';
+import { foundIn, searchView } from './searchPage';
 import { suggest } from './suggest';
 
 const index = readIndex(functions.website_index!({}));
-const file = placesFileOf(index, readPlaces(functions.website_places!({})));
+const everything = readPlaces(functions.website_places!({}));
+const file = placesFileOf(index, everything);
 const namesOf = (typed: string) => {
   const { areas, sites } = suggest(file, typed);
   return [areas.map(({ name }) => name), sites.map(({ name }) => name)];
@@ -42,8 +43,13 @@ describe('what the search field offers (#181)', () => {
     expect(namesOf(typed)).toEqual([[], []]);
   });
 
-  it.each(['red', 'coral', 'kelp stone 0', 'line', 'pond', 'škola', 'fiji', 'an', '100%', 'garden', 'the quarry'])('offers nothing that is not on the page of %s', (typed) => {
-    const page = searchView(typed, index, readFound(functions.website_search!({ p_text: typed })), []);
+  it('knows a country by what people call it', () => {
+    expect(suggest(file, 'turkey').areas).toEqual([{ path: '/country/turkiye', name: 'Türkiye', about: 'Also called Turkey · Country · 1 site', depth: null, end: null }]);
+    expect(suggest(file, 'saint luc').areas).toMatchObject([{ name: 'St. Lucia' }]);
+  });
+
+  it.each(['red', 'coral', 'kelp stone 0', 'line', 'stone', 'pond', 'škola', 'fiji', 'an', '100%', 'garden', 'the quarry', 'turkey', 'saint'])('offers nothing that is not on the page of %s', (typed) => {
+    const page = searchView(typed, index, foundIn(typed, readFound(functions.website_search!({ p_text: typed })), () => everything), []);
     const { areas, sites } = suggest(file, typed);
     expect(page.areas).toEqual(expect.arrayContaining(areas));
     expect(page.sites).toEqual(expect.arrayContaining(sites));

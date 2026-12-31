@@ -6,8 +6,8 @@
 import { joined, listed, orNull, SEPARATOR } from './joined';
 import type { PlaceLine } from './placeWords';
 
-/** A region or a country: its name, its address unless the name leaves none, and how many sites it has. */
-export type AreaRow = [name: string, path: string | null, sites: number];
+/** A region or a country: its name, its address unless the name leaves none, how many sites it has, and what else people call it. */
+export type AreaRow = [name: string, path: string | null, sites: number, others?: readonly string[]];
 
 export type PlaceRow = [
   path: string, name: string, others: string[] | 0, latitude: number | null, longitude: number | null, confirmed: 0 | 1,

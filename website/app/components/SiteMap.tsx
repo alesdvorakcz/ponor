@@ -12,11 +12,11 @@ import { text } from '../text';
 export function SiteMap({ data, name, position }: { data: SiteMapData; name: string; position: string | null }) {
   const canvas = useRef<HTMLDivElement>(null);
   const draw = useCallback(
-    async (element: HTMLElement, look: { dark: boolean; signal: AbortSignal }) => {
+    async (element: HTMLElement, { dark, signal }: { dark: boolean; signal: AbortSignal }) => {
       const { drawSiteMap } = await import('../map/drawSiteMap.client');
-      look.signal.throwIfAborted();
+      signal.throwIfAborted();
       const covered = () => parseFloat(getComputedStyle(element.parentElement ?? element).paddingLeft);
-      await drawSiteMap(element, data, { title: text.mapOf(name), covered, ...look });
+      await drawSiteMap(element, data, { title: text.mapOf(name), covered, dark, signal });
     },
     [data, name],
   );

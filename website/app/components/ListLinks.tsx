@@ -6,7 +6,7 @@ import type { ListLink } from '../listPage';
 export function ListLinks({ links }: { links: readonly ListLink[] }) {
   return (
     <ul className="list-links">
-      {links.map(({ name, path, count }) => {
+      {links.map(({ name, path, count }, at) => {
         const said = (
           <>
             <span>{name}</span>
@@ -14,7 +14,7 @@ export function ListLinks({ links }: { links: readonly ListLink[] }) {
           </>
         );
         // Two regions could share a name, and then they share a page.
-        return <li key={`${name} ${count}`}>{path === null ? <span className="list-link">{said}</span> : <Link className="list-link" to={path}>{said}</Link>}</li>;
+        return <li key={at}>{path === null ? <span className="list-link">{said}</span> : <Link className="list-link" to={path}>{said}</Link>}</li>;
       })}
     </ul>
   );

@@ -1264,7 +1264,7 @@ a.list-link:hover span:first-child {
 @media (min-width: 900px) {
   :root {
     /* 64 px on a laptop, less on a narrow window; a very wide one keeps the text in the middle. */
-    --side: max(clamp(32px, 5vw, 64px), calc(50% - 576px));
+    --side: max(clamp(32px, 5vw, 64px), calc(50vw - 576px));
   }
 
   h2,
@@ -1589,12 +1589,12 @@ a.list-link:hover span:first-child {
 
   .part .list-links {
     padding: 0;
-    columns: 3;
+    columns: 3 176px;
     column-gap: 40px;
   }
 
   .letters {
-    columns: 4;
+    columns: 4 200px;
     column-gap: 40px;
   }
 

@@ -115,7 +115,7 @@ export const text = {
     country: 'Country',
     and: ' and ',
     alsoCalled: (name: string): string => `Also called ${name}`,
-    first: (n: number): string => `The first ${count(n)} dive sites`,
+    first: (n: number, all: number): string => `The first ${count(n)} of ${count(all)} dive sites`,
     fewer: 'Add a word to find fewer.',
     nothing: 'Nothing by that name',
     nothingText: 'Try fewer words, or the name of the nearest town. The map shows every place we know.',

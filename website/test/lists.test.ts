@@ -58,11 +58,11 @@ describe('all the regions and all the countries (#181)', () => {
 
   it('has the countries by name under their letters', async () => {
     const page = await pageAt('/countries');
-    expect(page.words).toContain('5 countries');
+    expect(page.words).toContain('7 countries');
     // Åland is under A, and Monaco has only a dive centre.
-    expect(page.words).toMatch(/A Åland Islands 1 C Czechia 5 E Egypt 62 F Fiji 2 S Sudan 41/);
+    expect(page.words).toMatch(/A Åland Islands 1 C Czechia 5 E Egypt 62 F Fiji 2 S St\. Lucia 1 Sudan 41 T Türkiye 1/);
     expect(page.words).not.toContain('Monaco');
-    expect(page.links.filter((link) => link.startsWith('/country/'))).toEqual(['/country/aland-islands', '/country/czechia', '/country/egypt', '/country/fiji', '/country/sudan']);
+    expect(page.links.filter((link) => link.startsWith('/country/'))).toEqual(['/country/aland-islands', '/country/czechia', '/country/egypt', '/country/fiji', '/country/st-lucia', '/country/sudan', '/country/turkiye']);
   });
 });
 

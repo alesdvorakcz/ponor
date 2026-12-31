@@ -42,10 +42,43 @@ describe('the search (#181)', () => {
     for (const q of ['czech', 'bold']) expect((await search(q)).body).not.toContain('<path id="');
   });
 
-  it('says when there are more than it shows', async () => {
+  it('says when there are more than it shows, and how many', async () => {
     const page = await search('kelp');
     expect(sitesIn(page.links)).toHaveLength(100);
-    expect(page.words).toContain('The first 100 dive sites Add a word to find fewer.');
+    expect(page.words).toContain('The first 100 of 101 dive sites Add a word to find fewer.');
+  });
+
+  // The server gives a hundred places in all, and dive centres, which have no page yet, among them.
+  it('leaves no site out because of dive centres', async () => {
+    const stone = await search('stone');
+    expect(sitesIn(stone.links)).toHaveLength(100);
+    expect(h1(stone.body)).toBe('The first 100 of 101 dive sites');
+    const line = await search('line');
+    expect(h1(line.body)).toBe('2 dive sites');
+    expect(line.words).not.toContain('Add a word');
+  });
+
+  it.each([
+    ['turkey', 'Türkiye Also called Turkey · Country · 1 site', '/country/turkiye'],
+    ['Czech Republic', 'Czechia Also called Czech Republic · Country · 5 sites', '/country/czechia'],
+    ['saint lucia', 'St. Lucia Country · 1 site', '/country/st-lucia'],
+    ['st lucia', 'St. Lucia Country · 1 site', '/country/st-lucia'],
+  ])('finds a country by what people call it: %s', async (q, words, path) => {
+    const page = await search(q);
+    expect(page.words).toContain(words);
+    expect(page.links).toContain(path);
+  });
+
+  it('keeps its answers ten minutes and never longer, as Privacy says', async () => {
+    for (const path of ['/search?q=coral', '/search?q=xyzzy', '/search', '/search.data?q=coral']) {
+      expect([path, (await fetch(website + path)).headers.get('cloudflare-cdn-cache-control')]).toEqual([path, 'public, max-age=600']);
+    }
+  });
+
+  it('is not kept when the nearest names could not be asked for', async () => {
+    const answer = await fetch(`${website}/search?q=broken+nearest`);
+    expect([answer.status, answer.headers.get('cloudflare-cdn-cache-control')]).toEqual([200, 'no-store']);
+    expect(await answer.text()).toContain('Nothing by that name');
   });
 
   it('offers the nearest names when nothing is called that', async () => {
@@ -83,6 +116,12 @@ describe('the search (#181)', () => {
     expect(page.body.match(/<h1/g)).toHaveLength(1);
     expect(page.body).not.toContain('<script>alert');
     expect(page.html).not.toMatch(/<b>/);
+  });
+
+  it('does not cut an emoji in two', async () => {
+    const page = await search(`${'b'.repeat(99)}🐠🐠`);
+    expect(page.status).toBe(200);
+    expect(typed(page.body)).toContain(`value="${'b'.repeat(99)}🐠"`);
   });
 
   it('cuts what is typed where the server cuts it', async () => {

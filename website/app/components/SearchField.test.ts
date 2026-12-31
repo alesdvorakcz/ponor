@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from 'react';
+import { act, createElement, Fragment, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,12 @@ import { SearchField } from './SearchField';
 
 vi.mock('../placesInBrowser', () => ({ loadPlaces: vi.fn() }));
 const FILE = placesFileOf(readIndex(functions.website_index!({})), readPlaces(functions.website_places!({})));
+
+/** A results page, on which another search puts other words in. */
+function Wanted() {
+  const [wanted, setWanted] = useState('first');
+  return createElement(Fragment, null, createElement('button', { onClick: () => setWanted('second') }), createElement(SearchField, { wanted }));
+}
 
 describe('the search field (#181)', () => {
   let ground: HTMLElement;
@@ -89,6 +95,30 @@ describe('the search field (#181)', () => {
     expect(field().value).toBe('red');
     await type('red w');
     expect(offered().map((one) => one.getAttribute('href'))).toEqual(['/site/red-wall-bb0000000001', '/search?q=red%20w']);
+  });
+
+  it('asks for the places when somebody was in the field before the script', async () => {
+    // The focus came before React did, so nothing heard it.
+    vi.mocked(loadPlaces).mockClear();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'red');
+    await act(async () => void field().dispatchEvent(new Event('input', { bubbles: true })));
+    expect(loadPlaces).toHaveBeenCalled();
+    expect(offered().length).toBeGreaterThan(1);
+  });
+
+  it('keeps the focus and takes the new words when the page has another search', async () => {
+    await act(async () => root.render(createElement(RouterProvider, { router: createMemoryRouter([{ path: '*', element: createElement(Wanted) }]) })));
+    await act(async () => field().focus());
+    await act(async () => ground.querySelector('button')!.click());
+    expect(field().value).toBe('second');
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('does not break on half an emoji', async () => {
+    await type('red\ud83d');
+    await act(async () => field().form!.requestSubmit());
+    await type('red \ud83d');
+    expect(ground.querySelector('input')).not.toBeNull();
   });
 
   it('is a plain form when the places do not come', async () => {

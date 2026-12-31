@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { cardPlace } from '../map/cardPlace';
-import type { DrawnPlaces } from '../map/drawPlacesMap.client';
+import type { Camera, DrawnPlaces } from '../map/drawPlacesMap.client';
 import type { ListMark, PlacesMapData } from '../map/placesMapData';
 import { useDrawnMap } from '../map/useDrawnMap';
 import { text } from '../text';
@@ -10,7 +10,10 @@ import { PlaceCard } from './PlaceCard';
 /** How far above a card at the map's foot its mark is kept, in pixels. */
 const CLEAR = 24;
 
+const whereItWas = (drawn: DrawnPlaces): Camera => drawn.camera();
+
 interface PlacesMapProps {
+  /** The marks of one list. A map with other marks is another map, and is told so by its `key`. */
   data: PlacesMapData;
   /** What the map is called to a screen reader. */
   title: string;
@@ -29,7 +32,9 @@ interface PlacesMapProps {
  * the same without it, so a page without JavaScript, or a map that does not come, loses nothing but the
  * map.
  */
-export function PlacesMap({ data: { marks, bounds }, title, needsScript, whole = false, wanted = null, onView }: PlacesMapProps) {
+export function PlacesMap({ data, title, needsScript, whole = false, wanted = null, onView }: PlacesMapProps) {
+  // The next hundred of a list comes with the same marks, and the map is not to be drawn anew for them.
+  const [{ marks, bounds }] = useState(data);
   const canvas = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const chosen = useRef<number | null>(null);
@@ -46,9 +51,9 @@ export function PlacesMap({ data: { marks, bounds }, title, needsScript, whole =
   }, []);
 
   const draw = useCallback(
-    async (element: HTMLElement, look: { dark: boolean; signal: AbortSignal }) => {
+    async (element: HTMLElement, { dark, signal, kept }: { dark: boolean; signal: AbortSignal; kept: Camera | null }) => {
       const { drawPlacesMap } = await import('../map/drawPlacesMap.client');
-      look.signal.throwIfAborted();
+      signal.throwIfAborted();
       const drawn: DrawnPlaces = await drawPlacesMap(element, marks, {
         title,
         bounds,
@@ -61,15 +66,18 @@ export function PlacesMap({ data: { marks, bounds }, title, needsScript, whole =
         },
         onMove: () => follow(drawn),
         onRest: () => onView?.(drawn.inView()),
-        ...look,
+        dark,
+        signal,
+        camera: kept,
       });
       drawn.choose(chosen.current);
+      follow(drawn);
       onView?.(drawn.inView());
       return drawn;
     },
     [marks, bounds, title, whole, onView, follow],
   );
-  const { state, drawn } = useDrawnMap(canvas, draw);
+  const { state, drawn } = useDrawnMap(canvas, draw, whereItWas);
 
   // Asked for again once the map is drawn: it is drawn with all of them.
   useEffect(() => {
@@ -81,6 +89,8 @@ export function PlacesMap({ data: { marks, bounds }, title, needsScript, whole =
   // A mark that is no longer on the map takes its card with it.
   const place = pressed === undefined || (wanted !== null && !wanted(pressed)) ? undefined : pressed[3];
   const close = () => {
+    // The link that had the focus goes with the card.
+    if (card.current?.contains(document.activeElement)) drawn.current?.focus();
     chosen.current = null;
     setShown(null);
     drawn.current?.choose(null);

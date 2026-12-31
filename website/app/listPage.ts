@@ -99,6 +99,8 @@ export interface SitesView extends Page {
   groups: { title: string | null; note: string | null; places: PlaceLine[] }[];
   /** Every site of the list and of the kind asked for, on whichever page it stands. */
   map: PlacesMapData | null;
+  /** Tells the map of these sites from one of others: the next hundred of a list has the same. */
+  mapKey: string;
   before: string | null;
   next: { path: string; text: string } | null;
 }
@@ -183,6 +185,7 @@ export function sitesView({ sites, asked, path, name, from, regionNames }: Sites
           ],
     groups,
     map: placesMapData(ofKind, (site) => lineOf(site)),
+    mapKey: listAddress(path, { page: 1, kind: asked.kind }),
     before: asked.page === 1 ? null : listAddress(path, { ...asked, page: asked.page - 1 }),
     next: left <= 0 ? null : { path: listAddress(path, { ...asked, page: asked.page + 1 }), text: words.next(Math.min(left, HUNDRED), inOrder.length) },
   };

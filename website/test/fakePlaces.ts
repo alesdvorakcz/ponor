@@ -50,11 +50,19 @@ export const PLACES: MadeUpPlace[] = [
   { end: ending('cc', 5), name: null, at: [49.9, 15.5], country: 'CZ', region: null, research: null },
   { end: ending('dd', 1), name: 'East of the Line', at: [-17, 179.5], country: 'FJ', region: REGIONS.far.id, kinds: ['reef'], research: 'verified' },
   { end: ending('dd', 2), name: 'West of the Line', at: [-17.5, -179.5], country: 'FJ', region: REGIONS.far.id, kinds: ['reef'], research: 'verified' },
+  { end: ending('ef', 1), name: 'Lucky Reef', at: [13.9, -61], country: 'LC', region: null, research: 'verified' },
+  { end: ending('ef', 2), name: 'Blue Cave', at: [36, 30], country: 'TR', region: null, research: 'verified' },
   { end: ending('ee', 1), name: 'Åland Wreck', at: [60, 20], country: 'AX', region: null, kinds: ['wreck'], research: 'verified' },
   { end: ending('ee', 2), name: '100% <b>Bold</b> Reef', at: null, country: null, region: null, kinds: ['reef'], research: null },
 ];
 /** They have no pages yet: `total` counts them, and a list says nothing of them. */
-const CENTRES = [{ end: ending('ff', 1), name: 'Bubble House', at: [10, 20], country: 'EG' }, { end: ending('ff', 2), name: 'Monaco Divers', at: [43.7, 7.4], country: 'MC' }];
+const CENTRES = [
+  { end: ending('ff', 1), name: 'Bubble House', at: [10, 20], country: 'EG' },
+  { end: ending('ff', 2), name: 'Monaco Divers', at: [43.7, 7.4], country: 'MC' },
+  // More of them than the server gives places in one answer: they come before every site that only holds the word.
+  ...Array.from({ length: 101 }, (_, at) => ({ end: ending('fe', at + 1), name: `Stone Divers ${at + 1}`, at: [10, 20], country: 'EG' })),
+  ...Array.from({ length: 98 }, (_, at) => ({ end: ending('fd', at + 1), name: `Line Divers ${at + 1}`, at: [10, 20], country: 'EG' })),
+];
 
 const fold = (text: string | null): string => (text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const byName = (a: MadeUpPlace, b: MadeUpPlace) => (fold(a.name) < fold(b.name) ? -1 : fold(a.name) > fold(b.name) ? 1 : a.end < b.end ? -1 : 1);
@@ -98,11 +106,21 @@ export const functions: Record<string, (asked: Asked) => unknown> = {
     const sites = wanted === '' ? [] : PLACES.filter((place) => holds(place.name) || place.others?.some(holds)).sort(byName);
     const centres = wanted === '' ? [] : CENTRES.filter((centre) => holds(centre.name));
     const first = (place: MadeUpPlace) => Number(!fold(place.name).startsWith(wanted));
-    return { total: sites.length + centres.length, sites: sites.sort((a, b) => first(a) - first(b) || byName(a, b)).slice(0, 100).map(short), centres: centres.map(shortCentre) };
+    const begins = (centre: (typeof CENTRES)[number]) => fold(centre.name).startsWith(wanted);
+    // As file 16 has it: what begins with the text, then sites before centres, a hundred in all.
+    const inOrder = [
+      ...sites.filter((place) => first(place) === 0), ...centres.filter(begins), ...sites.filter((place) => first(place) === 1), ...centres.filter((centre) => !begins(centre)),
+    ].slice(0, 100);
+    return {
+      total: sites.length + centres.length,
+      sites: inOrder.flatMap((one) => (PLACES.includes(one as MadeUpPlace) ? [short(one as MadeUpPlace)] : [])),
+      centres: inOrder.flatMap((one) => (PLACES.includes(one as MadeUpPlace) ? [] : [shortCentre(one as (typeof CENTRES)[number])])),
+    };
   },
   // A name with a letter wrong: here, one that begins with the same three.
   search_sites: ({ p_query: query, p_limit: limit }) => {
     const wanted = fold(String(query)).slice(0, 3);
+    if (wanted === 'bro') return { message: 'broken' };
     if (wanted === '') throw new Error('search_sites: needs a query, a position, or both');
     return PLACES.filter((place) => fold(place.name).startsWith(wanted)).sort(byName).slice(0, Number(limit)).map((place) => ({
       id: uuid(place.end), name: place.name, alt_names: place.others ?? [], latitude: place.at?.[0] ?? null, longitude: place.at?.[1] ?? null, country: place.country,

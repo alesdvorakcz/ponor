@@ -4,7 +4,8 @@ import { countryName, formatMarkWord, formatPlaceToken } from '@app/format/displ
 
 import { countryPath, regionPath, sitePath } from './address';
 import type { CatalogueIndex, ListedSite } from './catalogueLists';
-import type { PlacesFile } from './placesFile';
+import { calledOf } from './countryCalled';
+import type { AreaRow, PlacesFile } from './placesFile';
 import { depthOf, depthText, named } from './placeWords';
 
 /**
@@ -24,7 +25,11 @@ export function placesFileOf(index: CatalogueIndex, sites: readonly ListedSite[]
   };
   return {
     regions: index.regions.map(({ name, sites: count }) => [name, regionPath(name), count]),
-    countries: index.countries.map(({ code, sites: count }) => [countryName(code) ?? code, countryPath(code), count]),
+    countries: index.countries.map(({ code, sites: count }) => {
+      const row: AreaRow = [countryName(code) ?? code, countryPath(code), count];
+      const others = calledOf(code);
+      return others.length === 0 ? row : [row[0], row[1], row[2], others];
+    }),
     sites: sites.map((site) => {
       const its = wordsOf(site.siteTypes);
       for (const kind of its) kinds[kind] ??= formatPlaceToken('siteTypes', kind);

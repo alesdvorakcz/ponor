@@ -22,6 +22,8 @@ interface Drawing {
   hash?: boolean;
   /** What is to be seen when the map opens. */
   bounds: Bounds;
+  /** Where it was before it was taken away to be drawn anew; it opens there. */
+  camera?: Camera | null;
   /** A mark was pressed, by its place among `marks`, or the map beside them. */
   onPress: (at: number | null) => void;
   /** The map was moved, and stands. */
@@ -30,7 +32,16 @@ interface Drawing {
   onMove?: () => void;
 }
 
+/** Where a map looks. */
+export interface Camera {
+  center: [longitude: number, latitude: number];
+  zoom: number;
+}
+
 export interface DrawnPlaces {
+  camera: () => Camera;
+  /** Gives the map the focus, for the arrows to move it. */
+  focus: () => void;
   /** Draws one mark larger, or none. */
   choose: (at: number | null) => void;
   /** Leaves on the map only the marks that are wanted. */
@@ -52,11 +63,12 @@ const featuresOf = (marks: readonly ListMark[], wanted: (mark: ListMark) => bool
 
 /** Draws the map into `element` and answers when it is drawn; when it is not, `openMap` says why. */
 export async function drawPlacesMap(element: HTMLElement, marks: readonly ListMark[], drawing: Drawing): Promise<DrawnPlaces> {
-  const { title, dark, signal, pageScrolls, hash = false, bounds, onPress, onRest, onMove } = drawing;
+  const { title, dark, signal, pageScrolls, hash = false, bounds, camera = null, onPress, onRest, onMove } = drawing;
+  // Looked at before the map is there: it reads the address, and writes its own into one that says nothing.
+  const said = hash && /^#[\d.-]+\/[\d.-]+\/[\d.-]+/.test(window.location.hash);
   const aim = (map: MapLibreMap) => {
-    // An address that says where the map was has been read by the map itself.
-    if (hash && /^#[\d.-]+\/[\d.-]+\/[\d.-]+/.test(window.location.hash)) return;
-    map.fitBounds(bounds, { padding: ROOM, maxZoom: NEAREST, animate: false });
+    if (camera !== null) map.jumpTo(camera);
+    else if (!said) map.fitBounds(bounds, { padding: ROOM, maxZoom: NEAREST, animate: false });
   };
 
   const map = await openMap(element, {
@@ -103,6 +115,11 @@ export async function drawPlacesMap(element: HTMLElement, marks: readonly ListMa
   if (onRest !== undefined) map.on('moveend', onRest);
 
   return {
+    camera: () => {
+      const { lng, lat } = map.getCenter();
+      return { center: [lng, lat], zoom: map.getZoom() };
+    },
+    focus: () => map.getCanvas().focus(),
     choose: (at) => map.setFilter('places-chosen', ['==', ['get', 'at'], at ?? -1]),
     only: (wanted) => void map.getSource<GeoJSONSource>('places')?.setData(featuresOf(marks, wanted)),
     spot,

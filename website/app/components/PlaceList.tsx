@@ -6,9 +6,9 @@ import type { PlaceLine } from '../placeWords';
 export function PlaceList({ places }: { places: readonly PlaceLine[] }) {
   return (
     <ul className="places">
-      {places.map((place) => (
-        // Two regions can share an address, and never a name with it.
-        <li key={`${place.path} ${place.name}`}>
+      {places.map((place, at) => (
+        // Nothing in a row is held to be its alone: two regions can share even a name.
+        <li key={at}>
           <Link to={place.path}>
             <span className="place-name">
               <strong>{place.name}</strong>

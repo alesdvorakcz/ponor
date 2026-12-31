@@ -1,6 +1,7 @@
-import { altNamesIn, foldForMatching } from '@app/domain/search';
+import { foldForMatching } from '@app/domain/search';
 
 import { joined, SEPARATOR } from './joined';
+import { areasNamed, foldedSites, type Named, sitesNamed } from './matching';
 import { type AreaRow, lineOfRow, type PlaceRow, type PlacesFile } from './placesFile';
 import type { PlaceLine } from './placeWords';
 import { text } from './text';
@@ -11,24 +12,12 @@ const MOST_SITES = 5;
 /** One letter is in every name. */
 const FEWEST_LETTERS = 2;
 
-interface Found {
-  row: PlaceRow;
-  name: string;
-  /** The other name it was found by. */
-  other: string | null;
-}
-
 /** The names a visitor's typing is held against, folded once for a file. */
-const folded = new WeakMap<PlacesFile, { row: PlaceRow; name: string; others: string[] }[]>();
-function foldedSites(file: PlacesFile) {
-  const known = folded.get(file) ?? file.sites.map((row) => ({ row, name: foldForMatching(row[1]), others: altNamesIn(row[2] || []) }));
+const folded = new WeakMap<PlacesFile, Named<PlaceRow>[]>();
+function sitesOf(file: PlacesFile): Named<PlaceRow>[] {
+  const known = folded.get(file) ?? foldedSites(file.sites, ([, name]) => name, ([, , others]) => others || []);
   folded.set(file, known);
   return known;
-}
-
-/** Those whose name begins with the text before those that hold it further on, each in the order they came in. */
-function beginningFirst<T>(all: readonly T[], nameOf: (one: T) => string, needle: string): T[] {
-  return [...all.filter((one) => nameOf(one).startsWith(needle)), ...all.filter((one) => !nameOf(one).startsWith(needle))];
 }
 
 /**
@@ -36,26 +25,20 @@ function beginningFirst<T>(all: readonly T[], nameOf: (one: T) => string, needle
  * have, found by its rule and said in its words (`suggest.test.ts` holds it to that).
  */
 export function suggest(file: PlacesFile, typed: string): { areas: PlaceLine[]; sites: PlaceLine[] } {
-  const needle = foldForMatching(typed);
-  if (needle.length < FEWEST_LETTERS) return { areas: [], sites: [] };
+  if (foldForMatching(typed).length < FEWEST_LETTERS) return { areas: [], sites: [] };
 
+  const called = (other: string | null) => other && text.searchPage.alsoCalled(other);
   const areas = (rows: readonly AreaRow[], what: string): PlaceLine[] =>
-    beginningFirst(rows.filter(([name]) => foldForMatching(name).includes(needle)), ([name]) => foldForMatching(name), needle).flatMap(([name, path, sites]) =>
-      path === null ? [] : [{ path, name, about: joined([what, text.lists.sites(sites)], SEPARATOR), depth: null, end: null }],
+    areasNamed(rows, ([name]) => name, ([, , , others = []]) => others, typed).flatMap(({ one: [name, path, sites], other }) =>
+      path === null ? [] : [{ path, name, about: joined([called(other), what, text.lists.sites(sites)], SEPARATOR), depth: null, end: null }],
     );
-
-  const found = foldedSites(file).flatMap(({ row, name, others }): Found[] => {
-    if (name.includes(needle)) return [{ row, name, other: null }];
-    const other = others.find((one) => foldForMatching(one).includes(needle));
-    return other === undefined ? [] : [{ row, name, other }];
-  });
   return {
     areas: [...areas(file.regions, text.searchPage.region), ...areas(file.countries, text.searchPage.country)].slice(0, MOST_AREAS),
-    sites: beginningFirst(found, ({ name }) => name, needle)
+    sites: sitesNamed(sitesOf(file), typed)
       .slice(0, MOST_SITES)
-      .map(({ row, other }) => {
-        const line = lineOfRow(file, row);
-        return other === null ? line : { ...line, about: joined([text.searchPage.alsoCalled(other), line.about], SEPARATOR) };
+      .map(({ one, other }) => {
+        const line = lineOfRow(file, one);
+        return other === null ? line : { ...line, about: joined([called(other), line.about], SEPARATOR) };
       }),
   };
 }
