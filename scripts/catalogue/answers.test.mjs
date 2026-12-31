@@ -18,7 +18,7 @@ const file = (...rows) => {
 
 test('no file is no answers', () => {
   const answers = readAnswers(file());
-  assert.deepEqual([answers.samePlace.size, answers.position.size, answers.leaveOut.size, answers.website.size], [0, 0, 0, 0]);
+  assert.deepEqual([answers.samePlace.size, answers.onePlace.size, answers.position.size, answers.leaveOut.size, answers.website.size], [0, 0, 0, 0, 0]);
 });
 
 test('each question’s answers are found by what they are about', () => {
@@ -43,6 +43,22 @@ test('the last answer to a question counts', () => {
   assert.equal(answers.samePlace.get(`${ID} osm:node/1`).answer, 'no');
 });
 
+const one = (over = {}) => ({ question: 'one_place', key: 'osm:node/1', into: 'osm:way/2', answer: 'yes', ...over });
+
+test('one_place is one question whichever way round it is asked, and the last answer says which one stays', () => {
+  const read = (...rows) => [...readAnswers(file(...rows)).onePlace.values()].map(({ key, into, answer }) => [key, into, answer]);
+  assert.deepEqual(read(one()), [['osm:node/1', 'osm:way/2', 'yes']]);
+  assert.deepEqual(read(one(), one({ key: 'osm:way/2', into: 'osm:node/1' })), [['osm:way/2', 'osm:node/1', 'yes']]);
+  assert.deepEqual(read(one(), one({ key: 'osm:way/2', into: 'osm:node/1', answer: 'no' })), [['osm:way/2', 'osm:node/1', 'no']]);
+  assert.equal(read(one(), one({ into: 'osm:node/3' })).length, 2);
+});
+
+test('a pin can be moved with nothing said of diving there', () => {
+  const moved = { question: 'position', key: 'osm:node/1', answer: 'moved', lat: 10, lon: 20, url: 'https://example.org/wreck' };
+  assert.equal(readAnswers(file(moved)).position.get('osm:node/1').lat, 10);
+  assert.throws(() => readAnswers(file({ ...moved, url: undefined })), /line 1: url/);
+});
+
 test('an answer nobody knows the time of stops the run: of two about one place’s pin the later counts', () => {
   for (const at of [undefined, 'yesterday', 5]) assert.throws(() => readAnswers(file(same({ at }))), /at must be when it was answered/);
 });
@@ -61,6 +77,10 @@ test('an answer nobody can act on stops the run, and its line is named', () => {
   bad({ question: 'position', key: 'osm:node/1', answer: 'here', lat: 100, lon: 10 }, /line 2: lat/);
   bad({ question: 'website', key: 'osm:node/1', answer: 'yes' }, /line 2: url/);
   bad({ question: 'website', key: `site:${ID}`, answer: 'yes', url: 'https://x.example' }, /line 2: key/);
+  bad(one({ key: 'node/1' }), /line 2: key/);
+  bad(one({ into: undefined }), /line 2: into/);
+  bad(one({ into: `site:${ID}` }), /line 2: into/);
+  bad(one({ into: 'osm:node/1' }), /line 2: into/);
 });
 
 test('appendAnswer adds one line with its time, after a line that has no end too', () => {
@@ -99,6 +119,8 @@ test('answerFrom reads a command’s words', () => {
     answer: 'yes',
     url: 'https://centre.example/',
   });
+  assert.deepEqual(answerFrom(['one_place', 'osm:node/1', 'osm:way/2', 'yes']), one());
+  assert.throws(() => answerFrom(['one_place', 'osm:node/1', 'yes']), /answer\.mjs one_place <key> <into> yes\|no/);
   assert.throws(() => answerFrom(['same_place', ID, 'yes']), /answer\.mjs same_place <id> <key> yes\|no/);
   assert.throws(() => answerFrom([]), /answer\.mjs/);
   assert.throws(() => answerFrom(['position', 'osm:node/1', 'here', '--lat', 'north', '--lon', '20', '--url', 'https://example.org/a']), /lat/);

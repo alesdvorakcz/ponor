@@ -18,9 +18,10 @@ const isShown = (place) => place !== undefined && place.approved !== false && (p
 /**
  * The catalogue as it will be once `plan` is written: `idOf` a research key, the place that is by now, merges
  * followed, or null when there is none to see; `isActive` whether a place is shown; `sites`, every active one by
- * its names and position.
+ * its names and position. `leftOut` are the keys of places left out for being one with another,
+ * and of those (one-place.mjs).
  */
-export const catalogueAfter = (state, plan) => {
+export const catalogueAfter = (state, plan, leftOut = new Map()) => {
   const places = new Map([...state.places]);
   for (const { id, table, values } of plan.inserts) places.set(id, { table, values, merged_into: null, deleted_at: null });
   for (const { id, values } of plan.updates) places.set(id, { ...places.get(id), values });
@@ -34,6 +35,7 @@ export const catalogueAfter = (state, plan) => {
     if (row.source === 'osm') keys.set(`${row.place_table} osm:${row.source_id}`, row.place_id);
     else if (row.last_values.our_id) keys.set(`${row.place_table} site:${row.last_values.our_id}`, row.place_id);
   }
+  for (const [key, stays] of leftOut) keys.set(`dive_sites ${key}`, keys.get(`dive_sites ${stays}`));
 
   const idOf = (key, table) => {
     let id = keys.get(`${table} ${key}`) ?? (key.startsWith('site:') ? key.slice('site:'.length) : undefined);

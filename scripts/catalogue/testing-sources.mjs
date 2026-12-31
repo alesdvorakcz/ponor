@@ -2,6 +2,7 @@
 // in-memory catalogue, and what the next one may do. Not a test file itself. Every place here is invented.
 import assert from 'node:assert/strict';
 
+import { noAnswers } from './answers.mjs';
 import { decide } from './import.mjs';
 import { emptyState, result, stateAfter } from './testing.mjs';
 
@@ -32,21 +33,20 @@ export const found = (over = {}) =>
   result({ key: `site:${ID}`, osm: { id: null, name: 'Kelpstone', ...MALTA, tags: {} }, researched_at: '2026-12-30T12:00:00.000Z', ...over });
 export const element = (id, at, tags = {}) => ({ type: 'node', id, ...at, tags: { name: 'Kelpstone', sport: 'scuba_diving', ...tags } });
 export const answers = (...rows) => ({
+  ...noAnswers(),
   samePlace: new Map(rows.map((row) => [`${ID} ${row.key ?? 'osm:node/1'}`, { at: '2027-01-02T10:00:00.000Z', id: ID, key: 'osm:node/1', ...row }])),
-  position: new Map(),
-  leaveOut: new Map(),
-  website: new Map(),
 });
 
-const ids = () => {
-  let n = 0;
+/** Ids no place of the catalogue has yet. */
+const ids = (state) => {
+  let n = state.places.size;
   return () => `new-${++n}`;
 };
 export const run = (inputs, state = emptyState()) =>
-  decide({ elements: [], results: [], regions: REGIONS, others: [], answers: answers(), centres: [], places: [], ...inputs }, state, ids()).plan;
+  decide({ elements: [], results: [], regions: REGIONS, others: [], answers: answers(), centres: [], places: [], ...inputs }, state, ids(state)).plan;
 export const rowsOf = (plan) => plan.provenance.map((row) => [row.source, row.source_id, row.place_id]);
 export const quiet = (plan) => {
-  for (const part of ['inserts', 'updates', 'provenance', 'layers', 'suggestions', 'forgets']) assert.deepEqual(plan[part], [], part);
+  for (const part of ['inserts', 'updates', 'provenance', 'layers', 'suggestions', 'forgets', 'merges']) assert.deepEqual(plan[part], [], part);
 };
 /** Runs the inputs again over what the plan wrote, and expects nothing. */
 export const settles = (inputs, plan, before) => {

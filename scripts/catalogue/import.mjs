@@ -18,13 +18,14 @@ import { loadOverpass, position, runtimeError } from '../osm/overpass.mjs';
 import { readPlaces } from '../research/leads.mjs';
 import { repoPaths, researchRepo } from '../research/paths.mjs';
 import { noAnswers, readAnswers } from './answers.mjs';
-import { besideOsm, fromSources, isOver } from './beside.mjs';
+import { besideOsm, fromSources, isOver, keyOf } from './beside.mjs';
 import { readCentreResults, withCentres } from './centres.mjs';
 import { countryAt } from './country.mjs';
 import { applyImport, connectionConfig, readState } from './db.mjs';
 import { isCountryCode } from './fields.mjs';
 import { catalogueAfter, planLinks, wantedLinks } from './links.mjs';
 import { readOthers, withPage } from './others.mjs';
+import { decideTwins, merged, saidOfTwins, withoutTwins } from './one-place.mjs';
 import { planImport } from './plan.mjs';
 import { planRegions, readRegions, regionAt, regionRefsAfter } from './regions.mjs';
 import { readResults } from './research.mjs';
@@ -191,18 +192,46 @@ export const withState = (built, results, regions, state, answers = noAnswers(),
   };
 };
 
-/** What a run does, from what `buildDesired` made of the sources and what the catalogue holds. */
-export const planBuilt = (built, { results, regions, answers = noAnswers(), centres = [], places = [] }, state, newId) => {
+/** The plan over the catalogue as the merges leave it, what it was made of, and `isActive`: whether a place is shown once it is written. */
+const planOver = (built, { results, regions, answers, centres, places }, state, newId, twins) => {
   const { desired, own, researchWithoutSite, notes, centres: counts } = withState(built, results, regions, state, answers, centres);
   const lookUp = {
     countryAt: ({ latitude, longitude }) => countryAt(latitude, longitude),
     regionAt: (location, country) => regionAt(regions, location, country),
   };
   const plan = planImport(desired, state, newId, lookUp, own, notes);
-  const wanted = wantedLinks({ centres, places, answers, catalogue: catalogueAfter(state, plan) });
+  const catalogue = catalogueAfter(state, plan, twins.leftOut);
+  const wanted = wantedLinks({ centres, places, answers, catalogue });
   plan.links = planLinks(wanted, state.links ?? []);
+  plan.merges = twins.merges;
   Object.assign(plan.listed, wanted.listed);
-  return { plan, built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
+  for (const [list, items] of Object.entries(twins.listed)) plan.listed[list] = [...(plan.listed[list] ?? []), ...items];
+  return { plan, desired, isActive: catalogue.isActive, built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
+};
+
+/** What a run does, from what `buildDesired` made of the sources and what the catalogue holds. */
+export const planBuilt = (sources, { results, regions, answers = noAnswers(), centres = [], places = [] }, held, newId) => {
+  // Which of two places the owner says are one stays depends on what the run would make of each; so it is worked
+  // out first, and what follows is decided over the catalogue as the merges leave it (one-place.mjs).
+  const { onePlace } = answers;
+  let wants = onePlace.size === 0 ? [] : withState(sources, results, regions, held, answers, centres).desired;
+  const known = new Set(sources.desired.map(keyOf));
+  const named = new Set([...onePlace.values()].flatMap(({ key, into }) => [key, into]));
+  const waits = (key) => known.has(key) && named.has(key);
+  const without = new Set();
+  for (;;) {
+    const twins = decideTwins(wants, { onePlace, known, without, state: held, newId });
+    const made = planOver(withoutTwins(sources, twins), { results, regions, answers: saidOfTwins(answers, twins.leftOut), centres, places }, merged(held, twins.merges), newId, twins);
+    // Two made one can change what comes of the place: a line that was kept apart by the other one joins it. Where
+    // that leaves nothing to be seen, the two stay as they are: the database merges nothing into a hidden place.
+    const lost = twins.groups.filter(({ into }) => !made.isActive(into));
+    // And one that waited for an answer may go in, now that what it could have been is out of its way.
+    const heard = new Set(wants.map(keyOf));
+    const came = made.desired.filter((want) => waits(keyOf(want)) && !heard.has(keyOf(want)));
+    if (lost.length + came.length === 0) return { plan: made.plan, built: made.built };
+    for (const { group } of lost) without.add(group);
+    wants = [...wants, ...came];
+  }
 };
 
 /** `planBuilt` from the sources themselves. */
@@ -271,11 +300,11 @@ async function main(argv, env) {
     );
     if (write) {
       const written = await applyImport(client, plan, regionPlan);
-      const total = written.inserted + written.updated + written.provenance + written.layers + written.suggestions + written.regions + written.links;
+      const total = written.inserted + written.updated + written.provenance + written.layers + written.suggestions + written.regions + written.links + written.merges;
       console.log(
         total === 0
           ? 'Nothing to write: the catalogue already says what the sources say.'
-          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.marks} marks answered, ${written.regions} regions, ${written.links} links of dive centres; ${written.suggestions} suggestions filed.`,
+          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.marks} marks answered, ${written.regions} regions, ${written.links} links of dive centres, ${written.merges} places merged; ${written.suggestions} suggestions filed.`,
       );
     }
     return 0;

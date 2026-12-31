@@ -104,6 +104,15 @@ export const stateAfter = (plan, before = emptyState()) => {
   for (const { id, values } of plan.updates) {
     Object.assign(state.places.get(id).values, structuredClone(values));
   }
+  for (const { id, into } of plan.merges ?? []) {
+    // `merge_place` (file 10): the one that stays is active, and those merged into the other go along (db.mjs).
+    if (state.places.get(into)?.values.status !== 'active' || (state.places.get(into).deleted_at ?? null) !== null) throw new Error(`${into} is not a public site`);
+    for (const [one, place] of state.places) {
+      if (one !== id && place.merged_into !== id) continue;
+      place.merged_into = into;
+      place.values.status = 'merged';
+    }
+  }
   for (const key of plan.forgets ?? []) state.provenance.delete(key);
   for (const row of plan.provenance) {
     const key = `${row.source}:${row.source_id}`;

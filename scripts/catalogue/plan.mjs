@@ -173,7 +173,7 @@ const rowsByPlace = (state, source) => new Map([...state.provenance.values()].fi
 /**
  * Whether a place the catalogue does not hold goes in: not one research calls no dive site, and a charted
  * wreck or a place of another source only once research has verified it, or doubted only its pin and the owner
- * said where it is; nor a centre they said does not belong. A documented ban is shown, whatever else research
+ * said where it is; nor one they said does not belong. A documented ban is shown, whatever else research
  * could not confirm (DESIGN.md §5).
  */
 export const goesIn = ({ kind, research, result, owner }) =>
@@ -491,7 +491,7 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
       if (researchWins('name', resInEffect) && !sameValue(final.name, place.values.name) && sameValue(final.name, target.name)) {
         plan.listed.renamedByResearch.push({ id, sourceId, from: place.values.name, to: final.name });
       }
-      if (final.status === 'hidden' && place.values.status !== 'hidden') plan.listed[table === 'dive_centers' ? 'leftOut' : 'hiddenByResearch'].push({ id, sourceId });
+      if (final.status === 'hidden' && place.values.status !== 'hidden') plan.listed[ownerNew?.status === 'hidden' ? 'leftOut' : 'hiddenByResearch'].push({ id, sourceId });
     } else {
       plan.counts[table].unchanged += 1;
     }

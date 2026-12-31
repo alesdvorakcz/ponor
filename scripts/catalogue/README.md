@@ -260,7 +260,9 @@ to; the last answer to a question counts (`answers.mjs`). He answers in conversa
 
 ```bash
 node scripts/catalogue/answer.mjs same_place <our id> osm:node/1 yes --pin osm --write   # or --pin ours, or no
-node scripts/catalogue/answer.mjs position osm:node/1 here --lat 35.93 --lon 14.5 --url <its page> --write   # or keep, or unknown
+node scripts/catalogue/answer.mjs position osm:node/1 here --lat 35.93 --lon 14.5 --url <its page> --write   # or moved, keep, unknown
+node scripts/catalogue/answer.mjs one_place osm:node/1 osm:way/2 yes --write                                 # or no
+node scripts/catalogue/answer.mjs leave_out osm:node/3 yes --write                                           # or no
 ```
 
 Without `--write` it says what it would add. *Whose pin is right* is part of a yes: with `ours` the place takes
@@ -269,8 +271,9 @@ the list's position. An answer about a **position** settles a place whose pin re
 | Answer | What the import does |
 |---|---|
 | `here` | the pin goes there |
+| `moved` | the pin goes there, and the place stays what research called it: nobody was found to dive there |
 | `keep` | the pin goes on following its source: OpenStreetMap, or the list for a `site:` key |
-| `unknown` | nothing; an earlier `here` or `keep` about the same key is taken back |
+| `unknown` | nothing; an earlier answer about the same key is taken back |
 
 After `here` and `keep` the place counts as `verified`, since its pin was all that was doubted, so a charted
 wreck or a place of another source goes in. That holds for research made before the answer. A pass made later
@@ -294,7 +297,31 @@ admin's own position stays over it. An answer that can change nothing is listed 
 no longer have its place, it is about the position of a dive centre, or the place waits to be told from
 another first.
 
-Two questions are about **dive centres** (below). `centre-questions.mjs` lists the ones to ask, each with what the
+**`one_place`: are two of OpenStreetMap's sites one?** A mapper drew a reef's outline over its point, or the buoys
+above a wreck. After a `yes` the first is merged into the second, by the function the admin's own merge calls
+(`merge_place`), in the transaction of the run: dives, divers' versions, reports and the links of dive centres go
+along, and so do places merged into it before.
+
+- **No run takes a merge back.** A dry run lists every one, and a `no` recorded before the write keeps the two
+  apart; one that comes later is listed. The reset takes them apart, and the next import merges them again.
+- **The second one stays**, and of several in a row the last. One that would not be shown cannot stay (research
+  found no dive site there or has not verified the wreck, the owner left it out, the admin hid it); then the next
+  one does. A hidden place is not merged.
+- **A place the catalogue does not hold yet is left out** when it is the one to go. One to stay that is new goes in,
+  and the other is merged into it in the same run.
+- What the owner said of the place that goes, its position or its line in the list, counts for the one that stays.
+  Its research does not: a ban only that one knows of is listed on every run.
+- The two are found with `scripts/research/review.mjs --only duplicate,same-name`. A line of the list of other
+  sources and an element are asked about by `same_place` instead.
+- Once in a while a merge changes what else is decided near the place, such as a line of the list that was kept
+  apart by the one that is gone. Where that would leave nothing to be seen, the two stay as they are and the answer
+  is listed.
+
+**`leave_out`: does a site or a dive centre not belong in the catalogue?** A club, a shop or a building that a mapper
+tagged with the sport is no dive site; a centre may have closed, or have nothing to do with diving. After a `yes` it
+is not imported, and one that is in is hidden, whatever else is known of it. A `no` brings it back.
+
+Two questions come up about **dive centres** (below). `centre-questions.mjs` lists the ones to ask, each with what the
 research read and the command that answers, and like `disputed.mjs` its output stays out of this repo:
 
 ```bash
@@ -305,7 +332,7 @@ node scripts/catalogue/answer.mjs website osm:node/5 yes --url https://kelp.exam
 
 | Question | `yes` | `no` |
 |---|---|---|
-| `leave_out`: closed, or nothing to do with diving? | not imported; one that is in is hidden | imported as any other |
+| `leave_out` (above): closed, or nothing to do with diving? | not imported; one that is in is hidden | imported as any other |
 | `website`: is it the centre's own? | its facts and links count, and it replaces a dead one, above OpenStreetMap's | nothing from it is used, also where a contact of ours stands on it |
 
 A `website` answer is about that one website, whichever page of it a pass gives. When a later pass finds another, the
@@ -370,10 +397,11 @@ Before the lists it counts the suggestions it files. Places are listed by our id
 - one place from two sources, joined by this run, with both names: all of them;
 - the same place or two: every question the owner has not answered, with both names and the distance;
 - one place that is two in the catalogue, for the admin to merge;
-- a ban only the research that does not count knows of;
+- a ban only the research that does not count knows of, of a joined place or a merged one;
 - on the list of other sources: places whose id is taken, places that left it, and answers about a place
   nobody has any more or that came after the join;
-- dive centres left out on the owner's word, not imported or hidden;
+- sites and dive centres left out on the owner's word, not imported or hidden;
+- places merged on the owner's word: all of them; and those not imported for being one with another;
 - coordinates a centre prints that may be one of our sites, and sites it goes to that the catalogue has not;
 - left out (verdict `no`, unverified charted wrecks, unverified places of other sources);
 - research results with no OSM site;

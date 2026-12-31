@@ -27,6 +27,11 @@ import { betterResult, restated } from './values.mjs';
 /** Whether a place is finished with: deleted, or merged into another. */
 export const isOver = (place) => (place?.deleted_at ?? null) !== null || place?.values.status === 'merged';
 
+/** The key a place's own source knows it by. */
+export const keyOf = ({ source, sourceId, id }) => (source === undefined ? `osm:${sourceId}` : `site:${id}`);
+/** The keys of all that is one place in `want`: its own, the line's joined to it, and those of the places left out for being one with it. */
+export const keysIn = (want) => [keyOf(want), ...(want.beneath ? [`site:${want.beneath.values.our_id}`] : []), ...(want.twins ?? []).map(keyOf)];
+
 const time = (at) => (at === undefined || at === null ? null : new Date(at).getTime());
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 const newest = (results) => results.reduce((a, b) => (time(b.researched_at) > time(a.researched_at) ? b : a));
@@ -98,7 +103,8 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   const yesesOf = (other) => [...answers.samePlace.values()].filter(({ id, answer }) => id === other.id && answer === 'yes').map(({ key }) => key.slice('osm:'.length));
 
   // ---- what the owner said of a place, by a *yes* and by the answers to *where is it* ----
-  const placeOf = (want) => want.placeId ?? (want.source === undefined ? ((osmRow(want.sourceId) ?? want.formerly)?.place_id ?? want.line?.placeId) : undefined);
+  // `becomes`: a new place the catalogue's are merged into in this very run (one-place.mjs).
+  const placeOf = (want) => want.placeId ?? (want.source === undefined ? ((osmRow(want.sourceId) ?? want.formerly)?.place_id ?? want.line?.placeId) : undefined) ?? want.becomes;
   const linesAt = new Map();
   for (const row of lineRows) linesAt.set(row.place_id, [...(linesAt.get(row.place_id) ?? []), row]);
   const lineBy = new Map(others.map((other) => [other.id, other]));
@@ -106,7 +112,8 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   const mergedElements = (want) => (mergedInto.get(placeOf(want)) ?? []).map(elementOf).filter((sourceId) => sourceId !== undefined);
   /**
    * The keys a place is asked about by: its element's and its lines', those of the places merged into it, and
-   * that of an element it was drawn anew from, by which it was asked about then.
+   * that of an element it was drawn anew from, by which it was asked about then; and those of the places left out
+   * for being one with it (one-place.mjs).
    */
   const keysOf = (want) => {
     if (want.table !== 'dive_sites') return [];
@@ -116,16 +123,20 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     const drawn = [elementOf(placeId), ...[said?.about, dived?.about].filter((about) => about?.startsWith('osm:')).map((about) => about.slice('osm:'.length))];
     const elements = [...mergedElements(want), ...drawn.filter((sourceId) => sourceId !== undefined && !at.has(sourceId))];
     const ours = [want.beneath?.values.our_id, ...lines.map((row) => row.last_values.our_id)].filter((id) => id !== undefined);
-    const lead = want.source === undefined ? `osm:${want.sourceId}` : `site:${want.id}`;
-    return [...new Set([lead, ...elements.map((sourceId) => `osm:${sourceId}`), ...ours.map((id) => `site:${id}`)])];
+    const lead = keyOf(want);
+    const twins = (want.twins ?? []).map(keyOf);
+    return [...new Set([lead, ...elements.map((sourceId) => `osm:${sourceId}`), ...ours.map((id) => `site:${id}`), ...twins])];
   };
   const pinOfElement = (sourceId, answered) => ({
     location: at.has(sourceId) ? wantOf(sourceId).osm.location : osmRow(sourceId).last_values.location,
-    pin_from: { page: `https://www.openstreetmap.org/${sourceId}`, read_at: dayOf(answered) },
+    pin_from: pageOfElement(sourceId, answered),
   });
+  const pageOfElement = (sourceId, answered) => ({ page: `https://www.openstreetmap.org/${sourceId}`, read_at: dayOf(answered) });
   /** Where the source a key names has the place; null for the source the place follows anyway. */
   const sourcePin = (want, key, answered) => {
     const id = key.slice(key.indexOf(':') + 1);
+    const twin = want.twins?.find((one) => keyOf(one) === key);
+    if (twin !== undefined) return twin.source === undefined ? { location: twin.osm.location, pin_from: pageOfElement(id, answered) } : pinOfLine(twin);
     if (key.startsWith('osm:')) return mergedElements(want).includes(id) ? pinOfElement(id, answered) : null;
     if (want.source !== undefined && want.id === id) return null;
     if (lineBy.has(id)) return pinOfLine(lineBy.get(id));
@@ -135,24 +146,25 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     return last ? { location: last, ...(pin_from && isDeepStrictEqual(last, location) ? { pin_from } : {}) } : null;
   };
   /**
-   * What the owner decided of a place: where it is, by the last answer they gave, and that it is a dive site,
-   * since its pin was all research doubted. That holds for a pass made before the answer; a later one
-   * speaks for itself, and *no dive site* always does. Undefined when they said nothing, so what they last said
-   * stands, and null when they took it back.
+   * What the owner decided of where a place is, by the last answer they gave, and that it is a dive site, since its
+   * pin was all research doubted (not when they only `moved` it). That holds for a pass made before the answer; a
+   * later one speaks for itself, and *no dive site* always does. Undefined when they said nothing, so what they last
+   * said stands, and null when they took it back.
    */
-  const ownerWord = (want) => {
+  const pinWord = (want) => {
     const placeId = placeOf(want);
     const { location, pin_from, said, dived } = ownerOf.get(placeId)?.last_values ?? {};
     const rows = keysOf(want).map((key) => answers.position.get(key)).filter((row) => row !== undefined);
     /** Whether an answer remembered was given again since, or taken back. */
-    const isPast = ({ about }) => rows.some(({ key }) => key === about) || answers.samePlace.get(about)?.answer === 'no';
+    const isPast = ({ about }) =>
+      rows.some(({ key }) => key === about) || answers.samePlace.get(about)?.answer === 'no' || answers.onePlace.get([about, keyOf(want)].sort().join(' '))?.answer === 'no';
     const yeses = want.yeses ?? [];
     const isNews = yeses.length > 0 || rows.length > 0 || (said !== undefined && (isPast(said) || want.result !== null));
     if (!isNews) return undefined;
 
     const told = rows.filter(({ answer }) => answer !== 'unknown');
     const pinIn = ({ key, answer, lat, lon, url, at: answered }) =>
-      answer === 'here' ? { location: { latitude: lat, longitude: lon }, pin_from: { page: url, read_at: dayOf(answered) } } : sourcePin(want, key, answered);
+      ['here', 'moved'].includes(answer) ? { location: { latitude: lat, longitude: lon }, pin_from: { page: url, read_at: dayOf(answered) } } : sourcePin(want, key, answered);
     const seen = [...yeses, ...told.map((row) => ({ about: row.key, at: row.at, pin: pinIn(row) }))];
     if (said !== undefined && !isPast(said) && !seen.some(({ about }) => about === said.about)) {
       seen.unshift({ ...said, pin: location ? { location, ...(pin_from ? { pin_from } : {}) } : null });
@@ -163,7 +175,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     // The pass that counts, or with none to read the one the catalogue holds.
     const [verdict, made] =
       want.result === null ? [researchOf.get(placeId)?.last_values.research ?? 'no', storedAt(placeId)] : [want.result.verdict, want.result.researched_at];
-    const since = [...told.map(({ key, at: answered }) => ({ about: key, at: answered })), ...(dived === undefined || isPast(dived) ? [] : [dived])];
+    const since = [...told.filter(({ answer }) => answer !== 'moved').map(({ key, at: answered }) => ({ about: key, at: answered })), ...(dived === undefined || isPast(dived) ? [] : [dived])];
     const earned = verdict === 'no' ? null : latest(since.filter((one) => time(made) <= time(one.at)));
 
     const word = { ...last?.pin, ...(earned === null ? {} : { research: 'verified', dived: earned }) };
@@ -171,6 +183,25 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     const isPlain = last === null || (seen.length < 2 && last.about !== said?.about);
     if (Object.keys(word).length === 0 && isPlain) return null;
     return last === null ? word : { ...word, said: { about: last.about, at: last.at } };
+  };
+  /** Whether the owner said that a site is none, by the last answer about it and not about one merged into it; undefined without one. */
+  const saidOut = (want) => {
+    if (want.table !== 'dive_sites') return undefined;
+    const placeId = placeOf(want);
+    const lines = [want.beneath?.values.our_id, ...(linesAt.get(placeId) ?? []).map((row) => row.last_values.our_id)].filter((id) => id !== undefined);
+    const keys = [keyOf(want), ...lines.map((id) => `site:${id}`), ...(placeId === undefined ? [] : [`osm:${elementOf(placeId)}`])];
+    const said = keys.map((key) => answers.leaveOut.get(key)).filter((row) => row !== undefined);
+    return said.length === 0 ? undefined : said.reduce((a, b) => (time(b.at) > time(a.at) ? b : a)).answer === 'yes';
+  };
+  /** All the owner decided of a place, undefined and null as for its pin. */
+  const ownerWord = (want) => {
+    const before = ownerOf.get(placeOf(want))?.last_values;
+    const [pin, isOut] = [pinWord(want), saidOut(want)];
+    const status = isOut === undefined ? before?.status : isOut ? 'hidden' : undefined;
+    if (pin === undefined && status === before?.status) return undefined;
+    const { status: _, ...rest } = (pin === undefined ? before : pin) ?? {};
+    const word = { ...rest, ...(status === undefined ? {} : { status }) };
+    return Object.keys(word).length === 0 ? null : word;
   };
   const ownersOf = (want) => {
     const word = ownerWord(want);
@@ -209,7 +240,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     const values = { ...other.osm, our_id: other.id, ...(until === -Infinity ? {} : { read_until: new Date(until).toISOString() }) };
     change(sourceId, {
       ...(result === null ? { result: null, research: null } : result === want.result ? {} : read(other.result, want, placeId)),
-      id: other.id,
+      id: want.id ?? other.id,
       beneath: { source: other.source, sourceId: other.sourceId, values, formerly: other.formerly },
       yeses: [...(want.yeses ?? []), ...(yes === undefined ? [] : [yes])],
       line: other,
@@ -334,9 +365,11 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
 
   // The pin a place will have: the owner's, else where its source has it, and without a source where it is.
   const pinOf = (want) => ownersOf(want)?.location ?? (want.gone ? state.places.get(placeOf(want)).values.location : null) ?? want.osm.location;
+  // One the owner said is no dive site is no dive site's twin either, whatever it is called.
+  const isLeftOut = (want) => ownersOf(want)?.status === 'hidden';
   const found = matchPlaces(
-    [...byKey].map(([key, other]) => ({ key, names: names.get(key), location: pinOf(other) })),
-    candidates.map((sourceId) => ({ key: `osm:${sourceId}`, names: names.get(`osm:${sourceId}`), location: pinOf(wantOf(sourceId)) })),
+    [...byKey].filter(([, other]) => !isLeftOut(other)).map(([key, other]) => ({ key, names: names.get(key), location: pinOf(other) })),
+    candidates.filter((sourceId) => !isLeftOut(wantOf(sourceId))).map((sourceId) => ({ key: `osm:${sourceId}`, names: names.get(`osm:${sourceId}`), location: pinOf(wantOf(sourceId)) })),
     answers,
     new Set([...spokenFor, ...[...joined].map((sourceId) => `osm:${sourceId}`)]),
   );

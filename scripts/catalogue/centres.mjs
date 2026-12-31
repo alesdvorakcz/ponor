@@ -22,7 +22,7 @@ import { urlKey } from '../research/centre-values.mjs';
 import { websitesIn } from '../research/centre-queue.mjs';
 import { loadDomainLists, tenantOf } from '../research/domains.mjs';
 import { CAPS } from './caps.mjs';
-import { isOver } from './beside.mjs';
+import { isOver, keyOf, keysIn } from './beside.mjs';
 import { countryAt } from './country.mjs';
 import { CENTRE_FOUND, SET_FIELDS } from './fields.mjs';
 import { readFolder } from './research.mjs';
@@ -82,7 +82,6 @@ export const withCentres = (desired, { results, answers, state }) => {
   const resultOf = new Map(results.map((result) => [result.key, result]));
   const rowsOf = (source) => new Map([...state.provenance.values()].filter((row) => row.source === source).map((row) => [row.place_id, row.last_values]));
   const [foundIn, saidOf] = [rowsOf('centre_research'), rowsOf('owner')];
-  const keyOf = ({ sourceId }) => `osm:${sourceId}`;
   const isCentre = ({ table }) => table === 'dive_centers';
 
   const there = new Set(desired.filter(isCentre).map(keyOf));
@@ -138,8 +137,14 @@ export const withCentres = (desired, { results, answers, state }) => {
 
   const out = [...desired, ...gone].map((want) => (isCentre(want) ? layered(want) : want));
   const known = new Set([...there, ...gone.map(keyOf)]);
+  // Whether a site belongs is asked by the same word, and beside.mjs has heard it.
+  const sites = new Set(desired.filter((want) => !isCentre(want)).flatMap(keysIn));
   for (const [question, about] of [['leave_out', answers.leaveOut], ['website', answers.website]]) {
-    for (const [key, { answer }] of about) if (!known.has(key)) listed.answersUnused.push({ sourceId: key.slice('osm:'.length), why: `${question}: ${answer}` });
+    for (const [key, { answer }] of about) {
+      if (known.has(key) || (question === 'leave_out' && sites.has(key))) continue;
+      const id = key.slice(key.indexOf(':') + 1);
+      listed.answersUnused.push({ ...(key.startsWith('site:') ? { id } : { sourceId: id }), why: `${question}: ${answer}` });
+    }
   }
   return { desired: out, listed, counts };
 };
