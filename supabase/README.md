@@ -2925,3 +2925,7 @@ URLs in the dashboard, and file 12 alone in a transaction of its own. The check 
 **The twenty-sixth run, 2026-12-29 (#181).** [Applying #181](#applying-181-to-a-project-that-already-has-files-115),
 pasted by the owner before its PR was opened: file 16 in one transaction, built from the PR's branch. The check
 answered as the section says: **5, 0**.
+
+**The twenty-seventh run, 2026-12-31 (#196).** [Applying #196](#applying-196-to-a-project-that-already-has-files-116),
+pasted by the owner before its PR merged: the `alter` and files 8, 10 and 17 in one transaction, built from the
+PR's branch.
