@@ -29,7 +29,9 @@ export const catalogueAfter = (state, plan, leftOut = new Map()) => {
   const keys = new Map();
   const forgotten = new Set(plan.forgets);
   const rows = [...[...state.provenance.values()].filter((row) => !forgotten.has(`${row.source}:${row.source_id}`)), ...plan.provenance];
-  // An element drawn anew leaves the key its research is filed under; one of that key that is there now goes first.
+  // An element drawn anew leaves the key its research is filed under, or that its line's row remembers (beside.mjs);
+  // one of that key that is there now goes first.
+  for (const row of rows) for (const key of row.last_values?.drawn_from ?? []) keys.set(`${row.place_table} osm:${key}`, row.place_id);
   for (const row of rows.filter(({ source }) => source === 'research')) keys.set(`${row.place_table} osm:${row.source_id}`, row.place_id);
   for (const row of rows.filter(({ source }) => !NOT_A_SOURCE.includes(source))) {
     if (row.source === 'osm') keys.set(`${row.place_table} osm:${row.source_id}`, row.place_id);

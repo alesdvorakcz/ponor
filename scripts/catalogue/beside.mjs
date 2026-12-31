@@ -3,9 +3,11 @@
 //
 // NOTHING HERE IS GUESSED FROM WHAT A RUN HAPPENS TO SEE. Lines are corrected and taken away, elements are
 // renamed, redrawn and deleted, passes are taken out to be made again, and each of those must leave the place
-// as it is. So the list's row of a place (`catalogue_provenance`) remembers two things beside its values:
+// as it is. So the list's row of a place (`catalogue_provenance`) remembers three things beside its values:
 //   our_id      which line it is of, so a line is known whatever its source, its name or the place's id is
 //   read_until  the newest pass of research any run has weighed for it, so only a newer one is news
+//   drawn_from  the elements the place followed before mappers drew them anew: by those it was asked about too
+//               (one-place.mjs)
 // and the owner's row remembers two:
 //   pin_from    the page a confirmed pin is from, for as long as the pin stands
 //   said        which answer the pin is by, `about` what and `at` when. A run may not see it any more (a *yes*
@@ -232,7 +234,13 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     if (aside?.notice === 'prohibited' && result?.notice !== 'prohibited') listed.banAside.push({ id: placeId ?? other.id, sourceId, newSourceId: other.sourceId });
     const weighed = [want.result, other.result].filter((one) => one !== null).map((one) => time(one.researched_at));
     const until = Math.max(...weighed, time(readUntil) ?? -Infinity);
-    const values = { ...other.osm, our_id: other.id, ...(until === -Infinity ? {} : { read_until: new Date(until).toISOString() }) };
+    const drawnFrom = [...new Set([...(other.row?.last_values.drawn_from ?? []), ...(want.formerly === undefined ? [] : [want.formerly.source_id])])];
+    const values = {
+      ...other.osm,
+      our_id: other.id,
+      ...(until === -Infinity ? {} : { read_until: new Date(until).toISOString() }),
+      ...(drawnFrom.length === 0 ? {} : { drawn_from: drawnFrom }),
+    };
     change(sourceId, {
       ...(result === null ? { result: null, research: null } : result === want.result ? {} : read(other.result, want, placeId)),
       id: other.id,
@@ -258,7 +266,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
       continue;
     }
     const placeId = row?.place_id;
-    const other = { ...want, placeId, row, formerly: byKey === undefined ? row : undefined, memo: { our_id: want.id } };
+    const other = { ...want, placeId, row, formerly: byKey === undefined ? row : undefined, memo: { our_id: want.id, ...(row?.last_values.drawn_from ? { drawn_from: row.last_values.drawn_from } : {}) } };
     if (other.result !== null && spelling(other.result.osm.name ?? '') !== spelling(other.osm.name)) Object.assign(other, read(other.result, other, placeId));
     // Being researched again: it is still the wreck its last pass called it.
     if (other.result === null && row !== undefined) other.osm = { ...other.osm, wreck_name: row.last_values.wreck_name ?? null };
@@ -371,7 +379,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   // One the owner said is no dive site is no dive site's twin either, whatever it is called.
   const isLeftOut = (want) => ownersOf(want)?.status === 'hidden';
   const found = matchPlaces(
-    [...byKey].filter(([, other]) => !isLeftOut(other)).map(([key, other]) => ({ key, names: names.get(key), location: pinOf(other) })),
+    [...byKey].filter(([, other]) => !waiting.has(other) && !isLeftOut(other)).map(([key, other]) => ({ key, names: names.get(key), location: pinOf(other) })),
     candidates.filter((sourceId) => !isLeftOut(wantOf(sourceId))).map((sourceId) => ({ key: `osm:${sourceId}`, names: names.get(`osm:${sourceId}`), location: pinOf(wantOf(sourceId)) })),
     { samePlace: apart },
     new Set([...spokenFor, ...[...joined].map((sourceId) => `osm:${sourceId}`)]),

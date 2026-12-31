@@ -653,3 +653,49 @@ test('a place this run merges is not listed as one somebody else did', () => {
   assert.deepEqual(plan.listed.merged, []);
   assert.deepEqual(run(inputs, stateAfter(plan, state)).listed.merged, [{ id: 'new-1', sourceId: 'node/1' }]);
 });
+
+test('the old element of a place drawn anew is remembered also where its research is a line’s', () => {
+  const NEW = 'osm:node/7';
+  const FOUR = 'osm:node/4';
+  const [rock, reef, wall] = [element(1, MALTA), element(3, north(MALTA, 900), { name: 'Reef' }), element(4, north(MALTA, 2000), { name: 'Wall' })];
+  const base = { others: [line('Kelpstone', 20)], results: [found(), of(3), of(4)] };
+  const drawn = (...more) => [element(7, north(MALTA, 1500), { name: 'Rock' }), ...more];
+  const isNew = [NEW, 'yes', 'osm'];
+
+  const held = stateAfter(run({ ...base, elements: [rock, reef] }));
+  const first = { ...base, elements: drawn(reef), answers: withLine(one([A, C, 'no', 5]), isNew) };
+  const after = settles(first, run(first, held), held);
+  assert.deepEqual(mergesOf(run({ ...first, answers: withLine(one([A, C, 'no', 5], [NEW, C, 'yes', 6]), isNew) }, after)), []);
+  // Another change of the line's row keeps it.
+  const moved = { ...first, others: [line('Kelpstone', 40)] };
+  const later = settles(moved, run(moved, after), after);
+  assert.deepEqual(mergesOf(run({ ...moved, answers: withLine(one([A, C, 'no', 5], [NEW, C, 'yes', 6]), isNew) }, later)), []);
+
+  const only = stateAfter(run({ ...base, elements: [rock] }));
+  const left = { ...base, elements: drawn(reef), answers: withLine(one([C, A]), isNew) };
+  const plan = run(left, only);
+  assert.deepEqual(plan.inserts, []);
+  settles(left, plan, only);
+
+  const all = stateAfter(run({ ...base, elements: [rock, reef, wall] }));
+  const refused = { ...base, elements: drawn(reef, wall), answers: withLine(one([C, A], [C, FOUR, 'yes', 6]), isNew, [FOUR, 'no', undefined, 3]) };
+  const none = run(refused, all);
+  assert.deepEqual(mergesOf(none), []);
+  settles(refused, none, all);
+});
+
+test('a line that waits is not taken for a stranger of its name', () => {
+  const SECOND = '01a2c65d-0000-7000-8000-00000000000b';
+  const base = { elements: [element(1, MALTA, { name: 'Rock' })], others: [line('Reef', 300)], results: [of(1), found({ osm: { ...found().osm, name: 'Reef' } })] };
+  const state = stateAfter(run(base));
+  merge(state, 'new-1', ID);
+  const inputs = {
+    elements: [...base.elements, element(2, north(MALTA, 600), { name: 'Wall' }), element(4, north(MALTA, 710))],
+    others: [...base.others, { ...line('Kelpstone', 700), id: SECOND, source_id: 'wikidata_Q2' }],
+    results: [...base.results, of(2), of(4), found({ key: `site:${SECOND}` })],
+    answers: { ...one([A, B]), samePlace: new Map([[`${SECOND} ${B}`, { id: SECOND, key: B, answer: 'yes', pin: 'osm', at: day(3) }]]) },
+  };
+  const plan = run(inputs, state);
+  assert.deepEqual([plan.listed.joined, plan.inserts.map(({ sourceId }) => sourceId)], [[], ['node/4']]);
+  settles(inputs, plan, state);
+});

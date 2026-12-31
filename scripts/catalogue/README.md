@@ -213,8 +213,10 @@ places.
   old one is gone. A yes about any other element than the one a line is joined to is listed.
 - **The lines are not held against each other.** Whoever adds lines of another source looks for doubles among
   them first; the first list was checked when its sites were taken.
-- **A line is known by our id**, which its provenance row holds (`our_id`), whatever the id of the place is.
-  Where its source or the source's id is put right, the place stays and its old provenance row goes. An id that is another place's is listed and imported nowhere.
+- **A line is known by our id**, which its provenance row holds (`our_id`), whatever the id of the place is. The
+  row also keeps the elements the place followed before they were drawn anew (`drawn_from`). Where its source or the
+  source's id is put right, the place stays and its old provenance row goes. An id that is another place's is listed
+  and imported nowhere.
 - A place that left the list is listed and left as it is, with its research.
 
 The list is made once, from the files that held this before, with `build-others.mjs` (`--write` adds what is
@@ -310,7 +312,8 @@ above a wreck. What a `yes` does depends on what the catalogue holds:
   apart; one that comes later is listed. The reset takes merged places apart, and the next import merges them again.
 - **A contradiction stops it.** What hangs together by a `yes`, of `same_place` too, or by a merge the admin made, is
   one; a `no` between any two of that leaves all of them as they are, and the answers are listed. That holds for a
-  `no` about two that were merged before it, too: what came of the mistake is not merged any further.
+  `no` about two that were merged before it, too: what came of the mistake is not merged any further. A site the
+  catalogue does not hold is then imported as any other, since it may be the right one.
 - **Of several, the one to stay** is one that an answer names as the second and none as the first. One that would not
   be shown cannot stay (research found no dive site there or has not verified the wreck, the owner left it out, the
   admin hid it); then the next one does. A hidden place is not merged.

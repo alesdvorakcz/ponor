@@ -38,16 +38,18 @@ const knots = () => {
 
 /**
  * The catalogue's sites. `rows` are what its sources call them, `heldBy` the place of a key, `elementAt` the key of the
- * element a place follows, `lastOf` where a place has gone. An element drawn anew leaves the key its research is filed
- * under, and by that the place was asked about: it is heard until something of that key is among the sources again.
+ * element a place follows, `lastOf` where a place has gone. An element drawn anew leaves its key where its research is
+ * filed and in the row of the line it was joined to (beside.mjs), and by that key the place was asked about: it is heard
+ * until something of that key is among the sources again.
  */
 const placesIn = (built, state) => {
   const [heldBy, elementAt, centres, rows] = [new Map(), new Map(), new Set(), []];
   const there = new Set([...built.desired, ...built.unread].map(keyOf));
   const isSite = ({ place_table: table }) => table === 'dive_sites';
   const all = [...state.provenance.values()];
-  for (const { source, source_id: sourceId, place_id: id } of all.filter(isSite)) {
-    if (source === 'research' && !there.has(`osm:${sourceId}`)) heldBy.set(`osm:${sourceId}`, id);
+  for (const { source, source_id: sourceId, place_id: id, last_values: last } of all.filter(isSite)) {
+    const before = source === 'research' ? [sourceId] : (last.drawn_from ?? []);
+    for (const key of before.map((one) => `osm:${one}`)) if (!there.has(key)) heldBy.set(key, id);
   }
   for (const row of all.filter(({ source }) => !NOT_A_SOURCE.includes(source))) {
     const { source, source_id: sourceId, place_id: id, last_values: last } = row;
