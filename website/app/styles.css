@@ -139,7 +139,7 @@ h1:focus-visible {
 }
 
 .header-pages,
-.header-search {
+.header .search {
   display: none;
 }
 
@@ -836,6 +836,69 @@ a.list-link:hover span:first-child {
   cursor: pointer;
 }
 
+/* A browser's own cross is in a blue of its own. Escape empties the field, as everywhere. */
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* What the field offers while somebody types: under it, over the page. */
+.search {
+  position: relative;
+}
+
+.offers {
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto;
+  z-index: 3;
+  padding: 8px 0 6px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 14px 44px rgb(0 0 0 / 24%);
+}
+
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 18px;
+  text-decoration: none;
+}
+
+.offer[aria-selected='true'],
+.offer:hover {
+  background: var(--bg);
+}
+
+.offer .place-name strong {
+  line-height: 22px;
+}
+
+.offer .place-depth {
+  font-size: 14px;
+}
+
+.offer-everything {
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 26px;
+  text-decoration: underline;
+}
+
+.offer + .offer-everything,
+.offer + .offer-first-site {
+  position: relative;
+  margin-top: 9px;
+}
+
+.offer + .offer-everything::before,
+.offer + .offer-first-site::before {
+  content: '';
+  position: absolute;
+  inset: -5px 18px auto;
+  border-top: 1px solid var(--border);
+}
+
 /* Said to a screen reader alone: the field says it to everybody else. */
 .unseen {
   position: absolute;
@@ -864,7 +927,7 @@ a.list-link:hover span:first-child {
   letter-spacing: 0;
 }
 
-.found-words > p {
+.found-words p {
   margin-bottom: 18px;
 }
 
@@ -1183,7 +1246,8 @@ a.list-link:hover span:first-child {
 }
 
 @media (prefers-color-scheme: dark) {
-  .card {
+  .card,
+  .offers {
     border-color: var(--border);
   }
 
@@ -1246,9 +1310,21 @@ a.list-link:hover span:first-child {
     display: none;
   }
 
+  .header .search {
+    display: block;
+    flex: 0 1 250px;
+    min-width: 0;
+  }
+
+  /* Wider than its field: a name and where it is do not fit there. */
+  .header .offers {
+    right: 0;
+    left: auto;
+    width: 400px;
+  }
+
   .header-search {
     display: flex;
-    flex: 0 1 250px;
     align-items: center;
     gap: 10px;
     min-width: 0;

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { appLinks } from '../appLinks';
 import { text } from '../text';
 import { Lens } from './Lens';
+import { SearchField } from './SearchField';
 
 const Mark = () => (
   <svg className="mark" aria-hidden="true" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
@@ -29,12 +30,7 @@ export function Header({ search = true }: { search?: boolean }) {
         <Link to="/countries">{text.countries}</Link>
         <Link to="/about">{text.about}</Link>
       </nav>
-      {search && (
-        <form className="header-search" action="/search" role="search">
-          <Lens />
-          <input type="search" name="q" placeholder={text.find} aria-label={text.find} autoComplete="off" />
-        </form>
-      )}
+      {search && <SearchField />}
       <a className="header-app" href={appLinks.home}>
         {text.openApp}
       </a>

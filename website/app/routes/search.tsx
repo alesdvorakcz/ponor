@@ -9,7 +9,7 @@ import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { OtherPage, otherTitle } from '../components/OtherPage';
 import { PlaceList } from '../components/PlaceList';
-import { SearchForm } from '../components/SearchForm';
+import { SearchField } from '../components/SearchField';
 import { catalogueEnv } from '../context';
 import { noindex } from '../head';
 import { searchView, wantedIn } from '../searchPage';
@@ -58,7 +58,8 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
       <Header search={false} />
       <main className="found">
         <div className="found-words">
-          <SearchForm wanted={view?.wanted} />
+          {/* Told by what is searched for, so that another search inside the website puts its own words in. */}
+          <SearchField key={view?.wanted} large wanted={view?.wanted} />
           {view === null ? (
             <>
               <h1 className="unseen">{text.find}</h1>
@@ -70,8 +71,11 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
             </>
           ) : (
             <>
-              <h1 className={view.areas.length + view.sites.length > 0 && view.heading !== words.nothing ? 'found-count' : undefined}>{view.heading}</h1>
-              {view.note !== null && <p>{view.note}</p>}
+              {/* A second search changes only this part of the page, and nothing else would say so. */}
+              <div aria-live="polite">
+                <h1 className={view.heading === words.nothing ? undefined : 'found-count'}>{view.heading}</h1>
+                {view.note !== null && <p>{view.note}</p>}
+              </div>
               {view.areas.length + view.sites.length > 0 ? (
                 <PlaceList places={[...view.areas, ...view.sites]} />
               ) : (
