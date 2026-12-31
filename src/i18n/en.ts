@@ -1291,6 +1291,12 @@ export const en = {
       carriedFrom: 'Carried from {{from}} — clear any of them',
       lastDive: 'your last dive',
       notSet: 'Not set',
+      /** #181: the place a link named, while the first download has not brought it yet. The note stands under it. */
+      placeDownloading: 'Downloading…',
+      siteFillsIn: 'It fills in by itself.',
+      centreFillsIn: 'It fills in by itself.',
+      sitesDownloadFailed: 'Couldn’t download the dive sites just now. Ponor will try again on its own.',
+      centresDownloadFailed: 'Couldn’t download the dive centres just now. Ponor will try again on its own.',
       positionServicesOff: 'Location Services are off for this device. Turn them on to pin a place.',
       positionDenied:
         'Ponor is not allowed to use your location. Allow it in the device’s Settings, then tap again.',

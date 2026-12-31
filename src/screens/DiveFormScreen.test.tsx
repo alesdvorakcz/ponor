@@ -93,6 +93,7 @@ jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 // save test can control exactly what it resolves or rejects with, without a real database.
 // Task 7 gives updateDive a real caller: mode="edit" writes a patch of changed fields
 // through it, and an edit never names `status`.
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // M3m: the save footer now asks whether a keyboard is covering the bottom edge. Mocked so a
 // test can raise one without a device — the hook's own behaviour is pinned in

@@ -15,6 +15,7 @@ import { useDives } from '../db/useDives';
 import DiveFormScreen from './DiveFormScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // The unit preference (§3), mocked per module exactly as `useDives` is above and for the
 // same reason: it is a live database read, and this screen must be renderable in either

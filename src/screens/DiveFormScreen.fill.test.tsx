@@ -33,6 +33,7 @@ import DiveFormScreen from './DiveFormScreen';
  */
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));

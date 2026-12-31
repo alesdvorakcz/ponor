@@ -5,6 +5,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
 import { router, useFocusEffect, usePreventRemove } from 'expo-router';
 
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { getDiveCenter, getDiveSite } from '../db/catalogue';
 import { createDive } from '../db/dives';
 import { useDiveCenter } from '../db/useDiveCenter';
@@ -26,6 +27,7 @@ import DiveFormScreen from './DiveFormScreen';
  */
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
@@ -48,6 +50,7 @@ jest.mock('expo-router', () => ({
 
 const mockUseDives = useDives as jest.Mock;
 const mockCreate = createDive as jest.Mock;
+const mockDownload = useCatalogueDownload as jest.Mock;
 const mockGetSite = getDiveSite as jest.Mock;
 const mockGetCenter = getDiveCenter as jest.Mock;
 const mockUseDiveSite = useDiveSite as jest.Mock;
@@ -103,6 +106,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   (router.canGoBack as jest.Mock).mockReturnValue(true);
   stubDives([nearDive()]);
+  mockDownload.mockReturnValue('done');
   mockGetSite.mockImplementation(async (_db: unknown, id: string) => SITES[id] ?? null);
   mockGetCenter.mockImplementation(async (_db: unknown, id: string) => CENTRES[id] ?? null);
   mockUseDiveSite.mockImplementation((id: string | null) => (id === null ? null : (SITES[id] ?? null)));
@@ -238,6 +242,117 @@ describe('the place it was opened from', () => {
     const t = await open(SITE('s-gone'));
     expect(row(t, 'Site')).toBe('Silfra, carried');
     expect(row(t, 'Centre')).toBe('Aqua, carried');
+  });
+});
+
+// ---- A place that is still on its way ------------------------------------------------------
+
+/*
+ * **The first download is running and the place is not here yet** (#181): *Log a dive here* on the
+ * website leads to a browser that has never opened the app. The row says so where the name will be, and
+ * the rest of the form is the diver's meanwhile.
+ */
+describe('the place it was opened from, while the catalogue is on its way', () => {
+  const HELD = { ...SITES };
+  /** The catalogue as it is before the place came: nothing of it is here. */
+  const nothingYet = (download: 'running' | 'failed' = 'running') => {
+    mockDownload.mockReturnValue(download);
+    mockGetSite.mockResolvedValue(null);
+    mockGetCenter.mockResolvedValue(null);
+  };
+  const allHere = async (t: RenderResult, from: PressedPlace) => {
+    mockDownload.mockReturnValue('done');
+    mockGetSite.mockImplementation(async (_db: unknown, id: string) => HELD[id] ?? null);
+    mockGetCenter.mockImplementation(async (_db: unknown, id: string) => CENTRES[id] ?? null);
+    await t.rerender(<DiveFormScreen mode="create" from={from} />);
+    await settle();
+  };
+  /** What a row says of itself under its value. */
+  const under = (t: RenderResult, label: string) => buttonsOf(t).find((n) => said(n).startsWith(`${label}: `))?.props?.accessibilityHint;
+  const depth = (t: RenderResult) => (t.root ? t.root.queryAll((n) => n.type === 'TextInput') : []).find((n) => said(n).startsWith('Max depth'));
+
+  it.each([
+    [SITE('s-blue'), 'Site', 'It fills in by itself.'],
+    [CENTRE('c-blue'), 'Centre', 'It fills in by itself.'],
+  ])('says so in its row, over the last dive’s own', async (from, label, note) => {
+    nothingYet();
+    const t = await open(from);
+    expect(row(t, label)).toBe('Downloading…');
+    expect(under(t, label)).toBe(note);
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Downloading…', note]));
+  });
+
+  it.each([
+    [SITE('s-blue'), 'Site', 'Couldn’t download the dive sites just now. Ponor will try again on its own.'],
+    [CENTRE('c-blue'), 'Centre', 'Couldn’t download the dive centres just now. Ponor will try again on its own.'],
+  ])('says when the download failed', async (from, label, note) => {
+    nothingYet('failed');
+    const t = await open(from);
+    expect(row(t, label)).toBe('Not set');
+    expect(under(t, label)).toBe(note);
+  });
+
+  it('says it of that row alone, and carries the other place meanwhile', async () => {
+    nothingYet();
+    const t = await open(SITE('s-blue'));
+    expect(row(t, 'Centre')).toBe('Aqua, carried');
+    expect(textIn(t).filter((text) => text === 'Downloading…')).toHaveLength(1);
+  });
+
+  it('fills in by itself, and a depth typed meanwhile stays', async () => {
+    nothingYet();
+    stubDives([]);
+    const t = await open(SITE('s-blue'));
+    await fireEvent.changeText(depth(t)!, '18.2');
+    await allHere(t, SITE('s-blue'));
+    expect(row(t, 'Site')).toBe('Blue Hole');
+    expect(depth(t)?.props?.value).toBe('18.2');
+    expect(textIn(t)).not.toContain('It fills in by itself.');
+    expect(await save(t)).toMatchObject({ siteId: 's-blue', siteName: 'Blue Hole', maxDepthM: 18.2, entry: 'boat', waterBody: 'ocean' });
+  });
+
+  it('leaves another site the diver picked meanwhile', async () => {
+    nothingYet();
+    const t = await open(SITE('s-blue'));
+    await pick(t, 'Site', { id: 's-two', name: 'Two Ways' });
+    expect(row(t, 'Site')).toBe('Two Ways');
+    expect(textIn(t)).not.toContain('It fills in by itself.');
+    await allHere(t, SITE('s-blue'));
+    expect(row(t, 'Site')).toBe('Two Ways');
+    expect(await save(t)).toMatchObject({ siteId: 's-two', siteName: 'Two Ways' });
+  });
+
+  it('leaves the row empty for a diver who picked a site and cleared it', async () => {
+    nothingYet();
+    const t = await open(SITE('s-blue'));
+    await pick(t, 'Site', { id: 's-two', name: 'Two Ways' });
+    await pick(t, 'Site', null);
+    expect(row(t, 'Site')).toBe('Not set');
+    expect(textIn(t)).not.toContain('It fills in by itself.');
+    await allHere(t, SITE('s-blue'));
+    expect(row(t, 'Site')).toBe('Not set');
+  });
+
+  it('is what + gives once all of it is here and the place is not in it', async () => {
+    nothingYet();
+    const t = await open(SITE('s-gone'));
+    expect(row(t, 'Site')).toBe('Downloading…');
+    await allHere(t, SITE('s-gone'));
+    expect(row(t, 'Site')).toBe('Silfra, carried');
+  });
+
+  it('asks nothing of a diver who leaves before it came', async () => {
+    nothingYet();
+    await open(SITE('s-blue'));
+    expect(asksOnLeaving()).toBe(false);
+  });
+
+  it('leads back to its page, which says the same', async () => {
+    nothingYet();
+    (router.canGoBack as jest.Mock).mockReturnValue(false);
+    const t = await open(SITE('s-blue'));
+    await fireEvent.press(button(t, 'Leave without saving'));
+    expect(router.replace).toHaveBeenCalledWith('/site/s-blue');
   });
 });
 

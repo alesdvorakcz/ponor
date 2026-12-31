@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 
+import type { CatalogueDownload } from '../cloud/catalogueDownload';
 import { carriesOtherPlace, lastDiveAt, type PlaceToLog } from '../domain/logFromPlace';
 import { pointOf, type MapPoint } from '../domain/mapSites';
+import type { PlaceKind } from '../domain/placePicker';
 import type { Dive } from '../domain/types';
 import type { PressedPlace } from '../navigation/logDiveLink';
 import { getDiveCenter, getDiveSite } from './catalogue';
@@ -47,35 +49,50 @@ async function readPlaceToLog(
  * **Once found, the place stays the answer**, as it was read, even when a later read no longer finds it
  * or fails: the form is half filled at that place, and what the last dive's other one is measured from
  * must be the place the form holds.
+ *
+ * **A place that is not here may be on its way** (#181): a link names one in a browser that has never
+ * opened the app, and the first `download` is still running. The answer is `ready` at once, so the form
+ * opens, and `awaited` says which kind of place is to come. When the download is over the place is asked
+ * for again, and only then is one that is not found not here.
  */
 export function usePlaceToLog(
   from: PressedPlace | null,
   last: Pick<Dive, 'siteId' | 'centerId'> | null | undefined,
-): Answer & { readonly ready: boolean } {
+  download: CatalogueDownload,
+): Answer & { readonly ready: boolean; readonly awaited: PlaceKind | null } {
   const kind = from?.kind ?? null;
   const id = from?.id ?? null;
   const siteId = last?.siteId ?? null;
   const centerId = last?.centerId ?? null;
   const asked = kind === null || last === undefined ? null : JSON.stringify([kind, id, siteId, centerId]);
-  const [read, setRead] = useState<{ asked: string; answer: Answer } | null>(null);
+  // `whole`: every place this phone is to hold was here when the read was made.
+  const [read, setRead] = useState<{ asked: string; whole: boolean; answer: Answer } | null>(null);
+  const whole = download === 'done';
+  // Nothing a later read could add: the place is found, or it was looked for among all of them.
+  const settled = read !== null && read.asked === asked && (read.whole || read.answer.pressed !== null);
 
   useEffect(() => {
-    if (asked === null || kind === null || id === null) return;
+    if (settled || asked === null || kind === null || id === null) return;
     let wanted = true;
     void readPlaceToLog({ kind, id }, siteId, centerId).then(({ found, last: lastAt }) => {
       if (!wanted) return;
       setRead((before) => {
         const pressed = found ?? before?.answer.pressed ?? null;
         const answer = pressed === null ? NO_PLACE : { pressed, carriesOther: carriesOtherPlace(lastAt, pointOf(pressed.place)) };
-        return { asked, answer };
+        return { asked, whole, answer };
       });
     });
     return () => {
       wanted = false;
     };
-  }, [asked, kind, id, siteId, centerId]);
+  }, [asked, kind, id, siteId, centerId, whole, settled]);
 
-  if (kind === null) return { ready: true, ...NO_PLACE };
-  if (read === null || read.asked !== asked) return { ready: false, ...NO_PLACE };
-  return { ready: true, ...read.answer };
+  if (kind === null) return { ready: true, awaited: null, ...NO_PLACE };
+  const missing = read !== null && read.answer.pressed === null && !read.whole;
+  // How the download is going has not been read yet, so neither *on its way* nor *not here* is known.
+  if (missing && download === 'unread') return { ready: false, awaited: null, ...NO_PLACE };
+  // Said on through a read for a newer last dive: the place is still to come.
+  const awaited = missing ? kind : null;
+  if (read === null || read.asked !== asked) return { ready: false, awaited, ...NO_PLACE };
+  return { ready: true, awaited, ...read.answer };
 }

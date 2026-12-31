@@ -30,6 +30,7 @@ import { FormGroup } from '../components/FormGroup';
 import { OptionChips } from '../components/OptionChips';
 import { RowMark } from '../components/RowMark';
 import { RatingDot, filledDotCount } from '../components/RatingDots';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { getDiveSite } from '../db/catalogue';
 import { db } from '../db/client';
@@ -708,9 +709,9 @@ type OpenedAt = ReturnType<typeof usePlaceToLog>;
 
 /** The one **scalar** a reseed compares for the place (`SeedState.placeKey`): what the seed takes from
  * it, spelled as a string. */
-function placeKeyOf({ ready, pressed, carriesOther }: OpenedAt): string | null {
+function placeKeyOf({ ready, pressed, awaited, carriesOther }: OpenedAt): string | null {
   if (!ready) return null;
-  if (pressed === null) return '';
+  if (pressed === null) return awaited === null ? '' : `awaited ${awaited}`;
   const { id, name } = pressed.place;
   const water = pressed.kind === 'site' ? [pressed.place.entry, pressed.place.salinity, pressed.place.waterBody] : [];
   return JSON.stringify([pressed.kind, id, name, carriesOther, water]);
@@ -764,6 +765,9 @@ function withPlace(values: DiveFormInput, kind: PlaceKind, place: { id: string; 
  * (`siteDefaultFills`). Being in the seed, none of it is the diver's work, so leaving asks nothing.
  * `placed` is the place the previous seed held (`SeedState.place`), which tells a place that lands only
  * after the diver chose their own from one that was in already.
+ *
+ * **A place that is still on its way leaves its row empty** (#181): the last dive's own there would
+ * name a place this dive is not at, until the right one took over.
  */
 function seedStateFor(
   mode: 'create' | 'edit',
@@ -845,7 +849,8 @@ function seedStateFor(
   // the form goes on as *+*'s.
   const refused = placed === null && at.pressed !== null && typed.has(PLACE_FIELDS[at.pressed.kind].id);
   const place = refused ? null : at.pressed;
-  const inherited = seedValues(initialFormValues(seed, offeredGear));
+  const lastSeed = seedValues(initialFormValues(seed, offeredGear));
+  const inherited = at.awaited === null ? lastSeed : withPlace(lastSeed, at.awaited, null);
   const carried =
     place === null || at.carriesOther ? inherited : withPlace(inherited, place.kind === 'site' ? 'center' : 'site', null);
   const seeded = withBackGasSeeded(carried, 'create');
@@ -1324,6 +1329,8 @@ interface ControlledPlaceFieldProps {
   /** The screen's one claim on the picker, shared by both rows — `true` from a press until the
    * form is focused again. See the screen's `pickerOpenRef`. */
   pickerOpenRef: RefObject<boolean>;
+  /** Where the place this row is waiting for stands (`comingTo`, in the screen); `null` when none is to come. */
+  coming: 'running' | 'failed' | null;
 }
 
 /**
@@ -1341,6 +1348,10 @@ interface ControlledPlaceFieldProps {
  * a carried one has the return mark right before it. Only an empty row, plain or cleared, ends in ›,
  * 10 pt after its word and centred on the row: with nothing in it, the › is what says that the row
  * opens a page, and there is no value to line up.
+ *
+ * **A row whose place is on its way says so where the name will be** (#181): *Downloading…*, and under
+ * it that it fills in by itself. When the download failed the row is *Not set* again, and what stands
+ * under it says why. It opens the picker meanwhile, and a pick is the answer.
  *
  * **The whole row is the press** (§0.6: "the whole row is the field") — label and value alike,
  * as `FormField`'s card is. The card takes a press nothing inside it takes and is no control of
@@ -1412,13 +1423,14 @@ function PlaceField({
   diveContext,
   signedIn,
   pickerOpenRef,
+  coming,
   kind,
   id,
   place,
 }: ControlledPlaceFieldProps & { kind: PlaceKind; id: string | null; place: CaptionedPlace | null }) {
   const styles = makeStyles(scheme);
   // Nothing for a name without an id — a carried value from old data names no row.
-  const caption = id === null ? null : formatHeldPlace(place, signedIn);
+  const caption = id !== null ? formatHeldPlace(place, signedIn) : coming === null ? null : comingNote(kind, coming);
   // A finger on the value slot, which the card never sees: the card fills for it all the same (#5).
   const [held, setHeld] = useState(false);
 
@@ -1435,7 +1447,7 @@ function PlaceField({
         // `OptionChips`' own guard: the tag is a claim about what the row holds, so it is drawn
         // only over a row that holds nothing.
         const cleared = carryOver.cleared.has(name) && placeName === null;
-        const shown = placeName ?? (cleared ? clearedAnnouncement() : notRecorded());
+        const shown = placeName ?? (cleared ? clearedAnnouncement() : coming === 'running' ? t('form.placeDownloading') : notRecorded());
 
         // The same guard the other way: the mark is a claim about a value, so it needs one to lead.
         const marked = carryOver.paths.has(name) && placeName !== null;
@@ -1511,6 +1523,12 @@ function PlaceField({
       }}
     />
   );
+}
+
+/** What stands under a row whose place is on its way (#181). */
+function comingNote(kind: PlaceKind, coming: 'running' | 'failed'): string {
+  if (kind === 'site') return t(coming === 'running' ? 'form.siteFillsIn' : 'form.sitesDownloadFailed');
+  return t(coming === 'running' ? 'form.centreFillsIn' : 'form.centresDownloadFailed');
 }
 
 /** What a picker field reads as while it holds nothing. Deliberately neutral — §1's "only
@@ -2225,7 +2243,9 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   const sourceId = seedDive?.id ?? null;
   // The place this dive was opened from (#157), read once the last dive is known: how far apart the two
   // are decides whether the last dive's other place carries. Ready at once for every other form.
-  const at = usePlaceToLog(mode === 'create' ? from : null, resolved ? seedDive : undefined);
+  // One the first download has not brought yet is waited for with the form open (#181).
+  const download = useCatalogueDownload();
+  const at = usePlaceToLog(mode === 'create' ? from : null, resolved ? seedDive : undefined, download);
   const placeKey = placeKeyOf(at);
 
   // Everything derived from the seed dive, held as one piece of state keyed by the id it
@@ -2273,6 +2293,13 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
       ),
     );
   }
+
+  /** Where the place a row waits for stands. Nowhere once the diver has answered the row themselves: it
+   * is theirs, and the place that comes later leaves it (`seedStateFor`). */
+  const comingTo = (kind: PlaceKind): 'running' | 'failed' | null => {
+    if (at.awaited !== kind || carried.typed.has(PLACE_FIELDS[kind].id)) return null;
+    return download === 'failed' ? 'failed' : 'running';
+  };
 
   /**
    * **What the *Fill in* page asks, decided once** (`FillAsk`): `null` until the dives read has
@@ -3233,10 +3260,11 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   /**
    * The way out, on *Cancel* and after a save: back to where the form was opened from. With nothing
    * beneath it — a form reloaded in a browser — that is the logbook, or the page of the place the dive
-   * was opened from (#157), unless this phone turned out not to hold it.
+   * was opened from (#157), unless this phone turned out not to hold it. One still on its way has a page
+   * that says so.
    */
   const leave = () => {
-    if (from === null || (at.ready && at.pressed === null)) backToDives();
+    if (from === null || (at.ready && at.pressed === null && at.awaited === null)) backToDives();
     else backToPlace(from.kind, from.id);
   };
 
@@ -3380,6 +3408,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
         diveContext={diveContext}
         signedIn={signedIn}
         pickerOpenRef={pickerOpenRef}
+        coming={comingTo('site')}
       />
     ),
     maxDepthM: (
@@ -3835,6 +3864,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
             diveContext={diveContext}
             signedIn={signedIn}
             pickerOpenRef={pickerOpenRef}
+            coming={comingTo('center')}
           />
         </View>
 
