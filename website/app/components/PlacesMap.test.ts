@@ -19,7 +19,7 @@ const viewOf = (asked: AskedOfList) => sitesView({ sites: SITES, asked, path: '/
 describe('a map of many sites (#181)', () => {
   let ground: HTMLElement;
   let root: Root;
-  const drawn = { choose: vi.fn(), only: vi.fn(), spot: vi.fn(() => ({ x: 50, y: 50 })), lift: vi.fn(), inView: () => [], camera: () => ({ center: [30, 20] as [number, number], zoom: 7 }), focus: vi.fn() } satisfies DrawnPlaces;
+  const drawn = { choose: vi.fn(), show: vi.fn(), spot: vi.fn(() => ({ x: 50, y: 50 })), lift: vi.fn(), inView: () => [], camera: () => ({ center: [30, 20] as [number, number], zoom: 7 }), focus: vi.fn() } satisfies DrawnPlaces;
   const show = (asked: AskedOfList) =>
     act(async () => root.render(createElement(RouterProvider, { router: createMemoryRouter([{ path: '*', element: createElement(SitesPage, { view: viewOf(asked) }) }]) })));
   const lastDrawing = () => vi.mocked(drawPlacesMap).mock.lastCall!;
@@ -40,6 +40,13 @@ describe('a map of many sites (#181)', () => {
     await act(async () => root.unmount());
     ground.remove();
     vi.unstubAllGlobals();
+  });
+
+  it('has the confirmed ones told from the others', () => {
+    const sure = lastDrawing()[1].filter(([, , of]) => of === 1).map(([, , , { path }]) => path.slice(-12));
+    expect(sure).toEqual(expect.arrayContaining(SITES.filter(({ research, latitude }) => research === 'verified' && latitude !== null).map(({ end }) => end)));
+    expect([sure.length > 0, sure.length < lastDrawing()[1].length]).toEqual([true, true]);
+    expect(lastDrawing()[1].some(([, , of]) => of === 2)).toBe(false);
   });
 
   it('says what a mark is, and nothing once the map beside it is pressed', async () => {

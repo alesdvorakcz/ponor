@@ -86,7 +86,7 @@ export function centresView({ centres, sites, page, path, name }: CentresOf): Ce
     ),
     switch: switchOf(path, sites.length, centres.length, 'centres'),
     places: shown.map(lineOf),
-    map: placesMapData(centres.map((centre) => ({ ...centre, research: null })), lineOf),
+    map: placesMapData(centres, lineOf, () => 2),
     mapKey: itsPath,
     before: page === 1 ? null : at(page - 1),
     next: left <= 0 ? null : { path: at(page + 1), text: text.lists.next(Math.min(left, HUNDRED), centres.length) },

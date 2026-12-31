@@ -91,6 +91,7 @@ export async function problems({ pages, trails, files: loose, nothing, isBuilt, 
   const nobody = until('/nobody-has-this', ({ status, body }) => (status === 404 && body.includes(nothing) ? null : `/nobody-has-this is not the website’s own 404 (${status})`));
   const robots = until('/robots.txt', ({ body }) => (body.includes('Sitemap: https://ponor.app/sitemap.xml') ? null : '/robots.txt does not name the sitemap'));
   const places = until('/places.json', (answer) => (isFile(answer) ? null : `/places.json is not the file (${answer.status})`));
+  const centres = file(until, '/centres.json');
   // Both are made of the same list, so one with fewer sites was cut short.
   const sitemap = places.then(({ answer, problem }) =>
     until('/sitemap.xml', ({ status, body }) => {
@@ -104,7 +105,7 @@ export async function problems({ pages, trails, files: loose, nothing, isBuilt, 
   const found = [...told, ...trailed.flat()];
   // A page that is not right has said so already.
   const files = new Set([...loose, ...found.flatMap(({ answer, problem }) => (problem === null ? filesOf(answer.body, '/assets/') : []))]);
-  const others = await Promise.all([nobody, robots, places, sitemap, leadsTo(until, '/mail/icon.png', '/app/mail/icon.png'), ...[...files].map((one) => file(until, one))]);
+  const others = await Promise.all([nobody, robots, places, centres, sitemap, leadsTo(until, '/mail/icon.png', '/app/mail/icon.png'), ...[...files].map((one) => file(until, one))]);
   return said([...found, ...others]);
 }
 

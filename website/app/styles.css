@@ -103,6 +103,11 @@ h1:focus-visible {
   padding: 0 18px;
 }
 
+/* In place of `phone-only`, from 900 px. */
+.wide-only {
+  display: none;
+}
+
 /* The header */
 
 .header {
@@ -833,8 +838,9 @@ a.list-link:hover span:first-child {
 
 /* The map page: the map, what is in view under it, and on a laptop beside it */
 
+/* What there is to choose from stands under the map whole. */
 .world .map {
-  height: calc(100svh - 172px);
+  height: calc(100svh - 204px);
   min-height: 320px;
 }
 
@@ -864,9 +870,33 @@ a.list-link:hover span:first-child {
   margin-bottom: 14px;
 }
 
-.world-list > p {
+.world-list > p,
+.world-centres > p {
   font-size: 16px;
   line-height: 26px;
+}
+
+.kinds .square {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border: 1.6px solid currentcolor;
+  border-radius: 3.5px;
+}
+
+.world-missing:not(:empty) {
+  margin-bottom: 14px;
+}
+
+.world-centres {
+  margin-top: 26px;
+}
+
+.world-centres h2 {
+  margin-bottom: 8px;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: -0.4px;
 }
 
 .world-list .places + p {
@@ -1607,6 +1637,10 @@ a.list-link:hover span:first-child {
   .header-lens,
   .phone-only {
     display: none;
+  }
+
+  .wide-only {
+    display: revert;
   }
 
   .header .search {

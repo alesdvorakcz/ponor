@@ -12,6 +12,7 @@ export default [
   route('map', 'routes/map.tsx'),
   route('search', 'routes/search.tsx'),
   route('places.json', 'routes/places[.]json.ts'),
+  route('centres.json', 'routes/centres[.]json.ts'),
   route('about', 'routes/about.tsx'),
   route('support', 'routes/contact.tsx'),
   route('privacy', 'routes/privacy.tsx'),

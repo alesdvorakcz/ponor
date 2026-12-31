@@ -46,7 +46,7 @@ describe('what of ponor.app is the website’s (#181)', () => {
   it('has the root by one pattern, the last, and its pages without it', () => {
     expect(patterns.at(-1)).toBe(ROOT);
     const without = patterns.slice(0, -1);
-    for (const path of [...PAGES, '/site/x', '/region/x', '/country/x', '/regions', '/countries', '/map', '/search', '/places.json', '/assets/x.js']) expect(without.some((pattern) => holds(pattern, path)), path).toBe(true);
+    for (const path of [...PAGES, '/site/x', '/centre/x', '/region/x', '/country/x', '/country/x/centres', '/regions', '/countries', '/map', '/search', '/places.json', '/centres.json', '/assets/x.js']) expect(without.some((pattern) => holds(pattern, path)), path).toBe(true);
     expect(without.some((pattern) => holds(pattern, '/'))).toBe(false);
   });
 
