@@ -71,6 +71,13 @@ describe('an address from before the website (#181)', () => {
     expect([answer.headers.get('cloudflare-cdn-cache-control'), answer.headers.get('cache-control')]).toEqual(['no-store', 'no-store']);
   });
 
+  // The fonts of older mails: a mail program asks for them from its own origin.
+  it('lets a mail read its fonts through it', async () => {
+    const answer = await fetch(`${website}/mail/Archivo-Regular.ttf`, { redirect: 'manual' });
+    expect([answer.status, answer.headers.get('access-control-allow-origin')]).toEqual([302, '*']);
+    expect((await fetch(`${website}/admin`, { redirect: 'manual' })).headers.has('access-control-allow-origin')).toBe(false);
+  });
+
   it.each(['/dives', '/settings', '/appendix', '/mailbox', '/administration', '/index.html'])('%s is an address nobody has', async (path) => {
     const page = await readPage(website + path);
     expect(page.status).toBe(404);

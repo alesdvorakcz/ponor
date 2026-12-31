@@ -50,13 +50,17 @@ export async function appProblems({ nothing, ...asking }) {
   await until('/', ({ body }) => (isWebsites('/', body) ? null : 'not yet'));
   const page = (path) =>
     until(path, ({ status, headers, body }) => {
-      if (body.includes(nothing)) return `${TAKEN}${path}`;
+      // It says that nothing is there, or leads on as from an address outside the app's (app/routes/toApp.ts).
+      if (body.includes(nothing) || headers.location?.startsWith('/app/app/')) return `${TAKEN}${path}`;
       return status === 200 && headers['cross-origin-opener-policy'] === 'same-origin' && filesOf(body, '/app/').some((one) => one.endsWith('.js')) ? null : `${path} is not the app (${status})`;
     });
   const [door, ...others] = await Promise.all([page('/app/'), page('/app/settings'), leadsTo(until, '/app', '/app/'), leadsTo(until, '/app?x=1', '/app/?x=1')]);
   const script = door.problem === null ? [await file(until, filesOf(door.answer.body, '/app/').find((one) => one.endsWith('.js')))] : [];
   return said([door, ...others, ...script]);
 }
+
+/** What the script ends with. */
+export const codeOf = (wrong) => (wrong.length === 0 ? 0 : wrong.some((problem) => problem.startsWith(TAKEN)) ? 3 : 1);
 
 /** What is wrong with the website, one line each. */
 export async function problems({ pages, trail, files: loose, nothing, isBuilt, ...asking }) {
@@ -127,6 +131,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const ofApp = process.argv.includes('--app');
   const wrong = await (ofApp ? appProblems(asking) : problems({ pages, trail, files: ['/app/mail/icon.png'], isBuilt, ...asking }));
   for (const problem of wrong) console.error(`::error::${problem}`);
-  if (wrong.length > 0) process.exit(wrong.some((problem) => problem.startsWith(TAKEN)) ? 3 : 1);
+  if (wrong.length > 0) process.exit(codeOf(wrong));
   console.log(ofApp ? 'The app is at ponor.app/app as it was.' : 'The website’s pages and files are on ponor.app as they were made.');
 }

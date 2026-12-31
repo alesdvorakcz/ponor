@@ -29,7 +29,7 @@ One pull request, `issue-181-front-page`, `Part of #181`. An independent review 
 | Now | His yes to this plan, and to the picture of a shared link (strip 7) |
 | Before the merge | Nothing at Cloudflare: the token of 30 December already may change the routes of `ponor.app` |
 | The merge | It is the switch. Two minutes later `ponor.app` is the website |
-| After it, in any order, none of it urgent | At Cloudflare, that the route `ponor.app/*` *fails open*: over the free 100,000 requests a day visitors get the app and not an error page. `www.ponor.app` and `ponor.online` lead to `ponor.app`. Google Search Console. The first two a session can do in his browser when he says so |
+| After it, in any order, none of it urgent | At Cloudflare, that each of the website's fourteen routes *fails open* (the review: it is set for each route, not once), and *Always Use HTTPS*: over the free 100,000 requests a day visitors get the app and not an error page. `www.ponor.app` and `ponor.online` lead to `ponor.app`. Google Search Console. All but Search Console a session can do in his browser when he says so |
 
 `www.ponor.app` has no DNS record today and answers nothing. `ponor.online` is with its registrar and shows the registrar's page, without `https`. To redirect it for free, the domain moves to the same Cloudflare account (its nameservers are changed at the registrar), so whether it has any mail has to be looked at first.
 
@@ -128,7 +128,7 @@ keepApp({ ask, back }: { ask: Ask; back?: boolean }): Promise<string[]>   // wha
 - [ ] **Step 3:** Push, pull request with pictures. On its preview, over the real catalogue: the figures, the links, computing (`cpukinds.mjs`), the first text on a slow phone, the sitemap's addresses on a sample of 40.
 - [ ] **Step 4, after the merge:** the front page, the app (sign-in page, a new dive, without a network), an old mail's picture, one address of each kind on `ponor.app`. The board's strip 4 to page H as built. Then the owner's list, step by step.
 
-**The way back**, should it be wanted later: `"ponor.app/*"` leaves `wrangler.jsonc` on `main`, then `keepApp.mjs --back`. The root then leads to the app again, and every page of the website stays at its own address.
+**The way back**, should it be wanted later, as the review corrected it: the route `ponor.app/*` is taken away at Cloudflare, then `wrangler.jsonc` follows in a pull request (DESIGN.md §9). The root then leads to the app again, and every page of the website stays at its own address.
 
 ## Left for later, on purpose
 

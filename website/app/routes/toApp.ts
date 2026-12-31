@@ -14,5 +14,8 @@ import type { Route } from './+types/toApp';
  */
 export function loader({ url }: Route.LoaderArgs) {
   const under = url.pathname === '/app' ? '/' : url.pathname;
-  return redirect(`/app${under}${url.search}`, { status: 302, headers: { [KEPT]: 'no-store' } });
+  // A font is read from another origin only when each step on the way to it says that it may be.
+  const headers = new Headers({ [KEPT]: 'no-store' });
+  if (url.pathname.startsWith('/mail/')) headers.set('Access-Control-Allow-Origin', '*');
+  return redirect(`/app${under}${url.search}`, { status: 302, headers });
 }

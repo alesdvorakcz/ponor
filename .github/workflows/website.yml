@@ -33,7 +33,8 @@ permissions:
 
 concurrency:
   group: website-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on `main`: cut short after the website is put up, nobody would ask for the app or give the root back.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   website:
@@ -140,7 +141,8 @@ jobs:
       # at once, and whoever reads this failure finds the app where it was.
       - name: Check that the app is still at ponor.app/app
         id: app
-        if: env.PUBLISH == 'true' && github.event_name == 'push'
+        # Also when putting it up failed, since the root may have been taken before that.
+        if: ${{ !cancelled() && steps.publish.outcome != 'skipped' && env.PUBLISH == 'true' && github.event_name == 'push' }}
         run: node scripts/checkPublished.mjs https://ponor.app --app || { code=$?; echo "code=$code" >> "$GITHUB_OUTPUT"; exit "$code"; }
         working-directory: website
 

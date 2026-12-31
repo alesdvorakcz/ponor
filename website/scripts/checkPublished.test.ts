@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 
-import { type Answer, appProblems, problems } from './checkPublished.mjs';
+import { type Answer, appProblems, codeOf, problems } from './checkPublished.mjs';
 
 const NOTHING = 'There is nothing at this address';
 
@@ -137,5 +137,22 @@ describe('what is asked of the app once the website has the root (#181)', () => 
     expect(asked.slice(0, 3)).toEqual(['/', '/', '/']);
     expect(asked[3]).not.toBe('/');
     expect(await foundOfApp({ ...rightApp(), '/': leads('/app/') }, 2)).toEqual([]);
+  });
+
+  // Asked of the real Worker, as it answers at the app's addresses when nothing keeps them from it.
+  it('knows the website when it answers for the app, at each address, and ends with a code of its own', async () => {
+    const website = inject('website');
+    const ask = async (address: string): Promise<Answer> => {
+      const answer = await fetch(website + address, { redirect: 'manual' });
+      return { status: answer.status, headers: Object.fromEntries(answer.headers), body: await answer.text() };
+    };
+    const said = await appProblems({ nothing: NOTHING, ask, tries: 1, pause: 0 });
+    expect(said).toEqual(['The website answers for the app: /app/', 'The website answers for the app: /app/settings']);
+    expect(codeOf(said)).toBe(3);
+  });
+
+  it('ends with another code when the app is not right for a reason of its own, and with none when it is', async () => {
+    expect(codeOf(await foundOfApp({ ...rightApp(), '/app/': { status: 500, headers: {}, body: '' } }))).toBe(1);
+    expect(codeOf([])).toBe(0);
   });
 });

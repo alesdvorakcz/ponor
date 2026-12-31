@@ -1,8 +1,6 @@
 import { data, Link } from 'react-router';
 
 import { answered } from '../answer';
-import { askCatalogue } from '../catalogue';
-import { readIndex, readPlaces } from '../catalogueLists';
 import { AppBand } from '../components/AppBand';
 import { DrawnWorld } from '../components/DrawnWorld';
 import { Footer } from '../components/Footer';
@@ -11,6 +9,7 @@ import { ListLinks } from '../components/ListLinks';
 import { OtherPage, otherTitle } from '../components/OtherPage';
 import { SearchField } from '../components/SearchField';
 import { catalogueEnv } from '../context';
+import { everything } from '../everything';
 import { headTags } from '../head';
 import { homeView } from '../homePage';
 import { ORIGIN } from '../origin';
@@ -19,9 +18,8 @@ import type { Route } from './+types/home';
 
 export function loader({ context }: Route.LoaderArgs) {
   return answered(async () => {
-    const env = context.get(catalogueEnv);
-    const [index, places] = await Promise.all([askCatalogue(env, 'website_index', {}), askCatalogue(env, 'website_places', {})]);
-    return data({ kind: 'home' as const, view: homeView(readIndex(index), readPlaces(places)) });
+    const { index, sites } = await everything(context.get(catalogueEnv));
+    return data({ kind: 'home' as const, view: homeView(index, sites) });
   });
 }
 

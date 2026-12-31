@@ -12,6 +12,8 @@ export interface Page {
   /** Whether it is to be kept from search engines. */
   hidden?: boolean;
 }
+/** What the script ends with: 3 when the website answers for the app, 1 when anything else is wrong. */
+export function codeOf(problems: string[]): 0 | 1 | 3;
 /** What is wrong with the app at `/app`, once the website has the root. */
 export function appProblems(options: { nothing: string; ask: (address: string) => Promise<Answer>; tries: number; pause: number }): Promise<string[]>;
 export function problems(options: {

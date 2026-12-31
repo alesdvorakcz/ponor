@@ -2,7 +2,9 @@
 // root back. Run by the deploy alone (.github/workflows/website.yml), on `main`:
 //
 //   node scripts/keepApp.mjs          makes the routes that keep the app's addresses from the website
-//   node scripts/keepApp.mjs --back   takes `ponor.app/*` away, and the root leads to the app again
+//   node scripts/keepApp.mjs --back   takes `ponor.app/*` away, and the root leads to the app again. For when
+//                                     the website answers for the app; by hand it is one press at Cloudflare
+//                                     (DESIGN.md §9)
 //
 // The website's Worker has `ponor.app/*` (wrangler.jsonc). A route without a Worker beats a wider one with
 // one, and what it holds goes on to what is behind: the app, on Cloudflare Pages

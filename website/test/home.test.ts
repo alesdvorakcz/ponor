@@ -1,5 +1,7 @@
 import { describe, expect, inject, it } from 'vitest';
 
+import { marksPath } from '../app/world/projection';
+import { PLACES } from './fakePlaces';
 import { readPage } from './readPage';
 
 const [website, asleep] = [inject('website'), inject('asleep')];
@@ -30,8 +32,11 @@ describe('the front page of ponor.app (#181)', () => {
 
   it('draws every site on the world, which leads to the map', () => {
     const world = /<a [^>]*href="\/map"[^>]*>(?:(?!<\/a>)[\s\S])*<svg viewBox="0 0 1152 560"[\s\S]*?<\/a>/.exec(home.body)?.[0] ?? '';
-    expect(world).toMatch(/<path id="marks-confirmed" d="M[^"]+"/);
-    expect(world).toMatch(/<path id="marks-other" d="M[^"]+"/);
+    const drawn = (id: string) => (new RegExp(`<path id="${id}" d="([^"]*)"`).exec(world)?.[1] ?? '').split('M').length - 1;
+    const dots = (confirmed: boolean) =>
+      new Set(PLACES.flatMap(({ at, research }) => (at === null || (research === 'verified') !== confirmed ? [] : [marksPath([[at[1], at[0]]])]))).size;
+    expect([drawn('marks-confirmed'), drawn('marks-other')]).toEqual([dots(true), dots(false)]);
+    expect(dots(true)).toBeGreaterThan(20);
     expect(home.words).toContain('Confirmed Not confirmed yet Open the map');
   });
 
@@ -83,7 +88,11 @@ describe('the front page of ponor.app (#181)', () => {
 
   it('is where the name of every page leads', async () => {
     for (const path of ['/', '/regions', '/about', '/cs/privacy', '/nobody-has-this']) {
-      expect((await readPage(website + path)).body, path).toMatch(/<a [^>]*class="wordmark"[^>]*href="\/"/);
+      const mark = /<a [^>]*class="wordmark"[^>]*>/.exec((await readPage(website + path)).body)?.[0] ?? '';
+      expect(mark, path).toContain('href="/"');
+      // The browser opens it, and not a script of ours: should the root be the app's again, a script would
+      // ask the app for a page of the website's and say that the dive sites can't be read.
+      expect(mark, path).not.toContain('data-discover');
     }
   });
 });

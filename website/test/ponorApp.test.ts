@@ -68,6 +68,11 @@ describe('what of ponor.app is the website’s (#181)', () => {
     expect(live.routes?.[0]).toBe('ponor.app/assets/*');
   });
 
+  // *Privacy* says how long what was searched for is kept, and an address can hold a sign-in code.
+  it('keeps no log of the addresses asked for', () => {
+    expect([live.observability, preview.observability]).toEqual([{ enabled: false }, { enabled: false }]);
+  });
+
   it('has one address for its pages, and a preview has its own and none of ponor.app', () => {
     expect([live.name, live.workers_dev, live.vars]).toEqual(['ponor-website', false, {}]);
     expect([preview.name, preview.workers_dev, preview.vars, preview.routes]).toEqual(['ponor-website-preview', true, { PREVIEW: '1' }, []]);

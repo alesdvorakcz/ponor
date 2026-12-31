@@ -80,13 +80,24 @@ describe('the order of the deploy (#181)', () => {
   const steps = workflow.split(/\n {6}- /).slice(1);
   const at = (what: string) => steps.findIndex((step) => step.includes(what));
 
+  const line = (step: string | undefined, key: string) => new RegExp(`^ {8}${key}: (.*)$`, 'm').exec(step ?? '')?.[1];
+
   it('keeps the app’s addresses before the website is put up, asks for the app after, and gives the root back when it is gone', () => {
     const order = [at('run: node scripts/keepApp.mjs\n'), at('wrangler deploy'), at('checkPublished.mjs https://ponor.app --app'), at('keepApp.mjs --back'), at('checkPublished.mjs https://ponor.app\n')];
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order[0]).toBeGreaterThan(0);
-    expect(steps[order[2]!]).toContain('id: app');
+    const [keep, publish, check, back] = order.map((one) => steps[one]);
+    expect(line(keep, 'if')).toBe("env.PUBLISH == 'true' && github.event_name == 'push'");
+    expect([line(publish, 'id'), line(check, 'id')]).toEqual(['publish', 'app']);
+    // Asked also when putting it up failed: the root may have been taken before that.
+    expect(line(check, 'if')).toBe("${{ !cancelled() && steps.publish.outcome != 'skipped' && env.PUBLISH == 'true' && github.event_name == 'push' }}");
     // Not for an app that is broken for a reason of its own, which giving the root back would not mend.
-    expect(steps[order[3]!]).toContain("if: failure() && steps.app.outputs.code == '3'");
+    expect(line(back, 'if')).toBe("failure() && steps.app.outputs.code == '3'");
+    for (const step of [keep, back]) expect(step).toMatch(/^ {10}CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_WORKERS_TOKEN \}\}$/m);
+  });
+
+  // Cut short between the two, nobody would ask for the app and nobody would give the root back.
+  it('is not cut short on `main` by the next one', () => {
+    expect(workflow).toContain("\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n");
   });
 
   it('touches the routes of ponor.app from `main` alone', () => {

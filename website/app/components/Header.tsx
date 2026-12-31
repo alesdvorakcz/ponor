@@ -19,10 +19,12 @@ const Mark = () => (
 export function Header({ search = true }: { search?: boolean }) {
   return (
     <header className="header">
-      <Link className="wordmark" to="/" aria-label={text.home}>
+      {/* Not a `Link`: when the root is given back to the app (`scripts/keepApp.mjs`), only a whole new page
+          finds it there. */}
+      <a className="wordmark" href="/" aria-label={text.home}>
         <Mark />
         <span>PONOR</span>
-      </Link>
+      </a>
       <nav className="header-pages" aria-label={text.mainPages}>
         <Link to="/map">{text.map}</Link>
         <Link to="/regions">{text.regions}</Link>
