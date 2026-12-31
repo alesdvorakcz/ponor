@@ -33,7 +33,9 @@ const world = (next) => {
   const lines = new Map();
   const results = new Map();
   const answers = new Map();
+  const positions = new Map();
   let made = 0;
+  const told = () => ({ at: now() });
   const draw = (over) => {
     made += 1;
     elements.set(`node/${made}`, { id: made, metres: pick(0, 150, 1100), name: pick('Kelpstone', 'Kelpstone', 'Stone Gate'), tags: { sport: 'scuba_diving' }, ...over });
@@ -86,7 +88,11 @@ const world = (next) => {
     'a result is taken out': () => results.delete(pick(...results.keys())),
     'the owner answers': () => {
       const [id, key] = [pick(...lines.keys()), `osm:${pick(...elements.keys())}`];
-      if (id && key !== 'osm:undefined') answers.set(`${id} ${key}`, { id, key, answer: pick('yes', 'yes', 'no'), pin: pick('ours', 'osm') });
+      if (id && key !== 'osm:undefined') answers.set(`${id} ${key}`, { id, key, answer: pick('yes', 'yes', 'no'), pin: pick('ours', 'osm'), ...told() });
+    },
+    'the owner says where a place is': () => {
+      const key = pick(...keys());
+      if (key) positions.set(key, { key, answer: pick('here', 'here', 'keep', 'unknown'), ...north(pick(700, 2000)), url: 'https://wrecks.example/', ...told() });
     },
   };
   const inputs = () => ({
@@ -94,9 +100,11 @@ const world = (next) => {
     others: [...lines].map(([id, { metres, name, source, number }]) => ({ id, source, source_id: `${source}_${number}`, name, ...north(metres), page: 'https://data.example/q', read_at: '2026-12-30' })),
     results: [...results.values()],
     regions: REGIONS,
-    answers: { samePlace: answers, position: new Map(), leaveOut: new Map(), website: new Map() },
+    answers: { samePlace: answers, position: positions, leaveOut: new Map(), website: new Map() },
   });
-  return { pick, now, changes, inputs };
+  /** Where the owner last put the element, or our line, when no other answer can be about the same place. */
+  const pinOf = (key) => (answers.size === 0 && positions.size === 1 && positions.get(key)?.answer === 'here' ? positions.get(key) : null);
+  return { pick, now, changes, inputs, pinOf };
 };
 
 const isLive = ([, place]) => place.values.status === 'active' && place.deleted_at === null;
@@ -128,7 +136,7 @@ const valuesIn = (state) => new Map([...state.places].map(([id, { values }]) => 
 
 test('no history of changes stops a run, makes it write twice, or loses what a person decided', () => {
   for (let seed = 1; seed <= HISTORIES; seed += 1) {
-    const { pick, now, changes, inputs } = world(random(seed));
+    const { pick, now, changes, inputs, pinOf } = world(random(seed));
     const persons = new Map();
     const told = [];
     let state = emptyState();
@@ -145,6 +153,12 @@ test('no history of changes stops a run, makes it write twice, or loses what a p
         const plan = run();
         for (const [id, fields] of persons) {
           for (const [field, value] of Object.entries(fields)) assert.deepEqual(state.places.get(id).values[field], value, `the admin’s ${field} is lost`);
+        }
+        for (const { source, source_id: sourceId, place_id: id } of state.provenance.values()) {
+          const pin = source === 'osm' ? pinOf(`osm:${sourceId}`) : null;
+          const place = state.places.get(id);
+          if (pin === null || !isLive([id, place]) || persons.get(id)?.location !== undefined) continue;
+          assert.deepEqual(place.values.location, { latitude: pin.lat, longitude: pin.lon }, 'the pin the owner confirmed is lost');
         }
         if (movesNothing) {
           for (const { id, values } of plan.updates) assert.deepEqual({ ...values, source: '' }, { ...before.get(id), source: '' }, 'a place changed for nothing');

@@ -238,6 +238,40 @@ test('the command: a line whose source was put right keeps its place, and its ol
   }
 });
 
+test('the command: a place the owner put right has the pin, its region and the word, and keeps them (#236)', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const repo = researchRepoWith([result({ key: 'osm:node/1', verdict: 'unclear', review_notes: [{ kind: 'position', note: 'A page puts it elsewhere.' }] })]);
+    const regions = [...REGIONS, { id: '019ad000-0000-7000-8000-0000000000a3', name: 'Bali', countries: ['ID'], areas: [{ box: [-9, 114, -8, 116], countries: ['ID'] }] }];
+    writeFileSync(path.join(repo, 'regions.json'), JSON.stringify(regions));
+    const env = { ...process.env, PONOR_DATABASE_URL: DB };
+    const site = async () =>
+      (
+        await client.query(
+          `select s.country, s.region_id, s.research, extensions.st_y(s.location::extensions.geometry) as lat
+           from public.dive_sites s join public.catalogue_provenance p on p.place_id = s.id where p.source = 'osm' and p.source_id = 'node/1'`,
+        )
+      ).rows[0];
+    assert.equal(command(['--repo', repo, '--write'], env).status, 0);
+    const before = await site();
+    assert.deepEqual([before.country, before.research], ['MT', 'unclear']);
+
+    const answers = (row) => writeFileSync(path.join(repo, 'answers.jsonl'), `${JSON.stringify({ at: '2027-01-05T10:00:00.000Z', question: 'position', key: 'osm:node/1', ...row })}\n`);
+    answers({ answer: 'here', lat: -8.2739, lon: 115.5926, url: 'https://wrecks.example/a' });
+    const run = command(['--repo', repo, '--write'], env);
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(await site(), { country: 'ID', region_id: regions[2].id, research: 'verified', lat: -8.2739 });
+    assert.match(command(['--repo', repo, '--write'], env).stdout, /Nothing to write/);
+
+    answers({ answer: 'unknown', at: '2027-01-06T10:00:00.000Z' });
+    assert.equal(command(['--repo', repo, '--write'], env).status, 0);
+    assert.deepEqual(await site(), before);
+    assert.match(command(['--repo', repo, '--write'], env).stdout, /Nothing to write/);
+  } finally {
+    await client.end();
+  }
+});
+
 test('the command stops where the catalogue holds the owner’s answers and the file of them is not there (#236)', integration, async () => {
   const client = await freshCatalogue();
   try {
@@ -245,7 +279,7 @@ test('the command stops where the catalogue holds the owner’s answers and the 
     const repo = researchRepoWith([result({ key: `site:${id}`, osm: { id: null, name: 'Kelpstone', lat: 35.93, lon: 14.5, tags: {} } })]);
     const line = { id, source: 'wikidata', source_id: 'wikidata_Q1', name: 'Kelpstone', lat: 35.93, lon: 14.5, page: 'https://data.example/Q1', read_at: '2026-12-30' };
     writeFileSync(path.join(repo, 'other-places.jsonl'), `${JSON.stringify(line)}\n`);
-    writeFileSync(path.join(repo, 'answers.jsonl'), `${JSON.stringify({ question: 'same_place', id, key: 'osm:node/1', answer: 'yes', pin: 'ours' })}\n`);
+    writeFileSync(path.join(repo, 'answers.jsonl'), `${JSON.stringify({ at: '2027-01-02T10:00:00.000Z', question: 'same_place', id, key: 'osm:node/1', answer: 'yes', pin: 'ours' })}\n`);
     const env = { ...process.env, PONOR_DATABASE_URL: DB };
     assert.equal(command(['--repo', repo, '--write'], env).status, 0);
     rmSync(path.join(repo, 'answers.jsonl'));

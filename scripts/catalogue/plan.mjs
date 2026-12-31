@@ -171,12 +171,12 @@ const rowsByPlace = (state, source) => new Map([...state.provenance.values()].fi
 
 /**
  * Whether a place the catalogue does not hold goes in: not one research calls no dive site, and a charted
- * wreck or a place of another source only once research has verified it. A documented ban is shown, whatever
- * else research could not confirm (DESIGN.md §5).
+ * wreck or a place of another source only once research has verified it, or doubted only its pin and the owner
+ * said where it is. A documented ban is shown, whatever else research could not confirm (DESIGN.md §5).
  */
-export const goesIn = ({ kind, research, result }) =>
+export const goesIn = ({ kind, research, result, owner }) =>
   research?.status !== 'hidden' &&
-  (!['wreck_candidate', 'other'].includes(kind) || result?.verdict === 'verified' || result?.notice === 'prohibited');
+  (!['wreck_candidate', 'other'].includes(kind) || result?.verdict === 'verified' || result?.notice === 'prohibited' || owner?.research === 'verified');
 
 /** The fields in the order a place's are decided: its position first, for what follows from it. */
 const inOrder = (table) => {

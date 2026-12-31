@@ -6,10 +6,16 @@
 // as it is. So the list's row of a place (`catalogue_provenance`) remembers two things beside its values:
 //   our_id      which line it is of, so a line is known whatever its source, its name or the place's id is
 //   read_until  the newest pass of research any run has weighed for it, so only a newer one is news
-// and the owner's row remembers `pin_from`, the page a confirmed pin is from, for as long as the pin stands.
+// and the owner's row remembers two:
+//   pin_from    the page a confirmed pin is from, for as long as the pin stands
+//   said        which answer that is, `about` what and `at` when. A run may not see it any more (a *yes* is
+//               about our line, and lines leave), and then an older answer it does see is still over.
+// An owner who said nothing this time has taken nothing back: only a newer answer changes what they said.
 //
 // A catalogue place whose element OpenStreetMap no longer has is still there to be asked about and joined:
 // `buildDesired`'s list is given with those too (`gone`), and those nothing was said of are taken out again.
+import { isDeepStrictEqual } from 'node:util';
+
 import { NOT_A_SOURCE } from './fields.mjs';
 import { OTHER_SOURCES, withPage } from './others.mjs';
 import { goesIn } from './plan.mjs';
@@ -21,6 +27,7 @@ import { betterResult, restated } from './values.mjs';
 export const isOver = (place) => (place?.deleted_at ?? null) !== null || place?.values.status === 'merged';
 
 const time = (at) => (at === undefined || at === null ? null : new Date(at).getTime());
+const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 const newest = (results) => results.reduce((a, b) => (time(b.researched_at) > time(a.researched_at) ? b : a));
 
 /**
@@ -71,12 +78,11 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   const change = (sourceId, parts) => (out[at.get(sourceId)] = { ...wantOf(sourceId), ...parts });
 
   const answerTo = (other, sourceId) => answers.samePlace.get(`${other.id} osm:${sourceId}`);
-  /** The owner's word on the pin of our line and the element: a pin, none any more (null), or nothing said. */
+  const pinOfLine = ({ osm, from: { page, read_at } }) => ({ location: osm.location, pin_from: { page, read_at } });
+  /** What the owner's yes about our line and the element says of the pin (null: OpenStreetMap's), and when. */
   const pinBy = (other, sourceId) => {
     const answer = answerTo(other, sourceId);
-    if (answer?.answer !== 'yes') return undefined;
-    const { page, read_at } = other.from;
-    return answer.pin === 'ours' ? { location: other.osm.location, pin_from: { page, read_at } } : null;
+    return answer?.answer === 'yes' ? { about: `${answer.id} ${answer.key}`, at: answer.at, pin: answer.pin === 'ours' ? pinOfLine(other) : null } : undefined;
   };
   /** A result whose name is not the source's: research read the place by the name it goes by here. */
   const read = (result, want, placeId) => {
@@ -87,6 +93,62 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
 
   /** The elements the owner said our line is. */
   const yesesOf = (other) => [...answers.samePlace.values()].filter(({ id, answer }) => id === other.id && answer === 'yes').map(({ key }) => key.slice('osm:'.length));
+
+  // ---- what the owner said of a place, by a *yes* and by the answers to *where is it* ----
+  const placeOf = (want) => want.placeId ?? (want.source === undefined ? (osmRow(want.sourceId) ?? want.formerly)?.place_id : undefined);
+  const lineAt = new Map(lineRows.map((row) => [row.place_id, row]));
+  /** The keys a place is asked about by: its element's, its line's, and that of an element drawn anew since. */
+  const keysOf = (want) => {
+    if (want.source !== undefined) return [`site:${want.id}`];
+    const ourId = want.beneath?.values.our_id ?? lineAt.get(placeOf(want))?.last_values.our_id;
+    const [source, first] = (ownerOf.get(placeOf(want))?.source_id ?? '').split(':');
+    const wasDrawn = source === 'osm' && first !== want.sourceId && !at.has(first);
+    return [`osm:${want.sourceId}`, ...(ourId === undefined ? [] : [`site:${ourId}`]), ...(wasDrawn ? [`osm:${first}`] : [])];
+  };
+  /**
+   * What the owner decided of a place: where it is, by the last answer they gave, and that it is a dive site,
+   * since its pin was all research doubted. That holds for a pass made before the answer; a later one
+   * speaks for itself, and *no dive site* always does. Undefined when they said nothing, so what they last said
+   * stands, and null when they took it back.
+   */
+  const ownerWord = (want) => {
+    const positions = keysOf(want).map((key) => answers.position.get(key)).filter((row) => row !== undefined);
+    if (want.yes === undefined && positions.length === 0) return undefined;
+    const placeId = placeOf(want);
+    const { location, pin_from, said } = ownerOf.get(placeId)?.last_values ?? {};
+    // Our list's pin, and once the line has left, the last one the list gave.
+    const ourPin = () => {
+      if (want.line !== undefined) return pinOfLine(want.line);
+      const last = lineAt.get(placeId)?.last_values.location;
+      if (!last) return null;
+      return { location: last, ...(pin_from && isDeepStrictEqual(last, location) ? { pin_from } : {}) };
+    };
+    const pinIn = ({ key, answer, lat, lon, url, at: answered }) => {
+      if (answer === 'here') return { location: { latitude: lat, longitude: lon }, pin_from: { page: url, read_at: dayOf(answered) } };
+      // The pin of the source it was asked about: ours, for a place that follows OpenStreetMap by now.
+      return key.startsWith('site:') && want.source === undefined ? ourPin() : null;
+    };
+    const told = positions.filter(({ answer }) => answer !== 'unknown');
+    const seen = [want.yes, ...told.map((row) => ({ about: row.key, at: row.at, pin: pinIn(row) }))].filter((one) => one !== undefined);
+    // What they last said of the pin, when this run does not see it and it was not taken back.
+    const isAbout = ({ about }) => about === said?.about;
+    if (said !== undefined && !seen.some(isAbout) && !positions.some(({ key }) => key === said.about)) {
+      seen.unshift({ ...said, pin: location ? { location, ...(pin_from ? { pin_from } : {}) } : null });
+    }
+    const last = seen.length === 0 ? null : seen.reduce((a, b) => (time(b.at) >= time(a.at) ? b : a));
+    // The pass that counts, or with none to read the one the catalogue holds.
+    const [verdict, made] =
+      want.result === null ? [researchOf.get(placeId)?.last_values.research ?? 'no', storedAt(placeId)] : [want.result.verdict, want.result.researched_at];
+    const isSite = verdict !== 'no' && told.some(({ at: answered }) => time(made) <= time(answered));
+    const word = { ...last?.pin, ...(isSite ? { research: 'verified' } : {}) };
+    // An answer that leaves the pin to its source is remembered only when there is an older one to be over.
+    if (last === null || (Object.keys(word).length === 0 && seen.length < 2 && last.about !== said?.about)) return null;
+    return { ...word, said: { about: last.about, at: last.at } };
+  };
+  const ownersOf = (want) => {
+    const word = ownerWord(want);
+    return word === undefined ? ownerOf.get(placeOf(want))?.last_values : word;
+  };
 
   // Every name a place goes by, with its sources and by a person's word here, so what was next door once is not a
   // stranger later. Not a name the catalogue holds only because a source gave it before: this run may take
@@ -106,7 +168,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
 
   /** Our line and the element are one place: it follows the element, and research and pins are weighed for both. */
   const joined = new Set();
-  const join = (other, sourceId, pin = pinBy(other, sourceId)) => {
+  const join = (other, sourceId, yes = pinBy(other, sourceId)) => {
     const want = wantOf(sourceId);
     const placeId = (osmRow(sourceId) ?? want.formerly)?.place_id ?? other.placeId;
     const isJoin = other.row === undefined || (osmRow(sourceId) === undefined && want.formerly === undefined);
@@ -121,7 +183,8 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
       ...(result === null ? { result: null, research: null } : result === want.result ? {} : read(other.result, want, placeId)),
       id: other.id,
       beneath: { source: other.source, sourceId: other.sourceId, values, formerly: other.formerly },
-      ...(pin === undefined ? {} : { owner: pin }),
+      ...(yes === undefined ? {} : { yes }),
+      line: other,
     });
     joined.add(sourceId);
     nameBy(`osm:${sourceId}`, names.get(`site:${other.id}`));
@@ -184,9 +247,9 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   // the line that place is joined to.
   for (const [other, survivor] of mergedLines) {
     for (const sourceId of yesesOf(other)) if (sourceId !== survivor) unused(other, sourceId, ', but our place was merged into another');
-    const pin = at.has(survivor) ? pinBy(other, survivor) : undefined;
+    const yes = at.has(survivor) ? pinBy(other, survivor) : undefined;
     const isTaken = joined.has(survivor) && wantOf(survivor).beneath.values.our_id !== other.id;
-    if (pin !== undefined && !isTaken) change(survivor, { owner: pin });
+    if (yes !== undefined && !isTaken) change(survivor, { yes });
   }
   for (const other of open) {
     // …and the other way round: the element's place was merged into ours.
@@ -195,8 +258,8 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
       const answer = from === undefined ? undefined : answerTo(other, from);
       if (answer?.answer !== 'yes') continue;
       const location = at.has(from) ? wantOf(from).osm.location : osmRow(from).last_values.location;
-      const pinFrom = { page: `https://www.openstreetmap.org/${from}`, read_at: answer.at?.slice(0, 10) ?? other.from.read_at };
-      other.owner = answer.pin === 'osm' ? { location, pin_from: pinFrom } : null;
+      const pinFrom = { page: `https://www.openstreetmap.org/${from}`, read_at: dayOf(answer.at) };
+      other.yes = { about: `${answer.id} ${answer.key}`, at: answer.at, pin: answer.pin === 'osm' ? { location, pin_from: pinFrom } : null };
     }
   }
 
@@ -246,15 +309,10 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   }
 
   // The pin a place will have: the owner's, else where its source has it, and without a source where it is.
-  const pinOf = (sourceId) => {
-    const want = wantOf(sourceId);
-    const placeId = osmRow(sourceId)?.place_id;
-    const confirmed = want.owner === undefined ? ownerOf.get(placeId)?.last_values.location : want.owner?.location;
-    return confirmed ?? (want.gone ? state.places.get(placeId).values.location : null) ?? want.osm.location;
-  };
+  const pinOf = (want) => ownersOf(want)?.location ?? (want.gone ? state.places.get(placeOf(want)).values.location : null) ?? want.osm.location;
   const found = matchPlaces(
-    [...byKey].map(([key, other]) => ({ key, names: names.get(key), location: other.osm.location })),
-    candidates.map((sourceId) => ({ key: `osm:${sourceId}`, names: names.get(`osm:${sourceId}`), location: pinOf(sourceId) })),
+    [...byKey].map(([key, other]) => ({ key, names: names.get(key), location: pinOf(other) })),
+    candidates.map((sourceId) => ({ key: `osm:${sourceId}`, names: names.get(`osm:${sourceId}`), location: pinOf(wantOf(sourceId)) })),
     answers,
     new Set([...spokenFor, ...[...joined].map((sourceId) => `osm:${sourceId}`)]),
   );
@@ -270,7 +328,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     // The one the catalogue does not hold yet waits; when it holds neither, OpenStreetMap's goes in, if it does.
     const isHeld = osmRow(sourceId) !== undefined || wantOf(sourceId).formerly !== undefined || joinedTo.get(sourceId)?.placeId !== undefined;
     if (other.placeId === undefined) {
-      if (isHeld || goesIn(wantOf(sourceId))) waiting.add(other);
+      if (isHeld || goesIn({ ...wantOf(sourceId), owner: ownerWord(wantOf(sourceId)) })) waiting.add(other);
     } else if (!isHeld) waiting.add(wantOf(sourceId));
   }
   for (const [sourceId, other] of joinedTo) if (waiting.has(wantOf(sourceId))) ask(other, sourceId, 'one with it, and it waits');
@@ -283,7 +341,6 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   }
 
   // A joined place whose line is gone: the element's own result is news only when it is newer than all weighed.
-  const lineAt = new Map(lineRows.map((row) => [row.place_id, row]));
   for (const sourceId of at.keys()) {
     const row = lineAt.get(osmRow(sourceId)?.place_id);
     const want = wantOf(sourceId);
@@ -294,12 +351,19 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
 
   const wants = [...out.filter((want) => want !== null), ...rest, ...byKey.values()]
     .filter((want) => !waiting.has(want))
+    .map((want) => ({ ...want, owner: ownerWord(want) }))
     .filter((want) => !want.gone || want.result !== null || want.beneath !== undefined || want.owner !== undefined);
+  const about = new Set(wants.flatMap(keysOf));
+  for (const [key, { answer }] of answers.position) {
+    const [source, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+    const isNoSite = wants.some((want) => keysOf(want).includes(key) && want.research?.status === 'hidden');
+    if (about.has(key) && !isNoSite) continue;
+    listed.answersUnused.push({ ...(source === 'site' ? { id } : { sourceId: id }), why: `position: ${answer}${isNoSite ? ', but research found no dive site' : ''}` });
+  }
   return {
     // The page a confirmed pin is from is among the place's sources, whoever the place is credited to.
     desired: wants.map((want) => {
-      const placeId = want.placeId ?? (want.source === undefined ? (osmRow(want.sourceId) ?? want.formerly)?.place_id : undefined);
-      const { pin_from: page } = (want.owner === undefined ? ownerOf.get(placeId)?.last_values : want.owner) ?? {};
+      const page = ownersOf(want)?.pin_from;
       return page === undefined || want.result === null ? want : { ...want, result: withPage(want.result, page, true) };
     }),
     listed,

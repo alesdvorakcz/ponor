@@ -4,58 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { decide } from './import.mjs';
 import { emptyState, result, stateAfter } from './testing.mjs';
-
-const ID = '01a2c65d-0000-7000-8000-00000000000a';
-const MALTA = { lat: 35.9, lon: 14.5 };
-const BALI = { lat: -8.2739, lon: 115.5926 };
-const SOUTH = '019ad000-0000-7000-8000-0000000000a1';
-const EAST = '019ad000-0000-7000-8000-0000000000b2';
-const REGIONS = [
-  { id: SOUTH, name: 'South', countries: ['MT'], areas: [{ box: [35.5, 14, 36.5, 15] }] },
-  { id: EAST, name: 'East', countries: ['ID'], areas: [{ box: [-9, 115, -8, 116] }] },
-];
-/** `metres` north of `at`. */
-const north = ({ lat, lon }, metres) => ({ lat: lat + metres / 111_195, lon });
-
-const other = (over = {}) => ({
-  id: ID,
-  source: 'wikidata',
-  source_id: 'wikidata_Q1',
-  name: 'Kelpstone',
-  ...MALTA,
-  page: 'https://data.example/Q1',
-  read_at: '2026-12-30',
-  ...over,
-});
-/** Research of a place OpenStreetMap does not have: no tags, and the name the list gives it. */
-const found = (over = {}) =>
-  result({ key: `site:${ID}`, osm: { id: null, name: 'Kelpstone', ...MALTA, tags: {} }, researched_at: '2026-12-30T12:00:00.000Z', ...over });
-const element = (id, at, tags = {}) => ({ type: 'node', id, ...at, tags: { name: 'Kelpstone', sport: 'scuba_diving', ...tags } });
-const answers = (...rows) => ({
-  samePlace: new Map(rows.map((row) => [`${ID} ${row.key ?? 'osm:node/1'}`, { id: ID, key: 'osm:node/1', ...row }])),
-  position: new Map(),
-  leaveOut: new Map(),
-  website: new Map(),
-});
-
-const ids = () => {
-  let n = 0;
-  return () => `new-${++n}`;
-};
-const run = (inputs, state = emptyState()) =>
-  decide({ elements: [], results: [], regions: REGIONS, others: [], answers: answers(), ...inputs }, state, ids()).plan;
-const rowsOf = (plan) => plan.provenance.map((row) => [row.source, row.source_id, row.place_id]);
-const quiet = (plan) => {
-  for (const part of ['inserts', 'updates', 'provenance', 'layers', 'suggestions', 'forgets']) assert.deepEqual(plan[part], [], part);
-};
-/** Runs the inputs again over what the plan wrote, and expects nothing. */
-const settles = (inputs, plan, before) => {
-  const state = stateAfter(plan, before);
-  quiet(run(inputs, state));
-  return state;
-};
+import { BALI, EAST, ID, MALTA, SOUTH, answers, element, found, north, other, quiet, rowsOf, run, settles } from './testing-sources.mjs';
 
 test('a verified place of another source goes in under its own id, with its source’s word', () => {
   const inputs = { others: [other()], results: [found()] };

@@ -43,6 +43,10 @@ test('the last answer to a question counts', () => {
   assert.equal(answers.samePlace.get(`${ID} osm:node/1`).answer, 'no');
 });
 
+test('an answer nobody knows the time of stops the run: of two about one place’s pin the later counts', () => {
+  for (const at of [undefined, 'yesterday', 5]) assert.throws(() => readAnswers(file(same({ at }))), /at must be when it was answered/);
+});
+
 test('an answer nobody can act on stops the run, and its line is named', () => {
   const bad = (row, about) => assert.throws(() => readAnswers(file(same(), row)), about);
   bad('{"question":', /line 2: not JSON/);

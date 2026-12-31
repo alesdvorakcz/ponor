@@ -70,7 +70,9 @@ export const noAnswers = () => ({ samePlace: new Map(), position: new Map(), lea
 /** The answers by what they are about: a place's key, and for `samePlace` our id and the key, `<id> <key>`. */
 export const readAnswers = (file) => {
   const out = noAnswers();
-  for (const { row } of readLines(file, problemOf)) {
+  // Of two answers about one place's pin the later counts, so each has to say when it was given.
+  const isTimed = ({ at }) => typeof at === 'string' && !Number.isNaN(Date.parse(at));
+  for (const { row } of readLines(file, (one) => problemOf(one) ?? (isTimed(one) ? null : 'at must be when it was answered'))) {
     const { map, about } = QUESTIONS[row.question];
     out[map].set(about(row), row);
   }
