@@ -176,7 +176,11 @@ test('ours is in the catalogue already: it keeps its id and follows OpenStreetMa
   assert.deepEqual(plan.suggestions, [], 'OpenStreetMap’s first word on a depth research has is no change of its mind');
   assert.deepEqual([plan.updates[0].id, plan.updates[0].values.name, plan.updates[0].values.source], [ID, 'Kelpstone Wreck', 'osm']);
   assert.equal(plan.updates[0].values.location.latitude, north(MALTA, 150).lat);
-  assert.deepEqual(rowsOf(plan), [['osm', 'node/1', ID]]);
+  // The list's row is written again: it remembers how far the research of the place was read.
+  assert.deepEqual(rowsOf(plan), [
+    ['osm', 'node/1', ID],
+    ['wikidata', 'wikidata_Q1', ID],
+  ]);
   settles(inputs, plan, state);
 });
 
@@ -436,7 +440,7 @@ test('a no that comes after the join takes nothing apart, and is said', () => {
   const state = stateAfter(run(pinned));
   const plan = run({ ...pinned, answers: answers({ answer: 'no' }) }, state);
   assert.deepEqual(plan.updates, []);
-  assert.deepEqual(plan.listed.answersUnused, [{ id: ID, sourceId: 'node/1', why: 'same_place: no, but the two are one place since an earlier run' }]);
+  assert.deepEqual(plan.listed.answersUnused, [{ id: ID, sourceId: 'node/1', why: 'same_place: no, but it is one with node/1 since an earlier run' }]);
 });
 
 test('a place that left the list is left as it is, whatever its research says, alone or joined', () => {
@@ -653,7 +657,7 @@ test('an element that waits takes the place joined to it along, and says so; one
   const bKnown = { others: [a, b], results, answers: answers() };
   const twoIn = stateAfter(run({ ...bKnown, others: [b] }), state);
   const joins = run({ ...bKnown, elements: near(1100) }, twoIn);
-  assert.deepEqual(rowsOf(joins), [['osm', 'node/1', SECOND]]);
+  assert.deepEqual(rowsOf(joins).filter(([source]) => source === 'osm'), [['osm', 'node/1', SECOND]]);
 });
 
 test('ours does not wait for a wreck that is not going in itself', () => {
@@ -709,4 +713,205 @@ test('a name research corrected before the join is kept by it', () => {
   const plan = run(inputs, state);
   const after = settles(inputs, plan, state);
   assert.equal(after.places.get(ID).values.name, 'Kelp Stone');
+});
+
+// ---- what the second review found: the import remembers instead of guessing ---------------------------
+
+/** OpenStreetMap's place is in the catalogue first and ours is joined to it: its id is not ours. */
+const osmFirst = (over = {}, isRead = true) => {
+  const inputs = joinedInputs({ results: [result(), found()], ...over });
+  const known = stateAfter(run({ elements: inputs.elements, results: inputs.results.filter(({ key }) => isRead && key.startsWith('osm:')) }));
+  const state = stateAfter(run(inputs, known), known);
+  assert.ok(state.places.has('new-1') && !state.places.has(ID));
+  return { inputs, state };
+};
+const deeper = (over) => result({ compact: { ...result().compact, max_depth_m: 30 }, ...over });
+
+test('a line stays out beside the place it may be, though OpenStreetMap lost that one’s element', () => {
+  const inputs = { elements: near(1100), others: [other()], results: [result(), found()] };
+  const state = stateAfter(run(inputs));
+  const gone = { ...inputs, elements: [] };
+  const plan = run(gone, state);
+  quiet(plan);
+  assert.deepEqual(plan.listed.waitingSamePlace.map(({ id, newSourceId }) => [id, newSourceId]), [[ID, 'node/1']]);
+  assert.deepEqual(plan.listed.vanished.map(({ sourceId }) => sourceId), ['node/1']);
+
+  // The owner's yes joins it to the place all the same, with the pin it names.
+  const yes = { ...gone, answers: answers({ answer: 'yes', pin: 'ours' }) };
+  const joins = run(yes, state);
+  assert.deepEqual([joins.inserts, joins.updates.map(({ id, values }) => [id, values.location.latitude])], [[], [['new-1', MALTA.lat]]]);
+  assert.deepEqual(rowsOf(joins).map(([source, , id]) => [source, id]), [['wikidata', 'new-1'], ['owner', 'new-1']]);
+  settles(yes, joins, state);
+  // Next door it is the same place without a question, as beside a living element.
+  assert.deepEqual(run({ ...gone, others: [other(north(MALTA, 1000))] }, state).inserts, []);
+});
+
+test('putting a joined line right changes no verdict, whichever source came first', () => {
+  for (const first of ['ours', 'osm']) {
+    const { inputs, state } = first === 'osm' ? osmFirst() : { inputs: joinedInputs(), state: stateAfter(run(joinedInputs())) };
+    const said = { ...inputs, results: [result({ verdict: 'no', researched_at: LATER }), found()] };
+    const hidden = stateAfter(run(said, state), state);
+    const place = first === 'osm' ? 'new-1' : ID;
+    assert.equal(hidden.places.get(place).values.status, 'hidden');
+    const corrected = { ...said, others: [other({ source: 'submersion', source_id: 'research_xa_kelpstone' })] };
+    const plan = run(corrected, hidden);
+    assert.deepEqual([plan.inserts, plan.updates, plan.forgets], [[], [], ['wikidata:wikidata_Q1']], first);
+    assert.deepEqual([plan.listed.joined, plan.listed.leftTheList], [[], []], first);
+    settles(corrected, plan, hidden);
+  }
+});
+
+test('a corrected line is known by our id though OpenStreetMap has renamed the place meanwhile', () => {
+  const { inputs, state } = osmFirst({ results: [found()] });
+  const renamed = { ...inputs, elements: near(150, { name: 'Stone Gate' }) };
+  const after = stateAfter(run(renamed, state), state);
+  const plan = run({ ...renamed, others: [other({ source_id: 'wikidata_Q9' })] }, after);
+  assert.deepEqual([plan.inserts, rowsOf(plan)], [[], [['wikidata', 'wikidata_Q9', 'new-1']]]);
+});
+
+test('taking a joined line off the list changes nothing in the place, at once', () => {
+  for (const verdict of ['verified', 'unclear', 'no']) {
+    const { inputs, state } = osmFirst({ results: [deeper({ verdict, researched_at: '2026-12-09T12:00:00.000Z' }), found()] }, false);
+    const plan = run({ ...inputs, others: [] }, state);
+    quiet(plan);
+    assert.deepEqual(plan.listed.leftTheList.map(({ id }) => id), ['new-1'], verdict);
+    assert.deepEqual(plan.listed.diverSkipped, [], 'its research is not of a diver’s place');
+    // A pass made since then counts, as for any place.
+    const anew = run({ ...inputs, others: [], results: [deeper({ researched_at: LATER }), found()] }, state);
+    assert.equal(anew.updates[0].values.max_depth_m, 30, verdict);
+  }
+});
+
+test('the page our pin is from stays a source as long as the pin stays', () => {
+  const pages = (state, id) => state.details.get(id).sources.map(({ url }) => url);
+  const state = stateAfter(run(pinned));
+  for (const change of [{ others: [] }, { answers: answers() }, { elements: [] }]) {
+    const plan = run({ ...pinned, ...change }, state);
+    assert.deepEqual(plan.layers, []);
+    assert.deepEqual(pages(stateAfter(plan, state), ID), ['https://example.org/a', 'https://data.example/Q1']);
+  }
+  // …and goes with it.
+  const theirs = { ...pinned, answers: answers({ answer: 'yes', pin: 'osm' }) };
+  assert.deepEqual(pages(stateAfter(run(theirs, state), state), ID), ['https://example.org/a']);
+});
+
+test('after a merge the pin brings its page along, either way', () => {
+  const apart = { ...pinned, answers: answers({ answer: 'no' }) };
+  const merged = (from, into) => {
+    const state = stateAfter(run(apart));
+    state.places.get(from).merged_into = into;
+    state.places.get(from).values.status = 'merged';
+    return state;
+  };
+  const ours = run(pinned, merged(ID, 'new-1'));
+  assert.deepEqual(ours.layers.map(({ siteId, details }) => [siteId, details.sources.at(-1).url]), [['new-1', 'https://data.example/Q1']]);
+  const theirs = run({ ...pinned, answers: answers({ at: '2027-01-05T10:00:00.000Z', answer: 'yes', pin: 'osm' }) }, merged('new-1', ID));
+  assert.deepEqual(theirs.layers.map(({ siteId, details }) => [siteId, details.sources.at(-1).url]), [[ID, 'https://www.openstreetmap.org/node/1']]);
+});
+
+test('no pass older than the one the catalogue holds answers *Research first*, or takes over', () => {
+  const older = result({ verdict: 'no', researched_at: '2026-12-09T12:00:00.000Z' });
+  const inputs = joinedInputs({ results: [older, found()] });
+  const state = stateAfter(run(inputs));
+  state.marks.set(ID, ['mark-1']);
+  for (const change of [{ elements: [] }, { others: [] }, { elements: [{ ...near(150)[0], tags: { name: 'Kelpstone', amenity: 'dive_centre' } }] }]) {
+    const plan = run({ ...inputs, ...change }, state);
+    assert.deepEqual([plan.updates.filter(({ table }) => table === 'dive_sites'), plan.marks], [[], []]);
+  }
+  // A join that brings a verified pass older than the stored one takes its values, and leaves the mark.
+  const doubted = { elements: near(150), results: [result({ verdict: 'unclear', researched_at: '2026-12-31T12:00:00.000Z' })] };
+  const known = stateAfter(run(doubted));
+  known.marks.set('new-1', ['mark-2']);
+  const joins = run({ ...doubted, others: [other()], results: [...doubted.results, found()] }, known);
+  assert.deepEqual([joins.updates[0].values.research, joins.marks], ['verified', []]);
+});
+
+test('an element redrawn is the place’s new one by the owner’s yes, whose pin and id it keeps', () => {
+  const { inputs, state } = osmFirst();
+  const way = (metres) => [{ type: 'way', id: 9, center: north(MALTA, metres), tags: { name: 'Kelpstone', sport: 'scuba_diving' } }];
+  const redrawn = { ...inputs, elements: way(1200), answers: answers({ key: 'osm:way/9', answer: 'yes', pin: 'ours' }) };
+  const plan = run(redrawn, state);
+  assert.deepEqual([plan.inserts, plan.forgets], [[], ['osm:node/1']]);
+  assert.deepEqual(plan.updates.map(({ id, values }) => [id, values.location.latitude]), [['new-1', MALTA.lat]]);
+  assert.deepEqual([plan.listed.vanished, plan.listed.answersUnused], [[], []]);
+  const after = settles(redrawn, plan, state);
+  assert.equal(after.provenance.get('osm:way/9').place_id, 'new-1');
+});
+
+test('a yes about another element than the one a line is joined to is listed, not dropped', () => {
+  const { inputs, state } = osmFirst();
+  const two = { ...inputs, elements: [...inputs.elements, element(2, north(MALTA, 3000))], answers: answers({ answer: 'no' }, { key: 'osm:node/2', answer: 'yes', pin: 'osm' }) };
+  const plan = run(two, state);
+  assert.deepEqual(plan.listed.answersUnused.map(({ sourceId, why }) => [sourceId, why]), [
+    ['node/1', 'same_place: no, but it is one with node/1 since an earlier run'],
+    ['node/2', 'same_place: yes, but it is one with node/1 since an earlier run'],
+  ]);
+});
+
+test('a verified pass taken out to be made again is not replaced by the one that lost to it', () => {
+  const { inputs, state } = osmFirst({ results: [result({ researched_at: '2026-12-09T12:00:00.000Z' }), found({ verdict: 'unclear' })] });
+  assert.equal(state.places.get('new-1').values.research, 'verified');
+  const without = { ...inputs, results: [found({ verdict: 'unclear' })] };
+  quiet(run(without, state));
+  // The new pass, when it comes, counts whatever it says.
+  const back = { ...without, results: [...without.results, result({ verdict: 'unclear', researched_at: LATER })] };
+  assert.equal(run(back, state).updates[0].values.research, 'unclear');
+});
+
+test('a second line merged into a joined place leaves the first one’s pin alone', () => {
+  const second = other({ id: SECOND, source_id: 'wikidata_Q2', ...north(MALTA, 9000) });
+  const results = [found(), found({ key: `site:${SECOND}` })];
+  const both = { elements: near(1100), others: [other(), second], results, answers: answers({ answer: 'yes', pin: 'ours' }) };
+  const state = stateAfter(run(both));
+  state.places.get(SECOND).merged_into = ID;
+  state.places.get(SECOND).values.status = 'merged';
+  quiet(run(both, state));
+  const theirs = { ...both, answers: answers({ answer: 'yes', pin: 'osm' }) };
+  assert.equal(run(theirs, state).updates[0].values.location.latitude, north(MALTA, 1100).lat);
+});
+
+test('a yes about an element whose place was merged away means the place it went into', () => {
+  const inputs = { elements: [element(1, north(MALTA, 1100)), element(2, north(MALTA, 1400), { name: 'Stone Gate' })], results: [] };
+  const state = stateAfter(run(inputs));
+  state.places.get('new-1').merged_into = 'new-2';
+  state.places.get('new-1').values.status = 'merged';
+  const yes = { ...inputs, others: [other()], results: [found()], answers: answers({ answer: 'yes', pin: 'osm' }) };
+  const plan = run(yes, state);
+  assert.deepEqual([plan.inserts, rowsOf(plan).filter(([source]) => source === 'wikidata')], [[], [['wikidata', 'wikidata_Q1', 'new-2']]]);
+  settles(yes, plan, state);
+});
+
+test('OpenStreetMap’s name in another script, a name only research knows, and one 4 km away all ask', () => {
+  const asks = (inputs) => run({ others: [other({ name: 'Κελπ' })], results: [found({ osm: { id: null, name: 'Κελπ', ...MALTA, tags: {} } })], ...inputs }).listed.waitingSamePlace.length;
+  assert.equal(asks({ elements: near(1100, { name: 'Κελπ', 'name:en': 'Stone Gate' }) }), 1);
+  assert.equal(asks({ elements: near(1100, { name: 'Stone Gate' }), results: [result({ compact: { ...result().compact, alt_names: ['Κελπ'] } }), found()] }), 1);
+  assert.equal(asks({ elements: near(4000, { name: 'Κελπ' }) }), 1);
+});
+
+test('a yes about a place somebody deleted, theirs or ours, is listed', () => {
+  const inputs = { elements: near(1100), others: [other()], results: [result(), found()], answers: answers({ answer: 'no' }) };
+  const yes = { ...inputs, answers: answers({ answer: 'yes', pin: 'osm' }) };
+  for (const [id, whose] of [['new-1', 'its'], [ID, 'our']]) {
+    const state = stateAfter(run(inputs));
+    state.places.get(id).deleted_at = new Date(LATER);
+    const plan = run(yes, state);
+    quiet(plan);
+    assert.deepEqual(plan.listed.answersUnused, [{ id: ID, sourceId: 'node/1', why: `same_place: yes, but ${whose} place was deleted` }]);
+  }
+});
+
+test('a name research gave a place is still its name once the element is gone', () => {
+  const named = (over) => ({ compact: { ...result().compact, name: 'Kelp Stone' }, ...over });
+  const inputs = { elements: near(1100, { name: 'Stone Gate' }), others: [other()], results: [result(named()), found(named())] };
+  const state = stateAfter(run(inputs));
+  assert.deepEqual(run({ ...inputs, elements: [] }, state).inserts, []);
+});
+
+test('a place is held against the others by the pin the owner confirmed', () => {
+  // OpenStreetMap has it 1.1 km off; the owner said it is where our first line has it, beside the second one.
+  const second = other({ id: SECOND, source_id: 'wikidata_Q2', ...north(MALTA, -4500) });
+  const inputs = { ...pinned, others: [other(), second], results: [result(), found(), found({ key: `site:${SECOND}` })] };
+  const plan = run(inputs);
+  assert.deepEqual(plan.listed.waitingSamePlace.map(({ id, why }) => [id, why]), [[SECOND, 'near, 4500 m']]);
+  assert.deepEqual(run(inputs, settles(inputs, plan)).listed.waitingSamePlace.length, 1);
 });

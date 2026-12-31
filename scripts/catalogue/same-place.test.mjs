@@ -51,6 +51,15 @@ test('two places of that name within 200 m: neither is joined, both are asked ab
   ]);
 });
 
+test('while two stand next door unanswered, one of the name farther off is asked about as well', () => {
+  const found = matchPlaces([other('Kelpstone')], [osm('Kelpstone', 50), osm('Kelpstone', 150, 'osm:node/2'), osm('Kelpstone', 2000, 'osm:node/3')], NONE);
+  assert.deepEqual(asked(found).map(([, key, because]) => [key, because]), [
+    ['osm:node/1', 'several'],
+    ['osm:node/2', 'several'],
+    ['osm:node/3', 'near'],
+  ]);
+});
+
 test('two of ours for one OpenStreetMap place: neither is joined, both are asked about', () => {
   const found = matchPlaces([other('Kelpstone'), other('Kelpstone', { key: `site:${SECOND}`, location: north(20) })], [osm('Kelpstone', 50)], NONE);
   assert.deepEqual(joined(found), []);

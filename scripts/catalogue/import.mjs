@@ -17,10 +17,10 @@ import { classifyOsmTags, displayName, isNamedWreck } from '../osm/classify.mjs'
 import { loadOverpass, position, runtimeError } from '../osm/overpass.mjs';
 import { repoPaths, researchRepo } from '../research/paths.mjs';
 import { noAnswers, readAnswers } from './answers.mjs';
-import { besideOsm } from './beside.mjs';
+import { besideOsm, fromSources, isOver } from './beside.mjs';
 import { countryAt } from './country.mjs';
 import { applyImport, connectionConfig, readState } from './db.mjs';
-import { NOT_A_SOURCE, isCountryCode } from './fields.mjs';
+import { isCountryCode } from './fields.mjs';
 import { readOthers, withPage } from './others.mjs';
 import { planImport } from './plan.mjs';
 import { planRegions, readRegions, regionAt, regionRefsAfter } from './regions.mjs';
@@ -130,50 +130,53 @@ export const withState = (built, results, regions, state, answers = noAnswers())
   const regionIds = new Set(regions.map((region) => region.id));
   const valuesOf = (result, want) => researchValues(result, regionIds, want.osm, want.ownName).values;
   const researched = new Map([...state.provenance.values()].filter(({ source }) => source === 'research').map((row) => [row.place_id, row]));
-  // Every place a source names, so that research of one that left the list is not taken for a diver's (#236).
-  const fromASource = new Set([...state.provenance.values()].filter(({ source }) => !NOT_A_SOURCE.includes(source)).map((row) => row.place_id));
-  const given = (placeId) => researched.get(placeId)?.last_values.name;
-  const osmPlaces = [...built.desired, ...built.unread.filter(({ sourceId }) => state.provenance.has(`osm:${sourceId}`))].map((want) => {
+  const osmPlaces = [...built.desired, ...built.unread.filter(({ sourceId }) => state.provenance.has(`osm:${sourceId}`))];
+  const planned = new Set(osmPlaces.filter((want) => want.table === 'dive_sites').map((want) => want.sourceId));
+
+  // The catalogue's sites whose element is gone, or no longer a site, from its last values. Research of one is
+  // loaded where the admin asked for it; the rest are there to be asked about (beside.mjs) and planned only
+  // when something is said of them.
+  const passes = new Map(results.filter((res) => osmIdOf(res) !== null).map((res) => [osmIdOf(res), res]));
+  for (const row of state.provenance.values()) {
+    const { source, source_id: sourceId, place_table: table, place_id: id, last_values: last } = row;
+    if (source !== 'osm' || table !== 'dive_sites' || planned.has(sourceId)) continue;
+    const isMarked = state.marks.has(id);
+    const place = state.places.get(id);
+    if (!isMarked && (place === undefined || isOver(place))) continue;
+    const osm = { ...last, region_id: last.location ? regionAt(regions, last.location, last.country) : null };
+    osmPlaces.push({ table, sourceId, kind: 'site', osm, research: null, result: (isMarked ? passes.get(sourceId) : undefined) ?? null, ownName: ownNameIn(last), gone: true });
+  }
+
+  const read = osmPlaces.map((want) => {
     const row = state.provenance.get(`osm:${want.sourceId}`);
     if (want.result === null || row === undefined) return want;
-    const result = restated(want.result, given(row.place_id));
-    return result === want.result ? want : { ...want, result, research: valuesOf(result, want) };
+    const result = restated(want.result, researched.get(row.place_id)?.last_values.name);
+    return result === want.result && !want.gone ? want : { ...want, result, research: valuesOf(result, want) };
   });
-  const { desired, listed, onTheList } = besideOsm({ desired: osmPlaces, others: built.others, answers, state, valuesOf });
+  const { desired, listed, onTheList } = besideOsm({ desired: read, others: built.others, answers, state, valuesOf });
+
   const ourIds = new Set(built.others.map(({ id }) => id));
-  const planned = new Set(osmPlaces.filter((want) => want.table === 'dive_sites').map((want) => want.sourceId));
-  const gone = [];
+  const sourced = fromSources(state);
   const own = [];
   for (const res of results) {
     const id = ownIdOf(res);
-    if (id !== null) {
-      if (ourIds.has(id) || fromASource.has(id)) continue;
-      const place = state.places.get(id)?.values;
-      if (place === undefined) {
-        own.push({ id, research: {}, result: res });
-        continue;
-      }
-      const values = foundValues(res, regionIds, place.name ?? null);
-      if (place.location) {
-        // A phone with no signal, and the browser, add a place with no country (geocode.ts).
-        const country = isCountryCode(place.country) ? place.country : countryAt(place.location.latitude, place.location.longitude);
-        values.region_id ??= regionAt(regions, place.location, country);
-      }
-      own.push({ id, research: values, result: res });
+    if (id === null || ourIds.has(id) || sourced.has(id)) continue;
+    const place = state.places.get(id)?.values;
+    if (place === undefined) {
+      own.push({ id, research: {}, result: res });
       continue;
     }
-    const sourceId = osmIdOf(res);
-    const before = state.provenance.get(`osm:${sourceId}`);
-    if (planned.has(sourceId) || before?.place_table !== 'dive_sites' || !state.marks.has(before.place_id)) continue;
-    const last = before.last_values;
-    const osm = { ...last, region_id: last.location ? regionAt(regions, last.location, last.country) : null };
-    const seen = restated(res, given(before.place_id));
-    const research = researchValues(seen, regionIds, osm, ownNameIn(last)).values;
-    gone.push({ table: 'dive_sites', sourceId, kind: 'site', osm, research, result: seen, gone: true });
+    const values = foundValues(res, regionIds, place.name ?? null);
+    if (place.location) {
+      // A phone with no signal, and the browser, add a place with no country (geocode.ts).
+      const country = isCountryCode(place.country) ? place.country : countryAt(place.location.latitude, place.location.longitude);
+      values.region_id ??= regionAt(regions, place.location, country);
+    }
+    own.push({ id, research: values, result: res });
   }
-  const placed = new Set(gone.map((want) => want.sourceId));
+  const placed = new Set(read.filter((want) => want.gone && want.result !== null).map((want) => want.sourceId));
   return {
-    desired: [...desired, ...gone],
+    desired,
     own,
     researchWithoutSite: built.researchWithoutSite.filter((sourceId) => !placed.has(sourceId)),
     notes: { listed, onTheList },

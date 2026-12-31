@@ -183,7 +183,7 @@ const chunks = (rows) => {
  */
 export const readState = async (client, ownIds = []) => {
   const provenance = new Map(
-    (await client.query('select source, source_id, place_table, place_id, last_values, created_at from public.catalogue_provenance')).rows.map(
+    (await client.query('select source, source_id, place_table, place_id, last_values from public.catalogue_provenance')).rows.map(
       (row) => [`${row.source}:${row.source_id}`, row],
     ),
   );

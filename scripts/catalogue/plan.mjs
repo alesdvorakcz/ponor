@@ -40,7 +40,7 @@
 // admin to read, and no change to its row, which is its creator's until it is public.
 import { capValues } from './caps.mjs';
 import { FOUND_FIELDS, IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue, suggestibleOf } from './fields.mjs';
-import { detailsDiffer, detailsRow, factRows, layersStale, noteRows, sameInstant } from './research.mjs';
+import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
 import { OTHER_SOURCES } from './others.mjs';
 import { JOIN_METRES, metres } from './same-place.mjs';
 import { builtFromOsm, correctName, correctedFrom, overlay, withOwner } from './values.mjs';
@@ -190,7 +190,8 @@ const inOrder = (table) => {
  *   marked site OSM no longer has, whose `osm` are its last values. A place of another source has its word in
  *   `source`, what the list says in `osm` and its id in `id`. One that both have is OSM's, with the list's row
  *   `beneath` ({ source, sourceId, values }) and the list's `id` for a new one. `formerly`, on a place of the
- *   list or on `beneath`, is the row it had under a source it is not from after all. `owner` holds the fields
+ *   list, on `beneath` or on an element redrawn, is the row the place had under a key it no longer has. `memo`
+ *   is what the row of a place of the list remembers beside its values (beside.mjs). `owner` holds the fields
  *   the owner decided, null when they took their word back; without it nothing was said, and the last stands.
  * @param state the catalogue as db.mjs `readState` reads it
  * @param newId a UUIDv7 maker
@@ -285,7 +286,8 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
   const load = (siteId, result, decided) => {
     const layers = layersFor(siteId, result, state, false, decided);
     if (layers !== null) plan.layers.push(layers);
-    if (!sameInstant(state.details.get(siteId)?.researched_at, result.researched_at)) plan.marks.push(...(state.marks.get(siteId) ?? []));
+    const stored = state.details.get(siteId)?.researched_at ?? null;
+    if (stored === null || new Date(result.researched_at) > new Date(stored)) plan.marks.push(...(state.marks.get(siteId) ?? []));
   };
 
   const researchOf = rowsByPlace(state, 'research');
@@ -294,7 +296,7 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
   for (const want of desired) {
     // `osm` and what is named after it are the place's source's: OpenStreetMap's, or the list's for a place
     // it does not have.
-    const { table, sourceId, osm, research, result, source = 'osm', beneath = null, formerly } = want;
+    const { table, sourceId, osm, research, result, source = 'osm', beneath = null, formerly, memo } = want;
     if (osm === null || osm === undefined || typeof osm !== 'object') throw new Error(`${sourceId}: no OSM values`);
     const leadProv = state.provenance.get(`${source}:${sourceId}`);
     const beneathProv = beneath === null ? undefined : state.provenance.get(`${beneath.source}:${beneath.sourceId}`);
@@ -341,7 +343,7 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
       }
       fileFor(at, proposed);
       if (!sameValue(values.name, osmNew.name)) plan.listed.renamedByResearch.push({ id, sourceId, from: osmNew.name, to: values.name });
-      plan.provenance.push({ source, source_id: sourceId, place_table: table, place_id: id, last_values: osmFirst });
+      plan.provenance.push({ source, source_id: sourceId, place_table: table, place_id: id, last_values: { ...osmFirst, ...memo } });
       rememberBeneath(id);
       if (resNew !== null) {
         const filedUnder = result.key.startsWith('site:') ? id : sourceId;
@@ -464,7 +466,7 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
 
     // A corrected name held rather than filed is held at the name research saw, which it is measured from.
     const osmBefore = heldOsm.has('name') && nameBefore !== undefined ? { ...osmLast, name: nameBefore } : osmLast;
-    const osmNext = holding(osmNew, osmBefore, new Set([...held, ...heldOsm]));
+    const osmNext = { ...holding(osmNew, osmBefore, new Set([...held, ...heldOsm])), ...memo };
     if (leadProv === undefined || !sameRecord(osmNext, osmLast)) {
       plan.provenance.push({ source, source_id: sourceId, place_table: table, place_id: id, last_values: osmNext });
       if (formerly !== undefined) plan.forgets.push(`${formerly.source}:${formerly.source_id}`);
@@ -520,12 +522,13 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
 
   const wanted = new Set(desired.filter((want) => !want.gone && (want.source ?? 'osm') === 'osm').map((want) => want.sourceId));
   for (const row of state.provenance.values()) {
+    const key = `${row.source}:${row.source_id}`;
+    if (plan.forgets.includes(key)) continue;
     if (row.source === 'osm' && !wanted.has(row.source_id)) {
       plan.listed.vanished.push({ id: row.place_id, sourceId: row.source_id });
     }
     // The list is ours, so a place that left it is somebody's edit there, not a source changing its mind.
-    const key = `${row.source}:${row.source_id}`;
-    if (OTHER_SOURCES.includes(row.source) && !notes.onTheList.has(key) && !plan.forgets.includes(key)) {
+    if (OTHER_SOURCES.includes(row.source) && !notes.onTheList.has(key)) {
       plan.listed.leftTheList.push({ id: row.place_id, sourceId: row.source_id });
     }
   }

@@ -78,9 +78,9 @@ export const emptyState = () => ({
 
 /**
  * The state a database would hold after `plan` (planImport's) is written over `before` — a small
- * in-memory stand-in, so a test can run the import twice without Postgres. `at` is when it was written.
+ * in-memory stand-in, so a test can run the import twice without Postgres.
  */
-export const stateAfter = (plan, before = emptyState(), at = '2027-01-10T00:00:00.000Z') => {
+export const stateAfter = (plan, before = emptyState()) => {
   const state = {
     provenance: new Map(before.provenance),
     places: new Map([...before.places].map(([id, place]) => [id, structuredClone(place)])),
@@ -103,7 +103,7 @@ export const stateAfter = (plan, before = emptyState(), at = '2027-01-10T00:00:0
     const held = state.provenance.get(key);
     // As the database refuses it: a key never moves to another place, and no statement writes a row twice.
     if (held !== undefined && held.place_id !== row.place_id) throw new Error(`${key} would move to another place`);
-    state.provenance.set(key, { ...structuredClone(row), created_at: held?.created_at ?? new Date(at) });
+    state.provenance.set(key, structuredClone(row));
   }
   if (new Set(plan.provenance.map((row) => `${row.source}:${row.source_id}`)).size !== plan.provenance.length) throw new Error('one provenance row twice in one run');
   for (const { siteId, details, facts, notes } of plan.layers) {
