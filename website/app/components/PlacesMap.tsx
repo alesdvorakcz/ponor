@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { cameraIn } from '../map/cameraIn';
 import { cardPlace } from '../map/cardPlace';
 import type { Camera, DrawnPlaces } from '../map/drawPlacesMap.client';
 import type { ListMark, PlacesMapData } from '../map/placesMapData';
 import { useDrawnMap } from '../map/useDrawnMap';
 import { text } from '../text';
+import { script } from '../untilItComes';
 import { PlaceCard } from './PlaceCard';
 
 /** How far above a card at the map's foot its mark is kept, in pixels. */
@@ -39,6 +41,8 @@ export function PlacesMap({ data, title, needsScript, whole = false, wanted = nu
   const card = useRef<HTMLDivElement>(null);
   const chosen = useRef<number | null>(null);
   const [shown, setShown] = useState<number | null>(null);
+  // Kept from the first try to the next: MapLibre takes it out of the address with a map that did not come.
+  const said = useRef<Camera | null>(null);
 
   // The card goes with its mark while the map is moved, without React drawing the page for each step.
   const follow = useCallback((drawn: DrawnPlaces | null) => {
@@ -52,7 +56,8 @@ export function PlacesMap({ data, title, needsScript, whole = false, wanted = nu
 
   const draw = useCallback(
     async (element: HTMLElement, { dark, signal, kept }: { dark: boolean; signal: AbortSignal; kept: Camera | null }) => {
-      const { drawPlacesMap } = await import('../map/drawPlacesMap.client');
+      if (whole) said.current ??= cameraIn(window.location.hash);
+      const { drawPlacesMap } = await script(() => import('../map/drawPlacesMap.client'));
       signal.throwIfAborted();
       const drawn: DrawnPlaces = await drawPlacesMap(element, marks, {
         title,
@@ -68,7 +73,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, wanted = nu
         onRest: () => onView?.(drawn.inView()),
         dark,
         signal,
-        camera: kept,
+        camera: kept ?? said.current,
       });
       drawn.choose(chosen.current);
       follow(drawn);

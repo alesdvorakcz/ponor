@@ -5,6 +5,7 @@ import type { Bounds, ListMark } from '../map/placesMapData';
 import { lineOfRow, type PlacesFile } from '../placesFile';
 import { loadPlaces } from '../placesInBrowser';
 import { text } from '../text';
+import { untilItComes } from '../untilItComes';
 import { PlaceList } from './PlaceList';
 import { PlacesMap } from './PlacesMap';
 
@@ -36,14 +37,13 @@ export function WorldMap() {
   const [inView, setInView] = useState<number[] | null>(null);
 
   useEffect(() => {
-    let wanted = true;
-    loadPlaces().then(
-      (its) => wanted && setFile(its),
-      () => wanted && setFailed(true),
+    const leave = new AbortController();
+    const { signal } = leave;
+    untilItComes((_one, anew) => loadPlaces(anew), { signal, failed: () => setFailed(true) }).then(
+      (its) => signal.aborted || setFile(its),
+      () => {},
     );
-    return () => {
-      wanted = false;
-    };
+    return () => leave.abort();
   }, []);
 
   const places = useMemo(() => (file === null ? null : onTheMap(file)), [file]);
