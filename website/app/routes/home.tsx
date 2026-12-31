@@ -8,6 +8,7 @@ import { Header } from '../components/Header';
 import { ListLinks } from '../components/ListLinks';
 import { OtherPage, otherTitle } from '../components/OtherPage';
 import { SearchField } from '../components/SearchField';
+import { WorthALook } from '../components/WorthALook';
 import { catalogueEnv } from '../context';
 import { everything } from '../everything';
 import { headTags } from '../head';
@@ -16,10 +17,12 @@ import { ORIGIN } from '../origin';
 import { text } from '../text';
 import type { Route } from './+types/home';
 
+const DAY_MS = 86_400_000;
+
 export function loader({ context }: Route.LoaderArgs) {
   return answered(async () => {
     const { index, sites } = await everything(context.get(catalogueEnv));
-    return data({ kind: 'home' as const, view: homeView(index, sites) });
+    return data({ kind: 'home' as const, view: homeView(index, sites, Math.floor(Date.now() / DAY_MS)) });
   });
 }
 
@@ -57,6 +60,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
             </div>
           </>
         )}
+        {view.look !== null && <WorthALook kinds={view.look} />}
         <div className="front-lists">
           <section>
             <h2>{text.regions}</h2>

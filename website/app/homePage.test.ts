@@ -15,7 +15,7 @@ const index: CatalogueIndex = {
 const nowhere = { latitude: null, longitude: null, research: 'verified' } as ListedSite;
 
 describe('what the front page says (#181)', () => {
-  const view = homeView(index, [nowhere]);
+  const view = homeView(index, [nowhere], 0);
 
   it('has twelve, the most sites first and those with as many by name', () => {
     expect(view.regions.map(({ name }) => name)).toEqual(['東京湾', ...'ABCDEFGHIJK'.split('').map((letter) => `Bay ${letter}`)]);

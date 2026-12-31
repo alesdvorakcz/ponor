@@ -857,6 +857,82 @@ a.list-link:hover span:first-child {
   background: var(--fg);
 }
 
+/* Places worth a look */
+
+.look {
+  padding: 36px var(--side) 12px;
+}
+
+.look-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 18px;
+  margin-bottom: 18px;
+}
+
+.look-head p {
+  color: var(--fg-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.look-one {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 0 22px;
+  border-top: 1px solid var(--border);
+  text-decoration: none;
+}
+
+.look-one:hover strong {
+  text-decoration: underline;
+}
+
+.look-kind {
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.look-one strong {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.look-where {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--fg-muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.look-depth {
+  color: var(--fg);
+  font: 500 15px/22px var(--mono);
+  white-space: nowrap;
+}
+
+.look-why {
+  font-size: 17px;
+  line-height: 27px;
+  text-wrap: pretty;
+}
+
+.look .button-outline {
+  margin-top: 4px;
+}
+
+.look .button-outline:disabled {
+  visibility: hidden;
+}
+
 .front-lists {
   display: flex;
   flex-direction: column;
@@ -1887,6 +1963,44 @@ a.list-link:hover span:first-child {
     flex-basis: auto;
     margin-left: auto;
     line-height: 24px;
+  }
+
+  .look {
+    padding: 72px var(--side) 0;
+  }
+
+  .look-head {
+    margin-bottom: 26px;
+  }
+
+  .look-three {
+    display: flex;
+    gap: 48px;
+  }
+
+  .look-three li {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .look-one {
+    gap: 10px;
+    height: 100%;
+    padding: 22px 0 0;
+  }
+
+  .look-one strong {
+    font-size: 32px;
+    line-height: 36px;
+  }
+
+  .look-why {
+    font-size: 18px;
+    line-height: 29px;
+  }
+
+  .look .button-outline {
+    margin-top: 28px;
   }
 
   .front-lists {
