@@ -4,6 +4,10 @@
  */
 export const text = {
   find: 'Find a dive site',
+  map: 'Map',
+  regions: 'Regions',
+  countries: 'Countries',
+  search: 'Search',
   openApp: 'Open the app',
   about: 'What is Ponor',
   contact: 'Contact',
@@ -15,6 +19,8 @@ export const text = {
   credit: 'Place data © OpenStreetMap contributors, under the ODbL. The texts are Ponor’s own words.',
 
   allSites: 'Dive sites',
+  /** The part of the world of a region nobody has put in one yet (`regionParts.ts`). */
+  moreRegions: 'More regions',
   diveSite: 'dive site',
   depth: 'Depth',
   waterTemperature: 'Water temperature',

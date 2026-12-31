@@ -120,7 +120,14 @@ h1:focus-visible {
   height: 24px;
 }
 
-.header-pages {
+.lens {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+
+.header-pages,
+.header-search {
   display: none;
 }
 
@@ -134,6 +141,15 @@ h1:focus-visible {
   line-height: 34px;
   text-decoration: none;
   white-space: nowrap;
+}
+
+.header-lens {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-right: -13px;
 }
 
 /* The map and the panel */
@@ -473,6 +489,13 @@ h1:focus-visible {
   padding: 16px var(--side) 40px;
 }
 
+.correction {
+  padding: 16px var(--side) 40px;
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 21px;
+}
+
 .sources li {
   display: flex;
   gap: 14px;
@@ -754,6 +777,51 @@ h1:focus-visible {
     text-decoration: underline;
   }
 
+  .header-lens,
+  .phone-only {
+    display: none;
+  }
+
+  .header-search {
+    display: flex;
+    flex: 0 1 250px;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface);
+    color: var(--fg-muted);
+  }
+
+  .header-search:focus-within {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+  }
+
+  .header-search .lens {
+    width: 17px;
+    height: 17px;
+  }
+
+  .header-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--fg);
+    font: 400 15px/20px var(--sans);
+    appearance: none;
+  }
+
+  .header-search input::placeholder {
+    color: var(--fg-muted);
+    opacity: 1;
+  }
+
   .header-app {
     height: 44px;
     padding: 0 18px;
@@ -923,7 +991,8 @@ h1:focus-visible {
     text-align: right;
   }
 
-  .sources {
+  .sources,
+  .correction {
     padding: 0 var(--side) 72px;
   }
 
