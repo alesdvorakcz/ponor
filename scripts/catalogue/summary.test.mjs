@@ -81,6 +81,19 @@ test('the report counts the other sources’ sites, and lists what waits, was jo
   assert.doesNotMatch(formatSummary({ plan: emptyPlan(), regionPlan, built, researchFiles: 5, osmAsOf: null, write: false }), /Other sources/);
 });
 
+test('every place the run would merge is in the report, before it is written', () => {
+  const plan = emptyPlan();
+  plan.merges = Array.from({ length: 25 }, (_, i) => ({ id: `id-1${i}`, into: 'id-2' }));
+  plan.listed.mergedByOwner = plan.merges.map(({ id }) => ({ id, sourceId: 'node/1', newSourceId: 'way/2', from: 'Kelpstone', to: 'Kelpstone Reef' }));
+  plan.listed.twinLeftOut = [{ sourceId: 'node/3', newSourceId: 'way/2' }];
+  const text = formatSummary({ plan, regionPlan, built, researchFiles: 5, osmAsOf: null, write: false });
+  assert.match(text, /^Places to merge on the owner’s word: 25$/m);
+  assert.match(text, /the first is merged into the second[^\n]*\(25\):\n {4}id-10 node\/1 → way\/2 "Kelpstone" → "Kelpstone Reef"/);
+  assert.match(text, /id-124 node\/1/);
+  assert.match(text, /not imported — one with another place[^\n]*\(1\):\n {4}node\/3 → way\/2/);
+  assert.doesNotMatch(formatSummary({ plan: emptyPlan(), regionPlan, built, researchFiles: 5, osmAsOf: null, write: false }), /to merge/);
+});
+
 test('the report counts suggestions and the list titles say filed', () => {
   const plan = emptyPlan();
   plan.suggestions = [

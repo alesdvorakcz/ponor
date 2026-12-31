@@ -13,10 +13,12 @@ import { uuidv7 } from 'uuidv7';
 import { applyImport, applyReset, connectionConfig, countResetRows, inTransaction, isTestProject, readState } from './db.mjs';
 import { freshCatalogue, integration } from './testing-db.mjs';
 import { fieldsOf, sameValue } from './fields.mjs';
+import { decide } from './import.mjs';
 import { planImport } from './plan.mjs';
 import { planRegions } from './regions.mjs';
 import { planReset } from './reset.mjs';
-import { result } from './testing.mjs';
+import { centreFact, centreResult, centreSite, result } from './testing.mjs';
+import { MALTA, answers, element, north, quiet } from './testing-sources.mjs';
 import { osmValues, researchValues } from './values.mjs';
 
 const SECRET_URL = 'postgres://postgres.someref:s3cret-pass@pooler.example.com:5432/postgres';
@@ -523,6 +525,102 @@ test('applyReset deletes the reports on imported places, whatever their state, a
   } finally {
     await client.query('drop table if exists public.ponor_test_project');
     await client.query('delete from public.reports');
+    await client.end();
+  }
+});
+
+// ---- two places made one on the owner's word (one-place.mjs) ----
+
+const KELP = { type: 'node', id: 5, ...MALTA, tags: { name: 'Kelp Divers', amenity: 'dive_centre' } };
+const kelp = centreResult({ facts: [centreFact('website', 'https://kelp.example/')], sites: [centreSite('Kelpstone')] });
+/** A reef's point and outline, a third place nearby, and a centre whose page names the first. */
+const twins = (told = {}) => ({
+  elements: [1, 2, 3].map((n) => element(n, north(MALTA, 80 * n), { name: `Kelpstone ${n}` })).concat(KELP),
+  results: [result(), result({ key: 'osm:node/2' })],
+  centres: [kelp],
+  places: [{ id: 'p1', name: 'Kelpstone', status: 'linked', link: { key: 'osm:node/1' }, named_by: [{ centre: kelp.key, name: 'Kelpstone' }] }],
+  answers: { ...answers(), ...told },
+});
+const oneIsTwo = { onePlace: new Map([['one', { key: 'osm:node/1', into: 'osm:node/2', answer: 'yes', at: '2027-01-05T10:00:00.000Z' }]]) };
+/** The plan of `inputs` over the database, with ids the database takes. */
+const overDb = async (client, inputs) => decide({ regions: [], others: [], ...inputs }, await readState(client), uuidv7).plan;
+const idsBy = async (client) =>
+  Object.fromEntries((await client.query("select source_id, place_id from public.catalogue_provenance where source = 'osm'")).rows.map((row) => [row.source_id, row.place_id]));
+
+test('two places the owner says are one are merged as the admin would, with all that hangs on them', integration, async () => {
+  const client = await freshCatalogue();
+  const userId = uuidv7();
+  try {
+    await applyImport(client, await overDb(client, twins()), noRegions);
+    const { 'node/1': one, 'node/2': two, 'node/3': three, 'node/5': centre } = await idsBy(client);
+    // The third was merged into the first by the admin, a person says that the centre goes to it as well, and a
+    // diver has their own version of the first.
+    await client.query('select public.merge_place($1, $2, $3)', ['site', three, one]);
+    const other = uuidv7();
+    await client.query("insert into public.dive_centers (id, name, status, approved_at, approved_via) values ($1, 'By hand', 'active', now(), 'admin')", [other]);
+    await client.query('select public.set_center_site($1, $2, true)', [other, one]);
+    await client.query('insert into auth.users (id) values ($1) on conflict do nothing', [userId]);
+    await client.query(`insert into public.place_versions (id, user_id, kind, fields, waiting, updated_at) values ($1, $2, 'site', '{"description": "mine"}', '{}', '2020-01-01')`, [one, userId]);
+
+    const plan = await overDb(client, twins(oneIsTwo));
+    assert.deepEqual(plan.merges.map(({ id, into }) => [id, into]), [[one, two]]);
+    const began = (await client.query('select clock_timestamp() as now')).rows[0].now;
+    const written = await applyImport(client, plan, noRegions);
+    assert.equal(written.merges, 1);
+
+    const { rows: places } = await client.query('select id, status, merged_into, updated_at from public.dive_sites order by name');
+    assert.deepEqual(places.map(({ id, status, merged_into: into }) => [id, status, into]), [[one, 'merged', two], [two, 'active', null], [three, 'merged', two]]);
+    const stamps = new Map(places.map((row) => [row.id, row.updated_at]));
+    for (const id of [one, three]) assert.ok(stamps.get(id) > began, 'stamped at the end');
+    const { rows: links } = await client.query('select center_id, site_id, origin from public.center_site_links order by origin');
+    assert.deepEqual(links, [{ center_id: other, site_id: two, origin: 'person' }, { center_id: centre, site_id: two, origin: 'research' }]);
+    const { rows: centers } = await client.query('select id, site_ids, updated_at from public.dive_centers');
+    for (const { site_ids: sites, updated_at: at } of centers) assert.ok(sites.length === 1 && sites[0] === two && at >= stamps.get(one), 'its list is made anew and stamped at the end');
+    const { rows: versions } = await client.query('select id, fields, deleted_at is null as live, updated_at from public.place_versions');
+    assert.deepEqual(versions.map(({ id, fields, live }) => [id, fields, live]).sort((a, b) => a[2] - b[2]), [[one, {}, false], [two, { description: 'mine' }, true]]);
+    for (const { updated_at: at } of versions) assert.ok(at >= stamps.get(one), 'the versions too');
+
+    const again = await overDb(client, twins(oneIsTwo));
+    quiet(again);
+    assert.deepEqual([again.links.upserts, again.links.deletes], [[], []]);
+  } finally {
+    await client.query('delete from public.place_versions');
+    await client.end();
+  }
+});
+
+test('of two the catalogue holds one of, that one stays and the other does not go in', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const first = { ...twins(), elements: twins().elements.filter(({ id }) => id !== 2) };
+    await applyImport(client, await overDb(client, first), noRegions);
+    const before = await idsBy(client);
+    const written = await applyImport(client, await overDb(client, twins(oneIsTwo)), noRegions);
+    assert.deepEqual([written.inserted, written.merges], [0, 0]);
+    assert.deepEqual(await idsBy(client), before);
+    quiet(await overDb(client, twins(oneIsTwo)));
+  } finally {
+    await client.end();
+  }
+});
+
+test('a place somebody changed since the run read it is not merged: the run is refused whole', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    for (const change of [
+      (one) => ['update public.dive_sites set max_depth_m = 77, updated_at = now() where id = $1', [one]],
+      (one, two, three) => ['select public.merge_place($1, $2, $3)', ['site', one, three]],
+      (one, two) => ["update public.dive_sites set status = 'hidden', updated_at = now() where id = $1", [two]],
+    ]) {
+      await client.query('truncate public.dive_sites, public.dive_centers, public.catalogue_provenance cascade');
+      await applyImport(client, await overDb(client, twins()), noRegions);
+      const { 'node/1': one, 'node/2': two, 'node/3': three } = await idsBy(client);
+      const plan = await overDb(client, twins(oneIsTwo));
+      const before = await client.query(...change(one, two, three)).then(() => client.query('select id, status, merged_into from public.dive_sites order by name'));
+      await assert.rejects(applyImport(client, plan, noRegions), /changed since this run read it/);
+      assert.deepEqual((await client.query('select id, status, merged_into from public.dive_sites order by name')).rows, before.rows);
+    }
+  } finally {
     await client.end();
   }
 });

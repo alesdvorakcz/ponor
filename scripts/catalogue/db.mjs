@@ -423,15 +423,43 @@ const writeLinks = async (run, { upserts, deletes, centers }) => {
 const refreshLists = async (run, centers) =>
   (await run('select id from public.refresh_center_sites(array(select value::uuid from jsonb_array_elements_text($1::jsonb))) as changed (id)', JSON.stringify(centers))).rows.map(({ id }) => id);
 
+const PAIR = { id: 'uuid', stays: 'uuid', read_at: 'text' };
+
+/**
+ * The places the owner says are one (one-place.mjs), merged by the one function that does it (`merge_place`, file
+ * 10): dives, divers' versions, reports and links go along. Those merged into one that goes now go first, since
+ * it takes no chain, as the admin's own merge does (file 12). Returns the sites it wrote and the centres it may
+ * have. A place somebody changed since the run read it refuses the run, and so does one to stay that is not shown.
+ */
+const writeMerges = async (run, merges) => {
+  if (merges.length === 0) return { sites: [], centers: [] };
+  const rows = JSON.stringify(merges.map(({ id, into, readAt }) => ({ id, stays: into, read_at: readAt ?? null })));
+  const ready = await run(
+    `select t.id from ${recordset(PAIR)} join public.dive_sites as t on t.id = r.id join public.dive_sites as s on s.id = r.stays
+      where t.updated_at = r.read_at::timestamptz and s.status = 'active' and s.deleted_at is null
+        for update`,
+    rows,
+  );
+  if (ready.rowCount !== merges.length) throw new Error(CHANGED_SINCE_READ);
+  const along = await run(
+    `select t.id, public.merge_place('site', t.id, r.stays) from ${recordset(PAIR)} join public.dive_sites as t on t.merged_into = r.id`,
+    rows,
+  );
+  await run(`select public.merge_place('site', r.id, r.stays) from ${recordset(PAIR)}`, rows);
+  const centers = await run(`select distinct l.center_id from ${recordset(PAIR)} join public.center_site_links as l on l.site_id = r.stays`, rows);
+  return { sites: [...along.rows, ...merges].map(({ id }) => id), centers: centers.rows.map((row) => row.center_id) };
+};
+
 const NO_LINKS = { upserts: [], deletes: [], centers: [] };
 
 /** Writes an import plan (plan.mjs) and a region plan (regions.mjs). Returns what it wrote. */
 export const applyImport = async (client, plan, regionPlan) => {
   const links = plan.links ?? NO_LINKS;
+  const merges = plan.merges ?? [];
   const nothing =
-    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.forgets.length + plan.layers.length + plan.suggestions.length + links.centers.length === 0 &&
+    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.forgets.length + plan.layers.length + plan.suggestions.length + links.centers.length + merges.length === 0 &&
     regionPlan.upserts.length + regionPlan.retire.length === 0;
-  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, marks: 0, links: 0, ms: 0 };
+  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, marks: 0, links: 0, merges: 0, ms: 0 };
 
   return inTransaction(client, async (run, stamp) => {
     // Regions first: a site may point at a region this run brings.
@@ -543,15 +571,19 @@ export const applyImport = async (client, plan, regionPlan) => {
     }
 
     const relisted = await writeLinks(run, links);
+    // After the links, which are planned for the catalogue as the merges leave it: what is left to go along with a
+    // place is a person's.
+    const gone = await writeMerges(run, merges);
 
     // Last: the stamps phones pull by (see the header).
     await stamp('dive_regions', [...regionPlan.upserts.map((region) => region.id), ...regionPlan.retire]);
     for (const table of ['dive_sites', 'dive_centers']) {
       const written = [...plan.inserts, ...plan.updates].filter((row) => row.table === table).map((row) => row.id);
-      await stamp(table, [...new Set([...written, ...(table === 'dive_centers' ? relisted : [])])]);
+      await stamp(table, [...new Set([...written, ...(table === 'dive_centers' ? relisted : gone.sites)])]);
     }
-    // …and the divers' versions the run's updates folded (file 11's trigger, see the header).
-    await stamp('place_versions', plan.updates.map((row) => row.id), true);
+    await stamp('dive_centers', gone.centers, true);
+    // …and the divers' versions the run's updates folded (file 11's trigger, see the header) or its merges moved.
+    await stamp('place_versions', [...new Set([...plan.updates.map((row) => row.id), ...gone.sites, ...merges.map(({ into }) => into)])], true);
 
     return {
       inserted: plan.inserts.length,
@@ -562,6 +594,7 @@ export const applyImport = async (client, plan, regionPlan) => {
       regions: regionPlan.upserts.length + regionPlan.retire.length,
       marks: plan.marks.length,
       links: links.upserts.length + links.deletes.length,
+      merges: merges.length,
     };
   });
 };

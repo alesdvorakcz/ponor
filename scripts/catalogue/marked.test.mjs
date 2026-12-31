@@ -63,7 +63,8 @@ const holding = (held, { marked = true } = {}) => ({
 
 const planOf = (results, state, elements = []) => {
   const { desired, own } = withState(buildDesired(elements, results, REGIONS), results, REGIONS, state);
-  return planImport(desired, state, () => 'new', lookUp, own);
+  const next = (id, n = 2) => (state.places.has(id) ? next(`new-${n}`, n + 1) : id);
+  return planImport(desired, state, () => next('new'), lookUp, own);
 };
 
 const nothingPlanned = (plan) =>

@@ -22,9 +22,9 @@ import { urlKey } from '../research/centre-values.mjs';
 import { websitesIn } from '../research/centre-queue.mjs';
 import { loadDomainLists, tenantOf } from '../research/domains.mjs';
 import { CAPS } from './caps.mjs';
-import { isOver } from './beside.mjs';
+import { isOver, keyOf } from './beside.mjs';
 import { countryAt } from './country.mjs';
-import { CENTRE_FOUND, SET_FIELDS } from './fields.mjs';
+import { CENTRE_FOUND, NOT_A_SOURCE, SET_FIELDS } from './fields.mjs';
 import { readFolder } from './research.mjs';
 
 const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);
@@ -82,7 +82,6 @@ export const withCentres = (desired, { results, answers, state }) => {
   const resultOf = new Map(results.map((result) => [result.key, result]));
   const rowsOf = (source) => new Map([...state.provenance.values()].filter((row) => row.source === source).map((row) => [row.place_id, row.last_values]));
   const [foundIn, saidOf] = [rowsOf('centre_research'), rowsOf('owner')];
-  const keyOf = ({ sourceId }) => `osm:${sourceId}`;
   const isCentre = ({ table }) => table === 'dive_centers';
 
   const there = new Set(desired.filter(isCentre).map(keyOf));
@@ -138,8 +137,21 @@ export const withCentres = (desired, { results, answers, state }) => {
 
   const out = [...desired, ...gone].map((want) => (isCentre(want) ? layered(want) : want));
   const known = new Set([...there, ...gone.map(keyOf)]);
+  // Whether a site belongs is asked by the same word, and beside.mjs has heard it, unless the place is over.
+  const siteRows = [...state.provenance.values()].filter(({ source, place_table: table }) => table === 'dive_sites' && !NOT_A_SOURCE.includes(source));
+  const over = new Set();
+  const sites = new Set(desired.filter((want) => !isCentre(want)).flatMap((want) => [keyOf(want), ...(want.beneath ? [`site:${want.beneath.values.our_id}`] : [])]));
+  for (const { source, source_id: sourceId, place_id: id, last_values: last } of siteRows) {
+    const key = source === 'osm' ? `osm:${sourceId}` : `site:${last.our_id}`;
+    (isOver(state.places.get(id)) ? over : sites).add(key);
+  }
   for (const [question, about] of [['leave_out', answers.leaveOut], ['website', answers.website]]) {
-    for (const [key, { answer }] of about) if (!known.has(key)) listed.answersUnused.push({ sourceId: key.slice('osm:'.length), why: `${question}: ${answer}` });
+    for (const [key, { answer }] of about) {
+      const isSites = question === 'leave_out' && !over.has(key) && sites.has(key);
+      if (known.has(key) || isSites) continue;
+      const id = key.slice(key.indexOf(':') + 1);
+      listed.answersUnused.push({ ...(key.startsWith('site:') ? { id } : { sourceId: id }), why: `${question}: ${answer}${over.has(key) ? ', but the place was merged into another, or deleted' : ''}` });
+    }
   }
   return { desired: out, listed, counts };
 };

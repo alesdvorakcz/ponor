@@ -25,6 +25,7 @@ import { applyImport, connectionConfig, readState } from './db.mjs';
 import { isCountryCode } from './fields.mjs';
 import { catalogueAfter, planLinks, wantedLinks } from './links.mjs';
 import { readOthers, withPage } from './others.mjs';
+import { answersFor, bansAside, decideTwins, merged, saidOfLetBe, withoutTwins } from './one-place.mjs';
 import { planImport } from './plan.mjs';
 import { planRegions, readRegions, regionAt, regionRefsAfter } from './regions.mjs';
 import { readResults } from './research.mjs';
@@ -191,18 +192,47 @@ export const withState = (built, results, regions, state, answers = noAnswers(),
   };
 };
 
-/** What a run does, from what `buildDesired` made of the sources and what the catalogue holds. */
-export const planBuilt = (built, { results, regions, answers = noAnswers(), centres = [], places = [] }, state, newId) => {
+/** The plan over a catalogue whose merges are made (`state`), with the sites in `leftOut` left out. */
+const planOver = (built, { results, regions, answers, centres, places }, state, newId, leftOut) => {
   const { desired, own, researchWithoutSite, notes, centres: counts } = withState(built, results, regions, state, answers, centres);
   const lookUp = {
     countryAt: ({ latitude, longitude }) => countryAt(latitude, longitude),
     regionAt: (location, country) => regionAt(regions, location, country),
   };
   const plan = planImport(desired, state, newId, lookUp, own, notes);
-  const wanted = wantedLinks({ centres, places, answers, catalogue: catalogueAfter(state, plan) });
+  const catalogue = catalogueAfter(state, plan, leftOut);
+  const wanted = wantedLinks({ centres, places, answers, catalogue });
   plan.links = planLinks(wanted, state.links ?? []);
   Object.assign(plan.listed, wanted.listed);
-  return { plan, built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
+  return { plan, state, catalogue, built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
+};
+
+/** What a run does, from what `buildDesired` made of the sources and what the catalogue holds; `state` is that with its merges made. */
+export const planBuilt = (sources, { results, regions, answers = noAnswers(), centres = [], places = [] }, held, newId) => {
+  // Of two places the owner says are one the one that stays has to be shown, and that is known only once all is
+  // planned. So one that would not be is ruled out and it is planned again; there are only so many of them.
+  const tried = { hidden: new Set(), back: new Set() };
+  for (;;) {
+    const { merges, leftOut, groups, listed } = decideTwins(sources, answers, held, tried);
+    const made = planOver(withoutTwins(sources, leftOut), { results, regions, answers: answersFor(answers, sources, held, leftOut), centres, places }, merged(held, merges), newId, leftOut);
+    const { idOf, isActive } = made.catalogue;
+    const isShown = ({ stays, isNew }) => isActive(isNew ? idOf(stays, 'dive_sites') : stays);
+    const hidden = groups.filter((group) => !isShown(group)).map(({ stays }) => stays);
+    const back = groups.filter(({ isNew }) => !isNew).flatMap(({ letBe }) => letBe.map(({ id }) => id).filter(isActive));
+    if (hidden.length + back.length === 0) {
+      const { plan } = made;
+      plan.merges = merges;
+      // The plan was made over a catalogue that has them, and that list is of what somebody else merged.
+      const isOurs = new Set(merges.map(({ id }) => id));
+      plan.listed.merged = plan.listed.merged.filter(({ id }) => !isOurs.has(id));
+      for (const [list, items] of Object.entries(listed)) plan.listed[list] = [...(plan.listed[list] ?? []), ...items];
+      plan.listed.answersUnused.push(...saidOfLetBe(groups, isActive));
+      plan.listed.banAside.push(...bansAside(sources, answers, leftOut, made.state, { idOf: (key) => idOf(key, 'dive_sites'), noticeOf: made.catalogue.noticeOf }));
+      return { plan, built: made.built, state: made.state };
+    }
+    for (const one of hidden) tried.hidden.add(one);
+    for (const one of back) tried.back.add(one);
+  }
 };
 
 /** `planBuilt` from the sources themselves. */
@@ -264,18 +294,18 @@ async function main(argv, env) {
     if (!existsSync(answersFile) && [...state.provenance.values()].some(({ source }) => source === 'owner')) {
       throw new Error('answers.jsonl is not in the research repo, and the catalogue holds the owner’s answers.');
     }
-    const { plan, built } = planBuilt(sources, { results, regions, answers, centres, places }, state, uuidv7);
-    const regionPlan = planRegions(regions, state.regions, regionRefsAfter(plan, state));
+    const { plan, built, state: after } = planBuilt(sources, { results, regions, answers, centres, places }, state, uuidv7);
+    const regionPlan = planRegions(regions, state.regions, regionRefsAfter(plan, after));
     console.log(
       formatSummary({ plan, regionPlan, built, researchFiles: results.length, osmAsOf: data.osm3s?.timestamp_osm_base ?? null, write }),
     );
     if (write) {
       const written = await applyImport(client, plan, regionPlan);
-      const total = written.inserted + written.updated + written.provenance + written.layers + written.suggestions + written.regions + written.links;
+      const total = written.inserted + written.updated + written.provenance + written.layers + written.suggestions + written.regions + written.links + written.merges;
       console.log(
         total === 0
           ? 'Nothing to write: the catalogue already says what the sources say.'
-          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.marks} marks answered, ${written.regions} regions, ${written.links} links of dive centres; ${written.suggestions} suggestions filed.`,
+          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.marks} marks answered, ${written.regions} regions, ${written.links} links of dive centres, ${written.merges} places merged; ${written.suggestions} suggestions filed.`,
       );
     }
     return 0;

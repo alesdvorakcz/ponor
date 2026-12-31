@@ -99,10 +99,26 @@ export const stateAfter = (plan, before = emptyState()) => {
     links: linksAfter(plan.links, before.links),
   };
   for (const { table, id, values } of plan.inserts) {
+    if (state.places.has(id)) throw new Error(`${id} is there already`);
     state.places.set(id, { table, values: structuredClone(values), merged_into: null, deleted_at: null, approved: true });
   }
   for (const { id, values } of plan.updates) {
     Object.assign(state.places.get(id).values, structuredClone(values));
+  }
+  // `merge_place` (file 10): the one that stays is active, and those merged into the other go along (db.mjs). All
+  // at once, so that a chain is refused in whatever order it comes.
+  const merges = plan.merges ?? [];
+  for (const { id, into } of merges) {
+    const stays = state.places.get(into);
+    if (stays?.values.status !== 'active' || (stays.deleted_at ?? null) !== null || merges.some((one) => one.id === into)) throw new Error(`${into} is not a public site`);
+    if (state.places.get(id).values.status === 'merged') throw new Error(`${id} was merged before`);
+  }
+  for (const { id, into } of merges) {
+    for (const [one, place] of state.places) {
+      if (one !== id && place.merged_into !== id) continue;
+      place.merged_into = into;
+      place.values.status = 'merged';
+    }
   }
   for (const key of plan.forgets ?? []) state.provenance.delete(key);
   for (const row of plan.provenance) {

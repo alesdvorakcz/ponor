@@ -18,9 +18,10 @@ const isShown = (place) => place !== undefined && place.approved !== false && (p
 /**
  * The catalogue as it will be once `plan` is written: `idOf` a research key, the place that is by now, merges
  * followed, or null when there is none to see; `isActive` whether a place is shown; `sites`, every active one by
- * its names and position.
+ * its names and position. `leftOut` are the sites that are another place by the owner's word, with that place's
+ * id or key (one-place.mjs).
  */
-export const catalogueAfter = (state, plan) => {
+export const catalogueAfter = (state, plan, leftOut = new Map()) => {
   const places = new Map([...state.places]);
   for (const { id, table, values } of plan.inserts) places.set(id, { table, values, merged_into: null, deleted_at: null });
   for (const { id, values } of plan.updates) places.set(id, { ...places.get(id), values });
@@ -28,12 +29,15 @@ export const catalogueAfter = (state, plan) => {
   const keys = new Map();
   const forgotten = new Set(plan.forgets);
   const rows = [...[...state.provenance.values()].filter((row) => !forgotten.has(`${row.source}:${row.source_id}`)), ...plan.provenance];
-  // An element drawn anew leaves the key its research is filed under; one of that key that is there now goes first.
+  // An element drawn anew leaves the key its research is filed under, or that its line's row remembers (beside.mjs);
+  // one of that key that is there now goes first.
+  for (const row of rows) for (const key of row.last_values?.drawn_from ?? []) keys.set(`${row.place_table} osm:${key}`, row.place_id);
   for (const row of rows.filter(({ source }) => source === 'research')) keys.set(`${row.place_table} osm:${row.source_id}`, row.place_id);
   for (const row of rows.filter(({ source }) => !NOT_A_SOURCE.includes(source))) {
     if (row.source === 'osm') keys.set(`${row.place_table} osm:${row.source_id}`, row.place_id);
     else if (row.last_values.our_id) keys.set(`${row.place_table} site:${row.last_values.our_id}`, row.place_id);
   }
+  for (const [key, stays] of leftOut) keys.set(`dive_sites ${key}`, keys.get(`dive_sites ${stays}`) ?? stays);
 
   const idOf = (key, table) => {
     let id = keys.get(`${table} ${key}`) ?? (key.startsWith('site:') ? key.slice('site:'.length) : undefined);
@@ -48,6 +52,7 @@ export const catalogueAfter = (state, plan) => {
   return {
     idOf,
     isActive: (id) => places.get(id)?.values.status === 'active',
+    noticeOf: (id) => places.get(id)?.values.notice ?? null,
     sites: [...places]
       .filter(([, place]) => place.table === 'dive_sites' && isShown(place) && place.values.status === 'active' && place.values.location)
       .map(([id, { values }]) => ({ key: id, names: [values.name, ...(values.alt_names ?? [])].filter(Boolean), location: values.location })),
