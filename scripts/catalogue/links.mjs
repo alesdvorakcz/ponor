@@ -109,7 +109,7 @@ export const planLinks = ({ links, read, refused = new Map() }, stored) => {
   const held = new Map(stored.map((row) => [`${row.center_id} ${row.site_id}`, row]));
   const upserts = [];
   /** The centres whose results gave a link and are not there to say otherwise. */
-  const unheard = ({ evidence }) => evidence.centres.filter((key) => !read.has(key) && !(refused.has(key) && sameWebsite(refused.get(key), evidence.url)));
+  const unheard = ({ evidence }) => (evidence.centres ?? []).filter((key) => !read.has(key) && !(refused.has(key) && sameWebsite(refused.get(key), evidence.url)));
   for (const [centerId, sites] of links) {
     for (const [siteId, wanted] of sites) {
       const row = held.get(`${centerId} ${siteId}`);
@@ -118,7 +118,9 @@ export const planLinks = ({ links, read, refused = new Map() }, stored) => {
     }
   }
   const deletes = stored
-    .filter((row) => row.origin === 'research' && !links.get(row.center_id)?.has(row.site_id) && unheard(row).length === 0)
+    .filter((row) => row.origin === 'research' && !links.get(row.center_id)?.has(row.site_id))
+    // A row that does not say whose it is was not written here: nothing can say that it is over.
+    .filter((row) => row.evidence.centres?.length > 0 && unheard(row).length === 0)
     .map(({ center_id, site_id }) => ({ center_id, site_id }));
   return { upserts, deletes, centers: [...new Set([...upserts, ...deletes].map((row) => row.center_id))] };
 };

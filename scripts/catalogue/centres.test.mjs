@@ -308,6 +308,10 @@ test('a yes replaces the website found dead, and none a mapper has put there sin
   assert.deepEqual(early.listed.answersUnused, [{ sourceId: 'node/5', why: 'website: yes, but OpenStreetMap has another one by now, which nobody found dead' }]);
   settles(replaced({}, third), early);
 
+  // Where none was found dead, the yes lets the facts in, and there is nothing to tell.
+  const alive = run(replaced({ website_proof: 'name', signs: [] }, { website: 'https://social.example/kelp' }));
+  assert.deepEqual([alive.inserts[0].values.website, alive.inserts[0].values.phone, alive.listed.answersUnused], ['https://social.example/kelp', '+356 111', []]);
+
   // The mapper and the owner in one run, over a centre imported before.
   const state = stateAfter(run({ ...replaced(), answers: noAnswers() }));
   const both = run(replaced({}, third), state);

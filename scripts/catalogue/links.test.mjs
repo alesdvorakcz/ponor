@@ -222,3 +222,13 @@ test('printed coordinates never lead to a site a person said it is not, and are 
   const plan = run(sources({ centres: [printed(9000)], places: [] }));
   assert.deepEqual(plan.listed.linksPrinted, [{ sourceId: 'node/5', why: `no site of ours near "${REEF}"` }]);
 });
+
+test('a link that does not say whose result it is from is kept, and stops no run', () => {
+  const state = after(sources());
+  const [center_id, site_id] = pair(state);
+  const bare = (evidence) => ({ ...state, links: [{ center_id, site_id, origin: 'research', removed_at: null, evidence }] });
+  for (const evidence of [{}, { name: REEF }]) {
+    assert.deepEqual(run(sources({ centres: [goes(5, { sites: [] })] }), bare(evidence)).links, NONE);
+    assert.equal(run(sources(), bare(evidence)).links.upserts.length, 1, 'research that gives it says so');
+  }
+});

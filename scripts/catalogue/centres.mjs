@@ -128,7 +128,7 @@ export const withCentres = (desired, { results, answers, state }) => {
       if (result === undefined || isUnheard || !want.osm.website) return undefined;
       const held = websitesIn(want.osm.website);
       if (held.some((url) => dead.some((one) => urlKey(one) === urlKey(url)))) return website.url;
-      if (!held.some((url) => sameWebsite(url, website.url))) unused('OpenStreetMap has another one by now, which nobody found dead');
+      if (dead.length > 0 && !held.some((url) => sameWebsite(url, website.url))) unused('OpenStreetMap has another one by now, which nobody found dead');
       return undefined;
     };
     const owner = { status: leaveOut === undefined ? said.status : leaveOut.answer === 'yes' ? 'hidden' : undefined, website: ownWebsite() };
