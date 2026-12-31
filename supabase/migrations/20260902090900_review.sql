@@ -570,7 +570,8 @@ $$;
 -- places into the new survivor first, then this one. A diver's own version of the merged place
 -- (#55) moves to the survivor: theirs gains the fields it lacks, or becomes it. The merged place's
 -- open reports (#57, file 12) close as `acted`: no phone shows it any more, and a report sent after
--- the merge lands on the survivor (`report_place` follows the one hop).
+-- the merge lands on the survivor (`report_place` follows the one hop). The links between a centre and
+-- the sites it goes to (#196, file 17) move to the survivor too, of a site and of a centre.
 create or replace function public.merge_place(p_kind text, p_id uuid, p_into uuid)
   returns void
   language plpgsql
@@ -618,6 +619,9 @@ begin
 
   -- #55: a diver's own version of the merged place moves to the survivor (file 11).
   perform public.move_place_versions(p_id, p_into);
+
+  -- #196: and so do the links between centres and sites (file 17).
+  perform public.move_center_site_links(p_kind, p_id, p_into);
 end;
 $$;
 
@@ -748,7 +752,8 @@ $$;
 --   2. its suggestions go too: a late edit can land on a place hidden or merged before it was
 --      ever public, so a place never shared may still have one; and its reports (#57, file 12),
 --      whatever their state, since what they point at is gone (`target_id` has no foreign key, so
---      nothing else would take them);
+--      nothing else would take them); and any link between a centre and a site (#196, file 17), which
+--      only a hand in Studio could have given a place never public;
 --   3. the row becomes a tombstone with every fact and name cleared (`'[]'` for a set), keeping
 --      only the id, the stamps, the status and `merged_into`.
 -- A place another place is merged into keeps that reference: no place points at an erased one,
@@ -789,6 +794,7 @@ begin
     delete from public.site_duplicate_suspicions as d where d.site_id = p_id or d.candidate_id = p_id;
     delete from public.site_edits as e where e.site_id = p_id;
     delete from public.reports as r where r.kind = 'site' and r.target_id = p_id;
+    delete from public.center_site_links as l where l.site_id = p_id;
     update public.dive_sites as p set
       name = null, country = null, location = null, salinity = null, water_body = null, entry = '[]'::jsonb,
       max_depth_m = null, altitude_m = null, site_types = '[]'::jsonb, suitable_for = null, alt_names = '[]'::jsonb,
@@ -799,9 +805,10 @@ begin
   else
     delete from public.center_edits as e where e.center_id = p_id;
     delete from public.reports as r where r.kind = 'centre' and r.target_id = p_id;
+    delete from public.center_site_links as l where l.center_id = p_id;
     update public.dive_centers as p set
       name = null, country = null, location = null, website = null, address = null, phone = null, email = null,
-      opening_hours = null, services = '[]'::jsonb, agencies = '[]'::jsonb, description = null, source = null,
+      opening_hours = null, services = '[]'::jsonb, agencies = '[]'::jsonb, site_ids = '[]'::jsonb, description = null, source = null,
       approved_via = null, rejected_at = null, rejection_note = null,
       updated_at = now(), deleted_at = now()
      where p.id = p_id;

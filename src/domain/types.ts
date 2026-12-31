@@ -598,6 +598,13 @@ export interface DiveCenter {
   openingHours: string | null;
   services: Service[];
   agencies: Agency[];
+  /**
+   * The ids of the sites the centre goes to (#196), from its own website or an admin's word — never null,
+   * `[]` when none is known, in no order a reader should show. The server's, never this device's.
+   * **Whoever reads it skips an id this device does not hold, and a site that is hidden, merged or
+   * deleted**: the list keeps those, so that hiding one site does not change every centre that goes there.
+   */
+  siteIds: string[];
   /** Public, multi-line — everyone can read it. */
   description: string | null;
   /** Where an imported place came from (#93): `osm`, or null for a diver's own. The import's, never this device's. */

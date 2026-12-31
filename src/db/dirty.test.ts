@@ -692,6 +692,7 @@ const pulledCenter = (id: string, updatedAt: string) => ({
   openingHours: null,
   services: [],
   agencies: [],
+  siteIds: [],
   description: null,
   source: null,
   rejectedAt: null,

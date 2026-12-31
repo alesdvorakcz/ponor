@@ -206,6 +206,9 @@ const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
   dive_centers: {
     merged_into: 'As dive_sites.merged_into — §5 covers "a site or center" in one sentence.',
     source: 'As dive_sites.source — the import writes it, a phone never does.',
+    site_ids:
+      '#196: rendered from `center_site_links`, which stays on the server. A phone never authors it, and its ' +
+      'unsent edit would overwrite the list with the one it held.',
     approved_at: 'As dive_sites.approved_at.',
     approved_via: 'As dive_sites.approved_via.',
     rejected_at: 'As dive_sites.rejected_at.',
@@ -697,7 +700,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(20);
+    expect(reasons.length).toBe(21);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 });

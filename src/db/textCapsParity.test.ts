@@ -84,6 +84,13 @@ describe('file 8 cuts the community text to the app\'s caps (#59)', () => {
     expect([...Object.keys(TEXT_CAPS[table]), ...Object.keys(SET_CAPS[table])].filter((name) => !columns.includes(name))).toEqual([]);
   });
 
+  it('cuts a centre’s sites where file 17 cuts them, so a list that was cut never looks changed (#196)', () => {
+    const refresh = parseFunctionSql(readMigrationFile('20260902091600_center_sites.sql')).functions.find(
+      (candidate) => candidate.name === 'public.refresh_center_sites',
+    );
+    expect(/\blimit (\d+)\b/.exec(refresh?.body ?? '')?.[1]).toBe(String(SET_CAPS.dive_centers.site_ids?.items));
+  });
+
   it.each(TABLES)('returns the row it cut, from a trigger on %s, and returns nowhere else', (table) => {
     const declared = fn(TRIGGER_FUNCTION[table]);
     expect(declared.attributes).toMatch(/^returns trigger\b/);

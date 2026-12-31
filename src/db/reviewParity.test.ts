@@ -408,10 +408,10 @@ describe("the admin's functions keep a diver's version right (#55)", () => {
     expect(body).toContain(CLEAR);
   });
 
-  it('merge_place closes the merged place\'s open reports (#57) and moves the versions after the merge', () => {
+  it('merge_place closes the merged place\'s open reports (#57) and moves the versions and the links (#196) after the merge', () => {
     const body = fn('public.merge_place').body;
     expect(body).toMatch(
-      / end if; update public\.reports as r set status = 'acted', closed_at = now\(\), updated_at = now\(\) where r\.kind = p_kind and r\.target_id = p_id and r\.status = 'open'; perform public\.move_place_versions\(p_id, p_into\); end;$/,
+      / end if; update public\.reports as r set status = 'acted', closed_at = now\(\), updated_at = now\(\) where r\.kind = p_kind and r\.target_id = p_id and r\.status = 'open'; perform public\.move_place_versions\(p_id, p_into\); perform public\.move_center_site_links\(p_kind, p_id, p_into\); end;$/,
     );
   });
 });

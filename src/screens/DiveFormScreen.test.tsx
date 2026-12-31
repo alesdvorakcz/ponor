@@ -6628,6 +6628,7 @@ it('shows a paired centre’s country under its name', async () => {
     openingHours: null,
     services: [],
     agencies: [],
+    siteIds: [],
     description: null,
     source: null,
     rejectedAt: null,

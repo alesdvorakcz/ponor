@@ -392,7 +392,7 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 7,\n' +
+          '  "version": 8,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
@@ -451,6 +451,7 @@ describe('jsonExport', () => {
       openingHours: null,
       services: ['air'],
       agencies: [],
+      siteIds: ['site-1', 'site-9'],
       description: null,
       source: null,
       rejectedAt: null,
@@ -473,12 +474,14 @@ describe('jsonExport', () => {
     expect(parsed.diveSites[0]?.altNames).toEqual(['Teti wreck']);
     expect(parsed.diveSites[0]?.siteTypes).toEqual(['wreck']);
     expect(parsed.diveCenters[0]?.services).toEqual(['air']);
+    // #196: whole, a site this file does not carry included. The ids are the server's own.
+    expect(parsed.diveCenters[0]?.siteIds).toEqual(['site-1', 'site-9']);
   });
 
-  /** 6 since #147, when the username and the name arrive; 5 since #144: in a file of 4 or lower an empty
+  /** 8 since #196, when a centre's `siteIds` arrive; 6 since #147, when the username and the name arrive; 5 since #144: in a file of 4 or lower an empty
    * `expiresOn` could be either state, and a reader has to know which kind of file says *Doesn't expire*. */
-  it('the export version is 7', () => {
-    expect(JSON.parse(jsonExport(source()).text).version).toBe(7);
+  it('the export version is 8', () => {
+    expect(JSON.parse(jsonExport(source()).text).version).toBe(8);
   });
 
   it('carries the username and the name after the pre-Ponor count, null when the phone knows none (#147)', () => {
@@ -612,7 +615,7 @@ describe('part of a logbook', () => {
   });
 
   it('says inside the JSON that it is not complete, before anything it holds', () => {
-    expect(jsonExport(part).text).toContain('"version": 7,\n  "complete": false,\n  "exportedAt"');
+    expect(jsonExport(part).text).toContain('"version": 8,\n  "complete": false,\n  "exportedAt"');
   });
 
   // A file with nothing to say of it says nothing: with a first download that never began, the app

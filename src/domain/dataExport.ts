@@ -500,8 +500,10 @@ const EXPORT_FORMAT = 'ponor-logbook-export';
  * 6: `username` and `name` arrive (#147): who the diver is to others, null when the phone knows none.
  * 7: a file that is only part of an account's logbook says `complete: false` (#216). Any other has no
  *    such key rather than a `true`: a device whose first download never began holds what was made on
- *    it, and cannot tell whether the account has more. */
-const EXPORT_VERSION = 7;
+ *    it, and cannot tell whether the account has more.
+ * 8: a centre's `siteIds` arrive (#196), the sites it goes to. Most name a site the file does not carry,
+ *    since `diveSites` holds only the diver's own. */
+const EXPORT_VERSION = 8;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**

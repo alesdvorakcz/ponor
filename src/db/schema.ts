@@ -107,6 +107,8 @@ const altNamesJson = jsonArray<string>();
 const servicesJson = jsonArray<Service>();
 const agenciesJson = jsonArray<Agency>();
 const countriesJson = jsonArray<string>();
+/** #196: the ids of the sites a centre goes to, unchecked (`DiveCenter.siteIds`). */
+const siteIdsJson = jsonArray<string>();
 
 /**
  * One sample: `[seconds from dive start, depth m, °C or null, bar or null]`.
@@ -489,6 +491,9 @@ export const diveCenters = sqliteTable('dive_centers', {
   openingHours: text('opening_hours'),
   services: servicesJson('services').notNull().default(sql`'[]'`),
   agencies: agenciesJson('agencies').notNull().default(sql`'[]'`),
+  /** #196: the sites the centre goes to (`DiveCenter.siteIds`), `'[]'` when none is known. The server renders
+   * it; a pull writes it and a create never does (`SERVER_AUTHORED` in db/catalogue.ts). */
+  siteIds: siteIdsJson('site_ids').notNull().default(sql`'[]'`),
   description: text('description'),
   /** #93: as `diveSites.source`. */
   source: text('source'),

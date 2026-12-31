@@ -28,6 +28,10 @@ export const DESCRIPTION_CAP = 2000;
 export const ALT_NAMES_MAX = 10;
 export const VOCABULARY_CAP = 40;
 export const SET_ITEMS_MAX = 20;
+/** #196: the sites a centre goes to. The longest list research found has 82. */
+export const CENTER_SITES_MAX = 200;
+/** An id as it is written: `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`. */
+const ID_LENGTH = 36;
 /** #54: the admin's note on a rejection (the creator reads it, nobody else). */
 export const REJECTION_NOTE_CAP = 500;
 
@@ -80,6 +84,8 @@ export const SET_CAPS: Record<CatalogueTable, Readonly<Record<string, { items: n
   dive_centers: {
     services: { items: SET_ITEMS_MAX, each: VOCABULARY_CAP },
     agencies: { items: SET_ITEMS_MAX, each: VOCABULARY_CAP },
+    // Server-written (file 17); capped because every phone downloads it.
+    site_ids: { items: CENTER_SITES_MAX, each: ID_LENGTH },
   },
 };
 

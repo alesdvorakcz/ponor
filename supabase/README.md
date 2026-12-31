@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Sixteen files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Seventeen files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -67,6 +67,10 @@ dashboard's two settings; what to paste, after the merge, is
 [Applying #229](#applying-229-to-a-project-that-already-has-files-115).
 \#181 answers the public website: file 16, five functions that read the catalogue for everybody, one question
 per page; what to paste is [Applying #181](#applying-181-to-a-project-that-already-has-files-115).
+\#196 gives a dive centre the sites it goes to: `dive_centers.site_ids`, file 17 with the links the list is made
+from, and changes to files 8 and 10; what to paste is
+[Applying #196](#applying-196-to-a-project-that-already-has-files-116). **Paste it before the merge**: the web
+app goes out at the merge, and its pull refuses a centre without the column.
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -94,8 +98,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 14 | `migrations/20260902091300_mail.sql` | #14's daily limit of mails: `mail_settings` and `mail_days`, the trigger on `auth.users` that counts each auth mail as it goes, `mail_limit_reached`, the one question a guest asks, and the admin's warning with its schedule |
 | 15 | `migrations/20260902091400_names.sql` | #147's username and name: `username_fold` and the unique index over it, the made-up username, the guard that keeps a username from every write but `set_username`, `profiles_flag`, which writes file 12's `name_flags`, the trigger on `auth.users` that gives a new account its profile and the call that gives one to every account without it, `set_username` and `set_name`, and the admin's three acts on a listed name |
 | 16 | `migrations/20260902091500_website.sql` | #181's public website: `website_index`, `website_places`, `website_site`, `website_centre` and `website_search`, each run as the caller, open to a guest, and answering with public places alone |
+| 17 | `migrations/20260902091600_center_sites.sql` | #196's sites a dive centre goes to: the server-only `center_site_links`, `refresh_center_sites`, which makes a centre's `site_ids` from them, `set_center_site`, the owner's word on one link, and `move_center_site_links`, which a merge calls |
 
-Order matters fifteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters sixteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -116,9 +121,10 @@ function to file 12's `moderation` schema, and its last statement writes a profi
 runs file 12's filter and writes its `name_flags`: so it comes after file 12.
 File 16's functions read file 2's catalogue and call `iso_z` (file 4), `name_fold` and `folded_names` (file 6)
 and `site_details` (file 9), and Postgres looks those up when it creates them.
+File 17's table references file 2's `dive_centers` and `dive_sites`, and its functions write `dive_centers.site_ids`.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
-**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12 and 15: the backward arrows here.**
+**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12, 15 and 17: the backward arrows here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
 `site_duplicate_suspicions`. A `create or replace function` does not resolve those names, so file 4
 still applies on its own — but a push before file 7 exists would find the table missing,
@@ -129,7 +135,9 @@ failed sync. Since #54 it also calls `suggestible_fields` (file 6) and `sync_hid
 so file 11 is pasted first. Since #57 files 6 and 10 call file 12's `moderation` functions, and file
 10's `apply_place_edit` writes through its `edit_place` and `merge_place` and `erase_place` answer its
 `reports`, so file 10 without file 12 fails every push, at the trigger. Since #147 file 10's `my_standing`
-gives an account without a profile one, through file 15's guard. On a fresh project the numbered
+gives an account without a profile one, through file 15's guard. Since #196 its `merge_place` and
+`erase_place` move and delete file 17's links, so without file 17 every merge fails, and so does an account's
+deletion that has a place nobody else ever saw to erase. On a fresh project the numbered
 order handles it; on the owner's, see below.
 
 **File 4 in this repository is always the newest one**, today #194's, which adds `start_over`; #55's
@@ -2163,6 +2171,55 @@ select count(*) filter (where has_function_privilege('anon', to_regprocedure(f),
 
 Fewer than **5** in `guest` means the file did not go up whole: paste the block again.
 
+### Applying #196 to a project that already has files 1–16
+
+\#196 stores which sites a dive centre goes to. The list is on the centre, `dive_centers.site_ids`, and every
+phone pulls it with the centre. What it is made from, one row a link with who says so and with what quote, is
+file 17's `center_site_links`, which no client can read. File 8 holds the list to 200 ids, and file 10's
+`merge_place` and `erase_place` take the links along. `create table if not exists` does not alter a table that
+exists, so a project that already has `dive_centers` adds the column by hand, in one paste with the three files:
+
+```sql
+begin;
+alter table public.dive_centers
+  add column if not exists site_ids jsonb not null default '[]'::jsonb;
+-- the whole of migrations/20260902090700_text_caps.sql (file 8), pasted here
+-- the whole of migrations/20260902090900_review.sql (file 10), pasted here
+-- the whole of migrations/20260902091600_center_sites.sql (file 17), pasted here
+commit;
+```
+
+**Paste it before the merge.** ponor.app goes out from `main` at the merge, and a build with #196, the web app
+first, refuses a pulled centre without `site_ids` (`fromWireRow`, src/cloud/sync.ts), so until the paste its
+sync fails. Paste it whole, in the one `begin … commit`: file 8 cuts a column that has to be there, and with the
+`alter` alone a merge would leave the links behind.
+
+**A build from before #196 keeps syncing after the paste.** Its pull drops the key, as it drops any column it has
+no room for, and its push carries none. Every list is empty until the import has loaded the links, so nothing is
+missing on a phone before then. The phone's migration 0023 moves its watermark back to 2026-12-31, which
+this paste is not before, when a build with #196 is installed, and starts an unfinished download over, so one
+pull brings every centre changed since.
+
+The `alter`, `create table if not exists`, `create or replace` and the revokes can all be pasted again: a second
+paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select (select column_default from information_schema.columns
+         where table_schema = 'public' and table_name = 'dive_centers' and column_name = 'site_ids') as list,
+       to_regclass('public.center_site_links') is not null as links,
+       position('move_center_site_links' in pg_get_functiondef('public.merge_place(text, uuid, uuid)'::regprocedure)) > 0 as merge_moves,
+       position('site_ids' in pg_get_functiondef('public.cap_center_text()'::regprocedure)) > 0 as capped;
+-- expected: '[]'::jsonb, true, true, true
+```
+
+A `false`, or nothing under `list`, means the block did not go up whole: paste it again.
+
+**To add a link or take one off** until the admin area can, run
+`select public.set_center_site('<centre id>', '<site id>', false);` in the SQL editor: `true` says the centre
+goes to the site, `false` that it does not, and no import changes either.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -2868,3 +2925,7 @@ URLs in the dashboard, and file 12 alone in a transaction of its own. The check 
 **The twenty-sixth run, 2026-12-29 (#181).** [Applying #181](#applying-181-to-a-project-that-already-has-files-115),
 pasted by the owner before its PR was opened: file 16 in one transaction, built from the PR's branch. The check
 answered as the section says: **5, 0**.
+
+**The twenty-seventh run, 2026-12-31 (#196).** [Applying #196](#applying-196-to-a-project-that-already-has-files-116),
+pasted by the owner before its PR merged: the `alter` and files 8, 10 and 17 in one transaction, built from the
+PR's branch. The check answered as the section says: **'[]'::jsonb, true, true, true**.

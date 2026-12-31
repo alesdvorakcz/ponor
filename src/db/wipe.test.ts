@@ -134,6 +134,7 @@ const pulledCenter = (id: string, deletedAt: string | null): PulledCenter => ({
   openingHours: null,
   services: [],
   agencies: [],
+  siteIds: [],
   description: null,
   source: null,
   rejectedAt: null,

@@ -98,6 +98,7 @@ const pulledCenter = (over: Partial<PulledCenter>): PulledCenter => ({
   openingHours: null,
   services: [],
   agencies: [],
+  siteIds: [],
   description: null,
   source: null,
   rejectedAt: null,

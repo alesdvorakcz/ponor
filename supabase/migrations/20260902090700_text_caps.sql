@@ -124,6 +124,8 @@ begin
   new.rejection_note := left(new.rejection_note, 500);
   new.services := public.cap_text_set(new.services, 20, 40);
   new.agencies := public.cap_text_set(new.agencies, 20, 40);
+  -- Ids, 36 characters each (#196). File 17 writes them and cuts the list to the same 200.
+  new.site_ids := public.cap_text_set(new.site_ids, 200, 36);
   return new;
 end;
 $$;

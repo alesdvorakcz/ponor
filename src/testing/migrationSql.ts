@@ -77,6 +77,10 @@ export const UNSYNCED_TABLES: Record<string, string> = {
   dive_site_review_notes:
     "#91: research's doubts about a place's identity and the conflicts between its sources, for " +
     "the admin's queue. `status` carries open · resolved, so it needs no tombstone.",
+  center_site_links:
+    '#196: which sites a dive centre goes to, who says so and with what quote. A phone pulls the list made ' +
+    'from it, `dive_centers.site_ids`, and never the evidence, which is other people\'s words. No ' +
+    '`deleted_at`: research\'s rows are deleted, and a person\'s keeps `removed_at`, its own meaning.',
   contributors:
     "#54: the admin's word on a diver's trust, set in Studio and read only by `is_trusted` (file " +
     '10). A phone learns the one answer it needs through `my_standing`, so the row never travels. ' +
