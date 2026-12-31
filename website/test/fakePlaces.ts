@@ -85,7 +85,7 @@ export const functions: Record<string, (asked: Asked) => unknown> = {
       countries: [...new Set([...byCountry.keys(), ...centres.keys()])].sort().map((country) => ({
         country, sites: byCountry.get(country)?.length ?? 0, confirmed: confirmed(byCountry.get(country)), centres: centres.get(country)?.length ?? 0,
       })),
-      regions: Object.values(REGIONS).map((region) => ({ ...region, sites: byRegion.get(region.id)?.length ?? 0 })),
+      regions: Object.values(REGIONS).sort((a, b) => (fold(a.name) < fold(b.name) ? -1 : 1)).map((region) => ({ ...region, sites: byRegion.get(region.id)?.length ?? 0 })),
     };
   },
   website_places: ({ p_region: region = null, p_country: country = null }) => ({

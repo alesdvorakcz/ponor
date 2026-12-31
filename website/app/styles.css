@@ -259,7 +259,7 @@ h1:focus-visible {
 }
 
 /* A phone begins with the region: the lists are at the foot of its page. */
-.crumbs li:first-child:not(:last-child) {
+.crumbs-of-site li:first-child:not(:last-child) {
   display: none;
 }
 
@@ -268,12 +268,14 @@ h1:focus-visible {
   margin: 0 9px;
 }
 
-.crumbs li:first-child + li::before {
+.crumbs-of-site li:first-child + li::before {
   content: none;
 }
 
 .panel h1,
-.state h1 {
+.state h1,
+.listing h1,
+.sites h1 {
   font-size: 46px;
   line-height: 47px;
   letter-spacing: -0.036em;
@@ -440,7 +442,7 @@ h1:focus-visible {
   padding: 36px var(--side) 20px;
 }
 
-.near a {
+.places a {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -449,11 +451,11 @@ h1:focus-visible {
   text-decoration: none;
 }
 
-.near a:hover strong {
+.places a:hover strong {
   text-decoration: underline;
 }
 
-.near-name {
+.place-name {
   flex: 1;
   min-width: 0;
   color: var(--fg-muted);
@@ -461,25 +463,222 @@ h1:focus-visible {
   line-height: 20px;
 }
 
-.near-name strong,
-.near-name > span {
+.place-name strong,
+.place-name > span {
   display: block;
 }
 
-.near-name strong {
+.place-name strong {
   color: var(--fg);
   font-size: 16px;
   font-weight: 500;
   line-height: 23px;
 }
 
-.near-depth {
+.place-depth {
   font: 400 15px/20px var(--mono);
   white-space: nowrap;
 }
 
-.near-distance {
+.place-end {
   display: none;
+}
+
+/* All the regions, all the countries */
+
+.listing {
+  padding: 22px var(--side) 40px;
+}
+
+.listing h1,
+.sites h1 {
+  margin: 12px 0;
+}
+
+.listing-about {
+  max-width: 720px;
+  margin-bottom: 26px;
+  text-wrap: pretty;
+}
+
+.list-link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--border);
+  font-size: 16px;
+  line-height: 22px;
+  text-decoration: none;
+}
+
+a.list-link:hover span:first-child {
+  text-decoration: underline;
+}
+
+.list-link .figure {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 14px;
+}
+
+.part {
+  border-top: 1px solid var(--border);
+}
+
+.part summary {
+  position: relative;
+  padding: 15px 28px 15px 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.part summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Which way it opens: a corner, turned. */
+.part summary::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  margin-top: -7px;
+  border: solid var(--fg-muted);
+  border-width: 0 1.7px 1.7px 0;
+  transform: rotate(45deg);
+}
+
+.part[open] summary::after {
+  margin-top: -3px;
+  transform: rotate(225deg);
+}
+
+.part h2 {
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+
+.part-figures {
+  display: block;
+  margin-top: 2px;
+  color: var(--fg-muted);
+  font: 400 13.5px/19px var(--mono);
+}
+
+.part .list-links {
+  padding: 0 0 14px 16px;
+}
+
+.letters section {
+  padding-bottom: 22px;
+}
+
+.letters h2 {
+  padding-bottom: 6px;
+  color: var(--fg-muted);
+  font: 500 15px/22px var(--mono);
+  letter-spacing: 0;
+}
+
+/* The sites of a region or a country */
+
+.sites-words {
+  padding: 22px var(--side) 40px;
+}
+
+.sites-figures {
+  font: 400 15px/22px var(--mono);
+}
+
+.sites-countries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 28px;
+}
+
+.sites-countries .figure {
+  color: var(--fg-muted);
+  font-size: 14px;
+}
+
+/* One row, moved with a finger: the list is what the page is for. */
+.kinds {
+  display: flex;
+  gap: 8px;
+  margin: 18px calc(-1 * var(--side)) 0;
+  padding: 2px var(--side);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.kinds a,
+.kinds button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: none;
+  color: var(--fg);
+  font: 500 15px/20px var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kinds .figure {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.kinds [aria-current],
+.kinds [aria-pressed='true'] {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-fg);
+}
+
+.sites-group {
+  margin-top: 20px;
+}
+
+.sites-group h2 {
+  margin-bottom: 8px;
+}
+
+.sites-group > p {
+  margin-bottom: 14px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.sites-group + .sites-group {
+  margin-top: 36px;
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.pages a {
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 44px;
 }
 
 .sources {
@@ -969,26 +1168,122 @@ h1:focus-visible {
     padding: 72px var(--side) 56px;
   }
 
-  .near a {
+  .places a {
     gap: 24px;
     padding: 15px 0;
   }
 
-  .near-name strong {
+  .place-name strong {
     font-size: 17px;
   }
 
-  .near-depth {
+  .place-depth {
     width: 92px;
     text-align: right;
   }
 
-  .near-distance {
+  .place-end {
     display: block;
     width: 70px;
     color: var(--fg-muted);
     font: 400 14px/20px var(--mono);
     text-align: right;
+  }
+
+  .listing {
+    padding: 48px var(--side) 56px;
+  }
+
+  .listing h1,
+  .sites h1 {
+    margin: 16px 0;
+    font-size: 72px;
+    line-height: 74px;
+  }
+
+  .listing-about {
+    margin-bottom: 44px;
+    font-size: 19px;
+    line-height: 30px;
+  }
+
+  /* There is room for every part: what is closed is shown too, and there is nothing to press. */
+  .part {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    column-gap: 56px;
+    padding: 28px 0 34px;
+    border-top: 2px solid var(--fg);
+  }
+
+  .part::details-content {
+    grid-column: 2;
+    grid-row: 1;
+    content-visibility: visible;
+  }
+
+  .part summary {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 0;
+    pointer-events: none;
+  }
+
+  .part summary::after {
+    display: none;
+  }
+
+  .part h2 {
+    font-size: 25px;
+    line-height: 30px;
+    letter-spacing: -0.6px;
+    text-wrap: balance;
+  }
+
+  .part-figures {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .part .list-links {
+    padding: 0;
+    columns: 3;
+    column-gap: 40px;
+  }
+
+  .letters {
+    columns: 4;
+    column-gap: 40px;
+  }
+
+  .letters section {
+    break-inside: avoid;
+  }
+
+  .kinds {
+    flex-wrap: wrap;
+    margin-right: 0;
+    margin-left: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .list-links li {
+    break-inside: avoid;
+  }
+
+  .letters h2 {
+    break-after: avoid;
+  }
+
+  .sites-words {
+    padding: 48px var(--side) 72px;
+  }
+
+  .sites-figures {
+    font-size: 17px;
+    line-height: 26px;
   }
 
   .sources,

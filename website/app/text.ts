@@ -2,6 +2,10 @@
  * **The website's own sentences** (#181), and nowhere else. What the app has a word for is asked of the
  * app (`t`, `@app/format/display`); here is only what a phone never says.
  */
+const count = (n: number): string => n.toLocaleString('en-US');
+const some = (n: number, one: string, more: string): string => `${count(n)} ${n === 1 ? one : more}`;
+const sites = (n: number): string => some(n, 'site', 'sites');
+
 export const text = {
   find: 'Find a dive site',
   map: 'Map',
@@ -54,6 +58,36 @@ export const text = {
     title: 'The dive sites can’t be read right now',
     text: 'The trouble is on our side. Try again in a minute. Your logbook in the app works without us.',
     again: 'Try again',
+  },
+
+  /** The lists: all the regions, all the countries, and the sites of one. */
+  lists: {
+    count,
+    sites,
+    diveSites: (n: number): string => some(n, 'dive site', 'dive sites'),
+    regions: (n: number): string => some(n, 'region', 'regions'),
+    countries: (n: number): string => some(n, 'country', 'countries'),
+    /** *316 sites, 193 of them confirmed*. */
+    confirmed: (all: number, confirmed: number): string => {
+      if (all === 1) return `${sites(all)}, ${confirmed === 1 ? 'confirmed' : 'not confirmed yet'}`;
+      if (confirmed === 0) return `${sites(all)}, none of them confirmed yet`;
+      return `${sites(all)}, ${confirmed === all ? 'all' : count(confirmed)} of them confirmed`;
+    },
+    whatRegions: 'A region is a sea, a stretch of coast or a group of lakes that divers speak of as one place.',
+    inNoRegion: (n: number): string => `${sites(n)} ${n === 1 ? 'is' : 'are'} in none of them: look for ${n === 1 ? 'it' : 'those'} by ${n === 1 ? 'its' : 'their'} country.`,
+    whatCountries: (n: number): string => `${some(n, 'dive site', 'dive sites')}, and how many of them are in each country.`,
+    regionsSummary: 'Every region with a dive site on Ponor, by part of the world, and how many sites each has.',
+    countriesSummary: 'Every country with a dive site on Ponor, by name, and how many sites each has.',
+    summary: (sites: string, where: string): string => `${sites} ${where}. Where each one is, how deep it is and what is down there.`,
+    all: 'All',
+    kinds: 'Kinds of site',
+    pages: 'More of this list',
+    confirmedOnes: 'Confirmed',
+    otherOnes: 'Not confirmed yet',
+    otherOnesText: 'We have not confirmed that divers dive there.',
+    page: (n: number): string => `page ${n}`,
+    next: (n: number, all: number): string => `Next ${count(n)} of ${count(all)}`,
+    before: 'The hundred before',
   },
 
   /** The closing band. *For your phone* joins it when the app is in the stores. */

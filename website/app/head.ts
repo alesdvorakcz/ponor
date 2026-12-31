@@ -13,6 +13,24 @@ export const headTags = ({ title, summary, address }: { title: string; summary: 
   { tagName: 'link', rel: 'canonical', href: address },
 ];
 
+/** The way to a page, told to a search engine as the page tells it to a reader. */
+export const breadcrumbs = (steps: readonly { text: string; path: string | null }[], here: { text: string; address: string }): object => ({
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [...steps.flatMap(({ text, path }) => (path === null ? [] : [{ name: text, item: ORIGIN + path }])), { name: here.text, item: here.address }].map(
+    (step, at) => ({ '@type': 'ListItem', position: at + 1, ...step }),
+  ),
+});
+
+/** For a page that only says again what others say. */
+export const noindex: MetaDescriptor = { name: 'robots', content: 'noindex' };
+
+export const headOfList = (view: { title: string; summary: string; address: string; structured: object[]; repeats?: boolean }): MetaDescriptor[] => [
+  ...headTags(view),
+  ...(view.repeats ? [noindex] : []),
+  ...view.structured.map((one) => ({ 'script:ld+json': one as Record<string, string> })),
+];
+
 export function headOf({ title, summary, path, lang, other }: TextPageInfo): MetaDescriptor[] {
   const languages = other === undefined ? [] : [{ lang, path }, other].sort((a, b) => Number(b.lang === 'en') - Number(a.lang === 'en'));
   return [

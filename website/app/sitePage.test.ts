@@ -49,9 +49,9 @@ describe('what a site’s page says (#181, board b181)', () => {
     ]);
     expect(view.factSources).toEqual([1, 2, 3]);
     expect(view.near).toEqual([
-      { path: `/site/skola-${ENDS.bare}`, name: 'Škola', about: 'Reef, wall', depth: '5–18.5 m', distance: '5.7 km' },
-      { path: `/site/made-up-pier-${ENDS.prohibited}`, name: 'Made-up Pier', about: 'diving prohibited', depth: 'to 15 m', distance: '18 km' },
-      { path: `/site/${ENDS.nameless}`, name: 'Unnamed site', about: 'unconfirmed', depth: null, distance: null },
+      { path: `/site/skola-${ENDS.bare}`, name: 'Škola', about: 'Reef, wall', depth: '5–18.5 m', end: '5.7 km' },
+      { path: `/site/made-up-pier-${ENDS.prohibited}`, name: 'Made-up Pier', about: 'diving prohibited', depth: 'to 15 m', end: '18 km' },
+      { path: `/site/${ENDS.nameless}`, name: 'Unnamed site', about: 'unconfirmed', depth: null, end: null },
     ]);
     expect(view.sources).toEqual([
       { n: 1, title: 'A made-up book 1', url: 'https://example.com/book-1', about: 'Example · read 1 Dec 2026' },
