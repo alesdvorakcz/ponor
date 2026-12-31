@@ -8,7 +8,7 @@
  * address, and **nothing handed to `openURL` is ever built from text that failed the test**: the
  * page shows such text as plain text with nothing to press (`ask at the bar`, `dive@`).
  *
- *  · **Phone** — digits, spaces and `-()./`, one `+` and only first, at least three digits. The
+ *  · **Phone** — digits, spaces and `-()./`, one `+` and only first, three to fifteen digits. The
  *    URL carries the `+` and the digits and nothing else, so no separator, extension or
  *    `;`-parameter in the stored text can reach the dialler.
  *  · **Email** — one plain address, by **allowlist**: letters, digits and `._+-` before the `@`,
@@ -20,13 +20,16 @@
  * Nothing here throws.
  */
 
+/** As long as a number may be, its country's code with it (E.164). A longer one is two in one field. */
+const LONGEST_NUMBER = 15;
+
 /** The `tel:` address for a phone number the dialler can be trusted with, or `null`. */
 export function telUrl(phone: string | null): string | null {
   if (phone === null) return null;
   const value = phone.trim();
   if (!/^\+?[\d\s\-()./]+$/.test(value)) return null;
   const digits = value.replace(/\D/g, '');
-  if (digits.length < 3) return null;
+  if (digits.length < 3 || digits.length > LONGEST_NUMBER) return null;
   return `tel:${value.startsWith('+') ? '+' : ''}${digits}`;
 }
 

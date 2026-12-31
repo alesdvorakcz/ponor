@@ -59,7 +59,7 @@ describe('a dive centre’s page (#181, board b181 strip 10 A)', () => {
 
   it('leads to its website first, then to its phone, then to its mail, and nowhere when there is none', () => {
     const [website, phone, email] = [{ website: 'https://kelp.example' }, { phone: '+20 122' }, { email: 'dive@kelp.example' }];
-    expect(view({ ...website, ...phone, ...email }).action).toEqual({ text: 'Open its website', href: 'https://kelp.example' });
+    expect(view({ ...website, ...phone, ...email }).action).toEqual({ text: 'Open its website', href: 'https://kelp.example/' });
     expect(view({ ...phone, ...email }).action).toEqual({ text: 'Call +20 122', href: 'tel:+20122' });
     expect(view(email).action).toEqual({ text: 'Write an email', href: 'mailto:dive@kelp.example' });
     expect(view({}).action).toBeNull();
@@ -70,6 +70,20 @@ describe('a dive centre’s page (#181, board b181 strip 10 A)', () => {
     expect(facts(odd)).toMatchObject({ Website: 'javascript:alert(1)', Phone: 'ask at the bar', Email: 'dive@' });
     expect(view(odd).action).toBeNull();
     expect(JSON.stringify(view(odd).structured)).not.toContain('javascript');
+  });
+
+  it('opens the address it shows, however it was written, and calls no two numbers at once', () => {
+    expect(view({ website: 'https:kelp.example/x' }).action?.href).toBe('https://kelp.example/x');
+    expect(facts({ website: 'https:kelp.example/x', phone: '+20 122 749 8129 / 065 354 6700' })).toMatchObject({ Website: ['kelp.example', 'https://kelp.example/x'], Phone: '+20 122 749 8129 / 065 354 6700' });
+  });
+
+  it('recommends the centre’s website to no search engine, not in the words for one either', () => {
+    expect(JSON.stringify(view({ website: 'https://kelp.example' }).structured)).not.toContain('kelp.example');
+  });
+
+  it('does not say that only its place is known beside where it goes', () => {
+    const its = view({}, { goes: [site('0000000000b1', 'Lighthouse')] });
+    expect([its.onlyPlace, its.facts, its.lines]).toEqual([false, [], ['Dive centre']]);
   });
 
   it('has the sites it goes to, and then none that are only near', () => {
@@ -100,6 +114,7 @@ describe('a dive centre’s page (#181, board b181 strip 10 A)', () => {
   it('stands without a name and without a position', () => {
     const its = view({ name: null, latitude: null, website: 'https://kelp.example' });
     expect([its.name, its.map, its.position]).toEqual(['Unnamed centre', null, null]);
+    expect(view({ name: null }).map?.marks.features[0]?.properties.name).toBe('Unnamed centre');
     expect(its.address).toBe('https://ponor.app/centre/0000000000a1');
   });
 

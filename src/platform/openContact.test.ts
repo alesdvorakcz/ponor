@@ -18,6 +18,12 @@ describe('telUrl', () => {
     expect(telUrl('  021.555.0123 ')).toBe('tel:0215550123');
   });
 
+  it('refuses two numbers written as one: no number has more than fifteen digits', () => {
+    expect(telUrl('+20 122 749 8129 / 065 354 6700')).toBeNull();
+    expect(telUrl('+123456789012345')).toBe('tel:+123456789012345');
+    expect(telUrl('+1234567890123456')).toBeNull();
+  });
+
   it('refuses text that is not a number', () => {
     for (const text of ['ask at the bar', '+385 21 555 0123 ext. 4', '12', '1+2', '', '   ', null]) {
       expect(telUrl(text)).toBeNull();

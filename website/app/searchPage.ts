@@ -2,7 +2,7 @@
 import { foldForMatching } from '@app/domain/search';
 import { countryName } from '@app/format/display';
 
-import { centrePath, countryPath, regionPath } from './address';
+import { centrePath, centresPath, countryPath, regionPath } from './address';
 import type { CatalogueIndex, ListedCentre, ListedSite } from './catalogueLists';
 import { centreNamed, servicesOf } from './centreWords';
 import { calledOf } from './countryCalled';
@@ -67,13 +67,17 @@ export interface SearchView {
 }
 
 export function searchView(wanted: string, index: CatalogueIndex, found: Found, near: readonly ListedSite[]): SearchView {
-  const area = (what: string, name: string, path: string | null, count: number, other: string | null): PlaceLine[] =>
-    path === null ? [] : [{ path, name, about: joined([other && words.alsoCalled(other), what, text.lists.sites(count)], SEPARATOR), depth: null, end: null }];
+  const area = (what: string, name: string, path: string | null, count: string, other: string | null): PlaceLine[] =>
+    path === null ? [] : [{ path, name, about: joined([other && words.alsoCalled(other), what, count], SEPARATOR), depth: null, end: null }];
   const landOf = (code: string) => countryName(code) ?? code;
-  const regions = areasNamed(index.regions, ({ name }) => name, () => [], wanted).flatMap(({ one, other }) => area(words.region, one.name, regionPath(one.name), one.sites, other));
-  const countries = areasNamed(index.countries, ({ code }) => landOf(code), ({ code }) => calledOf(code), wanted).flatMap(({ one, other }) =>
-    area(words.country, landOf(one.code), countryPath(one.code), one.sites, other),
-  );
+  const regions = areasNamed(index.regions, ({ name }) => name, () => [], wanted).flatMap(({ one, other }) => area(words.region, one.name, regionPath(one.name), text.lists.sites(one.sites), other));
+  // A country we know no site in is found by its dive centres, which have its only page.
+  const withSites = new Set(index.countries.map(({ code }) => code));
+  const lands = [...index.countries.map(({ code, sites }) => ({ code, sites, centres: 0 })), ...index.centres.filter(({ code }) => !withSites.has(code)).map((one) => ({ ...one, sites: 0 }))];
+  const countries = areasNamed(lands, ({ code }) => landOf(code), ({ code }) => calledOf(code), wanted).flatMap(({ one: { code, sites, centres }, other }) => {
+    const path = countryPath(code);
+    return area(words.country, landOf(code), path !== null && sites === 0 ? centresPath(path) : path, sites === 0 ? text.centre.many(centres) : text.lists.sites(sites), other);
+  });
 
   const regionNames = new Map(index.regions.map(({ id, name }) => [id, name]));
   const line = (site: ListedSite): PlaceLine => {
@@ -87,7 +91,7 @@ export function searchView(wanted: string, index: CatalogueIndex, found: Found, 
   const heading = nothing
     ? words.nothing
     : found.all > found.sites.length
-      ? words.first(found.sites.length, found.all)
+      ? joined([words.first(found.sites.length, found.all), found.allCentres === 0 ? null : text.centre.many(found.allCentres)], words.and)
       : joined(
           [
             regions.length === 0 ? null : text.lists.regions(regions.length),

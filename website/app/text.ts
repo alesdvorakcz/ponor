@@ -55,7 +55,7 @@ export const text = {
     write: 'Write an email',
     facts: 'The centre',
     goes: 'Where it goes',
-    goesNote: (n: number): string => `${some(n, 'dive site', 'dive sites')}, by the centre’s own website.`,
+    goesNote: (n: number): string => `${some(n, 'dive site', 'dive sites')}, from the centre’s own website or confirmed by us.`,
     near: 'Dive sites near it',
     onlyPlace: 'All we know of this centre is where it is. If you know more, ',
     suggest: 'suggest it in the app',

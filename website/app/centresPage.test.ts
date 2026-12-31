@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { distanceKm } from '@app/domain/geo';
+
 import type { ListedCentre, ListedSite } from './catalogueLists';
 import { centresView } from './centresPage';
 
@@ -14,6 +16,21 @@ describe('a country’s dive centres (#181, board b181 strip 11 A)', () => {
     const its = of([centre(1, { services: ['courses', 'rental'] }), centre(2)], [site('Canyon', 28.6), site('Lighthouse', 28.501)]);
     expect(its?.places.map(({ about }) => about)).toEqual(['Courses, rental · 110 m from Lighthouse', '110 m from Lighthouse']);
     expect(its?.places[0]).toMatchObject({ path: '/centre/divers-1-000000000001', depth: null, end: null });
+  });
+
+  it('finds the nearest of many as anybody would who measured them all', () => {
+    const sites = Array.from({ length: 60 }, (_, at) => ({ ...site(`S${at}`, 28 + ((at * 37) % 60) / 60), longitude: 34 + ((at * 23) % 60) / 60 }));
+    const centres = Array.from({ length: 20 }, (_, at) => centre(at + 1, { latitude: 28 + at / 20, longitude: 35 - at / 20 }));
+    const nearest = ({ latitude, longitude }: ListedCentre) =>
+      [...sites].sort((a, b) => distanceKm({ latitude: latitude!, longitude: longitude! }, a as never) - distanceKm({ latitude: latitude!, longitude: longitude! }, b as never))[0]?.name;
+    expect(of(centres, sites)?.places.map(({ about }) => about?.split(' from ')[1])).toEqual(centres.map(nearest));
+  });
+
+  it('has a map of its own for each country, and the same one on every hundred of it', () => {
+    const many = Array.from({ length: 103 }, (_, at) => centre(at + 1));
+    const other = centresView({ centres: many, sites: [], page: 1, path: '/country/monaco', name: 'Monaco' });
+    expect([of(many)?.mapKey, of(many, [], 2)?.mapKey]).toEqual(['/country/egypt/centres', '/country/egypt/centres']);
+    expect(other?.mapKey).toBe('/country/monaco/centres');
   });
 
   it('names no site that is far away, and none for a centre nobody has placed', () => {

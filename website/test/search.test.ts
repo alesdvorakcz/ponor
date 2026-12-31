@@ -48,11 +48,11 @@ describe('the search (#181)', () => {
     expect(page.words).toContain('The first 100 of 101 dive sites Add a word to find fewer.');
   });
 
-  // The server gives a hundred places in all, and dive centres, which have no page yet, among them.
+  // The server gives a hundred places in all, and dive centres among them.
   it('leaves no site out because of dive centres, nor a centre because of sites', async () => {
     const stone = await search('stone');
     expect(sitesIn(stone.links)).toHaveLength(100);
-    expect(h1(stone.body)).toBe('The first 100 of 101 dive sites');
+    expect(h1(stone.body)).toBe('The first 100 of 101 dive sites and 101 dive centres');
     const line = await search('line');
     expect(h1(line.body)).toBe('2 dive sites and 98 dive centres');
     expect(line.words).not.toContain('Add a word');

@@ -32,7 +32,7 @@ export default function CentresPage({ loaderData }: Route.ComponentProps) {
           <h1>{view.heading}</h1>
           {view.switch === null ? <p className="sites-figures">{text.centre.all}</p> : <ListSwitch lists={view.switch} />}
         </div>
-        {view.map !== null && <PlacesMap key={view.crumbs.at(-1)?.path} data={view.map} centres title={text.centre.mapOf(view.heading)} needsScript={text.centre.mapNeedsScript} />}
+        {view.map !== null && <PlacesMap key={view.mapKey} data={view.map} centres title={text.centre.mapOf(view.heading)} needsScript={text.centre.mapNeedsScript} />}
         <div className="sites-list">
           <section className="sites-group">
             <PlaceList places={view.places} />

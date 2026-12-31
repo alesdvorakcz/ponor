@@ -84,8 +84,8 @@ export function centrePageView({ centre, goes, near }: Extract<CentreAnswer, { k
     ...row(t('field.email'), email, { href: mail }),
     ...row(words.website, web === null ? website : new URL(web).host.replace(/^www\./, ''), { href: web }),
   ];
-  const onlyPlace = known.length === 0 && description === null && position !== null;
   const its = goes.map(lineOf);
+  const onlyPlace = known.length === 0 && description === null && its.length === 0 && position !== null;
   const where = joined([country === null ? null : `in ${country}`, position === null ? null : `at ${position}`], ', ');
   const crumbs = [{ text: words.all as string, path: null }, ...(country === null || itsCountry === null ? [] : [{ text: country, path: centresPath(itsCountry) }])];
 
@@ -103,7 +103,6 @@ export function centrePageView({ centre, goes, near }: Extract<CentreAnswer, { k
         '@type': 'SportsActivityLocation',
         name,
         url: address,
-        ...(web === null ? {} : { sameAs: web }),
         ...(tel === null ? {} : { telephone: tel.slice('tel:'.length) }),
         ...(position === null ? {} : { geo: { '@type': 'GeoCoordinates', latitude: centre.latitude, longitude: centre.longitude } }),
         ...(country === null && street === null
@@ -118,7 +117,7 @@ export function centrePageView({ centre, goes, near }: Extract<CentreAnswer, { k
     action: actionOf({ web, tel, mail, phone }),
     inApp: appLinks.centre(centre.id),
     position,
-    map: siteMapData(centre, goes.length > 0 ? goes : near, 'centre'),
+    map: siteMapData({ ...centre, name }, goes.length > 0 ? goes : near, 'centre'),
 
     onlyPlace,
     description,

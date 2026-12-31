@@ -16,7 +16,7 @@ describe('a dive centre’s page (#181)', () => {
     expect(page.html).toContain('<title>Kelp Divers, Egypt: dive centre</title>');
     expect(page.html).not.toContain('noindex');
     expect(page.words).toMatch(/Dive centres Egypt Kelp Divers Dive centre · PADI 1 Made Up Street Open its website/);
-    expect(page.words).toContain('Where it goes 2 dive sites, by the centre’s own website. Kelp Stone 001 Wreck 5–20 m 280 m');
+    expect(page.words).toContain('Where it goes 2 dive sites, from the centre’s own website or confirmed by us. Kelp Stone 001 Wreck 5–20 m 280 m');
     expect(page.words).not.toContain('Dive sites near it');
     const said = [...page.html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => (JSON.parse(match[1] ?? '') as { '@type': string })['@type']);
     expect(said).toEqual(['BreadcrumbList', 'SportsActivityLocation']);
@@ -87,10 +87,15 @@ describe('dive centres elsewhere (#181)', () => {
   });
 
   it('are found by name, after the sites', async () => {
-    const page = await readPage(`${website}/search?q=monaco`);
-    expect(page.words).toContain('1 dive centre');
-    expect(page.words).toMatch(/Dive centres Monaco Divers Monaco/);
+    const page = await readPage(`${website}/search?q=bubble`);
+    expect(page.words).toMatch(/1 dive centre Dive centres Bubble House Egypt · Courses, air/);
     expect(page.words).not.toContain('Nothing by that name');
+  });
+
+  it('are found by their country, also one without a dive site', async () => {
+    const page = await readPage(`${website}/search?q=monaco`);
+    expect(page.words).toContain('1 country and 1 dive centre Monaco Country · 1 dive centre Dive centres Monaco Divers');
+    expect(page.links).toContain('/country/monaco/centres');
   });
 
   it('are in the sitemap, each and each country’s', async () => {

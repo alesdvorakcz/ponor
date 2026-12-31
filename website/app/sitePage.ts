@@ -107,7 +107,9 @@ export const positionOf = (place: { latitude: number | null; longitude: number |
 /** An address a browser may be sent to. Research's documents are written by a script out of the web. */
 export function webAddress(url: string | null): string | null {
   try {
-    return url !== null && ['http:', 'https:'].includes(new URL(url).protocol) ? url : null;
+    const read = url === null ? null : new URL(url);
+    // As it was read, not as it was written: a browser reads `https:somewhere` from a page as a path of ours.
+    return read !== null && ['http:', 'https:'].includes(read.protocol) ? read.href : null;
   } catch {
     return null;
   }
