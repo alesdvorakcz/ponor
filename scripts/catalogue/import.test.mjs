@@ -8,8 +8,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildDesired, checkOverpass } from './import.mjs';
-import { result } from './testing.mjs';
+import { uuidv7 } from 'uuidv7';
+
+import { noAnswers } from './answers.mjs';
+import { applyImport, readState } from './db.mjs';
+import { buildDesired, checkOverpass, decide } from './import.mjs';
+import { centreFact, centreResult, centreSite, result } from './testing.mjs';
 import { DB, freshCatalogue, integration } from './testing-db.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -286,6 +290,114 @@ test('the command stops where the catalogue holds the owner’s answers and the 
     const run = command(['--repo', repo], env);
     assert.equal(run.status, 1);
     assert.match(run.stderr, /answers\.jsonl .*Nothing was written/);
+  } finally {
+    await client.end();
+  }
+});
+
+test('the command: a centre is filled from its website and goes to its sites, and a person’s word on both stays (#196, #236)', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const repo = researchRepoWith([]);
+    const [site, centre] = ['osm:node/1', 'osm:way/3'];
+    const named = elements.find((one) => `osm:${one.type}/${one.id}` === site).tags.name;
+    const research = (over = {}) => writeFileSync(path.join(repo, 'centres', 'centre.json'), JSON.stringify(centreResult({ key: centre, facts: [centreFact('email', 'dive@kelp.example')], sites: [centreSite(named)], ...over })));
+    for (const folder of ['centres', 'places']) mkdirSync(path.join(repo, folder));
+    research();
+    const placeId = '019ad000-0000-7000-8000-00000000f001';
+    const said = { centre, name: named, goes_there: true };
+    writeFileSync(path.join(repo, 'places', `${placeId}.json`), JSON.stringify({ id: placeId, names: [{ name: named, by: [centre] }], named_by: [said], area: [], status: 'linked', link: { key: site, name: named, lat: 0, lon: 0, how: 'auto', at: '2026-12-30', against: 'results' }, not: [] }));
+    const env = { ...process.env, PONOR_DATABASE_URL: DB };
+    const idOf = async (key) => (await client.query("select place_id from public.catalogue_provenance where source = 'osm' and source_id = $1", [key.slice(4)])).rows[0].place_id;
+    const read = async (id) => (await client.query('select email, site_ids, updated_at from public.dive_centers where id = $1', [id])).rows[0];
+    const again = async () => assert.match(command(['--repo', repo, '--write'], env).stdout, /Nothing to write/);
+
+    const first = command(['--repo', repo, '--write'], env);
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /Dive centres researched: 1, 1 with a website proven their own; 1 fields filled/);
+    assert.match(first.stdout, /Sites dive centres go to: 1 links, 1 to write, 0 to take back/);
+    const [siteId, centerId] = [await idOf(site), await idOf(centre)];
+    const filled = await read(centerId);
+    assert.deepEqual([filled.email, filled.site_ids], ['dive@kelp.example', [siteId]]);
+    const { rows: stamps } = await client.query('select max(updated_at) as at from public.dive_sites');
+    assert.ok(filled.updated_at >= stamps[0].at, 'the centre is stamped with the run’s last stamps');
+    await again();
+
+    // A person says that it does not go there: no run brings the link back.
+    await client.query('select public.set_center_site($1, $2, false)', [centerId, siteId]);
+    assert.deepEqual((await read(centerId)).site_ids, []);
+    await again();
+    assert.deepEqual((await read(centerId)).site_ids, []);
+
+    // Test state like the rest: the reset clears it, and the next run gives what research does.
+    await client.query('create table public.ponor_test_project (marked_at timestamptz not null default now())');
+    await client.query('insert into public.ponor_test_project default values');
+    await client.query("update public.dive_centers set email = 'spoiled', updated_at = now() where id = $1", [centerId]);
+    const reset = spawnSync(process.execPath, [path.join(here, 'reset.mjs'), '--write'], { encoding: 'utf8', env });
+    assert.equal(reset.status, 0, reset.stderr);
+    assert.match(reset.stdout, /1 links of dive centres/);
+    assert.deepEqual((await client.query('select count(*)::int as n from public.center_site_links')).rows, [{ n: 0 }]);
+    assert.deepEqual(await read(centerId).then(({ email, site_ids: ids }) => [email, ids]), ['dive@kelp.example', []]);
+    assert.equal(command(['--repo', repo, '--write'], env).status, 0);
+    assert.deepEqual((await read(centerId)).site_ids, [siteId]);
+    await again();
+
+    // Research no longer names the site.
+    research({ sites: [], researched_at: '2027-01-05T12:00:00.000Z' });
+    assert.match(command(['--repo', repo, '--write'], env).stdout, /0 to write, 1 to take back/);
+    assert.deepEqual((await read(centerId)).site_ids, []);
+    await again();
+
+    // A centre whose list alone changed is stamped last too, after everything the run wrote.
+    research({ researched_at: '2027-01-06T12:00:00.000Z' });
+    assert.equal(command(['--repo', repo, '--write'], env).status, 0);
+    const { rows: link } = await client.query('select updated_at from public.center_site_links');
+    const relisted = await read(centerId);
+    assert.deepEqual(relisted.site_ids, [siteId]);
+    assert.ok(relisted.updated_at > link[0].updated_at);
+  } finally {
+    await client.query('drop table if exists public.ponor_test_project');
+    await client.end();
+  }
+});
+
+test('a site merged into a diver’s own keeps its centre, and a link a person made while a run was read refuses the run (#196)', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const [site, centre] = ['osm:node/1', 'osm:way/3'];
+    const named = elements.find((one) => `osm:${one.type}/${one.id}` === site).tags.name;
+    const inputs = {
+      elements,
+      results: [],
+      regions: [],
+      others: [],
+      answers: noAnswers(),
+      centres: [centreResult({ key: centre, sites: [centreSite(named)] })],
+      places: [{ id: 'p', names: [], named_by: [{ centre, name: named }], area: [], status: 'linked', link: { key: site }, not: [] }],
+    };
+    const noRegions = { upserts: [], retire: [], stillReferenced: [] };
+    const plan = async () => decide(inputs, await readState(client), uuidv7).plan;
+    const stale = await plan();
+    await applyImport(client, stale, noRegions);
+    const row = async () => (await client.query('select center_id, site_id, origin from public.center_site_links')).rows;
+    const [{ center_id: centerId, site_id: siteId }] = await row();
+
+    const own = uuidv7();
+    await client.query(
+      `insert into public.dive_sites (id, name, country, location, status, approved_at, approved_via)
+       values ($1, 'Cove', 'MT', extensions.st_setsrid(extensions.st_makepoint(14.5, 35.9), 4326)::extensions.geography, 'active', now(), 'admin')`,
+      [own],
+    );
+    await client.query("select public.merge_place('site', $1, $2)", [siteId, own]);
+    assert.deepEqual((await plan()).links, { upserts: [], deletes: [], centers: [] });
+    assert.deepEqual(await row(), [{ center_id: centerId, site_id: own, origin: 'research' }]);
+
+    inputs.centres[0].sites[0].quote = 'We dive it every week';
+    const late = await plan();
+    assert.equal(late.links.upserts.length, 1);
+    await client.query('select public.set_center_site($1, $2, false)', [centerId, own]);
+    await assert.rejects(applyImport(client, late, noRegions), /the catalogue changed since this run read it/);
+    assert.equal((await row())[0].origin, 'person');
   } finally {
     await client.end();
   }

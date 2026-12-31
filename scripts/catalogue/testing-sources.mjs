@@ -43,7 +43,7 @@ const ids = () => {
   return () => `new-${++n}`;
 };
 export const run = (inputs, state = emptyState()) =>
-  decide({ elements: [], results: [], regions: REGIONS, others: [], answers: answers(), ...inputs }, state, ids()).plan;
+  decide({ elements: [], results: [], regions: REGIONS, others: [], answers: answers(), centres: [], places: [], ...inputs }, state, ids()).plan;
 export const rowsOf = (plan) => plan.provenance.map((row) => [row.source, row.source_id, row.place_id]);
 export const quiet = (plan) => {
   for (const part of ['inserts', 'updates', 'provenance', 'layers', 'suggestions', 'forgets']) assert.deepEqual(plan[part], [], part);

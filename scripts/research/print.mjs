@@ -1,10 +1,14 @@
 // How the lists a person reads are written (review.mjs, centre-review.mjs, places.mjs).
+import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import { researchRepo } from './paths.mjs';
 
 /** Quotes and names come from strangers' pages: one line each, and no control character reaches the terminal. */
 export const clean = (text) => String(text).replace(/[\s\p{Cc}]+/gu, ' ').trim();
+
+/** A text as one word of a shell's, whatever is in it: an address from a stranger's page goes into a command. */
+export const shellWord = (text) => `'${clean(text).replaceAll("'", String.raw`'\''`)}'`;
 
 export const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -44,3 +48,11 @@ export function runList(argv, reasons, print) {
   console.log(print(repo, only));
   return 0;
 }
+
+/** The research repo a list's command is given, and whether it is asked for `--all`. Throws where there is none. */
+export const givenRepo = (args) => {
+  const { all = false, repo: named } = parseArgs({ args, options: { all: { type: 'boolean' }, repo: { type: 'string' } } }).values;
+  const repo = researchRepo({ argv: named === undefined ? [] : ['--repo', named], env: process.env, cwd: process.cwd() });
+  if (!existsSync(repo)) throw new Error(`The research repo is not there (${repo}): name it with --repo or PONOR_RESEARCH_DIR`);
+  return { repo, all };
+};

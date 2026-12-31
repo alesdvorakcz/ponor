@@ -39,7 +39,7 @@ function websitesOf(result) {
 }
 
 /** How we know a centre's website; read from the result itself where the check did not say so yet. */
-function proofOf(result) {
+export function proofOf(result) {
   if (result.website_proof !== undefined) return result.website_proof;
   const { tags, lat, lon } = result.osm;
   if (websitesIn(websiteOf(tags)).length > 0) return 'held';
@@ -100,6 +100,9 @@ const quoted = ({ quote, url }) => `"${clean(quote)}" (${clean(url)})`;
 
 // The reader asks for robots.txt first, so when that does not load nobody has asked for the page itself.
 const silence = (reason) => (reason === 'robots-unavailable' ? 'robots.txt did not load' : `no answer (${reason})`);
+
+/** One centre with what the decision about it needs. */
+export const centreBlock = (result) => block(reviewCentres([result]).entries[0]);
 
 function block({ result, others, reasons }) {
   const { osm } = result;

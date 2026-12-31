@@ -231,7 +231,9 @@ nothing here is prose. The rules the agent follows are in [`centre-brief.md`](ce
 5. **Match** them with sites that have a position: `node scripts/research/places.mjs match`.
 6. **Answer** what the match could not decide, then commit again.
 
-Before the centres go anywhere, read `node scripts/research/centre-review.mjs`.
+Before the centres go anywhere, read `node scripts/research/centre-review.mjs`. What only the owner can say, whether
+a centre belongs in the catalogue and whether a website is its own, is asked with
+`scripts/catalogue/centre-questions.mjs`; the import takes the rest (`scripts/catalogue/README.md`, *Dive centres*).
 
 ### What a result says
 

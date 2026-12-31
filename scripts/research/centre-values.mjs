@@ -282,6 +282,13 @@ const HELD_AS = {
   opening_hours: { split: (value) => [value], same: (a, b) => normalise(a) === normalise(b) },
 };
 
+/** Whether two values of a centre's field say the same, each written in its own way. A set is not read here. */
+export function saysSame(field, a, b, country) {
+  if (!(field in HELD_AS) || !a || !b) return false;
+  const { split, same } = HELD_AS[field];
+  return split(a).some((mine) => split(b).some((theirs) => same(mine, theirs, country)));
+}
+
 /**
  * What the published facts say otherwise than the entry we hold: `{ field, ours, theirs }`. A field with
  * several values contradicts nothing when one of them is ours. For a set it is a member ours lacks: a page

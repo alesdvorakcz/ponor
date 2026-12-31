@@ -15,11 +15,11 @@ const schema = JSON.parse(readFileSync(new URL('../research/schema.json', import
 const validate = new Ajv2020({ strict: true, allErrors: true, allowUnionTypes: true }).compile(schema);
 
 /**
- * Every result in `dir`, each checked against the schema. One bad file stops the import: a result
- * the finish should never have written is a bug to look at, not a site to skip quietly. A folder that
- * does not exist yet holds no results.
+ * Every result in `dir`, each checked by `problemOf`, which says what is wrong with one or null. One bad file
+ * stops the import: a result the research tool should never have written is a bug to look at, not a place to
+ * skip quietly. A folder that does not exist yet holds no results.
  */
-export const readResults = (dir) => {
+export const readFolder = (dir, problemOf) => {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith('.json'))
@@ -31,13 +31,19 @@ export const readResults = (dir) => {
       } catch (error) {
         throw new Error(`${name}: not JSON (${error.message})`);
       }
-      if (!validate(parsed)) {
-        const [first] = validate.errors;
-        throw new Error(`${name}: ${first.instancePath || '/'} ${first.message}`);
-      }
+      const problem = problemOf(parsed);
+      if (problem !== null) throw new Error(`${name}: ${problem}`);
       return parsed;
     });
 };
+
+/** Every site's result in `dir`, each checked against the schema. */
+export const readResults = (dir) =>
+  readFolder(dir, (result) => {
+    if (validate(result)) return null;
+    const [first] = validate.errors;
+    return `${first.instancePath || '/'} ${first.message}`;
+  });
 
 const DETAIL_KEYS = [
   'history',
