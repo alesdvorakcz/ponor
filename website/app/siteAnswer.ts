@@ -2,6 +2,7 @@ import { parseSiteDetails, type SiteDetails } from '@app/domain/siteDetails';
 import type { DiveSite } from '@app/domain/types';
 
 import { CatalogueUnavailable } from './catalogue';
+import { end, figure, isRow, position, type Row, text, word, words } from './read';
 
 /** A site as everybody may read it. The app's own type, without who made it and how it was approved. */
 export type PublicSite = Pick<
@@ -29,32 +30,12 @@ export type SiteAnswer =
   | { kind: 'gone' }
   | { kind: 'none' };
 
-type Row = Record<string, unknown>;
-
-const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
-const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
-const figure = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
-const end = (value: unknown): string | null => (typeof value === 'string' && /^[0-9a-f]{12}$/.test(value) ? value : null);
-
-/** A word out of one of the app's vocabularies. One this build does not know is handed on: the app's
- * formatters write such a word as it stands, on the website as on a phone (DESIGN.md §10). */
-const word = <T extends string>(value: unknown): T | null => text(value) as T | null;
-const words = <T extends string>(value: unknown): T[] =>
-  Array.isArray(value) ? value.filter((one): one is T => text(one) !== null) : [];
-
-/** Both or neither: half a position is a place somewhere else. */
-function position(row: Row): { latitude: number | null; longitude: number | null } {
-  const latitude = figure(row.latitude);
-  const longitude = figure(row.longitude);
-  return latitude === null || longitude === null ? { latitude: null, longitude: null } : { latitude, longitude };
-}
-
 function publicSite(row: Row, id: string): PublicSite {
   return {
     id,
     name: text(row.name),
     country: text(row.country),
-    ...position(row),
+    ...position(row.latitude, row.longitude),
     salinity: word(row.salinity),
     waterBody: word(row.water_body),
     entry: words(row.entry),
@@ -88,7 +69,7 @@ function nearPlaces(value: unknown): NearPlace[] {
         maxDepthM: figure(row.max_depth_m),
         research: word(row.research),
         notice: word(row.notice),
-        ...position(row),
+        ...position(row.latitude, row.longitude),
         distanceKm: figure(row.distance_km),
       } satisfies NearPlace,
     ];

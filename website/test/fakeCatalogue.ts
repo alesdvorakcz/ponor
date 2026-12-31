@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { functions, siteOfList } from './fakePlaces';
+
 /** The key the fake wants, so that a test can look for it in what the website sends out. */
 export const FAKE_KEY = 'sb_test_never-to-be-seen';
 
@@ -130,8 +132,9 @@ export const answers: Record<string, unknown> = {
 };
 
 /**
- * A Supabase that answers `website_site` by the end it is asked for. `GET /asked` is every question so
- * far, for a test that has to know nothing was asked.
+ * A Supabase that answers `website_site` by the end it is asked for, and the lists, the search and the
+ * figures out of `fakePlaces.ts`. `GET /asked` is every end asked for so far, for a test that has to know
+ * nothing was asked.
  */
 export async function fakeCatalogue(): Promise<{ url: string; stop: () => Promise<void> }> {
   const asked: string[] = [];
@@ -140,14 +143,23 @@ export async function fakeCatalogue(): Promise<{ url: string; stop: () => Promis
     let body = '';
     request.on('data', (part) => (body += String(part)));
     request.on('end', () => {
-      const end = String((JSON.parse(body) as { p_end?: unknown }).p_end);
+      const args = JSON.parse(body) as Record<string, unknown>;
+      const [, name = ''] = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(request.url ?? '') ?? [];
+      const broken = () => void response.writeHead(500).end('{"message":"broken"}');
+      if (request.headers.apikey !== FAKE_KEY) return broken();
+      response.setHeader('Content-Type', 'application/json');
+
+      if (name !== 'website_site') {
+        const answer = functions[name];
+        return answer === undefined ? broken() : void response.end(JSON.stringify(answer(args)));
+      }
+      const end = String(args.p_end);
       asked.push(end);
       if (end === ENDS.silent) return;
-      if (request.url !== '/rest/v1/rpc/website_site' || request.headers.apikey !== FAKE_KEY || end === ENDS.broken) {
-        return void response.writeHead(500).end('{"message":"broken"}');
-      }
-      response.setHeader('Content-Type', 'application/json');
-      response.end(end === ENDS.unreadable ? '{"state":"resting"}' : JSON.stringify(answers[end] ?? null));
+      if (end === ENDS.broken) return broken();
+      const listed = siteOfList(end);
+      const inAList = listed && { state: 'active', site: { id: listed.id, ...nothing, ...listed.columns }, region: listed.region, details: null, near: [] };
+      response.end(end === ENDS.unreadable ? '{"state":"resting"}' : JSON.stringify(answers[end] ?? inAList));
     });
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
