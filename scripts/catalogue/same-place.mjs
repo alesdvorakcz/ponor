@@ -47,6 +47,12 @@ export const matchPlaces = (others, osmPlaces, { samePlace }, spokenFor = new Se
 
   const sure = [];
   const pairs = [];
+  // By the owner's yes the element is ours, so it goes by our names as well: another of ours is asked about it
+  // by those, in this run as in every later one.
+  const byYes = new Map();
+  for (const { key, names } of others) {
+    for (const place of osmPlaces) if (answerTo(key, place.key)?.answer === 'yes') byYes.set(place.key, [...(byYes.get(place.key) ?? []), ...names]);
+  }
   for (const other of others) {
     for (const place of osmPlaces) {
       const answer = answerTo(other.key, place.key);
@@ -59,7 +65,7 @@ export const matchPlaces = (others, osmPlaces, { samePlace }, spokenFor = new Se
       if (Math.abs(place.location.latitude - other.location.latitude) * METRES_PER_DEGREE > ASK_METRES) continue;
       const distance = metres(other.location, place.location);
       if (distance > ASK_METRES) continue;
-      const name = namesMatch(other.names, place.names, fold);
+      const name = namesMatch(other.names, [...place.names, ...(byYes.get(place.key) ?? [])], fold);
       if (name !== null) pairs.push({ ...pair, metres: distance, name, nextDoor: name === 'same' && distance <= JOIN_METRES });
     }
   }

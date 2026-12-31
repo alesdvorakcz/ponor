@@ -199,10 +199,17 @@ places.
 
   A joined place keeps the id it has in the catalogue, or takes the list's. It follows OpenStreetMap from
   then on, its `source` is `osm`, and it keeps a provenance row for each source, by which every later run knows
-  it, whatever the two are called by then. Of two research results the verified one counts, then the newer. **A
-  dry run lists what it would join**: a *no* recorded before the write keeps two places apart, and no run takes a
-  join back. Two places the catalogue already holds are listed for `merge_place`.
-- A place that left the list is listed and left as it is.
+  it, whatever the two are called by then. **A dry run lists every place it would join**: a *no* recorded before
+  the write keeps two places apart, and no run takes a join back (a later *no* is listed). An element that waits
+  takes a new place joined to it along. A wreck that is not going in itself keeps nothing waiting.
+  Two places the catalogue already holds are listed for `merge_place`.
+- **Which research of a joined place counts**: a pass made since the two were joined, whatever it says; else a
+  verified one, then the newer. A ban only the other one knows of is listed on every run.
+- **The lines are not held against each other.** Whoever adds lines of another source looks for doubles among
+  them first; the first list was checked when its sites were taken.
+- **A line is known by our id.** Where its source or the source's id is put right, the place stays and its old
+  provenance row goes. An id that is another place's is listed and imported nowhere.
+- A place that left the list is listed and left as it is, with its research.
 
 The list is made once, from the files that held this before, with `build-others.mjs` (`--write` adds what is
 missing and changes no line there is). A further source is further lines, and its word in `others.mjs`.
@@ -217,9 +224,12 @@ node scripts/catalogue/answer.mjs same_place <our id> osm:node/1 yes --pin osm -
 ```
 
 Without `--write` it says what it would add. *Whose pin is right* is part of a yes: with `ours` the place takes
-the list's position, and its country and region follow. **Such a pin outranks every source.** It is kept as a
-provenance row of its own (`owner`), and when OpenStreetMap moves its pin later, that is listed and filed as a
-suggestion. An answer about a place the sources no longer have is listed and does nothing. The file also takes
+the list's position, its country and region follow, and the page the position is from joins the place's sources.
+**Such a pin outranks every source.** It is kept as a provenance row of its own (`owner`) and stays until an
+answer says otherwise, also when the line, the element or the whole file of answers is gone. When OpenStreetMap
+moves its pin later, that is listed and filed as a suggestion. An admin's own position stays over it. Where the
+two were two places of the catalogue, the pin goes to the one that stays, once the admin has merged them. An
+answer about a place the sources no longer have is listed and does nothing. The file also takes
 answers to *position*, *leave_out* and *website*, which no run reads yet.
 
 ### Marked sites
@@ -259,7 +269,7 @@ and stays open, and a run closes only the marks it read.
 ### What it lists
 
 Before the lists it counts the suggestions it files. Places are listed by our id and their source key
-(`node/123`), at most 20 per list:
+(`node/123`, `wikidata_Q1`), at most 20 per list but for the two that want the owner before a write:
 
 - kept corrections;
 - both changed, each filed as a suggestion unless marked *held*;
@@ -277,7 +287,13 @@ Before the lists it counts the suggestions it files. Places are listed by our id
 - merged into another place, or deleted, since the last import (left as they are: only the reset
   brings a place back);
 - retagged between site and centre (left as they are, but for a marked site's result);
-- left out (verdict `no`, unverified charted wrecks);
+- one place from two sources, joined by this run, with both names: all of them;
+- the same place or two: every question the owner has not answered, with both names and the distance;
+- one place that is two in the catalogue, for the admin to merge;
+- a ban only the research that does not count knows of;
+- on the list of other sources: places whose id is taken, places that left it, and answers about a place
+  nobody has any more or that came after the join;
+- left out (verdict `no`, unverified charted wrecks, unverified places of other sources);
 - research results with no OSM site;
 - regions gone from the file but still used.
 
@@ -359,6 +375,7 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `values.mjs` | what OpenStreetMap, another source and research each say about a place, and how they overlay |
 | `others.mjs`, `build-others.mjs` | the list of places from other sources, and the command that makes it (#236) |
 | `same-place.mjs` | when two sources mean one place |
+| `beside.mjs` | the list put beside OpenStreetMap: what is joined, what waits, whose research and whose pin count |
 | `answers.mjs`, `answer.mjs` | what the owner decided, and the command that records it |
 | `jsonl.mjs` | reading both files, a line at a time |
 | `research.mjs` | research results as rows of the research tables, and when they are stale |
@@ -369,4 +386,5 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `db.mjs` | connecting, reading the catalogue, writing a plan in one short transaction |
 | `summary.mjs` | what the commands print, and errors that repeat nothing from the connection |
 | `testing.mjs`, `testing-db.mjs` | the tests' builders and their throwaway database |
+| `histories.test.mjs` | four hundred random histories of one place: no run stops, writes twice or loses a person's word |
 | `fixtures/overpass-small.json` | an invented Overpass answer for the command's tests |

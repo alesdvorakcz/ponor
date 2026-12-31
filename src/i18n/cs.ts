@@ -2128,7 +2128,7 @@ export const cs = {
           hidden: 'skrytá',
           merged: 'sloučená',
         },
-        fromOsm: 'z OpenStreetMap',
+        imported: 'z importu',
         researched: 'prozkoumáno {{date}}',
         otherNotes: 'Další otevřené poznámky k této lokalitě',
         identity: 'Čím podle výzkumu místo je',

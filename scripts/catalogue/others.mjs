@@ -46,12 +46,13 @@ export const readOthers = (file) => {
 };
 
 /**
- * A result with the page the place's position is quoted from among its sources, so that the place's page
- * names it (#236). Last, so the numbers research gave the others stand; once, where research read it too.
+ * A result with the page the place's position is from among its sources, so that the place's page names it
+ * (#236): where no credit does, for a position quoted from a web page, and wherever `always` says so. Last,
+ * so the numbers research gave the others stand; once, where research read it too.
  */
-export const withPage = (result, { source, page, read_at }) => {
+export const withPage = (result, { source, page, read_at }, always = false) => {
   const { sources } = result.details;
-  if (source !== 'page' || sources.some(({ url }) => url === page)) return result;
+  if ((source !== 'page' && !always) || sources.some(({ url }) => url === page)) return result;
   const { hostname } = new URL(page);
   const n = Math.max(0, ...sources.map((one) => one.n)) + 1;
   return { ...result, details: { ...result.details, sources: [...sources, { n, kind: 'other', url: page, title: hostname, publisher: hostname, read_at }] } };

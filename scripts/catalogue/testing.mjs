@@ -78,9 +78,9 @@ export const emptyState = () => ({
 
 /**
  * The state a database would hold after `plan` (planImport's) is written over `before` — a small
- * in-memory stand-in, so a test can run the import twice without Postgres.
+ * in-memory stand-in, so a test can run the import twice without Postgres. `at` is when it was written.
  */
-export const stateAfter = (plan, before = emptyState()) => {
+export const stateAfter = (plan, before = emptyState(), at = '2027-01-10T00:00:00.000Z') => {
   const state = {
     provenance: new Map(before.provenance),
     places: new Map([...before.places].map(([id, place]) => [id, structuredClone(place)])),
@@ -92,12 +92,20 @@ export const stateAfter = (plan, before = emptyState()) => {
     marks: new Map([...before.marks].filter(([, notes]) => !notes.some((id) => plan.marks.includes(id)))),
   };
   for (const { table, id, values } of plan.inserts) {
-    state.places.set(id, { table, values: structuredClone(values), merged_into: null, deleted_at: null });
+    state.places.set(id, { table, values: structuredClone(values), merged_into: null, deleted_at: null, approved: true });
   }
   for (const { id, values } of plan.updates) {
     Object.assign(state.places.get(id).values, structuredClone(values));
   }
-  for (const row of plan.provenance) state.provenance.set(`${row.source}:${row.source_id}`, structuredClone(row));
+  for (const key of plan.forgets ?? []) state.provenance.delete(key);
+  for (const row of plan.provenance) {
+    const key = `${row.source}:${row.source_id}`;
+    const held = state.provenance.get(key);
+    // As the database refuses it: a key never moves to another place, and no statement writes a row twice.
+    if (held !== undefined && held.place_id !== row.place_id) throw new Error(`${key} would move to another place`);
+    state.provenance.set(key, { ...structuredClone(row), created_at: held?.created_at ?? new Date(at) });
+  }
+  if (new Set(plan.provenance.map((row) => `${row.source}:${row.source_id}`)).size !== plan.provenance.length) throw new Error('one provenance row twice in one run');
   for (const { siteId, details, facts, notes } of plan.layers) {
     if (details !== null) state.details.set(siteId, structuredClone(details));
     if (facts !== null) {

@@ -5,7 +5,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { buildOthers, readOthers, writeableOthers } from './others.mjs';
+import { appendLines } from './jsonl.mjs';
+import { buildOthers, readOthers, withPage, writeableOthers } from './others.mjs';
 
 const A = '01a2c65d-0000-7000-8000-00000000000a';
 const B = '01a2c65d-0000-7000-8000-00000000000b';
@@ -79,6 +80,13 @@ const pilots = {
   queue: [{ key: `site:${C}`, name: 'Lone Rock', lat: 30, lon: 40 }],
 };
 
+test('withPage numbers the page after the last source, where research left a number out', () => {
+  const read = { details: { sources: [{ n: 1, url: 'https://a.example/' }, { n: 5, url: 'https://b.example/' }] } };
+  assert.deepEqual(withPage(read, row({ source: 'page', page: 'https://club.example/x' })).details.sources.map(({ n }) => n), [1, 5, 6]);
+  assert.equal(withPage(read, row()), read, 'a source with a credit of its own adds none');
+  assert.equal(withPage(read, row({ page: 'https://b.example/' }), true), read);
+});
+
 test('buildOthers takes a catalogue’s word for its source, and its own id of the place', () => {
   const rows = buildOthers(pilots, '2026-12-30');
   assert.deepEqual(rows[0], row());
@@ -113,6 +121,13 @@ test('buildOthers stops at a place it can give no pin or no page', () => {
   assert.throws(() => buildOthers({ ...pilots, positions: unread }, '2026-12-30'), /no page gives Lone Rock/);
   const other = { sites: [{ ...pilots.submersion.sites[0], source: 'somebody' }] };
   assert.throws(() => buildOthers({ ...pilots, submersion: other }, '2026-12-30'), /source/);
+});
+
+test('appendLines starts a line of its own, also after one that has no end', () => {
+  const at = file(row());
+  writeFileSync(at, JSON.stringify(row()));
+  appendLines(at, [row({ id: B, source_id: 'wikidata_Q2' }), row({ id: C, source_id: 'wikidata_Q3' })]);
+  assert.deepEqual(readOthers(at).map(({ id }) => id), [A, B, C]);
 });
 
 test('writeableOthers keeps the lines there are and adds only the new places', () => {

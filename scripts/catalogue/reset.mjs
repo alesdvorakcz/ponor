@@ -15,8 +15,8 @@ import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 
 import { capValues } from './caps.mjs';
-import { NOT_A_SOURCE, NOT_A_TEST_PROJECT, applyReset, connectionConfig, countResetRows, isTestProject, readState } from './db.mjs';
-import { fieldsOf, sameValue } from './fields.mjs';
+import { NOT_A_TEST_PROJECT, applyReset, connectionConfig, countResetRows, isTestProject, readState } from './db.mjs';
+import { NOT_A_SOURCE, fieldsOf, sameValue } from './fields.mjs';
 import { describeError } from './summary.mjs';
 import { overlay, withOwner } from './values.mjs';
 

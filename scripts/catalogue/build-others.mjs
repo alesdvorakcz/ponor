@@ -5,11 +5,12 @@
 //
 // Without --write it says what it would add. It adds places the list does not hold and changes none. It
 // writes into the private research repo, so a session runs it with --write only when the owner says so.
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { repoPaths, researchRepo } from '../research/paths.mjs';
 import { readQueue } from '../research/state.mjs';
+import { appendLines } from './jsonl.mjs';
 import { buildOthers, readOthers, writeableOthers } from './others.mjs';
 
 const argv = process.argv.slice(2);
@@ -25,7 +26,7 @@ try {
   const counts = Object.entries(Object.groupBy(added, ({ source }) => source)).map(([source, list]) => `${list.length} ${source}`);
   console.log(`${added.length} places to add to ${path.basename(others)}${counts.length > 0 ? `: ${counts.join(', ')}` : ''}`);
   if (argv.includes('--write') && added.length > 0) {
-    appendFileSync(others, added.map((row) => `${JSON.stringify(row)}\n`).join(''));
+    appendLines(others, added);
     console.log('Written. Commit it in the research repo.');
   } else if (added.length > 0) console.log('Nothing was written. Run again with --write to add them.');
 } catch (error) {

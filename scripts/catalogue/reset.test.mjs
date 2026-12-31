@@ -101,6 +101,20 @@ test('research’s values are what a researched place goes back to', () => {
   assert.equal(planReset(state).restores[0].values.max_depth_m, 16);
 });
 
+test('a place two sources have goes back to OpenStreetMap’s values, whichever row came first; one no source names stays (#236)', () => {
+  const state = imported([want(element(1), result())]);
+  const osm = state.provenance.get('osm:node/1');
+  const listed = { ...osm, source: 'wikidata', source_id: 'wikidata_Q1', last_values: { ...osm.last_values, name: 'The list’s name', source: 'wikidata' } };
+  state.provenance = new Map([['wikidata:wikidata_Q1', listed], ...state.provenance]);
+  state.places.get('id-1').values.name = 'Spoiled';
+  assert.deepEqual(planReset(state).restores.map(({ values }) => [values.name, values.source]), [['Place 1', 'osm']]);
+
+  for (const source of ['research', 'centre_research', 'owner']) {
+    const only = { ...emptyState(), places: state.places, provenance: new Map([[`${source}:x`, { ...osm, source, source_id: 'x' }]]) };
+    assert.deepEqual(planReset(only), { restores: [], unchanged: 0 }, source);
+  }
+});
+
 // ---- the command, on the throwaway --------------------------------------------------------------
 
 const here = path.dirname(fileURLToPath(import.meta.url));

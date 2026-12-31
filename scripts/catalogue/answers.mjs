@@ -8,9 +8,7 @@
 //               is: here, where its source has it, or nobody can tell.
 //   leave_out   { key, answer: yes · no }  does this centre not belong in the catalogue (closed, not diving)?
 //   website     { key, url, answer: yes · no }  is this website the centre's own?
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-
-import { UUID, isLatitude, isLongitude, isWebAddress, readLines } from './jsonl.mjs';
+import { UUID, isLatitude, isLongitude, isWebAddress, appendLines, readLines } from './jsonl.mjs';
 
 const OSM_KEY = /^osm:(node|way|relation)\/[0-9]+$/;
 const PLACE_KEY = /^(osm:(node|way|relation)\/[0-9]+|site:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
@@ -83,8 +81,7 @@ export const readAnswers = (file) => {
 export const appendAnswer = (file, row, now = new Date()) => {
   const problem = problemOf(row);
   if (problem !== null) throw new Error(problem);
-  const held = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  appendFileSync(file, `${held === '' || held.endsWith('\n') ? '' : '\n'}${JSON.stringify({ at: now.toISOString(), ...row })}\n`);
+  appendLines(file, [{ at: now.toISOString(), ...row }]);
 };
 
 export const USAGE = `usage: node scripts/catalogue/answer.mjs <question> … [--repo DIR] [--write]\n${Object.values(QUESTIONS)

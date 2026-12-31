@@ -21,11 +21,11 @@ const itemText = (item) =>
         .filter((part) => part !== undefined)
         .join(' ');
 
-/** One titled list: at most twenty lines, then how many more. Empty when there is nothing in it. */
-export const formatList = (title, items) => {
+/** One titled list: at most `shown` lines, then how many more. Empty when there is nothing in it. */
+export const formatList = (title, items, shown = SHOWN) => {
   if (items.length === 0) return '';
-  const lines = items.slice(0, SHOWN).map((item) => `    ${itemText(item)}`);
-  if (items.length > SHOWN) lines.push(`    … and ${items.length - SHOWN} more`);
+  const lines = items.slice(0, shown).map((item) => `    ${itemText(item)}`);
+  if (items.length > shown) lines.push(`    … and ${items.length - shown} more`);
   return [`  ${title} (${items.length}):`, ...lines].join('\n');
 };
 
@@ -45,9 +45,11 @@ const LISTS = [
   ['diverDiffers', 'research says something else of a place a diver added — the place’s value kept'],
   ['diverNo', 'research found no dive site where a diver added one — left as it is, for the admin'],
   ['diverSkipped', 'research of a place a diver added that cannot take it — left out'],
-  ['joined', 'one place from two sources — under one id from now on; a *no* before the write keeps them apart'],
-  ['waitingSamePlace', 'the same place or two? — the new one waits for the owner’s answer (answer.mjs same_place)'],
-  ['samePlaceTwice', 'one place by the owner’s answer, two in the catalogue — merge them'],
+  ['joined', 'one place from two sources — under one id from now on; a *no* before the write keeps them apart', Infinity],
+  ['banAside', 'only the research of the other source says that diving is prohibited there — not shown on the place'],
+  ['idTaken', 'not imported — the id is taken by another place'],
+  ['waitingSamePlace', 'the same place or two? — the new one waits for the owner’s answer (answer.mjs same_place)', Infinity],
+  ['samePlaceTwice', 'one place, and two in the catalogue — merge them'],
   ['waitingUnclear', 'places of other sources not imported — research has not verified them'],
   ['leftTheList', 'gone from the list of other sources — left as they are'],
   ['answersUnused', 'answers about a place the sources no longer have'],
@@ -83,7 +85,7 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
     }`,
   ];
   const lists = [
-    ...LISTS.map(([key, title]) => formatList(title, plan.listed[key] ?? [])),
+    ...LISTS.map(([key, title, shown]) => formatList(title, plan.listed[key] ?? [], shown)),
     formatList('research results with no OSM site', built.researchWithoutSite),
     formatList('regions gone from regions.json but still used', regionPlan.stillReferenced),
   ].filter(Boolean);

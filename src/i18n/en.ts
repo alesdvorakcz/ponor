@@ -2425,7 +2425,7 @@ export const en = {
           hidden: 'hidden',
           merged: 'merged',
         },
-        fromOsm: 'from OpenStreetMap',
+        imported: 'imported',
         researched: 'researched {{date}}',
         otherNotes: 'Other open notes on this site',
         identity: 'What research says this is',

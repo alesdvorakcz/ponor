@@ -1,7 +1,7 @@
 // A file of one JSON object a line, kept by hand and by small commands in the research repo (#236): the list
 // of places from other sources and the owner's answers. A line nobody can act on stops the run with its
 // number, since what it stands for would otherwise be left out without a word.
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -31,4 +31,10 @@ export const readLines = (file, problemOf) => {
     rows.push({ row, line: i + 1 });
   }
   return rows;
+};
+
+/** Adds each of `rows` as a line of its own, also where somebody left the last line without an end. */
+export const appendLines = (file, rows) => {
+  const held = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  appendFileSync(file, `${held === '' || held.endsWith('\n') ? '' : '\n'}${rows.map((row) => `${JSON.stringify(row)}\n`).join('')}`);
 };
