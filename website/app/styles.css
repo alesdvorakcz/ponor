@@ -177,7 +177,9 @@ h1:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 
-.map p {
+.map p,
+.map noscript {
+  max-width: 320px;
   font-size: 15px;
   line-height: 23px;
 }
@@ -210,6 +212,53 @@ h1:focus-visible {
 
 .map .maplibregl-ctrl.maplibregl-ctrl-attrib a {
   color: inherit;
+}
+
+/* What a mark is, over the map: at its foot on a phone, beside the mark on a laptop. */
+.map-card {
+  position: absolute;
+  inset: auto 12px 36px;
+  z-index: 2;
+  color: var(--fg);
+  text-align: left;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 16px 18px 6px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 28%);
+}
+
+.card strong {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.card-depth {
+  font: 500 17px/24px var(--mono);
+  white-space: nowrap;
+}
+
+.card-about {
+  grid-column: 1 / -1;
+  color: var(--fg-muted);
+  font-size: 14.5px;
+  line-height: 20px;
+}
+
+.card a {
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 44px;
 }
 
 /* A phone's map is too small for names. */
@@ -587,8 +636,12 @@ a.list-link:hover span:first-child {
 
 /* The sites of a region or a country */
 
-.sites-words {
-  padding: 22px var(--side) 40px;
+.sites-head {
+  padding: 22px var(--side) 18px;
+}
+
+.sites-list {
+  padding: 0 var(--side) 40px;
 }
 
 .sites-figures {
@@ -922,6 +975,10 @@ a.list-link:hover span:first-child {
 }
 
 @media (prefers-color-scheme: dark) {
+  .card {
+    border-color: var(--border);
+  }
+
   .band {
     border-top: 1px solid var(--border);
     background: var(--surface);
@@ -1277,8 +1334,43 @@ a.list-link:hover span:first-child {
     break-after: avoid;
   }
 
-  .sites-words {
-    padding: 48px var(--side) 72px;
+  .map-card {
+    inset: 0 auto auto 0;
+  }
+
+  .map-card > div {
+    position: absolute;
+    top: var(--card-top, 0);
+    left: var(--card-left, 0);
+    width: 290px;
+  }
+
+  .sites-with-map {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 44%);
+  }
+
+  .sites-with-map .sites-head,
+  .sites-with-map .sites-list {
+    padding-right: 56px;
+  }
+
+  .sites-head {
+    padding: 48px var(--side) 0;
+  }
+
+  .sites-list {
+    padding-bottom: 72px;
+  }
+
+  /* It stands still while the list goes by. */
+  .map-of-places {
+    position: sticky;
+    top: 0;
+    grid-area: 1 / 2 / span 2;
+    height: min(100svh, 900px);
+    /* A site's map keeps this side free for its panel. */
+    padding-left: 0;
   }
 
   .sites-figures {

@@ -1,25 +1,9 @@
-/**
- * **MapLibre on a site's page** (#181), asked for only in a browser and only once the page stands:
- * `.client` keeps its megabyte out of the Worker, which reads its whole code at each start. The
- * cartography is the app's (`src/components/DiveMap.web.tsx` says why these two styles, and why a
- * worker with an address of our own).
- */
-import 'maplibre-gl/dist/maplibre-gl.css';
+/** **The map on a site's page** (#181): the site, the places near it, and their names. */
+import { type Map as MapLibreMap, Marker } from 'maplibre-gl';
 
-import { Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-
+import { openMap } from './baseMap.client';
 import { NAME_GAP, placeNames } from './placeNames';
 import type { Mark, MarkKind, SiteMapData } from './siteMapData';
-import { afterSeenFor } from './whileSeen';
-
-const STYLE = {
-  light: 'https://tiles.openfreemap.org/styles/positron',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
-};
-
-/** A map that has not drawn by then, in a tab somebody looks at, is not coming. */
-const LONGEST_WAIT_MS = 10_000;
 
 /** Zoomed no nearer than this around a lone site, and no farther than this for the sake of a distant neighbour. */
 const NEAREST = 10;
@@ -58,36 +42,10 @@ interface Drawing {
   signal: AbortSignal;
 }
 
-/**
- * Draws the map into `element` and answers when it is drawn. It is refused where the browser cannot
- * draw it, where the map's server does not answer, and after ten seconds.
- */
+/** Draws the map into `element` and answers when it is drawn; when it is not, `openMap` says why. */
 export async function drawSiteMap(element: HTMLElement, { center, reach, marks }: SiteMapData, { title, dark, covered, signal }: Drawing): Promise<void> {
-  setWorkerUrl(workerUrl);
-  const colours = getComputedStyle(element);
-  const colour = (token: string) => colours.getPropertyValue(token).trim();
-  const [ink, ground, quiet, behind] = [colour('--fg'), colour('--surface'), colour('--fg-muted'), colour('--bg')];
-
-  const map = new MapLibreMap({
-    container: element,
-    style: STYLE[dark ? 'dark' : 'light'],
-    center,
-    zoom: NEAREST,
-    // The page is what a wheel and a finger move; two fingers, or Ctrl or ⌘ and the wheel, move the map.
-    cooperativeGestures: true,
-    attributionControl: { compact: false },
-    dragRotate: false,
-    pitchWithRotate: false,
-    touchPitch: false,
-    maxPitch: 0,
-    locale: { 'Map.Title': title },
-  });
-
-  const takeAway = () => map.remove();
-  signal.addEventListener('abort', takeAway, { once: true });
-
   let left = 0;
-  const frame = () => {
+  const frame = (map: MapLibreMap) => {
     left = covered();
     map.setPadding({ left, top: 0, right: 0, bottom: 0 });
     const fits = map.cameraForBounds([[center[0] - reach[0], center[1] - reach[1]], [center[0] + reach[0], center[1] + reach[1]]], {
@@ -97,25 +55,16 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
     map.jumpTo({ center, zoom: Math.max(fits?.zoom ?? NEAREST, FARTHEST) });
   };
 
-  try {
-    map.touchZoomRotate.disableRotation();
-    map.keyboard.disableRotation();
-    frame();
-
-    map.on('style.load', () => {
-      for (const layer of map.getStyle().layers) {
-        // A second, denser set of marks under ours, in colours that are not ours.
-        if ('source-layer' in layer && layer['source-layer'] === 'poi') map.setLayoutProperty(layer.id, 'visibility', 'none');
-        // The dark style writes its names in a grey nobody can read.
-        else if (dark && layer.type === 'symbol' && layer.layout?.['text-field'] !== undefined) {
-          map.setPaintProperty(layer.id, 'text-color', ['interpolate', ['linear'], 0.2, 0, quiet, 1, ink]);
-          map.setPaintProperty(layer.id, 'text-halo-color', behind);
-          map.setPaintProperty(layer.id, 'text-halo-width', 1.2);
-        }
-      }
-      map.addSource('places', { type: 'geojson', data: marks });
+  const map = await openMap(element, {
+    title,
+    dark,
+    pageScrolls: true,
+    signal,
+    aim: frame,
+    dress: (drawn, { ink, ground, quiet }) => {
+      drawn.addSource('places', { type: 'geojson', data: marks });
       for (const kind of KINDS) {
-        map.addLayer({
+        drawn.addLayer({
           id: `places-${kind}`,
           type: 'circle',
           source: 'places',
@@ -128,27 +77,8 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
           },
         });
       }
-    });
-
-    await new Promise<void>((drawn, failed) => {
-      const forget = afterSeenFor(document, LONGEST_WAIT_MS, () => failed(new Error('the map took too long')));
-      const settle = (how: () => void) => () => {
-        forget();
-        how();
-      };
-      map.once('load', settle(drawn));
-      signal.addEventListener('abort', settle(() => failed(signal.reason as Error)), { once: true });
-      // Without its style there is no map. A square missing later is a hole in one that stands.
-      map.on('error', ({ error }) => {
-        if (map.getSource('places') === undefined) settle(() => failed(error))();
-      });
-    });
-    signal.throwIfAborted();
-  } catch (error) {
-    signal.removeEventListener('abort', takeAway);
-    if (!signal.aborted) takeAway();
-    throw error;
-  }
+    },
+  });
 
   const names = marks.features.map((mark) => {
     const written = nameElement(mark);
@@ -171,7 +101,7 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
   const arrange = () => {
     // Its page is gone, and the map is about to be told.
     if (!element.isConnected) return;
-    if (covered() !== left) frame();
+    if (covered() !== left) frame(map);
     place();
   };
   arrange();

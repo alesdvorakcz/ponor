@@ -7,14 +7,15 @@ import { Crumbs } from './Crumbs';
 import { Footer } from './Footer';
 import { Header } from './Header';
 import { PlaceList } from './PlaceList';
+import { PlacesMap } from './PlacesMap';
 
 /** A region's sites, or a country's (board b181, strip 5a). */
 export function SitesPage({ view }: { view: SitesView }) {
   return (
     <>
       <Header />
-      <main className="sites">
-        <div className="sites-words">
+      <main className={view.map === null ? 'sites' : 'sites sites-with-map'}>
+        <div className="sites-head">
           <Crumbs crumbs={view.crumbs} />
           <h1>{view.heading}</h1>
           <p className="sites-figures">{view.figures}</p>
@@ -27,6 +28,9 @@ export function SitesPage({ view }: { view: SitesView }) {
               ))}
             </ul>
           )}
+        </div>
+        {view.map !== null && <PlacesMap key={view.address} data={view.map} name={view.heading} />}
+        <div className="sites-list">
           {view.kinds.length > 0 && (
             <nav aria-label={text.lists.kinds}>
               <ul className="kinds">

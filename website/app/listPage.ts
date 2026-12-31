@@ -12,6 +12,7 @@ import { countryPath, regionPath } from './address';
 import type { CatalogueIndex, ListedSite } from './catalogueLists';
 import { breadcrumbs } from './head';
 import { type AskedOfList, listAddress } from './listAddress';
+import { placesMapData, type PlacesMapData } from './map/placesMapData';
 import { ORIGIN } from './origin';
 import { countryOf, joined, lower, type PlaceLine, placeLine } from './placeWords';
 import { inParts } from './regionParts';
@@ -95,6 +96,8 @@ export interface SitesView extends Page {
   countries: ListLink[];
   kinds: { word: string; count: string; path: string; chosen: boolean }[];
   groups: { title: string | null; note: string | null; places: PlaceLine[] }[];
+  /** Every site of the list and of the kind asked for, on whichever page it stands. */
+  map: PlacesMapData | null;
   before: string | null;
   next: { path: string; text: string } | null;
 }
@@ -127,7 +130,8 @@ export function sitesView({ sites, asked, path, name, from, regionNames }: Sites
   const whereIs = (site: ListedSite) => (from === 'regions' ? countryOf(site) : (regionNames.get(site.regionId ?? '') ?? null));
   // Said on each row only where it tells one from another.
   const several = new Set(sites.flatMap((site) => whereIs(site) ?? [])).size > 1;
-  const lines = (list: readonly ListedSite[], unconfirmed = false) => list.map((site) => placeLine(site, several ? whereIs(site) : null, null, { unconfirmed }));
+  const lineOf = (site: ListedSite, unconfirmed = false) => placeLine(site, several ? whereIs(site) : null, null, { unconfirmed });
+  const lines = (list: readonly ListedSite[], unconfirmed = false) => list.map((site) => lineOf(site, unconfirmed));
   const [confirmed, others] = [shown.filter(isConfirmed), shown.filter((site) => !isConfirmed(site))];
   const groups = apart
     ? [
@@ -177,6 +181,7 @@ export function sitesView({ sites, asked, path, name, from, regionNames }: Sites
             })),
           ],
     groups,
+    map: placesMapData(ofKind, (site) => lineOf(site)),
     before: asked.page === 1 ? null : listAddress(path, { ...asked, page: asked.page - 1 }),
     next: left <= 0 ? null : { path: listAddress(path, { ...asked, page: asked.page + 1 }), text: words.next(Math.min(left, HUNDRED), inOrder.length) },
   };
