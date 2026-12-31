@@ -1,6 +1,7 @@
 /**
- * **What the front page says** (#181, board b181 strip 4, the owner's picks 3 C and 4 B): how much there
- * is, the search, the world with every site on it, and the largest regions and countries.
+ * **What the front page says** (#181, board b181 strips 4, 8 and 9, the owner's picks 3 C, 4 B, 8 A and
+ * 9 A): how much there is, the search, the world with every site on it, three places worth a look, and the
+ * largest regions and countries.
  */
 import { foldForMatching } from '@app/domain/search';
 import { countryName } from '@app/format/display';
@@ -10,6 +11,7 @@ import type { CatalogueIndex, ListedSite } from './catalogueLists';
 import type { ListLink } from './listPage';
 import { text } from './text';
 import { marksOf, type WorldMarks } from './world/marks';
+import { type LookKind, lookView } from './worthALookView';
 
 /** As many as a laptop shows of each. A phone shows half of them (the style sheet). */
 const LARGEST = 12;
@@ -18,6 +20,7 @@ export interface HomeView {
   heading: string;
   about: string;
   world: WorldMarks | null;
+  look: LookKind[] | null;
   regions: ListLink[];
   countries: ListLink[];
   allRegions: string;
@@ -38,12 +41,14 @@ const largest = (areas: readonly Area[]): ListLink[] =>
     .slice(0, LARGEST)
     .map(({ name, path, sites }) => ({ name, path, count: text.lists.count(sites) }));
 
-export function homeView(index: CatalogueIndex, sites: readonly ListedSite[]): HomeView {
+/** `day` counts days, for the places of that day. */
+export function homeView(index: CatalogueIndex, sites: readonly ListedSite[], day: number): HomeView {
   const words = text.front;
   return {
     heading: words.heading(index.sites, index.countries.length),
     about: words.about(index.confirmed),
     world: marksOf(sites),
+    look: lookView(sites, index.regions, day),
     regions: largest(index.regions.map((region) => ({ name: region.name, path: regionPath(region.name), sites: region.sites }))),
     countries: largest(index.countries.map(({ code, sites: its }) => ({ name: countryName(code) ?? code, path: countryPath(code), sites: its }))),
     allRegions: words.allRegions(index.regions.length),

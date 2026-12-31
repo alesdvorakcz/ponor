@@ -57,6 +57,12 @@ export const text = {
       `Ponor is a free map of dive sites and a logbook for your own dives. For ${count(confirmed)} of the sites it says what is down there, how deep it is, what to watch for, and where we read it.`,
     allRegions: (n: number): string => `All ${some(n, 'region', 'regions')}`,
     allCountries: (n: number): string => `All ${some(n, 'country', 'countries')}`,
+    look: {
+      title: 'Worth a look',
+      tomorrow: 'Three others tomorrow.',
+      others: 'Show three others',
+      kinds: { wrecks: 'A wreck', animals: 'For the animals', unlike: 'Like nowhere else' },
+    },
   },
 
   /** The map page. */
