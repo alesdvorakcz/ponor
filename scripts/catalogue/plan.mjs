@@ -43,7 +43,7 @@ import { FOUND_FIELDS, IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue, sugg
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows, sameInstant } from './research.mjs';
 import { OTHER_SOURCES } from './others.mjs';
 import { JOIN_METRES, metres } from './same-place.mjs';
-import { builtFromOsm, correctName, correctedFrom, overlay } from './values.mjs';
+import { builtFromOsm, correctName, correctedFrom, overlay, withOwner } from './values.mjs';
 
 /**
  * OSM's values for these are ours, not a mapper's claim about the place: `research` is our dive-links
@@ -165,9 +165,6 @@ const fillIn = (held, found, last) => {
   }
   return { values, differs, said };
 };
-
-/** `values` with what the owner decided laid over them; a field the owner said nothing of is not in `owner`. */
-const withOwner = (values, owner) => ({ ...values, ...Object.fromEntries(Object.entries(owner ?? {}).filter(([, value]) => !isEmpty(value))) });
 
 /** A run's provenance rows of one kind by the place they are of: a joined place's research has one, whichever source it was filed under. */
 const rowsByPlace = (state, source) => new Map([...state.provenance.values()].filter((row) => row.source === source).map((row) => [row.place_id, row]));

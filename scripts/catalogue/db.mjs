@@ -521,8 +521,15 @@ export const applyImport = async (client, plan, regionPlan) => {
 export const NOT_A_TEST_PROJECT =
   'This project is not marked as a test project, and the reset runs only on one that is. Nothing was changed.';
 
-const IMPORTED_SITES = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_sites'";
-const IMPORTED_CENTERS = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_centers'";
+/**
+ * The provenance words that say what somebody found out or decided about a place, not where it came from
+ * (#236): a place is imported when a row of any other source names it. A place a diver added has research's
+ * alone once it was marked (#148).
+ */
+export const NOT_A_SOURCE = ['research', 'centre_research', 'owner'];
+const IMPORTED = `select place_id from public.catalogue_provenance where source not in (${NOT_A_SOURCE.map((word) => `'${word}'`).join(', ')})`;
+const IMPORTED_SITES = `${IMPORTED} and place_table = 'dive_sites'`;
+const IMPORTED_CENTERS = `${IMPORTED} and place_table = 'dive_centers'`;
 // A version's id is a site's or a centre's id, so the imported places are both sets.
 const IMPORTED_PLACES = `${IMPORTED_SITES} union ${IMPORTED_CENTERS}`;
 // A report (#57) names its place by kind and id, with no foreign key: the server's words for a kind.

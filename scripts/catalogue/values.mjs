@@ -279,3 +279,6 @@ export const overlay = (osm, research) => {
   }
   return out;
 };
+
+/** `values` with what the owner decided laid over them; a field the owner said nothing of is not in `owner`. */
+export const withOwner = (values, owner) => ({ ...values, ...Object.fromEntries(Object.entries(owner ?? {}).filter(([, value]) => !isEmpty(value))) });
