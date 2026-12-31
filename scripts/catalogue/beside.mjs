@@ -354,11 +354,13 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     .map((want) => ({ ...want, owner: ownerWord(want) }))
     .filter((want) => !want.gone || want.result !== null || want.beneath !== undefined || want.owner !== undefined);
   const about = new Set(wants.flatMap(keysOf));
+  const held = new Set([...waiting].flatMap(keysOf));
   for (const [key, { answer }] of answers.position) {
     const [source, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     const isNoSite = wants.some((want) => keysOf(want).includes(key) && want.research?.status === 'hidden');
     if (about.has(key) && !isNoSite) continue;
-    listed.answersUnused.push({ ...(source === 'site' ? { id } : { sourceId: id }), why: `position: ${answer}${isNoSite ? ', but research found no dive site' : ''}` });
+    const because = isNoSite ? ', but research found no dive site' : held.has(key) ? ', but the place waits for a same_place answer first' : '';
+    listed.answersUnused.push({ ...(source === 'site' ? { id } : { sourceId: id }), why: `position: ${answer}${because}` });
   }
   return {
     // The page a confirmed pin is from is among the place's sources, whoever the place is credited to.

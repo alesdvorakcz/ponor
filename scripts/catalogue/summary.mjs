@@ -52,7 +52,7 @@ const LISTS = [
   ['samePlaceTwice', 'one place, and two in the catalogue — merge them'],
   ['waitingUnclear', 'places of other sources not imported — research has not verified them'],
   ['leftTheList', 'gone from the list of other sources — left as they are'],
-  ['answersUnused', 'answers about a place the sources no longer have'],
+  ['answersUnused', 'answers that changed nothing — the place is not in the sources any more, or for the reason given'],
   ['skippedNo', 'not imported — research found no dive site here'],
   ['skippedWreck', 'charted wrecks not imported — research has not verified them'],
 ];

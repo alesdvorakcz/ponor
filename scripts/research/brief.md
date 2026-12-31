@@ -325,6 +325,13 @@ name only when the place is certain (see *A wrong name*).
 
   A `position` or `name` note makes the verdict `unclear`, so do not add one for a pin a few
   hundred metres off on a long reef.
+- `positions`: every position a page prints for **this** place, whether it agrees with the pin or
+  not: `{ "lat": …, "lon": …, "quote": …, "source": … }`, with `lat` and `lon` in decimal degrees
+  (south and west are negative), the page's own words that give them, at most 25, and the source's
+  `n`. Convert degrees and minutes to five decimals; the check reads the quote and refuses other
+  figures. A position moves nothing by itself and changes no verdict: the owner reads them where the
+  pin is doubted. Never one you read off a map or worked out, nor a dive centre's, a harbour's or a
+  car park's. Leave the field out when no page prints one.
 
 ### A wrong name
 
@@ -411,6 +418,8 @@ Write `<repo>/work/<file>.draft.json` with the Write tool. Its shape, with an in
   the reader), `title` and `publisher` (strings, as the page names them).
 - Each fact: `id` (unique, never starting with `osm`; `f1`, `f2` … is fine), `field`, `value` as
   the table says, `scope` (`site` or `area`), `source` (one source's `n`), `evidence`.
+- `positions`, when a page prints one (see *Identity and position*): for the steamer above,
+  `[{ "lat": 52.3418, "lon": -5.263, "source": 2, "quote": "The wreck lies at 52 20.508 N, 5 15.780 W" }]`.
 
 ### The check
 

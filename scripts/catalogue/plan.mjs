@@ -29,7 +29,7 @@
 // OpenStreetMap, and keeps a provenance row for the list too (`beneath`), by which the next run knows it. On
 // top of every source stands THE OWNER'S WORD (`owner`), kept as a provenance row of its own: a pin the owner
 // confirmed outranks OpenStreetMap's, and OpenStreetMap moving its own is listed and filed as a change under
-// research's value is.
+// research's value is. What they said of a doubted pin makes the place verified too (beside.mjs).
 //
 // A PLACE A DIVER ADDED has a result only when the admin marked it *Research first* (#148). The same
 // rule decides it, with nothing as what the last run wrote before the first: research fills in what the

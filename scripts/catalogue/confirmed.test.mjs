@@ -203,6 +203,13 @@ test('the reset puts a confirmed pin and word back', () => {
   assert.deepEqual([at(restored.values), restored.values.research], [[BALI.lat, BALI.lon], 'verified']);
 });
 
+test('an answer about a place that still waits to be told from another is listed as such', () => {
+  const inputs = { elements: [element(1, north(MALTA, 1100))], others: [other()], results: [result(), found(doubt)], answers: placed({ [`site:${ID}`]: keep() }) };
+  const plan = run(inputs);
+  assert.deepEqual([plan.inserts.length, plan.listed.waitingSamePlace.length], [1, 1]);
+  assert.deepEqual(plan.listed.answersUnused, [{ id: ID, why: 'position: keep, but the place waits for a same_place answer first' }]);
+});
+
 test('an answer about a place nobody has is listed', () => {
   const plan = run(doubted({ answers: placed({ 'osm:node/77': keep(), [`site:${ID}`]: here(BALI) }) }));
   assert.deepEqual(plan.listed.answersUnused, [
