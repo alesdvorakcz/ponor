@@ -815,3 +815,38 @@ test('validateDraft: a corrected name keeps the part the entry names (#129)', ()
   assert.deepEqual(errorsOf('Cannon Reef', { ...entry, name: 'Wreck,' }), []);
 });
 
+const AT = { lat: 1.0512, lon: 2.0305, quote: 'the wreck lies at 1.0512, 2.0305 on sand', source: 1 };
+const PAGE = { 'https://a.example/': 'We dive the Test Wreck every week: the wreck lies at 1.0512, 2.0305 on sand.' };
+const DIVED = fact('f1', 'is_dive_site', 'yes', 1, 'We dive the Test Wreck every week');
+
+test('a position a page gives is kept with its quote and page, and moves nothing (#236)', async () => {
+  const without = await run(draftWith([DIVED]), PAGE);
+  const checked = await run(draftWith([DIVED], undefined, { positions: [AT] }), PAGE);
+  assert.deepEqual(checked.positions, [{ lat: 1.0512, lon: 2.0305, quote: AT.quote, url: 'https://a.example/', evidence_check: 'found' }]);
+  assert.deepEqual([checked.verdict, checked.values, checked.entry], [without.verdict, without.values, without.entry]);
+  assert.deepEqual(without.positions, []);
+});
+
+test('a position’s quote is looked for on its page like any other, and a blocked page gives none', async () => {
+  const sources = [src(1, 'https://a.example/'), src(2, 'https://gone.example/'), src(3, 'https://www.blocked.example/x')];
+  const positions = [{ ...AT, quote: 'She lies at 1.0512, 2.0305' }, { ...AT, source: 2 }, { ...AT, source: 3 }];
+  const checked = await run(draftWith([DIVED], sources, { positions }), PAGE);
+  assert.deepEqual(checked.positions.map(({ url, evidence_check: check }) => [url, check]), [
+    ['https://a.example/', 'not_found'],
+    ['https://gone.example/', 'unchecked'],
+  ]);
+});
+
+test('validateDraft refuses a position its quote does not give (#236)', () => {
+  const errors = (...positions) => validateDraft(draftWith([DIVED], undefined, { positions }), entry);
+  assert.deepEqual(errors(AT), []);
+  assert.deepEqual(errors({ ...AT, lat: 1.0612 }), ['positions[0] is not the one its quote gives: copy that one']);
+  assert.match(errors({ ...AT, quote: 'the wreck lies on sand' })[0], /positions\[0\] is not the one its quote gives/);
+  assert.deepEqual(errors({ ...AT, source: 7 }), ['positions[0].source 7 is not one of the sources']);
+  assert.deepEqual(errors({ ...AT, lat: '1.0512' }), ['positions[0] needs lat and lon, in degrees']);
+  assert.deepEqual(errors({ ...AT, lat: 91 }), ['positions[0] needs lat and lon, in degrees']);
+  assert.deepEqual(errors({ ...AT, quote: '' }), ['positions[0].quote must be a non-empty string']);
+  assert.deepEqual(errors({ ...AT, quote: `${AT.quote} ${'and on '.repeat(12)}` }), ['positions[0].quote is longer than 25 words']);
+  assert.deepEqual(errors('1.0512, 2.0305'), ['positions[0] must be an object']);
+  assert.deepEqual(validateDraft(draftWith([DIVED], undefined, { positions: AT }), entry), ['positions must be an array']);
+});

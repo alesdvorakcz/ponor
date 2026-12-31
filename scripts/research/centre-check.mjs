@@ -21,7 +21,7 @@ import { asHaystack, copiedRuns, readUnreadable } from './finish.mjs';
 import { folded } from './names.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { CENTRES, SITE_KEY, fileOf, lanePaths, readsFile, repoPaths, researchRepo } from './paths.mjs';
-import { positionsIn } from './review.mjs';
+import { positionsIn } from './positions.mjs';
 import { findEntry, uncommittedSites } from './state.mjs';
 import { countWords, normalise, quoteFound } from './text.mjs';
 import { round } from './values.mjs';

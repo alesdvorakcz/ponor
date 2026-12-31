@@ -429,3 +429,16 @@ test('CLI: the reads log goes into the result and is removed with the work files
   assert.equal(existsSync(log), false);
 });
 
+test('the result carries the positions its pages give; one without any, or from before them, is as it was (#236)', () => {
+  const made = (checked) => assemble(checked, goodTexts(), { researchedAt: '2026-12-01T10:00:00.000Z', version: RESEARCH_VERSION });
+  const position = { lat: 1.0512, lon: 2.0305, quote: 'lies at 1.0512, 2.0305', url: 'https://a.example/', evidence_check: 'found' };
+  const result = made({ ...makeChecked(), positions: [position] });
+  assert.deepEqual(result.positions, [position]);
+  assert.deepEqual(schemaErrors(result), []);
+  for (const checked of [makeChecked(), { ...makeChecked(), positions: [] }]) {
+    assert.ok(!('positions' in made(checked)));
+    assert.deepEqual(schemaErrors(made(checked)), []);
+  }
+  assert.notDeepEqual(schemaErrors({ ...result, positions: [{ ...position, lat: 95 }] }), []);
+  assert.notDeepEqual(schemaErrors({ ...result, positions: [{ ...position, quote: undefined }] }), []);
+});
