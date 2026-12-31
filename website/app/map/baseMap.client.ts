@@ -6,9 +6,10 @@
  */
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import { Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
+import { GPUInitializationError, Map as MapLibreMap, type MapOptions, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 
+import { Hopeless } from '../untilItComes';
 import { afterSeenFor } from './whileSeen';
 
 const STYLE = {
@@ -18,6 +19,9 @@ const STYLE = {
 
 /** How long a map that has its marks waits for the rest, in a tab somebody looks at. */
 const REST_MS = 3_000;
+
+/** What MapLibre's error begins with when its worker did not come. Nothing else in it tells it from one of a square. */
+export const WORKER_DEAD = 'Worker failed to load';
 
 /** The page's own colours, which the marks and the names on the map are in. */
 export interface Inks {
@@ -45,6 +49,15 @@ interface Opening {
   dress: (map: MapLibreMap, inks: Inks) => void;
 }
 
+/** A map, or the word that there is no hope of one: a browser with its graphics off has them off at the next try too. */
+function mapOf(options: MapOptions): MapLibreMap {
+  try {
+    return new MapLibreMap(options);
+  } catch (error) {
+    throw error instanceof GPUInitializationError ? new Hopeless(error.message) : error;
+  }
+}
+
 /**
  * Opens a map in `element` and answers when it is drawn, or three seconds after our marks are on it: one
  * name or one square that is late is no reason to show nothing. It is refused where the browser cannot
@@ -56,7 +69,7 @@ export async function openMap(element: HTMLElement, { title, dark, pageScrolls, 
   const colour = (token: string) => colours.getPropertyValue(token).trim();
   const inks: Inks = { ink: colour('--fg'), ground: colour('--surface'), quiet: colour('--fg-muted'), behind: colour('--bg') };
 
-  const map = new MapLibreMap({
+  const map = mapOf({
     container: element,
     style: STYLE[dark ? 'dark' : 'light'],
     cooperativeGestures: pageScrolls,
@@ -95,16 +108,18 @@ export async function openMap(element: HTMLElement, { title, dark, pageScrolls, 
       let forget: (() => void) | null = null;
       const settle = (how: () => void) => () => {
         forget?.();
+        signal.removeEventListener('abort', leave);
         how();
       };
+      const leave = settle(() => failed(signal.reason as Error));
+      signal.addEventListener('abort', leave);
       map.once('load', settle(drawn));
       map.on('sourcedata', () => {
-        if (forget === null && map.getSource('places') !== undefined && map.isSourceLoaded('places')) forget = afterSeenFor(document, REST_MS, drawn);
+        if (forget === null && map.getSource('places') !== undefined && map.isSourceLoaded('places')) forget = afterSeenFor(document, REST_MS, settle(drawn));
       });
-      signal.addEventListener('abort', settle(() => failed(signal.reason as Error)), { once: true });
-      // Without its style there is no map. A square missing later is a hole in one that stands.
+      // Without its style there is no map, and without its worker nothing on it. A square missing is a hole in one that stands.
       map.on('error', ({ error }) => {
-        if (map.getSource('places') === undefined) settle(() => failed(error))();
+        if (map.getSource('places') === undefined || error.message.startsWith(WORKER_DEAD)) settle(() => failed(error))();
       });
     });
     signal.throwIfAborted();

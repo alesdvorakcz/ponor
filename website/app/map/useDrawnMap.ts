@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import { loadAnew } from '../loadAnew';
-import { untilItComes } from '../untilItComes';
+import { MissingScript, untilItComes } from '../untilItComes';
 import { afterSeenFor } from './whileSeen';
 
 const DARK = '(prefers-color-scheme: dark)';
@@ -39,13 +39,14 @@ export function useDrawnMap<T, K = null>(
       try {
         await new Promise<void>((seen) => void afterSeenFor(document, 0, seen));
         signal.throwIfAborted();
-        const made = await untilItComes(() => draw(element, { dark: scheme.matches, signal, kept }), { signal, failed });
+        const made = await untilItComes((one) => draw(element, { dark: scheme.matches, signal: one, kept }), { signal, failed });
         if (signal.aborted) return;
         drawn.current = made;
         setState('drawn');
-      } catch {
-        // What is left is a script that did not come, and the page is loaded anew for it, once.
-        if (!signal.aborted && !loadAnew()) failed();
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof MissingScript) await loadAnew({ signal, failed });
+        else failed();
       }
     };
     void redraw();

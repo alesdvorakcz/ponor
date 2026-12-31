@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { loadAnew } from '../loadAnew';
-import { script } from '../untilItComes';
+import { Hopeless, script } from '../untilItComes';
 import { useDrawnMap } from './useDrawnMap';
 
 vi.mock('../loadAnew', () => ({ loadAnew: vi.fn() }));
@@ -29,6 +29,7 @@ describe('a map that does not come at once (#181)', () => {
     ground = document.body.appendChild(document.createElement('div'));
     root = createRoot(ground);
     draw.mockReset();
+    vi.mocked(loadAnew).mockReset();
   });
   afterEach(async () => {
     await act(async () => root.unmount());
@@ -82,17 +83,20 @@ describe('a map that does not come at once (#181)', () => {
     expect(state()).toBe('drawn');
   });
 
-  it('loads its page anew when its script did not come, and says so when that did not help', async () => {
+  it('loads its page anew when its script did not come', async () => {
     draw.mockImplementation(() => script(() => Promise.reject(new TypeError('no module'))));
-    vi.mocked(loadAnew).mockReturnValueOnce(true);
     await open();
     await pass(0);
     expect([state(), draw.mock.calls.length]).toEqual(['waiting', 1]);
-    await act(async () => root.unmount());
-    root = createRoot(ground);
-    vi.mocked(loadAnew).mockReturnValueOnce(false);
-    await open();
+    vi.mocked(loadAnew).mock.calls[0]![0].failed();
     await pass(0);
     expect(state()).toBe('failed');
+  });
+
+  it('says so at once where no map can be drawn', async () => {
+    draw.mockRejectedValue(new Hopeless('no WebGL'));
+    await open();
+    await pass(0);
+    expect([state(), draw.mock.calls.length, vi.mocked(loadAnew).mock.calls.length]).toEqual(['failed', 1, 0]);
   });
 });

@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { openMap } from './baseMap.client';
+import { Hopeless } from '../untilItComes';
+import { openMap, WORKER_DEAD } from './baseMap.client';
 
 type Heard = (event?: unknown) => void;
-const { maps, FakeMap } = vi.hoisted(() => {
+const { maps, FakeMap, NoGraphics, computer } = vi.hoisted(() => {
+  class NoGraphics extends Error {}
+  /** What the computer the map is opened on can do. */
+  const computer = { draws: true };
   const made: InstanceType<typeof Fake>[] = [];
   class Fake {
     heard = new Map<string, Set<Heard>>();
@@ -14,6 +20,7 @@ const { maps, FakeMap } = vi.hoisted(() => {
     touchZoomRotate = { disableRotation() {} };
     keyboard = { disableRotation() {} };
     constructor() {
+      if (!computer.draws) throw new NoGraphics('no WebGL');
       made.push(this);
     }
     on(what: string, hear: Heard) {
@@ -30,9 +37,9 @@ const { maps, FakeMap } = vi.hoisted(() => {
     getSource = (id: string) => (this.sources.has(id) ? {} : undefined);
     isSourceLoaded = (id: string) => this.loaded.has(id);
   }
-  return { maps: made, FakeMap: Fake };
+  return { maps: made, FakeMap: Fake, NoGraphics, computer };
 });
-vi.mock('maplibre-gl', () => ({ Map: FakeMap, setWorkerUrl: () => {} }));
+vi.mock('maplibre-gl', () => ({ Map: FakeMap, setWorkerUrl: () => {}, GPUInitializationError: NoGraphics }));
 
 describe('when a map is there (#181)', () => {
   const answered = vi.fn();
@@ -96,6 +103,38 @@ describe('when a map is there (#181)', () => {
     await pass(0);
     expect(answered).toHaveBeenCalledWith('503');
     expect(map.remove).toHaveBeenCalledOnce();
+  });
+
+  it('is refused when its worker did not come, before the style or after it, and is taken away', async () => {
+    for (const styled of [false, true]) {
+      answered.mockReset();
+      const map = open();
+      if (styled) map.tell('style.load');
+      map.tell('error', { error: new Error(`${WORKER_DEAD}. Check that the worker URL is correct.`) });
+      await pass(0);
+      expect(answered).toHaveBeenCalledWith(expect.stringContaining(WORKER_DEAD));
+      expect(map.remove).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('knows a dead worker by the words MapLibre says it in', () => {
+    expect(readFileSync('node_modules/maplibre-gl/dist/maplibre-gl.mjs', 'utf8')).toContain(WORKER_DEAD);
+  });
+
+  it('is hopeless where nothing can be drawn', async () => {
+    computer.draws = false;
+    leave = new AbortController();
+    const map = openMap(document.createElement('div'), { title: 'x', dark: false, pageScrolls: false, signal: leave.signal, aim: () => {}, dress: () => {} });
+    await expect(map).rejects.toBeInstanceOf(Hopeless);
+    computer.draws = true;
+  });
+
+  it('leaves nothing listening for its end once it was refused', async () => {
+    const map = open();
+    const taken = vi.spyOn(leave.signal, 'removeEventListener');
+    map.tell('error', { error: new Error('503') });
+    await pass(0);
+    expect(taken).toHaveBeenCalledTimes(2);
   });
 
   it('is with a square missing', async () => {

@@ -64,11 +64,9 @@ const featuresOf = (marks: readonly ListMark[], wanted: (mark: ListMark) => bool
 /** Draws the map into `element` and answers when it is drawn; when it is not, `openMap` says why. */
 export async function drawPlacesMap(element: HTMLElement, marks: readonly ListMark[], drawing: Drawing): Promise<DrawnPlaces> {
   const { title, dark, signal, pageScrolls, hash = false, bounds, camera = null, onPress, onRest, onMove } = drawing;
-  // Looked at before the map is there: it reads the address, and writes its own into one that says nothing.
-  const said = hash && /^#[\d.-]+\/[\d.-]+\/[\d.-]+/.test(window.location.hash);
   const aim = (map: MapLibreMap) => {
     if (camera !== null) map.jumpTo(camera);
-    else if (!said) map.fitBounds(bounds, { padding: ROOM, maxZoom: NEAREST, animate: false });
+    else map.fitBounds(bounds, { padding: ROOM, maxZoom: NEAREST, animate: false });
   };
 
   const map = await openMap(element, {

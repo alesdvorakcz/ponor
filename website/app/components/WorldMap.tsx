@@ -39,7 +39,7 @@ export function WorldMap() {
   useEffect(() => {
     const leave = new AbortController();
     const { signal } = leave;
-    untilItComes(loadPlaces, { signal, failed: () => setFailed(true) }).then(
+    untilItComes((_one, anew) => loadPlaces(anew), { signal, failed: () => setFailed(true) }).then(
       (its) => signal.aborted || setFile(its),
       () => {},
     );

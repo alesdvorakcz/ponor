@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MissingScript, script, untilItComes } from './untilItComes';
+import { Hopeless, MissingScript, script, untilItComes } from './untilItComes';
 
 describe('what is asked for until it comes (#181)', () => {
   let leave: AbortController;
@@ -82,6 +82,35 @@ describe('what is asked for until it comes (#181)', () => {
     expect(failed).toHaveBeenCalledOnce();
     await pass(2_000);
     expect(came).toHaveBeenCalledWith('late');
+  });
+
+  it('is let go of and asked for anew at the next chance, when it was told of and still has not come', async () => {
+    const tries: AbortSignal[] = [];
+    const work = vi.fn((one: AbortSignal, _anew: boolean) => {
+      tries.push(one);
+      return tries.length === 1 ? new Promise<string>(() => {}) : Promise.resolve('here');
+    });
+    void untilItComes(work, { signal: leave.signal, failed }).then(came);
+    await pass(5_000);
+    window.dispatchEvent(new Event('online'));
+    await pass(5_000);
+    expect(work).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('online'));
+    await pass(0);
+    expect(work.mock.calls.map(([, anew]) => anew)).toEqual([false, true]);
+    expect(came).toHaveBeenCalledWith('here');
+    // What came is kept until the page is left, whatever chances come after it.
+    window.dispatchEvent(new Event('online'));
+    await pass(0);
+    expect(tries.map((one) => one.aborted)).toEqual([true, false]);
+    leave.abort();
+    expect(tries[1]!.aborted).toBe(true);
+  });
+
+  it('is asked for once when there is no hope in another try', async () => {
+    const work = vi.fn(() => Promise.reject(new Hopeless('no WebGL')));
+    await expect(untilItComes(work, { signal: leave.signal, failed })).rejects.toBeInstanceOf(Hopeless);
+    expect(work).toHaveBeenCalledTimes(1);
   });
 
   it('is not asked for once nobody wants it, between two tries or after the last', async () => {
