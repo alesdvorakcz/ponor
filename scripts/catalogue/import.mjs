@@ -25,7 +25,7 @@ import { applyImport, connectionConfig, readState } from './db.mjs';
 import { isCountryCode } from './fields.mjs';
 import { catalogueAfter, planLinks, wantedLinks } from './links.mjs';
 import { readOthers, withPage } from './others.mjs';
-import { decideTwins, merged, saidOfTwins, withoutTwins } from './one-place.mjs';
+import { decideTwins, merged, saidOfAll, saidOfTwins, withoutTwins } from './one-place.mjs';
 import { planImport } from './plan.mjs';
 import { planRegions, readRegions, regionAt, regionRefsAfter } from './regions.mjs';
 import { readResults } from './research.mjs';
@@ -192,7 +192,7 @@ export const withState = (built, results, regions, state, answers = noAnswers(),
   };
 };
 
-/** The plan over the catalogue as the merges leave it, what it was made of, and `isShown`: whether the place of a site's key is shown once it is written. */
+/** The plan over the catalogue as the merges leave it (`state`), what it was made of, and what a site's key and id are once it is written. */
 const planOver = (built, { results, regions, answers, centres, places }, state, newId, twins) => {
   const { desired, own, researchWithoutSite, notes, centres: counts } = withState(built, results, regions, state, answers, centres);
   const lookUp = {
@@ -200,13 +200,13 @@ const planOver = (built, { results, regions, answers, centres, places }, state, 
     regionAt: (location, country) => regionAt(regions, location, country),
   };
   const plan = planImport(desired, state, newId, lookUp, own, notes);
-  const catalogue = catalogueAfter(state, plan, twins.leftOut);
+  const catalogue = catalogueAfter(state, plan, twins.stands);
   const wanted = wantedLinks({ centres, places, answers, catalogue });
   plan.links = planLinks(wanted, state.links ?? []);
   plan.merges = twins.merges;
   Object.assign(plan.listed, wanted.listed);
   for (const [list, items] of Object.entries(twins.listed)) plan.listed[list] = [...(plan.listed[list] ?? []), ...items];
-  return { plan, desired, isShown: (key) => catalogue.isActive(catalogue.idOf(key, 'dive_sites')), built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
+  return { plan, state, desired, isActive: catalogue.isActive, idOf: (key) => catalogue.idOf(key, 'dive_sites'), built: { ...built, researchWithoutSite, centres: { ...counts, links: [...wanted.links.values()].reduce((sum, sites) => sum + sites.size, 0) } } };
 };
 
 /** What a run does, from what `buildDesired` made of the sources and what the catalogue holds. */
@@ -214,21 +214,24 @@ export const planBuilt = (sources, { results, regions, answers = noAnswers(), ce
   // Which of two places the owner says are one stays depends on what the run would make of each; so it is worked
   // out first, and what follows is decided over the catalogue as the merges leave it (one-place.mjs).
   const { onePlace } = answers;
-  let wants = onePlace.size === 0 ? [] : withState(sources, results, regions, held, answers, centres).desired;
+  let wants = onePlace.size === 0 ? [] : withState(sources, results, regions, held, saidOfAll(answers), centres).desired;
   const known = new Set(sources.desired.map(keyOf));
   const named = new Set([...onePlace.values()].flatMap(({ key, into }) => [key, into]));
   const waits = (key) => known.has(key) && named.has(key);
   const without = new Set();
   for (;;) {
-    const twins = decideTwins(wants, { onePlace, known, without, state: held, newId });
-    const made = planOver(withoutTwins(sources, twins), { results, regions, answers: saidOfTwins(answers, twins.leftOut), centres, places }, merged(held, twins.merges), newId, twins);
+    const twins = decideTwins(wants, { onePlace, samePlace: answers.samePlace, known, without, state: held, newId });
+    const made = planOver(withoutTwins(sources, twins), { results, regions, answers: saidOfTwins(answers, twins.stands), centres, places }, merged(held, twins.merges), newId, twins);
     // Two made one can change what comes of the place: a line that was kept apart by the other one joins it. Where
     // that leaves nothing to be seen, the two stay as they are: the database merges nothing into a hidden place.
-    const lost = twins.groups.filter(({ stays }) => !made.isShown(stays));
+    const lost = twins.groups.filter(({ stays, id }) => {
+      const now = id ?? made.idOf(stays);
+      return !made.isActive(now) || (twins.ids.has(stays) && twins.ids.get(stays) !== now);
+    });
     // And one that waited for an answer may go in, now that what it could have been is out of its way.
     const heard = new Set(wants.map(keyOf));
     const came = made.desired.filter((want) => waits(keyOf(want)) && !heard.has(keyOf(want)));
-    if (lost.length + came.length === 0) return { plan: made.plan, built: made.built };
+    if (lost.length + came.length === 0) return { plan: made.plan, built: made.built, state: made.state };
     for (const { group } of lost) without.add(group);
     wants = [...wants, ...came];
   }
@@ -293,8 +296,8 @@ async function main(argv, env) {
     if (!existsSync(answersFile) && [...state.provenance.values()].some(({ source }) => source === 'owner')) {
       throw new Error('answers.jsonl is not in the research repo, and the catalogue holds the owner’s answers.');
     }
-    const { plan, built } = planBuilt(sources, { results, regions, answers, centres, places }, state, uuidv7);
-    const regionPlan = planRegions(regions, state.regions, regionRefsAfter(plan, state));
+    const { plan, built, state: after } = planBuilt(sources, { results, regions, answers, centres, places }, state, uuidv7);
+    const regionPlan = planRegions(regions, state.regions, regionRefsAfter(plan, after));
     console.log(
       formatSummary({ plan, regionPlan, built, researchFiles: results.length, osmAsOf: data.osm3s?.timestamp_osm_base ?? null, write }),
     );

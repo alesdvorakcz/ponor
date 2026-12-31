@@ -303,19 +303,24 @@ above a wreck. After a `yes` the first is merged into the second, by the functio
 along, and so do places merged into it before.
 
 - **No run takes a merge back.** A dry run lists every one, and a `no` recorded before the write keeps the two
-  apart; one that comes later is listed. The reset takes them apart, and the next import merges them again.
+  apart; one that comes later is listed. A `no` between any two that hang together by such answers stops them all,
+  and so does a `same_place` no about a line that is one with the other of the two. The reset takes merged places
+  apart, and the next import merges them again.
 - **The second one stays**, and of several in a row the last. One that would not be shown cannot stay (research
   found no dive site there or has not verified the wreck, the owner left it out, the admin hid it); then the next
-  one does. A hidden place is not merged.
+  one does. A hidden place is not merged. Where the admin has merged one of them, the place it went into is meant.
 - **A place the catalogue does not hold yet is left out** when it is the one to go. One to stay that is new goes in,
   and the other is merged into it in the same run.
-- What the owner said of the place that goes, its position or its line in the list, counts for the one that stays.
-  Its research does not: a ban only that one knows of is listed on every run.
+- What the owner said of the place that goes, its position or which line of the list it is or is not, counts for
+  the one that stays, as long as the answers make them one. Its research does not: a ban only that one knows of is
+  listed on every run.
 - The two are found with `scripts/research/review.mjs --only duplicate,same-name`. A line of the list of other
   sources and an element are asked about by `same_place` instead.
 - Once in a while a merge changes what else is decided near the place, such as a line of the list that was kept
-  apart by the one that is gone. Where that would leave nothing to be seen, the two stay as they are and the answer
-  is listed.
+  apart by the one that is gone. Where that would leave nothing to be seen, or make the one that stays another
+  place, the two stay as they are in this run and the answer is listed; the next run may merge them.
+- An answer that does nothing is listed with the reason: a place that was deleted, is hidden, is a dive centre, or
+  that no source has.
 
 **`leave_out`: does a site or a dive centre not belong in the catalogue?** A club, a shop or a building that a mapper
 tagged with the sport is no dive site; a centre may have closed, or have nothing to do with diving. After a `yes` it

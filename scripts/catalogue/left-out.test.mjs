@@ -45,7 +45,9 @@ test('it is left out whatever else is known of it: a ban, a pin, an element that
   }
   const state = stateAfter(run(site({})));
   const gone = site({ [OSM]: { answer: 'yes' } }, { elements: [] });
-  assert.equal(status(settles(gone, run(gone, state), state)), 'hidden');
+  const hidden = settles(gone, run(gone, state), state);
+  assert.equal(status(hidden), 'hidden');
+  assert.deepEqual(run(gone, hidden).listed.answersUnused, [], 'heard is heard, on every run');
 });
 
 test('a place of the list of other sources can be left out as well', () => {
@@ -66,7 +68,9 @@ test('the word about one of two joined or merged places is not about the other',
   const apart = stateAfter(run(two));
   Object.assign(apart.places.get('new-2'), { merged_into: 'new-1' }).values.status = 'merged';
   const word = { ...answers(), leaveOut: told('leaveOut', { 'osm:node/2': { answer: 'yes' } }) };
-  quiet(run({ ...two, answers: word }, apart));
+  const plan = run({ ...two, answers: word }, apart);
+  quiet(plan);
+  assert.deepEqual(plan.listed.answersUnused, [{ sourceId: 'node/2', why: 'leave_out: yes, but the place was merged into another, or deleted' }]);
 });
 
 test('a word about a place nobody has is listed once', () => {

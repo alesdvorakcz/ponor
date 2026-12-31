@@ -157,7 +157,8 @@ const promises = () => {
       const lastOf = (id) => (state.places.get(id)?.merged_into ? lastOf(state.places.get(id).merged_into) : id);
       const yeses = [...answers.onePlace.values()].filter(({ answer }) => answer === 'yes');
       for (const { key, into } of yeses) {
-        if (unused.some(({ sourceId, newSourceId, why }) => why.includes('would not be shown') && `osm:${sourceId} osm:${newSourceId}`.replaceAll('osm:site:', 'site:') === `${key} ${into}`)) continue;
+        // Made one, or the owner is told why not.
+        if (unused.some(({ sourceId, newSourceId }) => `osm:${sourceId} osm:${newSourceId}` === `${key} ${into}`)) continue;
         const [one, other] = [placeOf.get(key), placeOf.get(into)];
         if (one === undefined || other === undefined || [one, other].some((id) => lastOf(id) !== id)) continue;
         assert.ok(one === other || ![one, other].every((id) => isLive([id, state.places.get(id)])), `${key} and ${into} are one, and both are shown`);
