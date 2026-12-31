@@ -1,0 +1,8 @@
+# ponor.app (#181). Everybody may read the website. The app at /app/ is not for reading: a logbook is in
+# each browser, and nothing of it is on a page. Cloudflare may put the domain's own lines about AI
+# crawlers above these.
+User-agent: *
+Allow: /
+Disallow: /app/
+
+Sitemap: https://ponor.app/sitemap.xml
