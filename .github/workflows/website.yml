@@ -5,9 +5,8 @@ name: Website
 # workers.dev address. It is put up with PREVIEW, which tells search engines to stay away
 # (website/app/answerHeaders.ts). There is one preview, and the pull request built last has it.
 #
-# `main` is published to ponor.app, as the Worker `ponor-website`: to the addresses in `routes` of
-# website/wrangler.jsonc and no others. The rest is the browser app's (web.yml) until the website takes
-# the root (DESIGN.md §4).
+# `main` is published to ponor.app, as the Worker `ponor-website`. **That is all of ponor.app but /app**,
+# which is the browser app's (web.yml) and kept for it by two routes made here first (DESIGN.md §4, §9).
 #
 # Both need the secrets web.yml has and one more, which only the owner can make: CLOUDFLARE_WORKERS_TOKEN.
 # It may edit the account's Workers scripts and, of the domain ponor.app alone, read the zone and edit its
