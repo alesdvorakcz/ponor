@@ -224,9 +224,12 @@ export const planBuilt = (sources, { results, regions, answers = noAnswers(), ce
     const made = planOver(withoutTwins(sources, twins), { results, regions, answers: saidOfTwins(answers, twins.stands), centres, places }, merged(held, twins.merges), newId, twins);
     // Two made one can change what comes of the place: a line that was kept apart by the other one joins it. Where
     // that leaves nothing to be seen, the two stay as they are: the database merges nothing into a hidden place.
-    const lost = twins.groups.filter(({ stays, id }) => {
-      const now = id ?? made.idOf(stays);
-      return !made.isActive(now) || (twins.ids.has(stays) && twins.ids.get(stays) !== now);
+    const lost = twins.groups.filter(({ stays, id, isGuess }) => {
+      const now = made.idOf(stays);
+      // A place of its own stays that place, also where the run gives it another element; one it was only taken for
+      // may be another by now, and so may a new one.
+      if (id !== undefined && !isGuess) return !made.isActive(id);
+      return !made.isActive(now) || now !== (id ?? twins.ids.get(stays) ?? now);
     });
     // And one that waited for an answer may go in, now that what it could have been is out of its way.
     const heard = new Set(wants.map(keyOf));

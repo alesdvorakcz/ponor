@@ -234,8 +234,9 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   for (const [sourceId, i] of at) {
     const placeId = placeOf(desired[i]);
     nameBy(`osm:${sourceId}`, namesFrom(desired[i], placeId), (desired[i].twins ?? []).map((twin) => namesFrom(twin)));
-    // What is one with it by a person's word is one place with it under its name as well.
-    for (const merged of mergedInto.get(placeId) ?? []) nameBy(`osm:${sourceId}`, rows.filter((row) => row.place_id === merged && row.source !== 'owner').map(({ last_values: last }) => [last.name, last.alt_names]));
+    // What is one with it by the owner's word is one place with it under its name as well.
+    const theirs = (mergedInto.get(placeId) ?? []).filter((id) => answers.stands?.has(`osm:${elementOf(id)}`));
+    for (const merged of theirs) nameBy(`osm:${sourceId}`, rows.filter((row) => row.place_id === merged && row.source !== 'owner').map(({ last_values: last }) => [last.name, last.alt_names]));
   }
 
   /** Our line and the element are one place: it follows the element, and research and pins are weighed for both. */

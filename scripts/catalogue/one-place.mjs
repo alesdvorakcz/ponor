@@ -54,7 +54,8 @@ const inOrder = (said, nodeOf) => {
  *   stands   the key of every one that is not there by itself any more → the key of the one that stays
  *   twins    by the key of the place that stays, what was left out for it
  *   ids      by its key, the id of a new place something is merged into
- *   groups   what was made one, `{ group, stays, id }`: the key of the one that stays, and its id unless it is new
+ *   groups   what was made one, `{ group, stays, id, isGuess }`: the key of the one that stays, its id unless it is
+ *            new, and whether that is a place this run only takes it for
  */
 export const decideTwins = (wants, { onePlace, samePlace, known, without = new Set(), state, newId }) => {
   const listed = { mergedByOwner: [], twinLeftOut: [], banAside: [], answersUnused: [] };
@@ -64,6 +65,7 @@ export const decideTwins = (wants, { onePlace, samePlace, known, without = new S
   const rowsOf = (source, table = 'dive_sites') => [...state.provenance.values()].filter((row) => row.source === source && row.place_table === table);
   const [foundIn, saidOf] = ['research', 'owner'].map((source) => new Map(rowsOf(source).map((row) => [row.place_id, row.last_values])));
   const heldBy = new Map(rowsOf('osm').map((row) => [`osm:${row.source_id}`, row.place_id]));
+  const keyAt = new Map([...heldBy].map(([key, id]) => [id, key]));
   const centres = new Set([...rowsOf('osm', 'dive_centers').map((row) => `osm:${row.source_id}`), ...wants.filter(({ table }) => table === 'dive_centers').map(keyOf)]);
   const sites = wants.filter(({ table, source }) => table === 'dive_sites' && source === undefined);
   const wantBy = new Map(sites.map((want) => [keyOf(want), want]));
@@ -88,6 +90,11 @@ export const decideTwins = (wants, { onePlace, samePlace, known, without = new S
     const now = wordOf(want?.research?.status ?? found, want?.owner === undefined ? said : want.owner?.status);
     return approved !== false && (status === before ? now : status) === 'active';
   };
+  /** Whether diving at a place is banned: by its research, or by a person who said so where research did not. */
+  const isBanned = (want, id) => {
+    const held = state.places.get(id)?.values.notice;
+    return (want?.result ? want.result.notice : held) === 'prohibited' || (held === 'prohibited' && foundIn.get(id)?.notice !== 'prohibited');
+  };
   const member = (key) => {
     const [want, own] = [wantBy.get(key), ownPlaceOf(key)];
     const id = lastOf(placeOf(key));
@@ -100,16 +107,16 @@ export const decideTwins = (wants, { onePlace, samePlace, known, without = new S
       [!isThere && known.has(key), `${key} waits to be told from another place first`],
     ].find(([is]) => is)?.[1];
     const isShown = isThere && problem === undefined && (place === undefined ? goesIn(want) : isShownAfter(place, want, id));
-    const notice = want?.result ? want.result.notice : state.places.get(own ?? id)?.values.notice;
     // The place it is, by whatever key; its own key where the catalogue holds none.
-    return { key, node: own === undefined ? key : id, want, own, id, place, isThere, problem, isShown, isBanned: notice === 'prohibited', name: place?.values.name ?? want?.osm.name };
+    return { key, node: own === undefined ? key : id, want, own, id, place, isThere, problem, isShown, isBanned: isBanned(want, own ?? id), name: place?.values.name ?? want?.osm.name };
   };
   const members = new Map([...onePlace.values()].flatMap(({ key, into }) => [key, into]).map((key) => [key, member(key)]));
   const unused = ({ key, into, answer }, why) => listed.answersUnused.push({ sourceId: inShort(key), newSourceId: inShort(into), why: `one_place: ${answer}, but ${why}` });
 
   // The answers that hold two places together. One about a place that is none, or that somebody merged elsewhere
-  // since, holds nothing: what else was said to be one with it is not one with the other for that.
-  const holds = newestFirst([...onePlace.values()].filter(isYes)).filter((answer) => {
+  // since, holds nothing: what else was said to be one with it is not one with the other for that. Nor is it
+  // through one no source has, unless that one is said to be a place that is there, as one left out once was.
+  const sound = newestFirst([...onePlace.values()].filter(isYes)).filter((answer) => {
     const [goes, stays] = [members.get(answer.key), members.get(answer.into)];
     const isElsewhere = goes.own !== undefined && goes.own !== goes.id && goes.id !== stays.id;
     const problem = goes.problem ?? stays.problem ?? (isElsewhere ? `the place of ${goes.key} was merged into another` : undefined);
@@ -117,7 +124,10 @@ export const decideTwins = (wants, { onePlace, samePlace, known, without = new S
     else for (const one of [goes, stays]) if (!one.isThere) unused(answer, `no source has ${one.key}`);
     return problem === undefined;
   });
-  const nodeOf = (key) => members.get(key).node;
+  const leads = (key, seen = new Set()) => members.get(key).isThere || (!seen.has(key) && sound.some((answer) => answer.key === key && leads(answer.into, new Set([...seen, key]))));
+  const holds = sound.filter(({ into }) => leads(into));
+  // The place a key is by now, also of one no answer here names: the admin may have merged it into one of these.
+  const nodeOf = (key) => members.get(key)?.node ?? lastOf(heldBy.get(key));
   const nodesOf = ({ key, into }) => [key, into].map(nodeOf);
   for (const answer of [...onePlace.values()].filter(isNo)) {
     const [one, other] = nodesOf(answer);
@@ -127,8 +137,8 @@ export const decideTwins = (wants, { onePlace, samePlace, known, without = new S
   const linePlaces = new Map([...state.provenance.values()].filter(({ last_values: last }) => last.our_id).map((row) => [row.last_values.our_id, lastOf(row.place_id)]));
   const nos = [
     ...[...onePlace.values()].filter(isNo).map((answer) => ({ nodes: nodesOf(answer), names: [answer.key, answer.into] })),
-    ...[...samePlace.values()].filter((row) => isNo(row) && members.has(row.key)).map(({ id, key }) => ({ nodes: [linePlaces.get(id), nodeOf(key)], names: [`site:${id}`, key] })),
-  ].filter(({ nodes: [one, other] }) => one !== other);
+    ...[...samePlace.values()].filter(isNo).map(({ id, key }) => ({ nodes: [linePlaces.get(id), nodeOf(key)], names: [`site:${id}`, key] })),
+  ].filter(({ nodes: [one, other] }) => one !== other && other !== undefined);
 
   for (const nodes of setsOf(holds.map(nodesOf))) {
     const said = holds.filter((answer) => nodes.has(nodesOf(answer)[0]));
@@ -151,9 +161,12 @@ export const decideTwins = (wants, { onePlace, samePlace, known, without = new S
 
     const isNew = stays.place === undefined;
     const into = isNew ? newId() : stays.id;
-    decided.groups.push({ group, stays: stays.key, id: isNew ? undefined : into });
+    decided.groups.push({ group, stays: stays.key, id: isNew ? undefined : into, isGuess: !isNew && stays.own === undefined });
     // What the place is planned from: the element of the one it was merged into, where it was.
     const lead = isNew ? stays.want : sites.find((want) => placeOf(keyOf(want)) === into);
+    const isShownBanned = isBanned(lead, into);
+    // By its own element, whichever key the answers name the place by: they may name one merged into it.
+    const nameOf = ({ key, id }) => inShort(keyAt.get(id) ?? key);
     for (const one of all) {
       if (one === stays) continue;
       const item = { sourceId: inShort(one.key), newSourceId: inShort(stays.key) };
@@ -169,13 +182,14 @@ export const decideTwins = (wants, { onePlace, samePlace, known, without = new S
         }
         if (!decided.merges.some(({ id }) => id === one.id)) {
           decided.merges.push({ id: one.id, into, readAt: one.place.readAt });
-          listed.mergedByOwner.push({ id: one.id, ...item, from: one.name, to: stays.name });
+          listed.mergedByOwner.push({ id: one.id, sourceId: nameOf(one), newSourceId: nameOf(stays), from: one.name, to: stays.name });
           if (isNew) decided.ids.set(stays.key, into);
         }
       }
       decided.stands.set(one.key, stays.key);
-      if (one.isBanned && !stays.isBanned) listed.banAside.push({ ...(isNew && !decided.ids.has(stays.key) ? {} : { id: into }), sourceId: item.newSourceId, newSourceId: item.sourceId });
+      if (one.isBanned && !isShownBanned) listed.banAside.push({ ...(isNew && !decided.ids.has(stays.key) ? {} : { id: into }), sourceId: item.newSourceId, newSourceId: item.sourceId });
     }
+    if (stays.isBanned && !isShownBanned) listed.banAside.push({ ...(isNew ? {} : { id: into }), sourceId: nameOf(stays), newSourceId: inShort(stays.key) });
   }
   return decided;
 };
@@ -209,6 +223,7 @@ const rowsBy = (rows) => new Map(rows.map((row) => [`${row.id} ${row.key}`, row]
 /** The owner's answers with what they said of a line and a place that goes said of the one that stays. The later one counts. */
 export const saidOfTwins = (answers, stands) => ({
   ...answers,
+  stands,
   asked: answers.samePlace,
   samePlace: rowsBy([...answers.samePlace.values()].sort((a, b) => time(a) - time(b)).map((row) => heardBy(row, stands.get(row.key) ?? row.key))),
 });

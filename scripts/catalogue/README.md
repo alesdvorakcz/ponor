@@ -320,7 +320,7 @@ along, and so do places merged into it before.
   apart by the one that is gone. Where that would leave nothing to be seen, or make the one that stays another
   place, the two stay as they are in this run and the answer is listed; the next run may merge them.
 - An answer that does nothing is listed with the reason: a place that was deleted, is hidden, is a dive centre, or
-  that no source has.
+  that no source has. Two are not made one through such a place either.
 
 **`leave_out`: does a site or a dive centre not belong in the catalogue?** A club, a shop or a building that a mapper
 tagged with the sport is no dive site; a centre may have closed, or have nothing to do with diving. After a `yes` it

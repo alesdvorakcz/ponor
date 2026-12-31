@@ -396,3 +396,75 @@ test('what was given for one of a row is taken back when the row is broken anywh
   const after = settles(broken, run(broken, state), state);
   assert.deepEqual(alive(after).map((id) => after.places.get(id).values.location.latitude).sort(), [BALI.lat, many(3).elements[2].lat].sort());
 });
+
+// ---- and what its second pass found in the mending ----
+
+test('nothing is merged into a line’s place the run only took the new one for, and then did not', () => {
+  // By its name the new element would be the held line's place. With the name of the one left out as well it could
+  // be the second line's too, so it waits for an answer, and is nobody's place in this run.
+  const SECOND = '01a2c65d-0000-7000-8000-00000000000b';
+  const second = { ...line('Kelpstone', 170), id: SECOND, source_id: 'wikidata_Q2' };
+  const rock = element(1, MALTA, { name: 'Rock' });
+  const base = { elements: [rock], others: [line('Stone Gate', 150)], results: [of(1), found({ osm: { ...found().osm, name: 'Stone Gate' } })] };
+  const state = stateAfter(run(base));
+  const told = {
+    elements: [rock, element(2, north(MALTA, 165)), element(3, north(MALTA, 160), { name: 'Stone Gate' })],
+    others: [...base.others, second],
+    results: [of(1), of(2), of(3), base.results[1], found({ key: `site:${SECOND}` })],
+    answers: one([A, C], [B, C]),
+  };
+  const plan = run(told, state);
+  assert.ok(!mergesOf(plan).some(({ into }) => into === ID), 'nothing goes into the line’s place');
+  for (const { id, into } of mergesOf(plan)) assert.deepEqual([id, plan.inserts.some((row) => row.id === into)], ['new-1', true]);
+});
+
+test('without an answer of the owner’s a merge by the admin changes nothing in what a line may join', () => {
+  const base = { elements: [element(1, MALTA), element(2, north(MALTA, 80), { name: 'Stone Gate' })], results: [of(1), of(2, { verdict: 'unclear' })] };
+  const state = stateAfter(run(base));
+  merge(state, 'new-1', 'new-2');
+  const plan = run({ ...base, others: [line('Kelpstone', 60)], results: [...base.results, found({ verdict: 'no' })], answers: withLine(answers(), [A, 'no']) }, state);
+  assert.deepEqual([plan.listed.joined, plan.updates], [[], []]);
+});
+
+test('a ban is measured against the place that is shown, by whatever key an answer names it', () => {
+  const banned = (n) => of(n, { notice: 'prohibited' });
+  const inputs = { ...many(3), results: [banned(1), of(2), of(3)] };
+  const state = stateAfter(run(inputs));
+  const first = { ...inputs, answers: one([A, B]) };
+  const after = settles(first, run(first, state), state);
+  const next = { ...inputs, answers: one([A, B], [C, A]) };
+  const plan = run(next, after);
+  assert.deepEqual(plan.listed.banAside.map(({ newSourceId }) => newSourceId), ['node/1']);
+  assert.equal(run(next, settles(next, plan, after)).listed.banAside.length, 1);
+  const both = run({ ...next, results: [banned(1), of(2), banned(3)] }, state);
+  assert.deepEqual(both.listed.banAside.map(({ newSourceId }) => newSourceId).sort(), ['node/1', 'node/3']);
+  // One the admin put there by hand is a ban as well.
+  const byHand = stateAfter(run(two()));
+  byHand.places.get('new-1').values.notice = 'prohibited';
+  assert.equal(run(two({ answers: one([A, B]) }), byHand).listed.banAside.length, 1);
+});
+
+test('two are not one through a third no source has, unless that one was said to be a place there is', () => {
+  const X = 'osm:node/9';
+  const state = stateAfter(run(many(2)));
+  const plan = run({ ...many(2), answers: one([A, X], [B, X]) }, state);
+  assert.deepEqual([mergesOf(plan), whys(plan)], [[], Array(2).fill('one_place: yes, but no source has osm:node/9')]);
+  const row = { ...many(2), answers: one([A, X], [X, B]) };
+  assert.deepEqual(mergesOf(run(row, state)), [{ id: 'new-1', into: 'new-2' }]);
+});
+
+test('a no about a line counts for the place its element was merged into by the admin', () => {
+  const base = { elements: [element(1, MALTA, { name: 'Stone Gate' }), element(2, north(MALTA, 900)), element(3, north(MALTA, 160), { name: 'Rock' })], others: [line('Kelpstone', 900)], results: [of(1), of(2), of(3), found()] };
+  const state = stateAfter(run(base));
+  const [x, a] = ['node/3', 'node/1'].map((key) => state.provenance.get(`osm:${key}`).place_id);
+  merge(state, x, a);
+  const plan = run({ ...base, answers: withLine(one([A, B]), [C, 'no']) }, state);
+  assert.deepEqual([mergesOf(plan), whys(plan)], [[], [`one_place: yes, but site:${ID} and osm:node/3 are two by another answer`]]);
+});
+
+test('the report names a place by its own element', () => {
+  const state = stateAfter(run(many(3)));
+  merge(state, 'new-2', 'new-3');
+  const { mergedByOwner } = run({ ...many(3), answers: one([A, B]) }, state).listed;
+  assert.deepEqual(mergedByOwner.map(({ id, sourceId, newSourceId, to }) => [id, sourceId, newSourceId, to]), [['new-1', 'node/1', 'node/3', 'Kelpstone 3']]);
+});
