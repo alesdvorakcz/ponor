@@ -347,6 +347,14 @@ test('the command: a centre is filled from its website and goes to its sites, an
     assert.match(command(['--repo', repo, '--write'], env).stdout, /0 to write, 1 to take back/);
     assert.deepEqual((await read(centerId)).site_ids, []);
     await again();
+
+    // A centre whose list alone changed is stamped last too, after everything the run wrote.
+    research({ researched_at: '2027-01-06T12:00:00.000Z' });
+    assert.equal(command(['--repo', repo, '--write'], env).status, 0);
+    const { rows: link } = await client.query('select updated_at from public.center_site_links');
+    const relisted = await read(centerId);
+    assert.deepEqual(relisted.site_ids, [siteId]);
+    assert.ok(relisted.updated_at > link[0].updated_at);
   } finally {
     await client.query('drop table if exists public.ponor_test_project');
     await client.end();

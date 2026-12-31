@@ -41,6 +41,7 @@
 import { capValues } from './caps.mjs';
 import { FOUND_FIELDS, IDENTITY_FIELDS, SET_FIELDS, fieldsOf, isCountryCode, sameValue, suggestibleOf } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
+import { saysSame } from '../research/centre-values.mjs';
 import { OTHER_SOURCES, withPage } from './others.mjs';
 import { JOIN_METRES, metres } from './same-place.mjs';
 import { builtFromOsm, correctName, correctedFrom, laid, withOwner } from './values.mjs';
@@ -432,7 +433,14 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
     // What a centre's own pages say against a person is for centre-review.mjs to tell, and no queue's: there only
     // a mapper's change is, and one under a value research filled in is filed below.
     const isMappers = (f) =>
-      differsFromAll(osmNew[f], [osmLast[f], place.values[f]]) && (SET_FIELDS.includes(f) || !researchWins(f, resInEffect));
+      differsFromAll(osmNew[f], [osmLast[f], place.values[f]]) && !isWrittenAnew(f) && (SET_FIELDS.includes(f) || !researchWins(f, resInEffect));
+    // Nor is it news when a mapper writes a centre's phone or website in another way, theirs or the one it has.
+    const isWrittenAnew = (f) => table === 'dive_centers' && [osmLast[f], place.values[f]].some((value) => saysSame(f, osmNew[f], value, osmNew.country));
+    // What a person took out of what research gave a centre is remembered as research's when it finds it no more:
+    // forgotten, it would be back with the next pass that does.
+    const heldFound = new Set();
+    const isWithdrawn = (f) =>
+      table === 'dive_centers' && resNew !== null && researchWins(f, resLast) && (SET_FIELDS.includes(f) ? resLast[f].some((one) => !(resNew[f] ?? []).includes(one)) : isEmpty(resNew[f]));
     for (const f of inOrder(table)) {
       // A moved place's country and region follow from where it is now. One that is where OSM has it
       // keeps OSM's answer, whatever its country was corrected to: it is still inside its region.
@@ -451,6 +459,7 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
       if (sameValue(current, expected[f]) || wroteOsmMark(f, current)) final[f] = target[f];
       else if (sameValue(target[f], current)) {
         // The sources say what the place already holds.
+        if (isWithdrawn(f)) heldFound.add(f);
       } else if (sameValue(target[f], expected[f]) || (table === 'dive_centers' && isEmpty(ownerNew?.[f]) && !isMappers(f))) {
         plan.listed.keptCorrections.push({ id, sourceId, field: f });
       } else if (table === 'dive_centers' && SET_FIELDS.includes(f)) {
@@ -467,7 +476,9 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
       const underOwner = !isEmpty(ownerLast?.[f]) && !isEmpty(ownerNew?.[f]);
       const underResearch = correctsName || underOwner || (researchWins(f, resLast) && researchWins(f, resInEffect));
       // The first word of a source that just joined the place is no change of its mind.
-      if (leadProv !== undefined && !derived.includes(f) && underResearch && differsFromAll(osmNew[f], [...osmEarlier, target[f], final[f]])) {
+      // A mapper who takes a centre's value out says nothing against the one it has from its own website.
+      const isNews = table === 'dive_sites' || (!isEmpty(osmNew[f]) && !isWrittenAnew(f));
+      if (leadProv !== undefined && !derived.includes(f) && underResearch && isNews && differsFromAll(osmNew[f], [...osmEarlier, target[f], final[f]])) {
         if (!disagree('osmUnderResearch', at, proposed, f, osmNew[f])) heldOsm.add(f);
       }
     }
@@ -494,7 +505,7 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
     }
     rememberBeneath(id);
     if (resNew !== null) {
-      const resNext = holding(resNew, resLast, held);
+      const resNext = holding(resNew, resLast, new Set([...held, ...heldFound]));
       if (resProv === undefined ? !isEmpty(Object.keys(resNext)) : !sameRecord(resNext, resLast)) {
         const filedUnder = resProv?.source_id ?? layerKey(layerOf(table), result?.key.startsWith('site:') ? id : sourceId, id);
         plan.provenance.push({ source: layerOf(table), source_id: filedUnder, place_table: table, place_id: id, last_values: resNext });

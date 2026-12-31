@@ -8,16 +8,22 @@
 // centre's own website; OpenStreetMap's is filed. So the layer is worked out against the last one.
 //
 // ONLY FROM A WEBSITE THAT IS PROVEN THE CENTRE'S OWN: we held its address, a contact we hold stands on it, or the
-// owner said so. An answer is about one website. When a later pass finds another, it is asked about again.
+// owner said so. An answer is about one website, whichever page of it is given. When a later pass finds another,
+// it is asked about again.
 //
 // Research's word is a provenance row of its own (`centre_research`), for an element can turn from a site into a
-// centre. The owner's (`owner`) holds what they decided of a centre: `website`, their yes to one that replaces a
-// dead one, and `status`, that the centre does not belong in the catalogue.
+// centre. Beside its fields it remembers `read_on`, the website they are from, so that the owner's no to it is
+// heard while the result is out. The owner's row (`owner`) holds what they decided of a centre: `website`, their yes
+// to one that replaces a dead one, which stands until they take it back or that one is found dead as well, and
+// `status`, that the centre does not belong in the catalogue.
 import { proofOf } from '../research/centre-review.mjs';
 import { centreSchemaErrors } from '../research/centre-check.mjs';
 import { urlKey } from '../research/centre-values.mjs';
+import { websitesIn } from '../research/centre-queue.mjs';
+import { loadDomainLists, tenantOf } from '../research/domains.mjs';
 import { CAPS } from './caps.mjs';
 import { isOver } from './beside.mjs';
+import { countryAt } from './country.mjs';
 import { CENTRE_FOUND, SET_FIELDS } from './fields.mjs';
 import { readFolder } from './research.mjs';
 
@@ -29,8 +35,12 @@ export const readCentreResults = (dir) => readFolder(dir, (result) => centreSche
 
 const published = (result, field) => result.facts.filter((fact) => fact.field === field && fact.published).map(({ value }) => value);
 
+const { shared } = loadDomainLists();
+/** Whether two addresses are of one website: a page of it is as good as its front page. */
+export const sameWebsite = (a, b) => tenantOf(a, shared) === tenantOf(b, shared);
+
 /** Whether the owner's answer is about a website this result gives. */
-const isAbout = (result, answer) => published(result, 'website').some((url) => urlKey(url) === urlKey(answer.url));
+const isAbout = (result, answer) => published(result, 'website').some((url) => sameWebsite(url, answer.url));
 
 /** Whether a centre's pages are its own, by what we hold and by the owner's answer about its website. */
 export const isProven = (result, answer) => {
@@ -60,7 +70,8 @@ export const centreFacts = (result, answer) => {
 export const fillCentre = (osm, facts, before) =>
   Object.fromEntries(CENTRE_FOUND.filter((field) => !isEmpty(facts?.[field]) && (isSet(field) || isEmpty(osm[field]) || !isEmpty(before?.[field]))).map((field) => [field, facts[field]]));
 
-const isDead = (result) => result.signs.some(({ kind, evidence_check: check }) => kind === 'dead_website' && check === 'found');
+/** The websites a result found dead. */
+const deadIn = (result) => (result?.signs ?? []).filter(({ kind, evidence_check: check }) => kind === 'dead_website' && check === 'found').map(({ url }) => url);
 
 /**
  * OpenStreetMap's centres (`desired`, of them only the centres are touched) with what research found and the
@@ -78,7 +89,11 @@ export const withCentres = (desired, { results, answers, state }) => {
   const gone = [...state.provenance.values()]
     .filter(({ source, place_table: table, source_id: sourceId }) => source === 'osm' && table === 'dive_centers' && !there.has(`osm:${sourceId}`))
     .filter(({ place_id: id }) => state.places.has(id) && !isOver(state.places.get(id)))
-    .map(({ source_id: sourceId, last_values: osm }) => ({ table: 'dive_centers', sourceId, kind: 'centre', osm, research: null, result: null, gone: true }))
+    .map(({ source_id: sourceId, last_values: last }) => {
+      // The country of its own pin: the one it was last given is that of where a person had moved it.
+      const country = last.location ? countryAt(last.location.latitude, last.location.longitude) : (last.country ?? null);
+      return { table: 'dive_centers', sourceId, kind: 'centre', osm: { ...last, country }, research: null, result: null, gone: true };
+    })
     .filter((want) => [resultOf, answers.leaveOut, answers.website].some((about) => about.has(keyOf(want))));
 
   const listed = { answersUnused: [] };
@@ -88,20 +103,35 @@ export const withCentres = (desired, { results, answers, state }) => {
     const placeId = state.provenance.get(key)?.place_id;
     const result = resultOf.get(key);
     const [leaveOut, website] = [answers.leaveOut.get(key), answers.website.get(key)];
+    const before = foundIn.get(placeId);
     const facts = result === undefined ? null : centreFacts(result, website);
-    const research = result === undefined ? null : fillCentre(want.osm, facts, foundIn.get(placeId));
+    const isRefused = result === undefined && website?.answer === 'no' && before?.read_on !== undefined && sameWebsite(before.read_on, website.url);
+    const found = result === undefined && !isRefused ? null : fillCentre(want.osm, facts, before);
+    const readOn = result === undefined ? undefined : published(result, 'website')[0];
+    const research = found === null || readOn === undefined || Object.keys(found).length === 0 ? found : { ...found, read_on: readOn };
     if (result !== undefined) counts.read += 1;
     if (facts !== null) counts.proven += 1;
-    counts.filled += Object.keys(research ?? {}).filter((field) => !isSet(field)).length;
+    counts.filled += Object.keys(found ?? {}).filter((field) => !isSet(field)).length;
 
+    const unused = (why) => listed.answersUnused.push({ sourceId: want.sourceId, why: `website: ${website.answer}, but ${why}` });
     const isUnheard = website !== undefined && result !== undefined && !isAbout(result, website);
-    if (isUnheard) listed.answersUnused.push({ sourceId: want.sourceId, why: `website: ${website.answer}, but its research has another website, or none` });
+    if (isUnheard) unused('its research has another website, or none');
 
     const said = saidOf.get(placeId) ?? {};
-    const owner = {
-      status: leaveOut === undefined ? said.status : leaveOut.answer === 'yes' ? 'hidden' : undefined,
-      website: website === undefined || (result === undefined && website.answer === 'yes') ? said.website : website.answer === 'yes' && !isUnheard && isDead(result) ? website.url : undefined,
+    /** The website the owner gave it: their yes to one that replaces a dead one, and never one a mapper put there since. */
+    const ownWebsite = () => {
+      if (website === undefined) return said.website;
+      if (website.answer === 'no') return undefined;
+      const dead = deadIn(result);
+      if (dead.some((url) => sameWebsite(url, website.url))) return undefined;
+      if (said.website) return isUnheard ? said.website : website.url;
+      if (result === undefined || isUnheard || !want.osm.website) return undefined;
+      const held = websitesIn(want.osm.website);
+      if (held.some((url) => dead.some((one) => urlKey(one) === urlKey(url)))) return website.url;
+      if (!held.some((url) => sameWebsite(url, website.url))) unused('OpenStreetMap has another one by now, which nobody found dead');
+      return undefined;
     };
+    const owner = { status: leaveOut === undefined ? said.status : leaveOut.answer === 'yes' ? 'hidden' : undefined, website: ownWebsite() };
     const word = Object.fromEntries(Object.entries(owner).filter(([, value]) => !isEmpty(value)));
     return { ...want, research, owner: Object.keys(word).length === 0 ? null : word };
   };

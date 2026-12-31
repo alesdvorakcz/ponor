@@ -33,7 +33,7 @@ test('a centre is asked about when it closed or does not dive, and when only its
 test('what is answered is asked no more, unless a later pass says it again or has another website', () => {
   const both = { website_proof: 'name', facts: [website], signs: [closed] };
   assert.deepEqual(asked(both, answered('leaveOut', { answer: 'no' })), [[false, SITE]]);
-  assert.deepEqual(asked(both, answered('website', { answer: 'no', url: 'http://kelp.example' })), [[true, null]]);
+  for (const url of ['http://kelp.example', 'https://www.kelp.example/en/']) assert.deepEqual(asked(both, answered('website', { answer: 'no', url })), [[true, null]]);
   assert.deepEqual(asked(both, answered('website', { answer: 'no', url: 'https://other.example/' })), [[true, SITE]]);
   assert.deepEqual(asked(both, answered('leaveOut', { answer: 'yes' })), [], 'one that is left out needs no website');
   const later = { ...both, researched_at: '2027-03-01T12:00:00.000Z' };

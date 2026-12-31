@@ -45,7 +45,7 @@ test('a centre goes to the site its page names, once somebody has placed it', ()
   const state = after(sources());
   assert.deepEqual(linksIn(state), [pair(state)]);
   assert.deepEqual(plan.links.upserts[0].evidence, {
-    centre: 'osm:node/5',
+    centres: ['osm:node/5'],
     name: REEF,
     quote: `We dive ${REEF}`,
     url: 'https://kelp.example/sites',
@@ -147,6 +147,12 @@ test('two centres merged go on with the sites of both, also while one is researc
   state = after(both, state);
   assert.deepEqual(linksIn(state).sort(), [[five, idOf(state, 'osm:node/1')], [five, idOf(state, 'osm:node/2')]].sort());
   assert.deepEqual(run({ ...both, centres: [goes()] }, state).links.deletes, []);
+  // One of the two that gave a link says it no more while the other is out: it may still.
+  const quietFive = { ...both, centres: [goes(5, { sites: [] })] };
+  state = after(quietFive, state);
+  assert.equal(linksIn(state).length, 2);
+  state = after({ ...both, centres: [goes(5, { sites: [] }), goes(6, { sites: [] })] }, state);
+  assert.equal(linksIn(state).length, 0);
 });
 
 test('a site merged into another is that one, also one no source has', () => {
@@ -182,9 +188,37 @@ test('a site deleted is linked to no more', () => {
 });
 
 test('planLinks: new, the same, other evidence, no longer wanted, a person’s, and a centre nobody read', () => {
-  const row = (site, over = {}) => ({ center_id: 'c', site_id: site, origin: 'research', removed_at: null, evidence: { centre: 'osm:node/5', name: site }, ...over });
-  const wanted = { links: new Map([['c', new Map(['new', 'same', 'other', 'person'].map((site) => [site, { centre: 'osm:node/5', name: site }]))]]), read: new Set(['osm:node/5']) };
-  const stored = [row('same'), row('other', { evidence: { centre: 'osm:node/5', name: 'was' } }), row('gone'), row('person', { origin: 'person', removed_at: 'then', evidence: {} }), row('unread', { evidence: { centre: 'osm:node/6' } })];
+  const row = (site, over = {}) => ({ center_id: 'c', site_id: site, origin: 'research', removed_at: null, evidence: { centres: ['osm:node/5'], name: site }, ...over });
+  const wanted = { links: new Map([['c', new Map(['new', 'same', 'other', 'person'].map((site) => [site, { centres: ['osm:node/5'], name: site }]))]]), read: new Set(['osm:node/5']) };
+  const stored = [row('same'), row('other', { evidence: { centres: ['osm:node/5'], name: 'was' } }), row('gone'), row('person', { origin: 'person', removed_at: 'then', evidence: {} }), row('unread', { evidence: { centres: ['osm:node/6'] } })];
   const plan = planLinks(wanted, stored);
   assert.deepEqual([plan.upserts.map(({ site_id: id }) => id), plan.deletes, plan.centers], [['new', 'other'], [{ center_id: 'c', site_id: 'gone' }], ['c']]);
+});
+
+test('a centre the owner left out gives its sites to none it is merged into', () => {
+  const both = sources({ elements: [centre(), centre(6), reef()], centres: [goes(5, { sites: [] }), goes(6)], places: [place('osm:node/1', { centres: [6] })] });
+  const state = after(both);
+  merge(state, idOf(state, 'osm:node/6'), idOf(state, 'osm:node/5'));
+  const out = { ...both, answers: { ...noAnswers(), leaveOut: new Map([['osm:node/6', { key: 'osm:node/6', answer: 'yes', at: '2027-01-02' }]]) } };
+  assert.equal(linksIn(after(out, state)).length, 0);
+});
+
+test('a no to the website takes its links while the result is out', () => {
+  const facts = [centreFact('website', 'https://kelp.example/')];
+  const contact = sources({ centres: [goes(5, { website_proof: 'contact', facts })] });
+  const state = after(contact);
+  const no = (url) => ({ ...contact, centres: [], answers: { ...noAnswers(), website: new Map([['osm:node/5', { key: 'osm:node/5', answer: 'no', url, at: '2027-01-02' }]]) } });
+  assert.equal(linksIn(after(no('https://kelp.example/'), state)).length, 0);
+  assert.equal(linksIn(after(no('https://other.example/'), state)).length, 1);
+});
+
+test('printed coordinates never lead to a site a person said it is not, and are listed when no site is there', () => {
+  const printed = (metres) => {
+    const { lat, lon } = north(MALTA, 3000 + metres);
+    return goes(5, { sites: [centreSite(REEF, { coordinates: { lat, lon, quote: 'as printed' } })] });
+  };
+  const refused = { ...place(null), not: [{ key: 'osm:node/1', name: REEF, lat: 0, lon: 0 }] };
+  assert.deepEqual(run(sources({ centres: [printed(20)], places: [refused] })).links, NONE);
+  const plan = run(sources({ centres: [printed(9000)], places: [] }));
+  assert.deepEqual(plan.listed.linksPrinted, [{ sourceId: 'node/5', why: `no site of ours near "${REEF}"` }]);
 });

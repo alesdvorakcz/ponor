@@ -230,7 +230,8 @@ hold stands on it, or the owner said so. Nothing else of a centre comes from res
 - **What we hold stays**, OpenStreetMap's value or a person's, also a field a person emptied. Where a centre's
   pages say otherwise, `scripts/research/centre-review.mjs` lists it. Nothing of it goes to the review queue.
 - **What research filled in stays research's** when OpenStreetMap gives another value later; that one is filed as a
-  suggestion. A later pass changes it, or takes it back when it no longer finds it.
+  suggestion, unless it is the same phone or website written otherwise. A later pass changes it, or takes it back
+  when it no longer finds it. A field a person emptied then stays empty for the passes that find it again.
 - **Opening hours are all the lines there are**, joined by `; `, as most websites give them day by day. When they
   would not fit, the field stays empty: half a week says the wrong thing.
 - A result that is not there was taken out to be made again, and leaves everything as it is. A centre OpenStreetMap
@@ -248,8 +249,9 @@ centre's `site_ids` from them (`supabase/README.md`, file 17). A link needs all 
   share, are listed;
 - the centre is shown, and the site is in the catalogue. Merges are followed on both sides.
 
-A link a person made or took away is never touched. One of research's goes only when the result it is from
-(`evidence.centre`) was read and no longer gives it.
+A link a person made or took away is never touched. One of research's goes only when every result it is from
+(`evidence.centres`; two centres may have been merged) was read and none gives it any more. Only sites the import
+knows are looked at for printed coordinates, not those divers added.
 
 ### The owner's answers
 
@@ -306,7 +308,9 @@ node scripts/catalogue/answer.mjs website osm:node/5 yes --url https://kelp.exam
 | `leave_out`: closed, or nothing to do with diving? | not imported; one that is in is hidden | imported as any other |
 | `website`: is it the centre's own? | its facts and links count, and it replaces a dead one, above OpenStreetMap's | nothing from it is used, also where a contact of ours stands on it |
 
-A `website` answer is about that one address: when a later pass finds another, the centre is asked about again.
+A `website` answer is about that one website, whichever page of it a pass gives. When a later pass finds another, the
+centre is asked about again; a `yes` stands meanwhile, until that website is found dead as well. A `yes` never
+replaces a website a mapper has put there since the old one was found dead: the run lists that instead.
 
 ### Marked sites
 
@@ -406,7 +410,7 @@ and it asks again inside its transaction. On a marked project it:
   the lists made from them. The next import writes research's again.
 
 **A place is imported when a source names it** in `catalogue_provenance`, OpenStreetMap or another; research's
-and the owner's rows are not sources (`NOT_A_SOURCE`, `db.mjs`). A place two sources have goes back to
+and the owner's rows are not sources (`NOT_A_SOURCE`, `fields.mjs`). A place two sources have goes back to
 OpenStreetMap's values, with research's and the owner's over them.
 
 It never touches places divers created (none has a source's row, though a

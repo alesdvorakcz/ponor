@@ -270,3 +270,105 @@ test('the reset puts back what research filled in and what the owner decided', (
   Object.assign(valuesIn(state), values);
   assert.deepEqual(planReset(state).restores, []);
 });
+
+// ---- the owner's yes and no, and what later runs make of them ----
+const DEAD = 'https://old.example/';
+const replaced = (over = {}, tags = { website: DEAD }) =>
+  inputs({ tags, centres: [centreResult({ website_proof: 'contact', signs: [deadWebsite(DEAD)], facts: [website(), fact('phone', '+356 111')], ...over })], answers: told('website', { answer: 'yes', url: SITE }) });
+const LATER = { researched_at: '2027-02-01T12:00:00.000Z' };
+const [siteOf, phoneOf] = [(state) => valuesIn(state).website, (state) => valuesIn(state).phone];
+
+test('a yes to a website stands when a later pass says nothing of the dead one, or gives another page of it', () => {
+  const state = stateAfter(run(replaced()));
+  assert.equal(siteOf(state), SITE);
+  quiet(run(replaced({ signs: [] }), state));
+  for (const facts of [[website('https://kelp.example/en/'), fact('phone', '+356 111')], [website('http://www.kelp.example/index.html'), fact('phone', '+356 111')]]) {
+    const pass = replaced({ ...LATER, signs: [], facts });
+    const plan = run(pass, state);
+    assert.deepEqual([plan.updates, plan.listed.answersUnused], [[], []]);
+    settles(pass, plan, state);
+  }
+  // Another website, or none, takes what was read there, and not the owner's word that this one is the centre's.
+  for (const facts of [[], [website('https://other.example/')]]) {
+    const pass = replaced({ ...LATER, website_proof: 'name', facts });
+    const after = settles(pass, run(pass, state), state);
+    assert.deepEqual([siteOf(after), phoneOf(after)], [SITE, null]);
+  }
+  // Only that it is dead itself does.
+  const died = replaced({ ...LATER, website_proof: null, found: false, signs: [deadWebsite(DEAD), deadWebsite(SITE)], facts: [] });
+  assert.equal(siteOf(settles(died, run(died, state), state)), DEAD);
+  const both = replaced({ ...LATER, signs: [deadWebsite(DEAD), deadWebsite(SITE)] });
+  assert.equal(siteOf(settles(both, run(both, state), state)), DEAD, 'dead and still given');
+});
+
+test('a yes replaces the website found dead, and none a mapper has put there since', () => {
+  const third = { website: 'https://third.example/' };
+  const early = run(replaced({}, third));
+  assert.deepEqual([early.inserts[0].values.website, early.inserts[0].values.phone], ['https://third.example/', '+356 111']);
+  assert.deepEqual(early.listed.answersUnused, [{ sourceId: 'node/5', why: 'website: yes, but OpenStreetMap has another one by now, which nobody found dead' }]);
+  settles(replaced({}, third), early);
+
+  // The mapper and the owner in one run, over a centre imported before.
+  const state = stateAfter(run({ ...replaced(), answers: noAnswers() }));
+  const both = run(replaced({}, third), state);
+  assert.deepEqual([both.updates.map(({ values }) => values.website), both.suggestions], [['https://third.example/'], []]);
+  settles(replaced({}, third), both, state);
+});
+
+test('a no is heard while the result is out', () => {
+  const contact = inputs({ centres: [centreResult({ website_proof: 'contact', facts: [website(), fact('phone', '+356 111')] })] });
+  const state = stateAfter(run(contact));
+  const no = (url) => ({ ...contact, centres: [], answers: told('website', { answer: 'no', url }) });
+  const plan = run(no(SITE), state);
+  assert.deepEqual(plan.updates.map(({ values }) => [values.website, values.phone]), [[null, null]]);
+  settles(no(SITE), plan, state);
+  quiet(run(no('https://other.example/'), state));
+});
+
+test('a mapper who takes a value out, or writes the same one otherwise, is no news under research’s or the owner’s', () => {
+  let state = stateAfter(run(replaced()));
+  const emptied = replaced({}, {});
+  let plan = run(emptied, state);
+  assert.deepEqual([plan.updates, plan.suggestions], [[], []]);
+  settles(emptied, plan, state);
+  plan = run(replaced({}, { website: 'http://www.kelp.example' }), state);
+  assert.deepEqual([plan.updates, plan.suggestions], [[], []], 'the same website');
+
+  const filled = (tags, value = '+356 2111 1111') => inputs({ tags, centres: [centreResult({ facts: [fact('phone', value)] })] });
+  state = stateAfter(run(filled({})));
+  for (const phone of ['+35621111111', '2111 1111']) assert.deepEqual(run(filled({ phone }), state).suggestions, [], phone);
+  const other = filled({ phone: '+356 2199 9999' });
+  plan = run(other, state);
+  assert.equal(plan.suggestions.length, 1);
+  state = stateAfter(plan, state);
+  assert.deepEqual(run(filled({ phone: '+35621999999' }), state).suggestions, [], 'nor the one filed already');
+  assert.deepEqual(run(filled({}), state).suggestions, [], 'nor that it went again');
+
+  // The same over a person's: theirs written otherwise is no disagreement.
+  state = stateAfter(run(inputs({ centres: [] })));
+  valuesIn(state).phone = '+356 2177 7777';
+  assert.deepEqual(run(inputs({ centres: [], tags: { phone: '+35621777777' } }), state).suggestions, []);
+});
+
+test('what a person took out stays out, also when a pass finds none of it and the next one does again', () => {
+  const pass = (n, facts) => inputs({ tags: { 'scuba_diving:courses': 'yes' }, centres: [centreResult({ researched_at: `2027-0${n}-01T12:00:00.000Z`, facts })] });
+  const facts = [fact('phone', '+356 111'), fact('services', 'nitrox')];
+  let state = stateAfter(run(pass(1, facts)));
+  Object.assign(valuesIn(state), { phone: null, services: ['courses'] });
+  for (const inputsNow of [pass(2, []), pass(3, facts), pass(4, [fact('phone', '+356 222')]), pass(5, facts)]) {
+    state = settles(inputsNow, run(inputsNow, state), state);
+    assert.deepEqual([valuesIn(state).phone, valuesIn(state).services], [null, ['courses']]);
+  }
+});
+
+test('a centre gone from OpenStreetMap has the country it lies in when its pin comes back over a border', () => {
+  const state = stateAfter(run(inputs()));
+  const sicily = { latitude: 37.5, longitude: 14.1 };
+  Object.assign(valuesIn(state), { location: sicily });
+  const moved = settles(inputs(), run(inputs(), state), state);
+  assert.equal(valuesIn(moved).country, 'IT');
+  const { lat, lon } = MALTA;
+  Object.assign(valuesIn(moved), { location: { latitude: lat, longitude: lon } });
+  const gone = inputs({ elements: [] });
+  assert.equal(valuesIn(settles(gone, run(gone, moved), moved)).country, 'MT');
+});

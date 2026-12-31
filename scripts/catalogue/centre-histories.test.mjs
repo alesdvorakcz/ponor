@@ -24,6 +24,7 @@ const random = (seed) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
 };
 
+const hostIn = (address) => new URL(address).host;
 const isLive = (place) => place.deleted_at === null && place.values.status !== 'merged';
 
 /** The sources of one history. Every value says who gave it: `osm`, `web` (research) or `person`. */
@@ -40,14 +41,16 @@ const world = (next) => {
   const linked = new Map(SITES.map((site) => [site, true]));
   const research = (id) => {
     const website = elements.get(id)?.website ?? null;
-    const found = pick(true, true, false) ? url('web') : null;
+    // Often the website of the pass before, or another page of it.
+    const last = results.get(id)?.facts.find(({ field }) => field === 'website')?.value;
+    const found = pick(last, last && `${last}en/`, url('web'), null) ?? null;
     results.set(
       id,
       centreResult({
         key: `osm:node/${id}`,
         researched_at: now(),
         website_proof: found === null ? 'held' : pick('contact', 'name', 'name'),
-        signs: website !== null && pick(true, false) ? [deadWebsite(website)] : [],
+        signs: [...(website !== null && pick(true, false) ? [deadWebsite(website)] : []), ...(last && last !== found && pick(true, false, false) ? [deadWebsite(last)] : [])],
         facts: [
           ...(found === null ? [] : [centreFact('website', found)]),
           ...(pick(true, true, false) ? [centreFact('phone', value('web'))] : []),
@@ -180,6 +183,8 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
     };
     try {
       for (let i = 0; i <= CHANGES; i += 1) {
+        const ownersWord = (id) => [...state.provenance.values()].find((row) => row.source === 'owner' && row.place_id === id)?.last_values.website;
+        const given = new Map([...state.places.keys()].map((id) => [id, ownersWord(id)]));
         const before = { places: new Map([...state.places].map(([id, { values }]) => [id, { ...values }])), links: state.links };
         const plan = run();
         const { answers, centres, elements } = inputs();
@@ -193,7 +198,7 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
         const isMerged = (id) => [...state.places].some(([from, place]) => place.merged_into && [from, place.merged_into].includes(id));
         const provenBy = (result, key) => {
           const answer = answers.website.get(key);
-          const isAbout = answer !== undefined && result.facts.some(({ field, value: given }) => field === 'website' && given === answer.url);
+          const isAbout = answer !== undefined && result.facts.some(({ field, value: given }) => field === 'website' && hostIn(given) === hostIn(answer.url));
           return isAbout ? answer.answer === 'yes' : ['held', 'contact'].includes(result.website_proof);
         };
         for (const id of CENTRES) {
@@ -203,6 +208,10 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
           const [placeId, result, leaveOut] = [state.provenance.get(key).place_id, lastSeen.get(key), answers.leaveOut.get(key)];
           if (leaveOut !== undefined) saidLast.set(key, leaveOut.answer);
           assert.equal(place.values.status, saidLast.get(key) === 'yes' ? 'hidden' : 'active', `${key} is shown or hidden`);
+          const website = answers.website.get(key);
+          if (given.get(placeId) && website?.answer === 'yes' && !result?.signs.some(({ url }) => hostIn(url) === hostIn(website.url))) {
+            assert.ok(ownersWord(placeId), 'the owner’s yes to a website is lost');
+          }
           const by = persons.get(placeId) ?? {};
           for (const [field, given] of Object.entries(by)) assert.deepEqual(place.values[field], given, `the admin’s ${field} is lost`);
           const isRead = centres.some((one) => one.key === key);
@@ -217,6 +226,7 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
             }
             if (isRead && String(held).includes('web')) {
               const isOwners = field === 'website' && answers.website.get(key)?.answer === 'yes' && answers.website.get(key).url === held;
+              if (field === 'website' && isOwners) continue;
               assert.ok(held === web || isOwners, `${key} has ${held}, which its pages do not say`);
             }
             if (isRead && mapped && held === null) assert.deepEqual([mapped[field] ?? null, web], [null, null], `${key} has no ${field}, and somebody gives one`);
@@ -226,7 +236,7 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
         for (const row of before.links) {
           const now = state.links.find((one) => one.center_id === row.center_id && one.site_id === row.site_id);
           if (row.origin === 'person') assert.deepEqual(now, row, 'a person’s link is lost');
-          else if (!centres.some(({ key }) => key === row.evidence.centre)) assert.ok(now, 'a link went though its result was only taken out');
+          else if (!centres.some(({ key }) => row.evidence.centres.includes(key))) assert.ok(now, 'a link went though its result was only taken out');
         }
         const pairs = state.links.map((row) => `${row.center_id} ${row.site_id}`);
         assert.equal(new Set(pairs).size, pairs.length, 'one link twice');
@@ -237,7 +247,7 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
           for (const site of result.sites) {
             const [index] = SITES.filter((one) => NAMES[one] === site.name);
             const isLinked = inputs().places.find(({ id }) => id === `place-${index}`).status === 'linked';
-            if (site.goes_there && isLinked && provenBy(result, result.key) && state.places.get(centre).values.status === 'active') wanted.set(`${centre} ${placeOf(`osm:node/${index}`)}`, result.key);
+            if (site.goes_there && isLinked && answers.leaveOut.get(result.key)?.answer !== 'yes' && provenBy(result, result.key) && state.places.get(centre).values.status === 'active') wanted.set(`${centre} ${placeOf(`osm:node/${index}`)}`, result.key);
           }
         }
         const persons_ = new Set(state.links.filter(({ origin }) => origin === 'person').map((row) => `${row.center_id} ${row.site_id}`));
@@ -245,7 +255,7 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
         for (const row of state.links) {
           const pair = `${row.center_id} ${row.site_id}`;
           if (persons_.has(pair)) continue;
-          const isReadNow = centres.some(({ key }) => key === row.evidence.centre);
+          const isReadNow = centres.some(({ key }) => row.evidence.centres.includes(key));
           if (isReadNow && !isMerged(row.center_id) && !isMerged(row.site_id)) assert.ok(wanted.has(pair), 'a link nobody gives');
         }
 

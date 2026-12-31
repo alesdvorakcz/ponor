@@ -28,7 +28,7 @@ import {
 import { position } from '../osm/overpass.mjs';
 import { spelling } from '../research/text.mjs';
 import { countryAt } from './country.mjs';
-import { FOUND_FIELDS, IDENTITY_FIELDS } from './fields.mjs';
+import { CENTRE_FOUND, FOUND_FIELDS, IDENTITY_FIELDS } from './fields.mjs';
 
 const trimmed = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 
@@ -286,8 +286,9 @@ export const overlay = (osm, research) => {
  */
 const centreOverlay = (osm, found) => {
   const out = { ...osm };
+  // What else its row remembers is no value of the centre (`read_on`: centres.mjs).
   for (const [field, value] of Object.entries(found ?? {})) {
-    if (isEmpty(value)) continue;
+    if (isEmpty(value) || !CENTRE_FOUND.includes(field)) continue;
     out[field] = Array.isArray(value) ? [...new Set([...(osm[field] ?? []), ...value])] : value;
   }
   return out;

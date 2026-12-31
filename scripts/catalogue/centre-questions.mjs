@@ -12,11 +12,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { centreBlock, proofOf } from '../research/centre-review.mjs';
-import { urlKey } from '../research/centre-values.mjs';
 import { repoPaths } from '../research/paths.mjs';
 import { givenRepo, plural, shellWord } from '../research/print.mjs';
 import { readAnswers } from './answers.mjs';
-import { readCentreResults } from './centres.mjs';
+import { readCentreResults, sameWebsite } from './centres.mjs';
 
 const has = (result, sign) => result.signs.some(({ kind, evidence_check: check }) => kind === sign && check === 'found');
 
@@ -26,7 +25,7 @@ export const centreQuestions = (results, { leaveOut, website }) =>
     .map((result) => {
       const [belongs, own] = [leaveOut.get(result.key), website.get(result.key)];
       const url = result.facts.find((fact) => fact.field === 'website' && fact.published)?.value ?? null;
-      const isOpen = url !== null && (proofOf(result) === 'name' || has(result, 'dead_website')) && (own === undefined || urlKey(own.url) !== urlKey(url));
+      const isOpen = url !== null && (proofOf(result) === 'name' || has(result, 'dead_website')) && (own === undefined || !sameWebsite(own.url, url));
       // *It belongs* was said of what research had found by then.
       const isSettled = belongs?.answer === 'yes' || (belongs !== undefined && Date.parse(belongs.at) >= Date.parse(result.researched_at));
       const isOut = belongs?.answer === 'yes';

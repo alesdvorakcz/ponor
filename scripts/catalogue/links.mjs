@@ -5,10 +5,11 @@
 // the page prints one next door to a site of that very name; and both are in the catalogue for all to see.
 //
 // WHOSE LINK IT IS. A link a person made or took away (`origin` `person`) is never touched. One of research's says
-// in its evidence which centre's result it is from, since two centres can have been merged into one: a link goes
-// only when that result was read and no longer gives it, so a result taken out to be made again takes nothing.
+// in its evidence which centres' results it is from, as two centres can have been merged into one: a link goes only
+// when each of them was read and none gives it any more, so a result taken out to be made again takes nothing. A
+// website the owner refused is as good as read.
 import { folded } from '../research/names.mjs';
-import { isProven } from './centres.mjs';
+import { isProven, sameWebsite } from './centres.mjs';
 import { NOT_A_SOURCE, sameValue } from './fields.mjs';
 import { matchPlaces } from './same-place.mjs';
 
@@ -56,8 +57,9 @@ export const catalogueAfter = (state, plan) => {
 /**
  * @param centres the centres' results · places research's places · answers the owner's (`readAnswers`)
  * @param catalogue what `catalogueAfter` gives
- * Returns `links`, centre → site → its evidence; `read`, the keys of the results it was made from; and `listed`:
- * places whose site the catalogue has not, and printed positions that prove no site.
+ * Returns `links`, centre → site → its evidence; `read`, the keys of the results it was made from; `refused`, the
+ * website the owner refused of each centre whose result is not there; and `listed`: places whose site the
+ * catalogue has not, and printed positions that prove no site.
  */
 export const wantedLinks = ({ centres, places, answers, catalogue: { idOf, isActive, sites } }) => {
   const links = new Map();
@@ -66,11 +68,13 @@ export const wantedLinks = ({ centres, places, answers, catalogue: { idOf, isAct
   const plain = (name) => folded(name).plain;
   const placeOf = new Map(places.flatMap((place) => place.named_by.filter(({ centre }) => centre).map(({ centre, name }) => [`${centre} ${plain(name)}`, place])));
 
+  const refused = new Map([...answers.website].filter(([key, { answer }]) => answer === 'no' && !centres.some((result) => result.key === key)).map(([key, { url }]) => [key, url]));
+
   for (const result of [...centres].sort((a, b) => (a.key < b.key ? -1 : 1))) {
     const centerId = idOf(result.key, 'dive_centers');
     if (centerId === null) continue;
     read.add(result.key);
-    if (!isActive(centerId) || !isProven(result, answers.website.get(result.key))) continue;
+    if (!isActive(centerId) || answers.leaveOut.get(result.key)?.answer === 'yes' || !isProven(result, answers.website.get(result.key))) continue;
     const sourceId = result.key.slice('osm:'.length);
     for (const site of result.sites.filter((one) => one.published && one.goes_there && !one.abroad)) {
       const place = placeOf.get(`${result.key} ${plain(site.name)}`);
@@ -81,30 +85,40 @@ export const wantedLinks = ({ centres, places, answers, catalogue: { idOf, isAct
       } else if (site.coordinates !== null) {
         const { lat, lon } = site.coordinates;
         const printed = [{ key: 'site:printed', names: [site.name], location: { latitude: lat, longitude: lon } }];
-        const { joined, asks } = matchPlaces(printed, sites, { samePlace: new Map() });
+        const others = new Set((place?.not ?? []).map(({ key }) => idOf(key, 'dive_sites')));
+        const { joined, asks } = matchPlaces(printed, sites.filter(({ key }) => !others.has(key)), { samePlace: new Map() });
         siteId = joined.get('site:printed')?.key ?? null;
         listed.linksPrinted.push(...asks.map(({ key, metres, because }) => ({ sourceId, newSourceId: key, why: `${because}, ${Math.round(metres)} m` })));
+        if (siteId === null && asks.length === 0) listed.linksPrinted.push({ sourceId, why: `no site of ours near ${JSON.stringify(site.name)}` });
       }
-      if (siteId === null || links.get(centerId)?.has(siteId)) continue;
-      const evidence = { centre: result.key, name: site.name, quote: site.quote, url: site.url, read_at: result.researched_at.slice(0, 10), place: place?.id ?? null };
+      if (siteId === null) continue;
+      const given = links.get(centerId)?.get(siteId);
+      if (given !== undefined) {
+        if (!given.centres.includes(result.key)) given.centres.push(result.key);
+        continue;
+      }
+      const evidence = { centres: [result.key], name: site.name, quote: site.quote, url: site.url, read_at: result.researched_at.slice(0, 10), place: place?.id ?? null };
       links.set(centerId, (links.get(centerId) ?? new Map()).set(siteId, evidence));
     }
   }
-  return { links, read, listed };
+  return { links, read, refused, listed };
 };
 
 /** What to write so that the links are the wanted ones; `centers` are those whose list has to be made again. */
-export const planLinks = ({ links, read }, stored) => {
+export const planLinks = ({ links, read, refused = new Map() }, stored) => {
   const held = new Map(stored.map((row) => [`${row.center_id} ${row.site_id}`, row]));
   const upserts = [];
+  /** The centres whose results gave a link and are not there to say otherwise. */
+  const unheard = ({ evidence }) => evidence.centres.filter((key) => !read.has(key) && !(refused.has(key) && sameWebsite(refused.get(key), evidence.url)));
   for (const [centerId, sites] of links) {
-    for (const [siteId, evidence] of sites) {
+    for (const [siteId, wanted] of sites) {
       const row = held.get(`${centerId} ${siteId}`);
+      const evidence = row?.origin === 'research' ? { ...wanted, centres: [...new Set([...wanted.centres, ...unheard(row)])].sort() } : wanted;
       if (row === undefined || (row.origin === 'research' && !sameValue(row.evidence, evidence))) upserts.push({ center_id: centerId, site_id: siteId, evidence });
     }
   }
   const deletes = stored
-    .filter((row) => row.origin === 'research' && read.has(row.evidence.centre) && !links.get(row.center_id)?.has(row.site_id))
+    .filter((row) => row.origin === 'research' && !links.get(row.center_id)?.has(row.site_id) && unheard(row).length === 0)
     .map(({ center_id, site_id }) => ({ center_id, site_id }));
   return { upserts, deletes, centers: [...new Set([...upserts, ...deletes].map((row) => row.center_id))] };
 };

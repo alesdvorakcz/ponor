@@ -53,7 +53,7 @@ const LISTS = [
   ['samePlaceTwice', 'one place, and two in the catalogue — merge them'],
   ['waitingUnclear', 'places of other sources not imported — research has not verified them'],
   ['leftTheList', 'gone from the list of other sources — left as they are'],
-  ['linksPrinted', 'positions a dive centre prints that may be one of our sites — not linked'],
+  ['linksPrinted', 'positions a dive centre prints that may be one of our sites, or none — not linked', Infinity],
   ['linksNoSite', 'sites a dive centre goes to that the catalogue has not — not linked'],
   ['answersUnused', 'answers that changed nothing — the place is not in the sources any more, or for the reason given'],
   ['skippedNo', 'not imported — research found no dive site here'],
