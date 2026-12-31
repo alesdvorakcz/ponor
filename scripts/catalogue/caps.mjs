@@ -38,6 +38,8 @@ export const CAPS = {
     rejection_note: text(500),
     services: set(20, 40),
     agencies: set(20, 40),
+    // The server's own list (#196): the import writes the links it is made from, never the column.
+    site_ids: set(200, 36),
   },
 };
 

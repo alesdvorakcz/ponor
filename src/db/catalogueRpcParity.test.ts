@@ -1055,6 +1055,7 @@ describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
     id: 'Identity. A suggestion proposes facts about a centre, never which centre it is.',
     location: 'The pair `latitude`/`longitude` is on the wire; the geometry is composed server-side.',
     source: "#93: where an imported place came from, the import's and never a diver's to propose.",
+    site_ids: '#196: rendered from `center_site_links`, one row a link; a suggestion carries whole values and would write over the list.',
     created_by: "Ownership is never a client's to propose.",
     status: "The admin's, as for a site: a suggestion must not hide or merge a centre.",
     merged_into: 'As `status`, the other half of the admin merge.',

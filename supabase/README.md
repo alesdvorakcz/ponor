@@ -67,6 +67,10 @@ dashboard's two settings; what to paste, after the merge, is
 [Applying #229](#applying-229-to-a-project-that-already-has-files-115).
 \#181 answers the public website: file 16, five functions that read the catalogue for everybody, one question
 per page; what to paste is [Applying #181](#applying-181-to-a-project-that-already-has-files-115).
+\#196 gives a dive centre the sites it goes to: `dive_centers.site_ids`, file 17 with the links the list is made
+from, and changes to files 8 and 10; what to paste is
+[Applying #196](#applying-196-to-a-project-that-already-has-files-116). **Paste it before the merge**: the web
+app goes out at the merge, and its pull refuses a centre without the column.
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -2162,6 +2166,54 @@ select count(*) filter (where has_function_privilege('anon', to_regprocedure(f),
 ```
 
 Fewer than **5** in `guest` means the file did not go up whole: paste the block again.
+
+### Applying #196 to a project that already has files 1–16
+
+\#196 stores which sites a dive centre goes to. The list is on the centre, `dive_centers.site_ids`, and every
+phone pulls it with the centre. What it is made from, one row a link with who says so and with what quote, is
+file 17's `center_site_links`, which no client can read. File 8 holds the list to 200 ids, and file 10's
+`merge_place` and `erase_place` take the links along. `create table if not exists` does not alter a table that
+exists, so a project that already has `dive_centers` adds the column by hand, in one paste with the three files:
+
+```sql
+begin;
+alter table public.dive_centers
+  add column if not exists site_ids jsonb not null default '[]'::jsonb;
+-- the whole of migrations/20260902090700_text_caps.sql (file 8), pasted here
+-- the whole of migrations/20260902090900_review.sql (file 10), pasted here
+-- the whole of migrations/20260902091600_center_sites.sql (file 17), pasted here
+commit;
+```
+
+**Paste it before the merge.** ponor.app goes out from `main` at the merge, and a build with #196, the web app
+first, refuses a pulled centre without `site_ids` (`fromWireRow`, src/cloud/sync.ts), so until the paste its
+sync fails. Paste it whole, in the one `begin … commit`: file 8 cuts a column that has to be there, and with the
+`alter` alone a merge would leave the links behind.
+
+**A build from before #196 keeps syncing after the paste.** Its pull drops the key, as it drops any column it has
+no room for, and its push carries none. Every list is empty until the import has loaded the links, so nothing is
+missing on a phone before then. The phone's migration 0023 moves its watermark back to the day of this paste when
+a build with #196 is installed, so one pull brings every centre changed since.
+
+The `alter`, `create table if not exists`, `create or replace` and the revokes can all be pasted again: a second
+paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select (select column_default from information_schema.columns
+         where table_schema = 'public' and table_name = 'dive_centers' and column_name = 'site_ids') as list,
+       to_regclass('public.center_site_links') is not null as links,
+       position('move_center_site_links' in pg_get_functiondef('public.merge_place(text, uuid, uuid)'::regprocedure)) > 0 as merge_moves,
+       position('site_ids' in pg_get_functiondef('public.cap_center_text()'::regprocedure)) > 0 as capped;
+-- expected: '[]'::jsonb, true, true, true
+```
+
+A `false`, or nothing under `list`, means the block did not go up whole: paste it again.
+
+**To add a link or take one off** until the admin area can, run
+`select public.set_center_site('<centre id>', '<site id>', false);` in the SQL editor: `true` says the centre
+goes to the site, `false` that it does not, and no import changes either.
 
 ### Marking a project as a test project
 
