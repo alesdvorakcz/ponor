@@ -237,3 +237,22 @@ test('the command: a line whose source was put right keeps its place, and its ol
     await client.end();
   }
 });
+
+test('the command stops where the catalogue holds the owner’s answers and the file of them is not there (#236)', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const id = '01a2c65d-0000-7000-8000-00000000000a';
+    const repo = researchRepoWith([result({ key: `site:${id}`, osm: { id: null, name: 'Kelpstone', lat: 35.93, lon: 14.5, tags: {} } })]);
+    const line = { id, source: 'wikidata', source_id: 'wikidata_Q1', name: 'Kelpstone', lat: 35.93, lon: 14.5, page: 'https://data.example/Q1', read_at: '2026-12-30' };
+    writeFileSync(path.join(repo, 'other-places.jsonl'), `${JSON.stringify(line)}\n`);
+    writeFileSync(path.join(repo, 'answers.jsonl'), `${JSON.stringify({ question: 'same_place', id, key: 'osm:node/1', answer: 'yes', pin: 'ours' })}\n`);
+    const env = { ...process.env, PONOR_DATABASE_URL: DB };
+    assert.equal(command(['--repo', repo, '--write'], env).status, 0);
+    rmSync(path.join(repo, 'answers.jsonl'));
+    const run = command(['--repo', repo], env);
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /answers\.jsonl .*Nothing was written/);
+  } finally {
+    await client.end();
+  }
+});

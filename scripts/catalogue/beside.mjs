@@ -183,6 +183,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
   // A line the admin merged into the place of an element: the owner's pin goes along, but not over a word on
   // the line that place is joined to.
   for (const [other, survivor] of mergedLines) {
+    for (const sourceId of yesesOf(other)) if (sourceId !== survivor) unused(other, sourceId, ', but our place was merged into another');
     const pin = at.has(survivor) ? pinBy(other, survivor) : undefined;
     const isTaken = joined.has(survivor) && wantOf(survivor).beneath.values.our_id !== other.id;
     if (pin !== undefined && !isTaken) change(survivor, { owner: pin });
@@ -267,7 +268,7 @@ export const besideOsm = ({ desired, others, answers, state, valuesOf }) => {
     const sourceId = key.slice('osm:'.length);
     ask(other, sourceId, `${because}, ${Math.round(metres)} m`);
     // The one the catalogue does not hold yet waits; when it holds neither, OpenStreetMap's goes in, if it does.
-    const isHeld = osmRow(sourceId) !== undefined || joinedTo.get(sourceId)?.placeId !== undefined;
+    const isHeld = osmRow(sourceId) !== undefined || wantOf(sourceId).formerly !== undefined || joinedTo.get(sourceId)?.placeId !== undefined;
     if (other.placeId === undefined) {
       if (isHeld || goesIn(wantOf(sourceId))) waiting.add(other);
     } else if (!isHeld) waiting.add(wantOf(sourceId));

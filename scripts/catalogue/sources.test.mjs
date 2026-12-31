@@ -915,3 +915,78 @@ test('a place is held against the others by the pin the owner confirmed', () => 
   assert.deepEqual(plan.listed.waitingSamePlace.map(({ id, why }) => [id, why]), [[SECOND, 'near, 4500 m']]);
   assert.deepEqual(run(inputs, settles(inputs, plan)).listed.waitingSamePlace.length, 1);
 });
+
+const mergedInto = (state, from, into) => {
+  state.places.get(from).merged_into = into;
+  state.places.get(from).values.status = 'merged';
+  return state;
+};
+const way = (id, metres) => ({ type: 'way', id, center: north(MALTA, metres), tags: { name: 'Kelpstone', sport: 'scuba_diving' } });
+
+test('an element redrawn, by a yes, does not wait for another line that asks about it', () => {
+  const second = other({ id: SECOND, source_id: 'wikidata_Q2', ...north(MALTA, 60) });
+  const lines = { others: [other(), second], results: [found(), found({ key: `site:${SECOND}` })] };
+  const said = [{ answer: 'yes', pin: 'osm' }, { id: SECOND, answer: 'no' }];
+  const before = { ...lines, elements: near(100), answers: answers() };
+  for (const row of said) before.answers.samePlace.set(`${row.id ?? ID} osm:node/1`, { id: ID, key: 'osm:node/1', ...row });
+  const state = stateAfter(run(before));
+  before.answers.samePlace.set(`${ID} osm:way/9`, { id: ID, key: 'osm:way/9', answer: 'yes', pin: 'osm' });
+  const inputs = { ...before, elements: [way(9, 100)] };
+  const plan = run(inputs, state);
+  assert.deepEqual([plan.inserts, plan.forgets], [[], ['osm:node/1']]);
+  assert.deepEqual(rowsOf(plan).filter(([source]) => source === 'osm'), [['osm', 'way/9', ID]]);
+  settles(inputs, plan, state);
+});
+
+test('a yes about our place once it was merged into another than the element’s is listed', () => {
+  const second = other({ id: SECOND, source_id: 'wikidata_Q2', name: 'Stone Gate', ...north(MALTA, 9000) });
+  const results = [result(), found(), found({ key: `site:${SECOND}`, osm: { id: null, name: 'Stone Gate', ...MALTA, tags: {} } })];
+  const inputs = { elements: near(1100), others: [other(), second], results, answers: answers({ answer: 'no' }) };
+  const state = mergedInto(stateAfter(run(inputs)), ID, SECOND);
+  const plan = run({ ...inputs, answers: answers({ answer: 'yes', pin: 'ours' }) }, state);
+  quiet(plan);
+  assert.deepEqual(plan.listed.answersUnused, [{ id: ID, sourceId: 'node/1', why: 'same_place: yes, but our place was merged into another' }]);
+});
+
+test('ours joining a place whose own pass is being made again leaves its last word in effect', () => {
+  const inputs = { elements: near(150), results: [result()] };
+  const state = stateAfter(run(inputs));
+  const plan = run({ ...inputs, others: [other()], results: [found({ verdict: 'unclear' })] }, state);
+  assert.deepEqual([plan.updates, plan.layers, plan.listed.joined.length], [[], [], 1]);
+});
+
+test('a place whose element is gone is listed as gone, and for nothing else', () => {
+  const inputs = { elements: near(150), results: [result()] };
+  const state = stateAfter(run(inputs));
+  state.places.get('new-1').values.name = 'The Right Stone';
+  const plan = run({ ...inputs, elements: [] }, state);
+  quiet(plan);
+  assert.deepEqual(Object.entries(plan.listed).filter(([, items]) => items.length > 0).map(([list]) => list), ['vanished']);
+});
+
+test('the pin of a yes reaches the place ours was merged into though its element is gone', () => {
+  const apart = { ...pinned, answers: answers({ answer: 'no' }) };
+  const state = mergedInto(stateAfter(run(apart)), ID, 'new-1');
+  const inputs = { ...pinned, elements: [] };
+  const plan = run(inputs, state);
+  assert.deepEqual(plan.updates.map(({ id, values }) => [id, values.location.latitude]), [['new-1', MALTA.lat]]);
+  settles(inputs, plan, state);
+});
+
+test('a second line merged into a joined place, with a yes of its own, takes the first one’s pin from nobody', () => {
+  const second = other({ id: SECOND, source_id: 'wikidata_Q2', name: 'Stone Gate', ...north(MALTA, 9000) });
+  const results = [found(), found({ key: `site:${SECOND}`, osm: { id: null, name: 'Stone Gate', ...MALTA, tags: {} } })];
+  const inputs = { elements: near(1100), others: [other(), second], results, answers: answers({ answer: 'yes', pin: 'ours' }) };
+  const state = mergedInto(stateAfter(run(inputs)), SECOND, ID);
+  inputs.answers.samePlace.set(`${SECOND} osm:node/1`, { id: SECOND, key: 'osm:node/1', answer: 'yes', pin: 'ours' });
+  quiet(run(inputs, state));
+});
+
+test('a place an admin moved is held against a line where it is now, once its element is gone', () => {
+  const inputs = { elements: near(9000), results: [result()] };
+  const state = stateAfter(run(inputs));
+  state.places.get('new-1').values.location = { latitude: north(MALTA, 1000).lat, longitude: MALTA.lon };
+  const plan = run({ elements: [], others: [other()], results: [found()] }, state);
+  quiet(plan);
+  assert.deepEqual(plan.listed.waitingSamePlace.map(({ why }) => why), ['near, 1000 m']);
+});

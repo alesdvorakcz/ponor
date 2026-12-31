@@ -201,14 +201,20 @@ places.
   then on, its `source` is `osm`, and it keeps a provenance row for each source, by which every later run knows
   it, whatever the two are called by then. **A dry run lists every place it would join**: a *no* recorded before
   the write keeps two places apart, and no run takes a join back (a later *no* is listed). An element that waits
-  takes a new place joined to it along. A wreck that is not going in itself keeps nothing waiting.
+  takes a new place joined to it along. A wreck that is not going in itself keeps nothing waiting. A place of
+  the catalogue whose element is gone is still held against the lines, where it is now, and can be joined.
+  Places are compared by the pin the owner confirmed, where there is one.
   Two places the catalogue already holds are listed for `merge_place`.
-- **Which research of a joined place counts**: a pass made since the two were joined, whatever it says; else a
-  verified one, then the newer. A ban only the other one knows of is listed on every run.
+- **Which research of a joined place counts.** The run that joins the two takes a verified pass before any
+  other, then the newer. From then on the one it took stands until a pass newer than both comes, whatever that
+  one says: not when the line leaves, the element goes, or a pass is taken out to be made again. The list's
+  row remembers how far research was read (`read_until`). A ban only the other one knows of is listed on every run.
+- **An element redrawn** under a new key becomes the place's own by the owner's yes about the new one, once the
+  old one is gone. A yes about any other element than the one a line is joined to is listed.
 - **The lines are not held against each other.** Whoever adds lines of another source looks for doubles among
   them first; the first list was checked when its sites were taken.
-- **A line is known by our id.** Where its source or the source's id is put right, the place stays and its old
-  provenance row goes. An id that is another place's is listed and imported nowhere.
+- **A line is known by our id**, which its provenance row holds (`our_id`), whatever the id of the place is.
+  Where its source or the source's id is put right, the place stays and its old provenance row goes. An id that is another place's is listed and imported nowhere.
 - A place that left the list is listed and left as it is, with its research.
 
 The list is made once, from the files that held this before, with `build-others.mjs` (`--write` adds what is
@@ -225,8 +231,9 @@ node scripts/catalogue/answer.mjs same_place <our id> osm:node/1 yes --pin osm -
 
 Without `--write` it says what it would add. *Whose pin is right* is part of a yes: with `ours` the place takes
 the list's position, its country and region follow, and the page the position is from joins the place's sources.
-**Such a pin outranks every source.** It is kept as a provenance row of its own (`owner`) and stays until an
-answer says otherwise, also when the line, the element or the whole file of answers is gone. When OpenStreetMap
+**Such a pin outranks every source.** It is kept as a provenance row of its own (`owner`), with the page it is from, and stays until an answer says otherwise, also
+when the line or the element is gone. **Without the file of answers the import stops** once the catalogue holds
+such a row: every *no* would be forgotten, and a join is not taken back. When OpenStreetMap
 moves its pin later, that is listed and filed as a suggestion. An admin's own position stays over it. Where the
 two were two places of the catalogue, the pin goes to the one that stays, once the admin has merged them. An
 answer about a place the sources no longer have is listed and does nothing. The file also takes
@@ -375,7 +382,7 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `values.mjs` | what OpenStreetMap, another source and research each say about a place, and how they overlay |
 | `others.mjs`, `build-others.mjs` | the list of places from other sources, and the command that makes it (#236) |
 | `same-place.mjs` | when two sources mean one place |
-| `beside.mjs` | the list put beside OpenStreetMap: what is joined, what waits, whose research and whose pin count |
+| `beside.mjs` | the list put beside OpenStreetMap: what is joined, what waits, whose research and whose pin count, and what is remembered of it |
 | `answers.mjs`, `answer.mjs` | what the owner decided, and the command that records it |
 | `jsonl.mjs` | reading both files, a line at a time |
 | `research.mjs` | research results as rows of the research tables, and when they are stale |
@@ -386,5 +393,5 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `db.mjs` | connecting, reading the catalogue, writing a plan in one short transaction |
 | `summary.mjs` | what the commands print, and errors that repeat nothing from the connection |
 | `testing.mjs`, `testing-db.mjs` | the tests' builders and their throwaway database |
-| `histories.test.mjs` | four hundred random histories of one place: no run stops, writes twice or loses a person's word |
+| `histories.test.mjs` | fifteen hundred random histories of a few places: no run stops, writes twice, takes an older pass or loses a person's word |
 | `fixtures/overpass-small.json` | an invented Overpass answer for the command's tests |

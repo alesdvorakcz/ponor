@@ -210,6 +210,7 @@ async function main(argv, env) {
   let regions;
   let others;
   let answers;
+  let answersFile;
   try {
     const repo = researchRepo({ argv, env, cwd: process.cwd() });
     // Read as "no research", a wrong folder would insert places research rejected and retire every region.
@@ -218,7 +219,8 @@ async function main(argv, env) {
     results = readResults(paths.sites);
     regions = readRegions(paths.regions);
     others = readOthers(paths.others);
-    answers = readAnswers(paths.answers);
+    answersFile = paths.answers;
+    answers = readAnswers(answersFile);
   } catch (error) {
     console.error(`${error.message}. Nothing was written.`);
     return 1;
@@ -242,6 +244,10 @@ async function main(argv, env) {
   }
   try {
     const state = await readState(client, sources.ownIds);
+    // Without it every *no* would be forgotten, and a join made for want of one cannot be taken back.
+    if (!existsSync(answersFile) && [...state.provenance.values()].some(({ source }) => source === 'owner')) {
+      throw new Error('answers.jsonl is not in the research repo, and the catalogue holds the owner’s answers.');
+    }
     const { plan, built } = planBuilt(sources, { results, regions, answers }, state, uuidv7);
     const regionPlan = planRegions(regions, state.regions, regionRefsAfter(plan, state));
     console.log(
