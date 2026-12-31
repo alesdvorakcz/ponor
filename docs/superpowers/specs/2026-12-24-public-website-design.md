@@ -128,6 +128,9 @@ four at once, none answered from the cache. Nothing was refused.
   map page and the names offered while typing are missing: every list and the search itself stand without it.
 - **On a slow phone** the first text stands after 0.6 to 2 s, the bar, with the page computed for that visit.
 - All pull requests share one preview, so the one that was put up last is what stands there.
+- **The front page and the sitemap**, on the third part's preview the same day, 16 requests of each: 36 and 24 ms in the
+  middle, 102 and 63 at most, nothing refused; an answer that has to be made takes 1.2 and 1 s, most of it the list of
+  all sites on its way from the database. On the slow phone the front page's first text stands after 1.5 to 1.7 s.
 
 If it still does not fit, there are two ways, chosen with the numbers in hand: the $5 plan, or **another host
 for the same code**, since React Router is not tied to Cloudflare. Compared on 2026-12-24: Vercel's free plan
