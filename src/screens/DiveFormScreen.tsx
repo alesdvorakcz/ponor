@@ -756,8 +756,9 @@ function landedOn(before: SeedState, next: SeedState): SeedState {
  * **A salinity that only came with the water body the diver tapped gives way to the site's**, when the
  * site lands after the tap (#181): as it would have, had the site been there first (`onWaterBodyPicked`).
  */
-function heldAt(place: PlaceToLog, { held, typed, fromWaterBody, inherited }: Pick<SeedState, 'held' | 'typed' | 'fromWaterBody' | 'inherited'>): SeedState['held'] {
-  if (place.kind !== 'site' || !held.has('waterBody') || !fromWaterBody.has('salinity') || typed.has('salinity')) return held;
+function heldAt(place: PlaceToLog, { held, typed, inherited }: Pick<SeedState, 'held' | 'typed' | 'inherited'>): SeedState['held'] {
+  // One the diver chose themselves is in `typed`; a tap on the water body takes it out of there.
+  if (place.kind !== 'site' || !held.has('waterBody') || !held.has('salinity') || typed.has('salinity')) return held;
   const { value } = salinityFor({ waterBody: held.get('waterBody'), typed: undefined, site: place.place, inherited });
   const now = new Map(held);
   holdBrought(now, value, inherited);
@@ -906,7 +907,7 @@ function seedStateFor(
   // seeds fresh, *from the water body*, and one in the ocean seeds salt behind a hidden row, even
   // over a fresh stored before the rule existed. The site the dive was opened from answers here too.
   const last = placeColumns(seeded);
-  const held = placed === null && place !== null && answering === null ? heldAt(place, { held: tapped, typed, fromWaterBody, inherited: last }) : tapped;
+  const held = placed === null && place !== null && answering === null ? heldAt(place, { held: tapped, typed, inherited: last }) : tapped;
   const opened = { answering: null, place, held: new Map<SiteDefaultField, string | null>(), inherited: last };
   values = { ...values, ...answersOver(values, opened.held, fillsBeside('create', opened)) };
   // §6's pair outranks carry-over's, and the place the dive was opened from. Its row is already
