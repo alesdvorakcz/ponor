@@ -101,6 +101,9 @@ const quoted = ({ quote, url }) => `"${clean(quote)}" (${clean(url)})`;
 // The reader asks for robots.txt first, so when that does not load nobody has asked for the page itself.
 const silence = (reason) => (reason === 'robots-unavailable' ? 'robots.txt did not load' : `no answer (${reason})`);
 
+/** One centre with what the decision about it needs. */
+export const centreBlock = (result) => block(reviewCentres([result]).entries[0]);
+
 function block({ result, others, reasons }) {
   const { osm } = result;
   const country = countryAt(osm.lat, osm.lon);

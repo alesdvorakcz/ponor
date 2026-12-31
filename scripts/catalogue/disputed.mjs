@@ -7,14 +7,12 @@
 // conversation, and a session records it with answer.mjs; the ones answered are left out unless --all is
 // given. It reads the research repo and writes nothing. The output holds other people's sentences, so it stays
 // out of this repo like the results do.
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
 
-import { repoPaths, researchRepo } from '../research/paths.mjs';
+import { repoPaths } from '../research/paths.mjs';
 import { gives, isSamePosition, positionsIn } from '../research/positions.mjs';
-import { clean, distance, plural } from '../research/print.mjs';
+import { clean, distance, givenRepo, plural, shellWord } from '../research/print.mjs';
 import { readResults } from '../research/state.mjs';
 import { readAnswers } from './answers.mjs';
 import { distanceKm } from './regions.mjs';
@@ -70,8 +68,6 @@ export const disputedPlaces = (results) =>
     });
 
 const onMap = ({ lat, lon }) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=14/${lat}/${lon}`;
-/** A page's address as one word of a shell's, whatever is in it. */
-const quoted = (url) => `'${clean(url).replaceAll("'", String.raw`'\''`)}'`;
 const round = (value) => Math.round(value * 1e6) / 1e6;
 
 const block = ({ key, name, pin, others, note, pages, needsReading }) => {
@@ -80,7 +76,7 @@ const block = ({ key, name, pin, others, note, pages, needsReading }) => {
     const at = { lat: round(lat), lon: round(lon) };
     lines.push(`  other  ${at.lat}, ${at.lon}, ${distance(km)} from the pin  ${onMap(at)}`);
     if (quote !== null) lines.push(`         “${clean(quote)}” ${clean(url)}`);
-    lines.push(`         answer.mjs position ${key} here --lat ${at.lat} --lon ${at.lon} --url ${url === null ? '<the page that gives it>' : quoted(url)}`);
+    lines.push(`         answer.mjs position ${key} here --lat ${at.lat} --lon ${at.lon} --url ${url === null ? '<the page that gives it>' : shellWord(url)}`);
   }
   if (needsReading) lines.push('  no other position written down: read its pages again');
   lines.push(`  note   ${clean(note)}`, ...pages.map((page) => `  page   ${clean(page)}`));
@@ -99,9 +95,7 @@ export const report = (results, answers) => {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const { all, repo: named } = parseArgs({ args: process.argv.slice(2), options: { all: { type: 'boolean' }, repo: { type: 'string' } } }).values;
-    const repo = researchRepo({ argv: named === undefined ? [] : ['--repo', named], env: process.env, cwd: process.cwd() });
-    if (!existsSync(repo)) throw new Error(`The research repo is not there (${repo}): name it with --repo or PONOR_RESEARCH_DIR`);
+    const { repo, all } = givenRepo(process.argv.slice(2));
     console.log(report(readResults(repo), all ? new Map() : readAnswers(repoPaths(repo).answers).position));
   } catch (error) {
     console.error(error.message);

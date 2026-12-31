@@ -78,6 +78,7 @@ const world = (next) => {
     },
     'a centre is researched': () => research(pick(...CENTRES)),
     'a result is taken out': () => results.delete(pick(...results.keys())),
+    'an answer is not in the file': () => answers.leaveOut.delete(`osm:node/${pick(...CENTRES)}`),
     'the owner is asked whether it belongs': () => {
       const key = `osm:node/${pick(...CENTRES)}`;
       answers.leaveOut.set(key, { key, answer: pick('yes', 'no'), at: now() });
@@ -171,6 +172,7 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
     let state = emptyState();
     let made = 0;
     const lastSeen = new Map(); // a centre's key → its newest result
+    const saidLast = new Map(); // a centre's key → the last the owner said of its belonging
     const run = () => {
       const plan = decide(inputs(), state, () => `new-${(made += 1)}`).plan;
       state = stateAfter(plan, state);
@@ -178,6 +180,7 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
     };
     try {
       for (let i = 0; i <= CHANGES; i += 1) {
+        const before = { places: new Map([...state.places].map(([id, { values }]) => [id, { ...values }])), links: state.links };
         const plan = run();
         const { answers, centres, elements } = inputs();
         for (const result of centres) lastSeen.set(result.key, result);
@@ -198,7 +201,8 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
           const place = state.places.get(state.provenance.get(key)?.place_id);
           if (place === undefined || !isLive(place)) continue;
           const [placeId, result, leaveOut] = [state.provenance.get(key).place_id, lastSeen.get(key), answers.leaveOut.get(key)];
-          assert.equal(place.values.status, leaveOut?.answer === 'yes' ? 'hidden' : 'active', `${key} is shown or hidden`);
+          if (leaveOut !== undefined) saidLast.set(key, leaveOut.answer);
+          assert.equal(place.values.status, saidLast.get(key) === 'yes' ? 'hidden' : 'active', `${key} is shown or hidden`);
           const by = persons.get(placeId) ?? {};
           for (const [field, given] of Object.entries(by)) assert.deepEqual(place.values[field], given, `the admin’s ${field} is lost`);
           const isRead = centres.some((one) => one.key === key);
@@ -207,6 +211,10 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
           for (const field of ['phone', 'website'].filter((one) => !(one in by))) {
             const held = place.values[field];
             const web = facts.find((one) => one.field === field)?.value ?? null;
+            const was = before.places.get(placeId)?.[field] ?? null;
+            if (field === 'phone' && String(was).includes('web')) {
+              assert.equal(held, isRead ? (web ?? mapped?.phone ?? (mapped ? null : held)) : was, `${key} had research’s phone, and it is not what its pages say now`);
+            }
             if (isRead && String(held).includes('web')) {
               const isOwners = field === 'website' && answers.website.get(key)?.answer === 'yes' && answers.website.get(key).url === held;
               assert.ok(held === web || isOwners, `${key} has ${held}, which its pages do not say`);
@@ -215,6 +223,11 @@ test('no history of changes to a centre makes a run write twice, or lose or inve
           }
         }
 
+        for (const row of before.links) {
+          const now = state.links.find((one) => one.center_id === row.center_id && one.site_id === row.site_id);
+          if (row.origin === 'person') assert.deepEqual(now, row, 'a person’s link is lost');
+          else if (!centres.some(({ key }) => key === row.evidence.centre)) assert.ok(now, 'a link went though its result was only taken out');
+        }
         const pairs = state.links.map((row) => `${row.center_id} ${row.site_id}`);
         assert.equal(new Set(pairs).size, pairs.length, 'one link twice');
         const wanted = new Map();

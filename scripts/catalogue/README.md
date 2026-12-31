@@ -3,8 +3,8 @@
 Two commands the owner runs against the project:
 
 - **`import.mjs`** loads OpenStreetMap's dive sites and centres, the dive sites other sources have
-  (#236), the research results in `ponor-research` and its region list into the catalogue. Every place keeps its id across runs,
-  through `catalogue_provenance`. Run again later, it adds new places and new research, and keeps
+  (#236), the research results in `ponor-research` for both and its region list into the catalogue, and which sites
+  a centre goes to (#196). Every place keeps its id across runs, through `catalogue_provenance`. Run again later, it adds new places and new research, and keeps
   every correction made since.
 - **`reset.mjs`** puts every imported place back to what its sources said at the last import and
   clears the test state hung on imported places. It runs only on a project marked as a test project.
@@ -50,8 +50,8 @@ node --env-file=$HOME/.config/ponor/catalogue.env scripts/catalogue/import.mjs -
 
 It asks Overpass for the same query `scripts/osm/measure.mjs` measures with (2–3 minutes), or reads a
 saved answer with `--input`. A partial or empty answer stops it before it connects. Every research
-result is checked against `scripts/research/schema.json`, and one bad file stops the run and names the
-file.
+result is checked against its schema (`scripts/research/schema.json`, `centre-schema.json`), and one bad file
+stops the run and names the file.
 
 **Without `--write` nothing is written.** The run prints what it would do: places per table (new,
 updated, unchanged), research layers, provenance rows, regions, and the lists below. With `--write` it
@@ -220,6 +220,37 @@ places.
 The list is made once, from the files that held this before, with `build-others.mjs` (`--write` adds what is
 missing and changes no line there is). A further source is further lines, and its word in `others.mjs`.
 
+### Dive centres
+
+The research of a centre (`centres/` in `ponor-research`, #235) fills the fields OpenStreetMap leaves empty:
+website, phone, e-mail, address and opening hours. Its services and agencies are added to OpenStreetMap's. Only
+published facts count, and only from a website **proven the centre's own**: we held its address, a contact we
+hold stands on it, or the owner said so. Nothing else of a centre comes from research.
+
+- **What we hold stays**, OpenStreetMap's value or a person's, also a field a person emptied. Where a centre's
+  pages say otherwise, `scripts/research/centre-review.mjs` lists it. Nothing of it goes to the review queue.
+- **What research filled in stays research's** when OpenStreetMap gives another value later; that one is filed as a
+  suggestion. A later pass changes it, or takes it back when it no longer finds it.
+- **Opening hours are all the lines there are**, joined by `; `, as most websites give them day by day. When they
+  would not fit, the field stays empty: half a week says the wrong thing.
+- A result that is not there was taken out to be made again, and leaves everything as it is. A centre OpenStreetMap
+  no longer has still hears its research and the owner.
+
+Research's word is a provenance row of its own, `centre_research`, because an element can turn from a site into a
+centre.
+
+**The sites a centre goes to** (#196) are written to `center_site_links`, and `refresh_center_sites` makes each
+centre's `site_ids` from them (`supabase/README.md`, file 17). A link needs all of this:
+
+- the centre's page says that it goes there, not on a trip abroad, and its website is proven its own;
+- the site has a position: a place in `places/` is linked to it (`scripts/research/README.md`), or the page prints
+  coordinates within 200 m of a site of that very name. Printed ones farther off, or under a name many places
+  share, are listed;
+- the centre is shown, and the site is in the catalogue. Merges are followed on both sides.
+
+A link a person made or took away is never touched. One of research's goes only when the result it is from
+(`evidence.centre`) was read and no longer gives it.
+
 ### The owner's answers
 
 `answers.jsonl` in the research repo holds what only the owner can decide, one answer a line, only ever added
@@ -258,8 +289,24 @@ admin has merged since; a yes changed to a no takes its pin back and leaves the 
 of answers the import stops** once the catalogue holds such a row: every *no* would be forgotten, and a join
 is not taken back. When OpenStreetMap moves its pin later, that is listed and filed as a suggestion. An
 admin's own position stays over it. An answer that can change nothing is listed with the reason: the sources
-no longer have its place, it is a dive centre, or it waits to be told from another place first. The file also
-takes answers to *leave_out* and *website*, which no run reads yet.
+no longer have its place, it is about the position of a dive centre, or the place waits to be told from
+another first.
+
+Two questions are about **dive centres** (below). `centre-questions.mjs` lists the ones to ask, each with what the
+research read and the command that answers, and like `disputed.mjs` its output stays out of this repo:
+
+```bash
+node scripts/catalogue/centre-questions.mjs
+node scripts/catalogue/answer.mjs leave_out osm:node/5 yes --write                              # or no
+node scripts/catalogue/answer.mjs website osm:node/5 yes --url https://kelp.example --write      # or no
+```
+
+| Question | `yes` | `no` |
+|---|---|---|
+| `leave_out`: closed, or nothing to do with diving? | not imported; one that is in is hidden | imported as any other |
+| `website`: is it the centre's own? | its facts and links count, and it replaces a dead one, above OpenStreetMap's | nothing from it is used, also where a contact of ours stands on it |
+
+A `website` answer is about that one address: when a later pass finds another, the centre is asked about again.
 
 ### Marked sites
 
@@ -322,6 +369,8 @@ Before the lists it counts the suggestions it files. Places are listed by our id
 - a ban only the research that does not count knows of;
 - on the list of other sources: places whose id is taken, places that left it, and answers about a place
   nobody has any more or that came after the join;
+- dive centres left out on the owner's word, not imported or hidden;
+- coordinates a centre prints that may be one of our sites, and sites it goes to that the catalogue has not;
 - left out (verdict `no`, unverified charted wrecks, unverified places of other sources);
 - research results with no OSM site;
 - regions gone from the file but still used.
@@ -352,7 +401,9 @@ and it asks again inside its transaction. On a marked project it:
   belongs to. The dry run counts them;
 - **deletes research's server-only rows of imported sites**: `dive_site_facts` and every
   `dive_site_review_notes` row, the admin's too, so #56's queue can be tested more than once per
-  research batch.
+  research batch;
+- **deletes the links between dive centres and sites** where either is imported, a person's too (#196), and empties
+  the lists made from them. The next import writes research's again.
 
 **A place is imported when a source names it** in `catalogue_provenance`, OpenStreetMap or another; research's
 and the owner's rows are not sources (`NOT_A_SOURCE`, `db.mjs`). A place two sources have goes back to
@@ -365,11 +416,16 @@ of where it was moved to.
 
 ## Before the release
 
-1. `reset.mjs --write`, then `import.mjs --write` with fresh OpenStreetMap data and every research
+1. **Ask the owner** everything the sources leave to him, and record it: the places two sources may both have (the
+   list of a dry run), the doubted pins (`disputed.mjs`) and the dive centres (`centre-questions.mjs`). What has no
+   answer waits for a later run. `scripts/research/review.mjs` is read too (#109).
+2. The list of other sources is written and committed in `ponor-research` (`build-others.mjs --write`), and builds
+   that credit them are out.
+3. `reset.mjs --write`, then `import.mjs --write` with fresh OpenStreetMap data and every research
    result so far.
-2. Decide which places divers created before the release stay public. That is an item on #22's
+4. Decide which places divers created before the release stay public. That is an item on #22's
    go/no-go list; the reset leaves them alone.
-3. **Unmark the project** (`drop table public.ponor_test_project;`). From then on only the import
+5. **Unmark the project** (`drop table public.ponor_test_project;`). From then on only the import
    runs.
 
 **Builds from before #76's second PR cannot download a catalogue this size.** They write a whole
@@ -406,7 +462,9 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `same-place.mjs` | when two sources mean one place |
 | `beside.mjs` | the list put beside OpenStreetMap: what is joined, what waits, whose research and whose pin count, and what is remembered of it |
 | `answers.mjs`, `answer.mjs` | what the owner decided, and the command that records it |
-| `disputed.mjs` | the places whose pin research doubts, for the owner to look at |
+| `disputed.mjs`, `centre-questions.mjs` | the places whose pin research doubts, and the dive centres, the owner is asked about |
+| `centres.mjs` | what the import takes from the research of dive centres, and what the owner decided of them |
+| `links.mjs` | which sites a centre goes to, and what to write so that the links say so |
 | `jsonl.mjs` | reading both files, a line at a time |
 | `research.mjs` | research results as rows of the research tables, and when they are stale |
 | `regions.mjs` | the region list, the region a position lies in, and what loading the list changes |
@@ -416,5 +474,6 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `db.mjs` | connecting, reading the catalogue, writing a plan in one short transaction |
 | `summary.mjs` | what the commands print, and errors that repeat nothing from the connection |
 | `testing.mjs`, `testing-db.mjs` | the tests' builders and their throwaway database |
+| `centre-histories.test.mjs` | the same as the next of dive centres and their links |
 | `histories.test.mjs` | fifteen hundred random histories of a few places: no run stops, writes twice, takes an older pass or loses a person's word |
 | `fixtures/overpass-small.json` | an invented Overpass answer for the command's tests |
