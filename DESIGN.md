@@ -2609,5 +2609,5 @@ The **Settings screen owes one thing here**: it must write the preference throug
 - **Three places worth a look stand on the website's front page** (issue #181, 2026-12-31; asked for by the owner, board b181 strips 8 and 9, picks 8 A and 9 A). The page served somebody who looks for a place; these are for somebody who does not, between the world and the lists.
   - **A sentence says why to go**, since a name and a depth say little to somebody who does not know the place. That is also what a rule could not write: the first sentence of a description places a site and does not invite to it. So the list is a file the owner reads, not a query, and a place joins it with a reason.
   - **One wreck, one for its animals, one like nowhere else**, so that one of the three is likely to catch. The board said *Big animals*; it is *For the animals*, or seadragons and seahorses would have no place.
-  - **The day decides, for everybody**, so Cloudflare keeps the page as before. A press shows three others, and never tomorrow's.
+  - **The day decides, for everybody**, so Cloudflare keeps the page as before. A press shows three others, and the first press not tomorrow's.
   - **No place in a country our own pages warn against travelling to** at the time of choosing: the wreck of the Umbria and Cousteau's Precontinent II, both in Sudan, wait.
