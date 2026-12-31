@@ -17,12 +17,16 @@ let shown: readonly unknown[] = [0];
 /** What is left on it, and what the page said each time it was given something else to show. */
 let onIt: readonly ListMark[] = [];
 let saidThen: (string | undefined)[] = [];
+/** What of it is in view, when that is not all. */
+let near: number[] | null = null;
+/** Called as a new map is told which mark is chosen, the moment before it is given what stands on it. */
+let asItComes = () => {};
 const show = (all: readonly ListMark[], wanted: (mark: ListMark) => boolean) => {
   saidThen.push(document.querySelector('h1')?.textContent);
   shown = all;
   onIt = all.filter(wanted);
 };
-const DRAWN = { choose() {}, show, spot: () => null, inView: () => shown.map((_one, at) => at), camera: () => ({ center: [0, 0], zoom: 1 }), focus() {}, lift() {} };
+const DRAWN = { choose: () => asItComes(), show, spot: () => null, inView: () => near ?? shown.map((_one, at) => at), camera: () => ({ center: [0, 0], zoom: 1 }), focus() {}, lift() {} };
 const draw = vi.hoisted(() => vi.fn());
 vi.mock('../map/drawPlacesMap.client', () => ({ drawPlacesMap: draw }));
 const FILE = placesFileOf(readIndex(functions.website_index!({})), readPlaces(functions.website_places!({})));
@@ -40,6 +44,8 @@ describe('the map page, when something on the way to it fails once (#181)', () =
     vi.stubGlobal('fetch', ask.mockReset());
     shown = [0];
     saidThen = [];
+    near = null;
+    asItComes = () => {};
     draw.mockReset().mockImplementation(async (_element: HTMLElement, marks: readonly unknown[]) => {
       shown = marks;
       return DRAWN;
@@ -145,6 +151,42 @@ describe('the map page, when something on the way to it fails once (#181)', () =
       expect(ask.mock.calls.filter(([address]) => address === '/centres.json')).toHaveLength(1);
     });
 
+    it('stand right after All on a phone and at the end of the row on a wide window, and are one switch', async () => {
+      answering(() => Response.json(CENTRES));
+      await open();
+      await isDrawn();
+      const row = () => [...ground.querySelectorAll('.kinds > li')];
+      const [all, second] = row();
+      expect([all?.textContent, second?.textContent, second?.className]).toEqual(['All', 'Dive centres', 'phone-only']);
+      expect([row().at(-1)?.textContent, row().at(-1)?.className]).toEqual(['Dive centres', 'wide-only']);
+      expect(row().filter(({ className }) => className !== '')).toHaveLength(2);
+      await press();
+      expect(row().filter((one) => one.textContent === 'Dive centres').map((one) => one.firstElementChild?.getAttribute('aria-pressed'))).toEqual(['true', 'true']);
+    });
+
+    it('are followed in the heading and the lists as the map is moved', async () => {
+      answering(() => Response.json(CENTRES));
+      await open();
+      await isDrawn();
+      await press();
+      near = [0, 1, placed + 3];
+      await act(async () => draw.mock.lastCall![2].onRest());
+      expect(heading()).toBe('2 sites and 1 centre on this map');
+      expect([...ground.querySelectorAll('.world-centres a')].map((one) => one.getAttribute('href'))).toEqual([CENTRES.centres[3]![0]]);
+    });
+
+    it('says of a pressed one that it is a dive centre, and of a site nothing of the kind', async () => {
+      answering(() => Response.json(CENTRES));
+      await open();
+      await isDrawn();
+      await press();
+      const about = () => ground.querySelector('.card-about')?.textContent ?? '';
+      await act(async () => draw.mock.lastCall![2].onPress(placed + 1));
+      expect(about()).toMatch(/^Dive centre( · |$)/);
+      await act(async () => draw.mock.lastCall![2].onPress(0));
+      expect(about()).not.toContain('Dive centre');
+    });
+
     it('closes the card of a centre with the centres, and does not open it again with them', async () => {
       answering(() => Response.json(CENTRES));
       await open();
@@ -207,6 +249,8 @@ describe('the map page, when something on the way to it fails once (#181)', () =
       await isDrawn();
       expect(heading()).toBe(both);
       saidThen = [];
+      // It comes to rest before it has anything of them.
+      asItComes = () => draw.mock.lastCall![2].onRest();
       await act(async () => void turnDark());
       await isDrawn();
       expect(heading()).toBe(both);
@@ -222,6 +266,8 @@ describe('the map page, when something on the way to it fails once (#181)', () =
       expect(said()).toBe('');
       await pass(5_000);
       expect(said()).toBe('The dive centres could not be loaded.');
+      // Under the row a phone would have it below its edge.
+      expect(ground.querySelector('[role="status"]')!.compareDocumentPosition(ground.querySelector('.kinds')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       await press();
       expect(ground.textContent).not.toContain('could not be loaded');
       await press();

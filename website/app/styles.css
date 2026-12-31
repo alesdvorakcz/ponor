@@ -103,6 +103,11 @@ h1:focus-visible {
   padding: 0 18px;
 }
 
+/* In place of `phone-only`, from 900 px. */
+.wide-only {
+  display: none;
+}
+
 /* The header */
 
 .header {
@@ -833,8 +838,9 @@ a.list-link:hover span:first-child {
 
 /* The map page: the map, what is in view under it, and on a laptop beside it */
 
+/* What there is to choose from stands under the map whole. */
 .world .map {
-  height: calc(100svh - 172px);
+  height: calc(100svh - 204px);
   min-height: 320px;
 }
 
@@ -864,16 +870,8 @@ a.list-link:hover span:first-child {
   margin-bottom: 14px;
 }
 
-/* The row is moved with a finger, and at its end nobody would find the centres: here they stand after All. */
-.world .kinds li:first-child {
-  order: -2;
-}
-
-.world .kinds-centres {
-  order: -1;
-}
-
-.world-list > p {
+.world-list > p,
+.world-centres > p {
   font-size: 16px;
   line-height: 26px;
 }
@@ -896,6 +894,9 @@ a.list-link:hover span:first-child {
 
 .world-centres h2 {
   margin-bottom: 8px;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: -0.4px;
 }
 
 .world-list .places + p {
@@ -1638,6 +1639,10 @@ a.list-link:hover span:first-child {
     display: none;
   }
 
+  .wide-only {
+    display: revert;
+  }
+
   .header .search {
     display: block;
     flex: 0 1 250px;
@@ -1941,11 +1946,6 @@ a.list-link:hover span:first-child {
     margin-left: 0;
     padding: 0;
     overflow: visible;
-  }
-
-  .world .kinds li:first-child,
-  .world .kinds-centres {
-    order: 0;
   }
 
   .list-links li {

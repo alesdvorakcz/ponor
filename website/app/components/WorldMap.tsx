@@ -98,6 +98,22 @@ export function WorldMap() {
     return { sites: marks.filter(([, , of]) => of !== 2), centres: more === undefined || view.more !== more ? null : marks.filter(([, , of]) => of === 2) };
   }, [view, more, ofKind]);
 
+  const kindChip = (one: string | null, word: string) => (
+    <li key={one}>
+      <button type="button" aria-pressed={kind === one} onClick={() => setKind(one)}>
+        {word}
+      </button>
+    </li>
+  );
+  const centresChip = (where: 'phone-only' | 'wide-only') => (
+    <li className={where}>
+      <button type="button" aria-pressed={withCentres} onClick={turnCentres}>
+        <span className="square" aria-hidden="true" />
+        {text.centre.all}
+      </button>
+    </li>
+  );
+
   return (
     <main className="world">
       {places === null ? (
@@ -106,7 +122,7 @@ export function WorldMap() {
           <noscript>{words.needsScript}</noscript>
         </div>
       ) : (
-        <PlacesMap data={places.data} more={more} title={words.title} needsScript={words.needsScript} whole wanted={ofKind} onView={onView} />
+        <PlacesMap data={places.data} more={more} moreKind={text.centre.kind} title={words.title} needsScript={words.needsScript} whole wanted={ofKind} onView={onView} />
       )}
       <div className="world-list" ref={list}>
         <div className="world-head">
@@ -126,27 +142,19 @@ export function WorldMap() {
           </p>
         ) : (
           <>
-            <ul className="kinds" aria-label={words.shows}>
-              {[null, ...places.kinds].map((one) => (
-                <li key={one}>
-                  <button type="button" aria-pressed={kind === one} onClick={() => setKind(one)}>
-                    {one === null ? text.lists.all : (file.kinds[one] ?? one)}
-                  </button>
-                </li>
-              ))}
-              <li className="kinds-centres">
-                <button type="button" aria-pressed={withCentres} onClick={turnCentres}>
-                  <span className="square" aria-hidden="true" />
-                  {text.centre.all}
-                </button>
-              </li>
-            </ul>
-            {/* There from the press on, for a screen reader to hear what comes into it. */}
+            {/* There from the press on, for a screen reader to hear what comes into it. Over the row: under it a phone has no room. */}
             {withCentres && (
               <p className="world-missing" role="status">
                 {centres === null && noCentres && words.noCentres}
               </p>
             )}
+            <ul className="kinds" aria-label={words.shows}>
+              {kindChip(null, text.lists.all)}
+              {/* A phone's row is moved with a finger, and at its end nobody would find them. */}
+              {centresChip('phone-only')}
+              {places.kinds.map((one) => kindChip(one, file.kinds[one] ?? one))}
+              {centresChip('wide-only')}
+            </ul>
             {seen.sites.length === 0 ? <p>{words.nothing}</p> : <PlaceList places={seen.sites.slice(0, HUNDRED).map(([, , , line]) => line)} />}
             {seen.sites.length > HUNDRED && <p>{words.closer}</p>}
             {seen.centres !== null && seen.centres.length > 0 && (

@@ -8,7 +8,7 @@ import { calledOf } from './countryCalled';
 import type { AreaRow, PlacesFile } from './placesFile';
 import { depthWords, kindWords, markWords, named } from './placeWords';
 
-/** Makes `/places.json`. It is the most the Worker ever does for one answer, thousands of sites at once. */
+/** Makes `/places.json`. With `/centres.json` it is the most the Worker does for one answer, thousands of places at once. */
 export function placesFileOf(index: CatalogueIndex, sites: readonly ListedSite[]): PlacesFile {
   const kinds: Record<string, string> = {};
   const regions = new Map(index.regions.map(({ id }, at) => [id, at]));

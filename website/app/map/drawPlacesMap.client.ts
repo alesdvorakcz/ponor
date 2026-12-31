@@ -64,7 +64,9 @@ function squareImage(sharp: number, fill: string, line: string, side = 12, width
   const pen = canvas.getContext('2d')!;
   pen.scale(sharp, sharp);
   pen.beginPath();
-  pen.roundRect(width / 2, width / 2, side - width, side - width, side / 4);
+  // A browser without the first would otherwise end here, and lose the sites with the centres.
+  if (typeof pen.roundRect === 'function') pen.roundRect(width / 2, width / 2, side - width, side - width, side / 4);
+  else pen.rect(width / 2, width / 2, side - width, side - width);
   pen.fillStyle = fill;
   pen.fill();
   pen.lineWidth = width;

@@ -26,6 +26,8 @@ interface PlacesMapProps {
   whole?: boolean;
   /** Marks beside those of `data`, which can come and go: the dive centres of the map page. */
   more?: readonly ListMark[];
+  /** What one of `more` is, for its card. */
+  moreKind?: string | null;
   /** Which marks to leave on it; all of them without this. */
   wanted?: ((mark: ListMark) => boolean) | null;
   /** The marks in view, each time the map comes to rest or is given others, and the `more` that was on it then. */
@@ -37,7 +39,7 @@ interface PlacesMapProps {
  * the same without it, so a page without JavaScript, or a map that does not come, loses nothing but the
  * map.
  */
-export function PlacesMap({ data, title, needsScript, whole = false, more = NONE, wanted = null, onView }: PlacesMapProps) {
+export function PlacesMap({ data, title, needsScript, whole = false, more = NONE, moreKind = null, wanted = null, onView }: PlacesMapProps) {
   // The next hundred of a list comes with the same marks, and the map is not to be drawn anew for them.
   const [{ marks, bounds }] = useState(data);
   const all = useMemo(() => [...marks, ...more], [marks, more]);
@@ -98,7 +100,8 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
   );
   const { state, drawn } = useDrawnMap(canvas, draw, whereItWas);
 
-  // Asked for again once the map is drawn: it is drawn with all of `data`.
+  // Asked for again once the map is drawn: it is drawn with all of `data`. While there is no map nothing is in view, so what
+  // comes to a map that failed is neither counted nor listed until it is there.
   useEffect(() => {
     if (state !== 'drawn' || drawn.current === null) return;
     drawn.current.show(all, wanted ?? (() => true));
@@ -144,7 +147,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
       <div className="map-card" aria-live="polite">
         {place !== undefined && (
           <div key={place.path} ref={stand}>
-            <PlaceCard place={place} />
+            <PlaceCard place={place} kind={shown !== null && shown >= marks.length ? moreKind : null} />
           </div>
         )}
       </div>

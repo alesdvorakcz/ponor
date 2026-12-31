@@ -44,9 +44,9 @@ describe('what stands on a map of many places (#181)', () => {
   describe('as it is dressed', () => {
     afterEach(() => void vi.unstubAllGlobals());
     /** What the map is told to draw, on a screen of so many points to a pixel. */
-    const dressed = async (points = 1) => {
+    const dressed = async (points = 1, without: 'roundRect' | null = null) => {
       vi.stubGlobal('devicePixelRatio', points);
-      const pen = { scale() {}, beginPath() {}, roundRect() {}, fill() {}, stroke() {}, getImageData: (_x: number, _y: number, width: number) => ({ width }) };
+      const pen = { scale() {}, beginPath() {}, rect: vi.fn(), roundRect: without === null ? () => {} : undefined, fill() {}, stroke() {}, getImageData: (_x: number, _y: number, width: number) => ({ width }) };
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as never);
       const [layers, images] = [[] as { id: string; type: string; layout?: Record<string, unknown> }[], [] as { width: number; pixelRatio: number }[]];
       vi.mocked(openMap).mockImplementation(async (_element, { dress }) => {
@@ -54,7 +54,7 @@ describe('what stands on a map of many places (#181)', () => {
         return map as never;
       });
       await drawPlacesMap(document.createElement('div'), [], opening);
-      return { layers, images, squares: layers.filter(({ type }) => type === 'symbol') };
+      return { layers, images, pen, squares: layers.filter(({ type }) => type === 'symbol') };
     };
 
     it('takes no name off the map for a centre’s square, as it takes none for a site’s dot', async () => {
@@ -67,10 +67,16 @@ describe('what stands on a map of many places (#181)', () => {
       expect(order.indexOf('places-centre')).toBeLessThan(Math.min(order.indexOf('places-other'), order.indexOf('places-confirmed')));
     });
 
+    it('has its sites also in a browser that draws no round corners', async () => {
+      const { layers, pen } = await dressed(1, 'roundRect');
+      expect(layers.map(({ id }) => id)).toEqual(expect.arrayContaining(['places-other', 'places-confirmed']));
+      expect(pen.rect).toHaveBeenCalled();
+    });
+
     it('draws a square for the screen it is on, and none so small that a side of it is lost', async () => {
       expect((await dressed(1)).images).toEqual([{ width: 12, pixelRatio: 1 }, { width: 25, pixelRatio: 1 }]);
-      const { images, squares } = await dressed(2.6);
-      expect(images).toEqual([{ width: 36, pixelRatio: 3 }, { width: 75, pixelRatio: 3 }]);
+      const { images, squares } = await dressed(1.25);
+      expect(images).toEqual([{ width: 24, pixelRatio: 2 }, { width: 50, pixelRatio: 2 }]);
       const sizes = (squares[0]?.layout?.['icon-size'] as unknown[]).slice(3).filter((_one, at) => at % 2 === 1) as number[];
       expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0.6);
     });
