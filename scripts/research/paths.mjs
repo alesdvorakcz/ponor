@@ -48,6 +48,10 @@ export function repoPaths(repo) {
     centreFailures: path.join(repo, 'state', 'centre-failures.jsonl'),
     finds: path.join(repo, 'finds'),
     places: path.join(repo, 'places'),
+    // What the import needs beside the results (#236, scripts/catalogue/): where the sites OpenStreetMap
+    // lacks came from, and what the owner decided.
+    others: path.join(repo, 'other-places.jsonl'),
+    answers: path.join(repo, 'answers.jsonl'),
   };
 }
 
