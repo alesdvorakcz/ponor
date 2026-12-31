@@ -77,7 +77,7 @@ test('the report counts the other sources’ sites, and lists what waits, was jo
   assert.match(text, /merge them \(1\):\n {4}id-3 wikidata_Q3 → node\/3/);
   assert.match(text, /places of other sources not imported[^\n]*\(1\):\n {4}wikidata_Q4/);
   assert.match(text, /gone from the list[^\n]*\(1\):\n {4}id-5 wikidata_Q5/);
-  assert.match(text, /answers about a place[^\n]*\(1\):\n {4}id-6 node\/6 — same_place: yes/);
+  assert.match(text, /answers that changed nothing[^\n]*\(1\):\n {4}id-6 node\/6 — same_place: yes/);
   assert.doesNotMatch(formatSummary({ plan: emptyPlan(), regionPlan, built, researchFiles: 5, osmAsOf: null, write: false }), /Other sources/);
 });
 

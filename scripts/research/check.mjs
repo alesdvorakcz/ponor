@@ -9,6 +9,7 @@ import { inLatinLetters, osmFacts } from '../osm/map.mjs';
 import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
+import { gives, hasPositionQuote, positionsIn } from './positions.mjs';
 import { findEntry } from './state.mjs';
 import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
 import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
@@ -248,6 +249,22 @@ export function validateDraft(draft, entry) {
     const names = new Set(draft.facts.filter((f) => isObject(f) && f.field === 'name').map((f) => f.value));
     if (names.size > 1) errors.push(`the name facts give ${names.size} different names: keep the one most sources use and record the others as alt_name`);
   }
+
+  if (draft.positions !== undefined && !Array.isArray(draft.positions)) errors.push('positions must be an array');
+  else {
+    (draft.positions ?? []).forEach((p, i) => {
+      const at = `positions[${i}]`;
+      if (!isObject(p)) return errors.push(`${at} must be an object`);
+      const isPlace = Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+      if (!isPlace) errors.push(`${at} needs lat and lon, in degrees`);
+      if (!sourceNs.has(p.source)) errors.push(`${at}.source ${p.source} is not one of the sources`);
+      if (typeof p.quote !== 'string' || p.quote.trim() === '') errors.push(`${at}.quote must be a non-empty string`);
+      else if (countWords(p.quote) > MAX_EVIDENCE_WORDS) errors.push(`${at}.quote is longer than ${MAX_EVIDENCE_WORDS} words`);
+      else if (positionsIn(p.quote).length === 0) {
+        errors.push(`${at}.quote gives no position the check can read: quote the figures with their N or S and E or W, or their minus, as the page prints them, and where it prints them another way leave it out`);
+      } else if (isPlace && !gives(p.quote, p)) errors.push(`${at} is not the one its quote gives: copy that one`);
+    });
+  }
   return errors;
 }
 
@@ -313,6 +330,13 @@ export async function checkSources(draft, pageOf, lists) {
   return out;
 }
 
+// Only an exact match counts: a near match can be a changed number or a dropped "not", which would
+// publish what the page does not say.
+const lookFor = (quote, { blocked, text }) => {
+  if (blocked || text === null) return 'unchecked';
+  return quoteFound(quote, text) === 'exact' ? 'found' : 'not_found';
+};
+
 const groupKey = (f) => `${f.field}\u0000${JSON.stringify(typeof f.value === 'number' ? round(f.value) : f.value)}`;
 
 export async function checkDraft({ draft, entry, pageOf, lists, today }) {
@@ -321,14 +345,19 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
 
   const facts = draft.facts.map((f) => {
     const info = checkedSources.get(f.source);
-    let evidence_check = 'unchecked';
-    // Only an exact match counts: a near match can be a changed number or a dropped "not", which
-    // would publish what the page does not say.
-    if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) === 'exact' ? 'found' : 'not_found';
+    const evidence_check = lookFor(f.evidence, info);
     // The name is published as it is written, and a found quote ignores accents: the page has to spell it so.
     const spelled = f.field !== 'name' || info.raw === null || spelledIn(f.value, info.raw);
     return { ...f, evidence_check, blocked: info.blocked, stated: valueStated(f, f.evidence) && spelled };
   });
+  // Where the pages put the place (#236). Kept for the owner, who alone moves a pin: it decides nothing here.
+  const positions = (draft.positions ?? [])
+    .map(({ lat, lon, quote, source }) => ({ lat, lon, quote, info: checkedSources.get(source) }))
+    .filter(({ info }) => !info.blocked)
+    .map(({ info, ...p }) => {
+      const evidence_check = info.raw === null ? 'unchecked' : hasPositionQuote(info.raw, p.quote) ? 'found' : 'not_found';
+      return { ...p, url: info.source.final_url ?? info.source.url, evidence_check };
+    });
   const sources = [...checkedSources.values()].map((i) => i.source);
   if (osm.source) sources.push(osm.source);
   const sourceOf = new Map(sources.map((s) => [s.n, s]));
@@ -401,6 +430,7 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
     effort: draft.effort,
     sources,
     facts: decided,
+    positions,
     values,
     variants,
     verdict,
@@ -474,6 +504,9 @@ async function checkSite(key, argv, fail) {
     not_found: count('not_found'),
     unchecked: count('unchecked'),
     published: checked.facts.filter((f) => f.published).length,
+    ...(checked.positions.length > 0
+      ? { positions: checked.positions.length, positions_found: checked.positions.filter((p) => p.evidence_check === 'found').length }
+      : {}),
     verdict: checked.verdict,
     pages_unreadable: draft.data.effort.pages_unreadable,
   }));

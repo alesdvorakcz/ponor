@@ -4,58 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { decide } from './import.mjs';
 import { emptyState, result, stateAfter } from './testing.mjs';
-
-const ID = '01a2c65d-0000-7000-8000-00000000000a';
-const MALTA = { lat: 35.9, lon: 14.5 };
-const BALI = { lat: -8.2739, lon: 115.5926 };
-const SOUTH = '019ad000-0000-7000-8000-0000000000a1';
-const EAST = '019ad000-0000-7000-8000-0000000000b2';
-const REGIONS = [
-  { id: SOUTH, name: 'South', countries: ['MT'], areas: [{ box: [35.5, 14, 36.5, 15] }] },
-  { id: EAST, name: 'East', countries: ['ID'], areas: [{ box: [-9, 115, -8, 116] }] },
-];
-/** `metres` north of `at`. */
-const north = ({ lat, lon }, metres) => ({ lat: lat + metres / 111_195, lon });
-
-const other = (over = {}) => ({
-  id: ID,
-  source: 'wikidata',
-  source_id: 'wikidata_Q1',
-  name: 'Kelpstone',
-  ...MALTA,
-  page: 'https://data.example/Q1',
-  read_at: '2026-12-30',
-  ...over,
-});
-/** Research of a place OpenStreetMap does not have: no tags, and the name the list gives it. */
-const found = (over = {}) =>
-  result({ key: `site:${ID}`, osm: { id: null, name: 'Kelpstone', ...MALTA, tags: {} }, researched_at: '2026-12-30T12:00:00.000Z', ...over });
-const element = (id, at, tags = {}) => ({ type: 'node', id, ...at, tags: { name: 'Kelpstone', sport: 'scuba_diving', ...tags } });
-const answers = (...rows) => ({
-  samePlace: new Map(rows.map((row) => [`${ID} ${row.key ?? 'osm:node/1'}`, { id: ID, key: 'osm:node/1', ...row }])),
-  position: new Map(),
-  leaveOut: new Map(),
-  website: new Map(),
-});
-
-const ids = () => {
-  let n = 0;
-  return () => `new-${++n}`;
-};
-const run = (inputs, state = emptyState()) =>
-  decide({ elements: [], results: [], regions: REGIONS, others: [], answers: answers(), ...inputs }, state, ids()).plan;
-const rowsOf = (plan) => plan.provenance.map((row) => [row.source, row.source_id, row.place_id]);
-const quiet = (plan) => {
-  for (const part of ['inserts', 'updates', 'provenance', 'layers', 'suggestions', 'forgets']) assert.deepEqual(plan[part], [], part);
-};
-/** Runs the inputs again over what the plan wrote, and expects nothing. */
-const settles = (inputs, plan, before) => {
-  const state = stateAfter(plan, before);
-  quiet(run(inputs, state));
-  return state;
-};
+import { BALI, EAST, ID, MALTA, SOUTH, answers, element, found, north, other, quiet, rowsOf, run, settles } from './testing-sources.mjs';
 
 test('a verified place of another source goes in under its own id, with its source’s word', () => {
   const inputs = { others: [other()], results: [found()] };
@@ -436,10 +386,12 @@ test('…and when OpenStreetMap lost the element and a new pass comes in for the
   assert.equal(stateAfter(plan, state).places.get(ID).values.location.latitude, MALTA.lat);
 });
 
-test('a no that comes after the join takes nothing apart, and is said', () => {
+test('a no that comes after the join takes only our pin back, and is said', () => {
   const state = stateAfter(run(pinned));
-  const plan = run({ ...pinned, answers: answers({ answer: 'no' }) }, state);
-  assert.deepEqual(plan.updates, []);
+  const no = { ...pinned, answers: answers({ answer: 'no', at: '2027-01-03T10:00:00.000Z' }) };
+  const plan = run(no, state);
+  assert.deepEqual(plan.updates.map(({ values }) => values.location.latitude), [pinned.elements[0].lat]);
+  settles(no, plan, state);
   assert.deepEqual(plan.listed.answersUnused, [{ id: ID, sourceId: 'node/1', why: 'same_place: no, but it is one with node/1 since an earlier run' }]);
 });
 
@@ -992,7 +944,7 @@ test('a place an admin moved is held against a line where it is now, once its el
 });
 
 test('a pin confirmed while the place has no pass to read brings its page all the same', () => {
-  const inputs = { elements: near(1100), others: [other()], results: [result(), found()] };
+  const inputs = { elements: near(1100), others: [other()], results: [result(), found({ researched_at: '2026-11-01T12:00:00.000Z' })] };
   const state = stateAfter(run(inputs));
   const yes = { ...inputs, elements: [], answers: answers({ answer: 'yes', pin: 'ours' }) };
   const plan = run(yes, state);

@@ -227,17 +227,39 @@ to; the last answer to a question counts (`answers.mjs`). He answers in conversa
 
 ```bash
 node scripts/catalogue/answer.mjs same_place <our id> osm:node/1 yes --pin osm --write   # or --pin ours, or no
+node scripts/catalogue/answer.mjs position osm:node/1 here --lat 35.93 --lon 14.5 --url <its page> --write   # or keep, or unknown
 ```
 
 Without `--write` it says what it would add. *Whose pin is right* is part of a yes: with `ours` the place takes
-the list's position, its country and region follow, and the page the position is from joins the place's sources.
-**Such a pin outranks every source.** It is kept as a provenance row of its own (`owner`), with the page it is from, and stays until an answer says otherwise, also
-when the line or the element is gone. **Without the file of answers the import stops** once the catalogue holds
-such a row: every *no* would be forgotten, and a join is not taken back. When OpenStreetMap
-moves its pin later, that is listed and filed as a suggestion. An admin's own position stays over it. Where the
-two were two places of the catalogue, the pin goes to the one that stays, once the admin has merged them. An
-answer about a place the sources no longer have is listed and does nothing. The file also takes
-answers to *position*, *leave_out* and *website*, which no run reads yet.
+the list's position. An answer about a **position** settles a place whose pin research doubts:
+
+| Answer | What the import does |
+|---|---|
+| `here` | the pin goes there |
+| `keep` | the pin goes on following its source: OpenStreetMap, or the list for a `site:` key |
+| `unknown` | nothing; an earlier `here` or `keep` about the same key is taken back |
+
+After `here` and `keep` the place counts as `verified`, since its pin was all that was doubted, so a charted
+wreck or a place of another source goes in. That holds for research made before the answer. A pass made later
+speaks for itself, and one that finds no dive site always does. `disputed.mjs` lists the places to ask about,
+each with its pin, every other position its pages give and how far that is:
+
+```bash
+node scripts/catalogue/disputed.mjs   # those not answered yet; --all for every one
+```
+
+It quotes other people's pages, so its output stays out of this repo.
+
+**A confirmed pin outranks every source.** The place's country and region follow it, and the page it is from
+joins the place's sources. It is kept as a provenance row of its own (`owner`), with that page and with which
+answer it is from, and stays until a newer answer says otherwise, also when the line or the element is gone.
+Of several answers about one place's pin the last one given counts, also when they were about two places the
+admin has merged since; a yes changed to a no takes its pin back and leaves the two joined. **Without the file
+of answers the import stops** once the catalogue holds such a row: every *no* would be forgotten, and a join
+is not taken back. When OpenStreetMap moves its pin later, that is listed and filed as a suggestion. An
+admin's own position stays over it. An answer that can change nothing is listed with the reason: the sources
+no longer have its place, it is a dive centre, or it waits to be told from another place first. The file also
+takes answers to *leave_out* and *website*, which no run reads yet.
 
 ### Marked sites
 
@@ -384,6 +406,7 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `same-place.mjs` | when two sources mean one place |
 | `beside.mjs` | the list put beside OpenStreetMap: what is joined, what waits, whose research and whose pin count, and what is remembered of it |
 | `answers.mjs`, `answer.mjs` | what the owner decided, and the command that records it |
+| `disputed.mjs` | the places whose pin research doubts, for the owner to look at |
 | `jsonl.mjs` | reading both files, a line at a time |
 | `research.mjs` | research results as rows of the research tables, and when they are stale |
 | `regions.mjs` | the region list, the region a position lies in, and what loading the list changes |

@@ -29,7 +29,7 @@
 // OpenStreetMap, and keeps a provenance row for the list too (`beneath`), by which the next run knows it. On
 // top of every source stands THE OWNER'S WORD (`owner`), kept as a provenance row of its own: a pin the owner
 // confirmed outranks OpenStreetMap's, and OpenStreetMap moving its own is listed and filed as a change under
-// research's value is.
+// research's value is. What they said of a doubted pin makes the place verified too (beside.mjs).
 //
 // A PLACE A DIVER ADDED has a result only when the admin marked it *Research first* (#148). The same
 // rule decides it, with nothing as what the last run wrote before the first: research fills in what the
@@ -171,12 +171,12 @@ const rowsByPlace = (state, source) => new Map([...state.provenance.values()].fi
 
 /**
  * Whether a place the catalogue does not hold goes in: not one research calls no dive site, and a charted
- * wreck or a place of another source only once research has verified it. A documented ban is shown, whatever
- * else research could not confirm (DESIGN.md §5).
+ * wreck or a place of another source only once research has verified it, or doubted only its pin and the owner
+ * said where it is. A documented ban is shown, whatever else research could not confirm (DESIGN.md §5).
  */
-export const goesIn = ({ kind, research, result }) =>
+export const goesIn = ({ kind, research, result, owner }) =>
   research?.status !== 'hidden' &&
-  (!['wreck_candidate', 'other'].includes(kind) || result?.verdict === 'verified' || result?.notice === 'prohibited');
+  (!['wreck_candidate', 'other'].includes(kind) || result?.verdict === 'verified' || result?.notice === 'prohibited' || owner?.research === 'verified');
 
 /** The fields in the order a place's are decided: its position first, for what follows from it. */
 const inOrder = (table) => {
@@ -290,6 +290,12 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
     if (stored === null || new Date(result.researched_at) > new Date(stored)) plan.marks.push(...(state.marks.get(siteId) ?? []));
   };
 
+  /**
+   * The key a layer's row of a place gets. A source's id can come back to another place (an element restored
+   * after it was drawn anew, a line's id put right), while the row stays with the place it was made for: then
+   * the place's own id, which nothing else ever is.
+   */
+  const layerKey = (layer, key, id) => ((state.provenance.get(`${layer}:${key}`)?.place_id ?? id) === id ? key : id);
   const researchOf = rowsByPlace(state, 'research');
   const ownerOf = rowsByPlace(state, 'owner');
 
@@ -347,11 +353,11 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
       rememberBeneath(id);
       if (resNew !== null) {
         const filedUnder = result.key.startsWith('site:') ? id : sourceId;
-        plan.provenance.push({ source: 'research', source_id: filedUnder, place_table: table, place_id: id, last_values: resNew });
+        plan.provenance.push({ source: 'research', source_id: layerKey('research', filedUnder, id), place_table: table, place_id: id, last_values: resNew });
         plan.layers.push(layersFor(id, result, state, true, decidedBy(resNew, values, values)));
       }
       if (ownerNew !== null) {
-        plan.provenance.push({ source: 'owner', source_id: `${source}:${sourceId}`, place_table: table, place_id: id, last_values: ownerNew });
+        plan.provenance.push({ source: 'owner', source_id: layerKey('owner', `${source}:${sourceId}`, id), place_table: table, place_id: id, last_values: ownerNew });
       }
       noteJoin(id);
       plan.counts[table].inserted += 1;
@@ -475,13 +481,13 @@ export const planImport = (desired, state, newId, lookUp, own = [], notes = { li
     if (resNew !== null) {
       const resNext = holding(resNew, resLast, held);
       if (resProv === undefined || !sameRecord(resNext, resLast)) {
-        const filedUnder = resProv?.source_id ?? (result.key.startsWith('site:') ? id : sourceId);
+        const filedUnder = resProv?.source_id ?? layerKey('research', result.key.startsWith('site:') ? id : sourceId, id);
         plan.provenance.push({ source: 'research', source_id: filedUnder, place_table: table, place_id: id, last_values: resNext });
       }
     }
     // Emptied, not deleted, once the owner takes a word back: what they last said stays readable as `{}`.
     if (!sameRecord(ownerNew ?? {}, ownerLast ?? {})) {
-      const saidOf = ownerProv?.source_id ?? `${source}:${sourceId}`;
+      const saidOf = ownerProv?.source_id ?? layerKey('owner', `${source}:${sourceId}`, id);
       plan.provenance.push({ source: 'owner', source_id: saidOf, place_table: table, place_id: id, last_values: ownerNew ?? {} });
     }
     noteJoin(id);
@@ -557,21 +563,24 @@ export const REKEY_METRES = JOIN_METRES;
  * the old one as vanished. Pairs of the two — the same name, within 200 m, the same table — are listed
  * so the admin can merge them; the run itself never decides two places are one. The old place is known
  * by its other names too: where its name was corrected, OSM's is one of them, and the redrawn element
- * usually still has that.
+ * usually still has that. The same goes for where it is: the owner or the admin may have put the pin elsewhere.
  */
 const rekeyPairs = (plan, state) => {
   const pairs = [];
-  const osmNames = new Map(plan.provenance.filter((row) => row.source === 'osm').map((row) => [row.source_id, row.last_values.name]));
+  const osmRows = new Map(plan.provenance.filter((row) => row.source === 'osm').map((row) => [row.source_id, row.last_values]));
   for (const gone of plan.listed.vanished) {
     const old = state.places.get(gone.id);
-    if (old === undefined || old.values.location === null || old.values.location === undefined) continue;
-    const osmLast = state.provenance.get(`osm:${gone.sourceId}`)?.last_values.name;
-    const oldNames = [old.values.name, osmLast, ...(old.values.alt_names ?? [])].map(folded);
+    if (old === undefined) continue;
+    const osmLast = state.provenance.get(`osm:${gone.sourceId}`)?.last_values;
+    const oldPins = [old.values.location, osmLast?.location].filter((pin) => pin);
+    const oldNames = [old.values.name, osmLast?.name, ...(old.values.alt_names ?? [])].map(folded);
     for (const added of plan.inserts) {
-      if (added.table !== old.table || added.values.location === null) continue;
-      const newNames = [added.values.name, osmNames.get(added.sourceId)].map(folded);
+      if (added.table !== old.table) continue;
+      const osmNew = osmRows.get(added.sourceId);
+      const newPins = [added.values.location, osmNew?.location].filter((pin) => pin);
+      const newNames = [added.values.name, osmNew?.name].map(folded);
       if (!newNames.some((name) => name !== '' && oldNames.includes(name))) continue;
-      if (metres(added.values.location, old.values.location) > REKEY_METRES) continue;
+      if (!newPins.some((pin) => oldPins.some((oldPin) => metres(pin, oldPin) <= REKEY_METRES))) continue;
       pairs.push({ id: gone.id, sourceId: gone.sourceId, newSourceId: added.sourceId });
     }
   }

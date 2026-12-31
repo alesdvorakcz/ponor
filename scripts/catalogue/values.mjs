@@ -282,9 +282,10 @@ export const overlay = (osm, research) => {
 
 /**
  * `values` with what the owner decided laid over them; a field the owner said nothing of is not in `owner`.
- * `pin_from`, the page their pin is from, is no value of the place.
+ * What else their row remembers (`pin_from`, `said`, `dived`: beside.mjs) is no value of the place.
  */
+const REMEMBERED = ['pin_from', 'said', 'dived'];
 export const withOwner = (values, owner) => ({
   ...values,
-  ...Object.fromEntries(Object.entries(owner ?? {}).filter(([field, value]) => field !== 'pin_from' && !isEmpty(value))),
+  ...Object.fromEntries(Object.entries(owner ?? {}).filter(([field, value]) => !REMEMBERED.includes(field) && !isEmpty(value))),
 });

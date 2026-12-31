@@ -224,7 +224,7 @@ test('the reset puts a place of another source back too, a joined one once, and 
     // The fixture's reef, node/1, is the one the owner says is ours too, with our pin.
     const repo = repoWith([read(ALONE, 'Stone Gate', 36.2), read(JOINED, 'Kelpstone', 35.93), read(DIVERS, 'My quarry', 35.7)]);
     writeFileSync(path.join(repo, 'other-places.jsonl'), [place(ALONE, 'Stone Gate', 36.2), place(JOINED, 'Kelpstone', 35.93)].map((row) => `${JSON.stringify(row)}\n`).join(''));
-    writeFileSync(path.join(repo, 'answers.jsonl'), `${JSON.stringify({ question: 'same_place', id: JOINED, key: 'osm:node/1', answer: 'yes', pin: 'ours' })}\n`);
+    writeFileSync(path.join(repo, 'answers.jsonl'), `${JSON.stringify({ at: '2027-01-02T10:00:00.000Z', question: 'same_place', id: JOINED, key: 'osm:node/1', answer: 'yes', pin: 'ours' })}\n`);
     // A diver's own place that research has read: in no list, so it is nobody's to put back.
     await q(
       `insert into public.dive_sites (id, name, country, location, status, approved_at, approved_via)

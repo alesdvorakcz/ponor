@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { REASONS, noteDistanceKm, positionsIn, report, review } from './review.mjs';
+import { REASONS, noteDistanceKm, report, review } from './review.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'review.mjs');
 
@@ -341,25 +341,6 @@ test("a position note's distance is the one so far of the pin", () => {
   assert.equal(km('It is 2,300 m west of the pin.'), 2.3);
   assert.equal(km('It is 10 miles west of the pin.'), 16.09);
   assert.equal(km('The reef is somewhere else, at Km 31 of the old road.'), null);
-});
-
-test('positions are read out of a text however they are written', () => {
-  const near = (text, latitude, longitude) => {
-    const found = positionsIn(text);
-    assert.equal(found.length, 1, text);
-    assert.ok(Math.abs(found[0].latitude - latitude) < 0.0001 && Math.abs(found[0].longitude - longitude) < 0.0001, `${text}: ${JSON.stringify(found[0])}`);
-  };
-  near('at 52.3418, -5.2630 off the island', 52.3418, -5.263);
-  near('The chart gives 52.3418, -5.2630.', 52.3418, -5.263);
-  near('gives 52 20 30 N, 5 15 45 W there', 52.34167, -5.2625);
-  near('gives 52 20.508 N, 5 15.780 W there', 52.3418, -5.263);
-  near(`gives 52° 20' 30.6" N, 5° 15' 46.8" W there`, 52.34183, -5.263);
-  near('at 52 deg 20.508 min N, 5 deg 15.780 min E', 52.3418, 5.263);
-  near('puts it at N52 20.508 W5 15.780 there', 52.3418, -5.263);
-  near('near 3.25 S, 61.40 E', -3.25, 61.4);
-  assert.deepEqual(positionsIn('a barge 31 m long, 12.5, sunk in 1944'), []);
-  assert.deepEqual(positionsIn('version 52.3418, -5.2630.7'), []);
-  assert.deepEqual(positionsIn('at 92.3418, -5.2630 or 52 72 8 N, 5 15 45 W'), [], 'no such place on the globe');
 });
 
 // A pin of 52° 20.51' N, 5° 15.78' W whose minutes were typed as decimals: it lies 17 km from there.

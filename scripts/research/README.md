@@ -171,8 +171,8 @@ it to a file to read it, as the whole list is thousands of lines. `--only` print
 reasons you name, in that order.
 
 Where a decision goes depends on what is wrong. Something research says: edit the result, or research
-the place anew. A wrong pin: OpenStreetMap, or the admin, as the import never takes a position from
-research. Two places that are one: the admin merges them. A `fixme`: OpenStreetMap.
+the place anew. A wrong pin: OpenStreetMap, the admin, or the owner's answer (`disputed.mjs`,
+`scripts/catalogue/README.md`), as the import never takes a position from research by itself. Two places that are one: the admin merges them. A `fixme`: OpenStreetMap.
 
 First come the counts, a line per reason, and the unclear places counted by 1° of latitude and
 longitude, as few results have a region and a cluster is often one mapper's private names. Then one
@@ -388,6 +388,7 @@ means that page said nothing (a missing page, a timeout). Change the list by han
 | `release.mjs` | hands a site whose web search was refused back to the queue, with no failure logged |
 | `commit.mjs` | commits and pushes the waiting results in `ponor-research` |
 | `regions.mjs` | lists the region proposals across all results; `--at` says which region a position lies in |
+| `positions.mjs` | reads the positions a text gives, however they are written; the check holds a quoted position to it |
 | `review.mjs` | lists the places a person should look at before an import, each with its reasons (#109) |
 | `centre-queue.mjs`, `centre-next.mjs` | build `centre-queue.jsonl`; pick and claim the next centres of a batch (#235) |
 | `centre-check.mjs` | checks a centre's draft against its own pages, sets it beside what we hold and files `centres/<file>.json`; `--dry` files nothing |

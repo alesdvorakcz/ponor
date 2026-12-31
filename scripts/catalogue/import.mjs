@@ -143,7 +143,9 @@ export const withState = (built, results, regions, state, answers = noAnswers())
     const isMarked = state.marks.has(id);
     const place = state.places.get(id);
     if (!isMarked && (place === undefined || isOver(place))) continue;
-    const osm = { ...last, region_id: last.location ? regionAt(regions, last.location, last.country) : null };
+    // The country of its own pin: the one it was last given is that of the pin the owner confirmed.
+    const country = last.location ? countryAt(last.location.latitude, last.location.longitude) : (last.country ?? null);
+    const osm = { ...last, country, region_id: last.location ? regionAt(regions, last.location, country) : null };
     osmPlaces.push({ table, sourceId, kind: 'site', osm, research: null, result: (isMarked ? passes.get(sourceId) : undefined) ?? null, ownName: ownNameIn(last), gone: true });
   }
 

@@ -268,6 +268,8 @@ export function assemble(checked, texts, { researchedAt, version, unreadable = [
       // Why research renamed the place (#129); only a name fact has one.
       ...(f.reason !== undefined ? { reason: f.reason } : {}),
     })),
+    // Where its pages put the place (#236); most give no position.
+    ...(checked.positions?.length > 0 ? { positions: checked.positions } : {}),
     review_notes,
     effort: {
       searches: checked.effort.searches,
