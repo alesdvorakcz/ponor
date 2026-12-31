@@ -11,9 +11,9 @@ session's own is marked *my call*, and the owner may still correct it. **The own
 ## Intent
 
 A diver who opens Ponor for the first time should find the sites they know, with the pin where people dive, and
-a centre that says where it goes. The research holds all of that, and today about 520 places, the right pin of 98 more
-and every fact about a centre have nowhere to go. #22's rule decides what is urgent: whatever changes the shape
-of stored data goes in before release, because every phone then holds a copy of it.
+a centre that says where it goes. The research holds all of that, and today about 520 places, the right pin of
+98 more and every fact about a centre have nowhere to go. #22's rule decides what is urgent: whatever changes
+the shape of stored data goes in before release, because every phone then holds a copy of it.
 
 ## What the research holds
 
@@ -45,11 +45,11 @@ Counted on 2026-12-31 from the results.
 
 ## Non-goals
 
-Before the release: the list on the centre's page (#196's screen half; it starts with a board on the canvas);
-editing links in the admin area; proposing a new pin when several divers' positions agree; comparing places
-divers share with the sites we know without a position (#235, listed in #236); what a centre says about itself
-(`about`) and its evidence for the admin; the centres we lack that `finds/` holds; the research tool's own
-improvements (#239), but for the positions below.
+Not in this document: the list on the centre's page, #196's screen half. It is in v1 too (owner), and starts
+with a board on the canvas once PR 1 is in. Not before the release: editing links in the admin area; proposing a
+new pin when several divers' positions agree; comparing places divers share with the sites we know without a
+position (#235, listed in #236); what a centre says about itself (`about`) and its evidence for the admin; the
+centres we lack that `finds/` holds; the research tool's own improvements (#239), but for the positions below.
 
 **What would make it a failure even if it works:** a centre's list that sends a diver to a wrong place; a
 person's word lost to a later import; two pins for one wreck; a place whose source nobody can see.
@@ -302,13 +302,15 @@ carries `source` as it does today.
 (owner).** If 3 or 4 is late, the release need not wait for it, because they change no stored data and no build:
 the import can run once more later.
 
+**The list on the centre's page follows PR 1 and is in v1 (owner)**: a board first, then a PR of its own, which
+closes #196.
+
 **Then, before the import runs, the owner**: pastes *Applying #196*; answers the 4 doubles, the 98 positions,
 the 62 centres and the 104 websites; reads what `review.mjs` lists (#109, put off until now); has the TestFlight
 build with the credits; and confirms the import. Whatever is not answered by then simply waits for a later run.
 
-**After the release**, each on its own: the list on the centre's page (#196, a board first), links in the admin
-area, a pin proposed where divers agree, divers' places compared with the sites without a position (#235), and
-what a centre says about itself.
+**After the release**, each on its own: links in the admin area, a pin proposed where divers agree, divers'
+places compared with the sites without a position (#235), and what a centre says about itself.
 
 ## Left to the builder
 
