@@ -34,9 +34,9 @@ const byEnd = (pairs, end) => {
  *   joined  our key → `{ key, pin }`: one place, with whose pin is right when the owner said (`ours` · `osm`)
  *   asks    `{ id, key, metres, because }`: near (one name, not next door), alike (only much of the name),
  *           shared (a name many places have), several (more than one could be it)
- *   unused  the owner's answers about a place either list no longer has
+ * `spokenFor` are the elements that are one of our places since an earlier run: nothing is joined to one.
  */
-export const matchPlaces = (others, osmPlaces, { samePlace }) => {
+export const matchPlaces = (others, osmPlaces, { samePlace }, spokenFor = new Set()) => {
   const remembered = new Map();
   const fold = (name) => {
     if (!remembered.has(name)) remembered.set(name, folded(name));
@@ -65,14 +65,14 @@ export const matchPlaces = (others, osmPlaces, { samePlace }) => {
   }
 
   // The owner's word first: what it joins is spoken for, and nothing else is asked about our end of it.
-  const taken = { ours: new Set(sure.map(({ ours }) => ours)), theirs: new Set(sure.map(({ theirs }) => theirs)) };
+  const taken = { ours: new Set(sure.map(({ ours }) => ours)), theirs: new Set([...spokenFor, ...sure.map(({ theirs }) => theirs)]) };
   const joined = new Map();
   const asks = [];
   const ask = (pair, because) => asks.push({ id: idOf(pair.ours), key: pair.theirs, metres: pair.metres, because });
   const yeses = { ours: byEnd(sure, 'ours'), theirs: byEnd(sure, 'theirs') };
   for (const pair of sure) {
     // Two yeses about one end cannot both be right, and which is the slip nobody but the owner knows.
-    if (yeses.ours.get(pair.ours).length > 1 || yeses.theirs.get(pair.theirs).length > 1) ask(pair, 'several');
+    if (spokenFor.has(pair.theirs) || yeses.ours.get(pair.ours).length > 1 || yeses.theirs.get(pair.theirs).length > 1) ask(pair, 'several');
     else joined.set(pair.ours, { key: pair.theirs, pin: pair.pin });
   }
   const open = pairs.filter(({ ours }) => !taken.ours.has(ours));
@@ -85,7 +85,5 @@ export const matchPlaces = (others, osmPlaces, { samePlace }) => {
     else joined.set(ours, { key: near[0].theirs, pin: null });
   }
 
-  const known = { ours: new Set(others.map(({ key }) => key)), theirs: new Set(osmPlaces.map(({ key }) => key)) };
-  const unused = [...samePlace.values()].filter(({ id, key }) => !known.ours.has(`site:${id}`) || !known.theirs.has(key));
-  return { joined, asks, unused };
+  return { joined, asks };
 };

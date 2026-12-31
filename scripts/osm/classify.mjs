@@ -67,6 +67,12 @@ const chartedDepthM = (tags) => {
 /** The element's name: `name`, else the diving-specific `scuba_diving:name`, else null. */
 export const displayName = (tags) => tags.name ?? tags['scuba_diving:name'] ?? null;
 
+/**
+ * A wreck with a name, whatever its charted depth. Most are no candidates (`skip`), as nobody has said that
+ * people dive there; the import takes one all the same once research has read about it (#236).
+ */
+export const isNamedWreck = (tags) => isWreck(tags) && displayName(tags) !== null;
+
 /** @returns {'centre' | 'site' | 'wreck_candidate' | 'skip'} */
 export const classifyOsmTags = (tags) => {
   // A pool is a pool, even a deep one tagged as a dive spot or one with an address: only an
@@ -91,7 +97,7 @@ export const classifyOsmTags = (tags) => {
   if (divespot) return 'site';
   if (tags['scuba_diving:divespot'] === 'no') return 'skip';
   if (isScuba(tags)) return 'site';
-  if (isWreck(tags) && displayName(tags) !== null) {
+  if (isNamedWreck(tags)) {
     const depth = chartedDepthM(tags);
     if (depth !== null && depth <= WRECK_CANDIDATE_MAX_DEPTH_M) return 'wreck_candidate';
   }

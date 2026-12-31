@@ -53,6 +53,27 @@ test('the report names the places research renamed, with the old and the new nam
   assert.match(text, /name corrected by research[^\n]*\(1\):\n {4}id-7 node\/7 "Cannon Ref" → "Cannon\\u001b\[31m Reef"/);
 });
 
+test('the report counts the other sources’ sites, and lists what waits, was joined or is to be merged', () => {
+  const plan = emptyPlan();
+  Object.assign(plan.listed, {
+    joined: [{ id: 'id-1', sourceId: 'node/1', newSourceId: 'wikidata_Q1', why: 'the other result says diving is prohibited' }],
+    waitingSamePlace: [{ id: 'id-2', sourceId: 'wikidata_Q2', newSourceId: 'node/2', why: 'near, 1100 m' }],
+    samePlaceTwice: [{ id: 'id-3', sourceId: 'wikidata_Q3', newSourceId: 'node/3' }],
+    waitingUnclear: ['wikidata_Q4'],
+    leftTheList: [{ id: 'id-5', sourceId: 'wikidata_Q5' }],
+    answersUnused: [{ id: 'id-6', sourceId: 'node/6', why: 'same_place: yes' }],
+  });
+  const text = formatSummary({ plan, regionPlan, built: { ...built, others: [{}, {}] }, researchFiles: 5, osmAsOf: null, write: false });
+  assert.match(text, /^Other sources: 2 sites$/m);
+  assert.match(text, /one place from two sources[^\n]*\(1\):\n {4}id-1 node\/1 → wikidata_Q1 — the other result says diving is prohibited/);
+  assert.match(text, /the same place or two\?[^\n]*\(1\):\n {4}id-2 wikidata_Q2 → node\/2 — near, 1100 m/);
+  assert.match(text, /merge them \(1\):\n {4}id-3 wikidata_Q3 → node\/3/);
+  assert.match(text, /places of other sources not imported[^\n]*\(1\):\n {4}wikidata_Q4/);
+  assert.match(text, /gone from the list[^\n]*\(1\):\n {4}id-5 wikidata_Q5/);
+  assert.match(text, /answers about a place[^\n]*\(1\):\n {4}id-6 node\/6 — same_place: yes/);
+  assert.doesNotMatch(formatSummary({ plan: emptyPlan(), regionPlan, built, researchFiles: 5, osmAsOf: null, write: false }), /Other sources/);
+});
+
 test('the report counts suggestions and the list titles say filed', () => {
   const plan = emptyPlan();
   plan.suggestions = [

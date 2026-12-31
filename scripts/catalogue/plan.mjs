@@ -22,6 +22,15 @@
 // researched, so one OSM changed since is filed even at the first import; once a run has applied the
 // correction, from OSM's last value as well, which that filing advanced.
 //
+// WHERE A PLACE IS FROM (#236). Most are OpenStreetMap's. One it does not have comes from the list of other
+// sources (others.mjs), with its own id and its source's word, and the same rule decides it, the list
+// standing where OpenStreetMap does below. Only what the list says otherwise than a correction is never filed:
+// the queue calls what the import files OpenStreetMap's. A place both have is one: it follows
+// OpenStreetMap, and keeps a provenance row for the list too (`beneath`), by which the next run knows it. On
+// top of every source stands THE OWNER'S WORD (`owner`), kept as a provenance row of its own: a pin the owner
+// confirmed outranks OpenStreetMap's, and OpenStreetMap moving its own is listed and filed as a change under
+// research's value is.
+//
 // A PLACE A DIVER ADDED has a result only when the admin marked it *Research first* (#148). The same
 // rule decides it, with nothing as what the last run wrote before the first: research fills in what the
 // place does not hold (fields.mjs `FOUND_FIELDS`) and keeps up what it filled in. A value somebody else
@@ -32,7 +41,8 @@
 import { capValues } from './caps.mjs';
 import { FOUND_FIELDS, IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue, suggestibleOf } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows, sameInstant } from './research.mjs';
-import { metres } from './same-place.mjs';
+import { OTHER_SOURCES } from './others.mjs';
+import { JOIN_METRES, metres } from './same-place.mjs';
 import { builtFromOsm, correctName, correctedFrom, overlay } from './values.mjs';
 
 /**
@@ -156,6 +166,12 @@ const fillIn = (held, found, last) => {
   return { values, differs, said };
 };
 
+/** `values` with what the owner decided laid over them; a field the owner said nothing of is not in `owner`. */
+const withOwner = (values, owner) => ({ ...values, ...Object.fromEntries(Object.entries(owner ?? {}).filter(([, value]) => !isEmpty(value))) });
+
+/** A run's provenance rows of one kind by the place they are of: a joined place's research has one, whichever source it was filed under. */
+const rowsByPlace = (state, source) => new Map([...state.provenance.values()].filter((row) => row.source === source).map((row) => [row.place_id, row]));
+
 /** The fields in the order a place's are decided: its position first, for what follows from it. */
 const inOrder = (table) => {
   const first = ['location', 'country'];
@@ -163,16 +179,21 @@ const inOrder = (table) => {
 };
 
 /**
- * @param desired [{ table, sourceId, kind, osm, research, result, gone? }] — every named, positioned OSM
- *   place, with its research values and result when there is one; `gone` for a marked site OSM no longer
- *   has, whose `osm` are its last values
+ * @param desired [{ table, sourceId, kind, osm, research, result, gone?, source?, id?, beneath?, owner?, aside? }] —
+ *   every named, positioned OSM place, with its research values and result when there is one; `gone` for a
+ *   marked site OSM no longer has, whose `osm` are its last values. A place of another source has its word in
+ *   `source`, what the list says in `osm` and its id in `id`. One that both have is OSM's, with the list's row
+ *   `beneath` ({ source, sourceId, values }) and the list's `id` for a new one; `aside` says what the result
+ *   that does not count knows of a ban. `owner` holds the fields the owner decided.
  * @param state the catalogue as db.mjs `readState` reads it
  * @param newId a UUIDv7 maker
  * @param lookUp { countryAt(location), regionAt(location, country) }, for a place whose position was
  *   corrected: its country and region follow from where it is now, not from where OSM has it
  * @param own [{ id, research, result }] — the results of places divers added, by our own id (#148)
+ * @param notes what `withState` found and nothing here decides: `listed`, by list, and `onTheList`, every
+ *   place of the list of other sources as `<source>:<its id>`
  */
-export const planImport = (desired, state, newId, lookUp, own = []) => {
+export const planImport = (desired, state, newId, lookUp, own = [], notes = { listed: {}, onTheList: new Set() }) => {
   const plan = {
     inserts: [],
     updates: [],
@@ -190,6 +211,12 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
       missingPlace: [],
       skippedNo: [],
       skippedWreck: [],
+      waitingUnclear: [],
+      waitingSamePlace: [],
+      samePlaceTwice: [],
+      joined: [],
+      leftTheList: [],
+      answersUnused: [],
       hiddenByResearch: [],
       tombstoned: [],
       merged: [],
@@ -199,6 +226,7 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
       diverDiffers: [],
       diverNo: [],
       diverSkipped: [],
+      ...notes.listed,
     },
     counts: {
       noRegion: 0,
@@ -221,7 +249,7 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
    * filed: the caller holds the last value of one that was not.
    */
   const disagree = (list, place, proposed, f, value) => {
-    const files = !(f in proposed) && fileable(place.table, f, value);
+    const files = !(f in proposed) && !OTHER_SOURCES.includes(place.source) && fileable(place.table, f, value);
     if (files) proposed[f] = value;
     plan.listed[list].push({ id: place.id, sourceId: place.sourceId, field: f, ...(files ? {} : { held: true }) });
     return files;
@@ -243,41 +271,78 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
     if (!sameInstant(state.details.get(siteId)?.researched_at, result.researched_at)) plan.marks.push(...(state.marks.get(siteId) ?? []));
   };
 
+  const researchOf = rowsByPlace(state, 'research');
+  const ownerOf = rowsByPlace(state, 'owner');
+
   for (const want of desired) {
-    const { table, sourceId, kind, osm, research, result } = want;
+    // `osm` and what is named after it are the place's source's: OpenStreetMap's, or the list's for a place
+    // it does not have.
+    const { table, sourceId, kind, osm, research, result, source = 'osm', beneath = null, aside } = want;
     if (osm === null || osm === undefined || typeof osm !== 'object') throw new Error(`${sourceId}: no OSM values`);
-    const osmProv = state.provenance.get(`osm:${sourceId}`);
+    const leadProv = state.provenance.get(`${source}:${sourceId}`);
+    const beneathProv = beneath === null ? undefined : state.provenance.get(`${beneath.source}:${beneath.sourceId}`);
+    // A place just joined is known by the other source's row, whose last values the last run wrote.
+    const osmProv = leadProv ?? beneathProv;
     const osmNew = capValues(table, osm);
     const resNew = research === null ? null : capValues(table, research);
+    const ownerNew = want.owner ? capValues(table, want.owner) : null;
     const seen = correctedFrom(result);
     const nameSeen = seen === undefined ? undefined : capValues(table, { name: seen }).name;
+    /** The list's row of a joined place, when it is new or says something else than the last time. */
+    const rememberBeneath = (id) => {
+      if (beneath === null) return;
+      const values = capValues(table, beneath.values);
+      if (beneathProv !== undefined && sameRecord(values, beneathProv.last_values)) return;
+      plan.provenance.push({ source: beneath.source, source_id: beneath.sourceId, place_table: table, place_id: id, last_values: values });
+    };
+    const noteJoin = (id) => {
+      if (beneath === null || (leadProv !== undefined && beneathProv !== undefined)) return;
+      plan.listed.joined.push({ id, sourceId, newSourceId: beneath.sourceId, ...(aside === undefined ? {} : { why: aside }) });
+    };
 
     if (osmProv === undefined) {
       if (research?.status === 'hidden') {
         plan.listed.skippedNo.push(sourceId);
         continue;
       }
-      if (kind === 'wreck_candidate' && result?.verdict !== 'verified') {
+      // A documented ban is shown, whatever else research could not confirm (DESIGN.md §5).
+      const loadable = result?.verdict === 'verified' || result?.notice === 'prohibited';
+      if (kind === 'wreck_candidate' && !loadable) {
         plan.listed.skippedWreck.push(sourceId);
         continue;
       }
-      const id = newId();
-      const values = capValues(table, overlay(osm, research));
+      if (kind === 'other' && !loadable) {
+        plan.listed.waitingUnclear.push(sourceId);
+        continue;
+      }
+      const id = want.id ?? newId();
+      if (ownerNew?.location) {
+        osmNew.country = lookUp.countryAt(ownerNew.location);
+        if (table === 'dive_sites') osmNew.region_id = lookUp.regionAt(ownerNew.location, osmNew.country);
+      }
+      const values = capValues(table, withOwner(overlay(osmNew, research), ownerNew));
       plan.inserts.push({ table, id, sourceId, values });
       if (table === 'dive_sites') reportRegion(id, sourceId, values.region_id, resNew?.region_id, osmNew.region_id);
-      const at = { table, id, sourceId };
+      const at = { table, id, sourceId, source };
       const proposed = {};
       let osmFirst = osmNew;
-      if (nameSeen !== undefined && differsFromAll(osmNew.name, [nameSeen, values.name])) {
+      // Null where the result does not know OSM's name (`restated`): then there is nothing to measure from.
+      if (nameSeen !== undefined && nameSeen !== null && differsFromAll(osmNew.name, [nameSeen, values.name])) {
         if (!disagree('osmUnderResearch', at, proposed, 'name', osmNew.name)) osmFirst = { ...osmNew, name: nameSeen };
       }
       fileFor(at, proposed);
       if (!sameValue(values.name, osmNew.name)) plan.listed.renamedByResearch.push({ id, sourceId, from: osmNew.name, to: values.name });
-      plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmFirst });
+      plan.provenance.push({ source, source_id: sourceId, place_table: table, place_id: id, last_values: osmFirst });
+      rememberBeneath(id);
       if (resNew !== null) {
-        plan.provenance.push({ source: 'research', source_id: sourceId, place_table: table, place_id: id, last_values: resNew });
+        const filedUnder = result.key.startsWith('site:') ? id : sourceId;
+        plan.provenance.push({ source: 'research', source_id: filedUnder, place_table: table, place_id: id, last_values: resNew });
         plan.layers.push(layersFor(id, result, state, true, decidedBy(resNew, values, values)));
       }
+      if (ownerNew !== null) {
+        plan.provenance.push({ source: 'owner', source_id: `${source}:${sourceId}`, place_table: table, place_id: id, last_values: ownerNew });
+      }
+      noteJoin(id);
       plan.counts[table].inserted += 1;
       continue;
     }
@@ -306,14 +371,16 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
       continue;
     }
 
-    const resProv = state.provenance.get(`research:${sourceId}`);
+    const resProv = researchOf.get(id);
+    const ownerProv = ownerOf.get(id);
+    const ownerLast = ownerProv?.last_values ?? null;
     const osmLast = osmProv.last_values;
     const resLast = resProv?.last_values ?? null;
     // A result that is gone — deleted so the site is researched again — leaves research's last word in
     // effect until the new one arrives, rather than turning the place back into its OSM tags meanwhile.
     const resInEffect = resNew ?? resLast;
-    const expected = capValues(table, overlay(osmLast, resLast));
-    const target = capValues(table, overlay(osm, resInEffect));
+    const expected = capValues(table, withOwner(overlay(osmLast, resLast), ownerLast));
+    const target = capValues(table, withOwner(overlay(osm, resInEffect), ownerNew));
 
     // The OSM name a corrected one is measured from; the last one where the result does not know it.
     const nameBefore = nameSeen === null ? osmLast.name : nameSeen;
@@ -330,7 +397,7 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
       isEmpty(resLast.research) &&
       sameValue(current, osmLast.research);
     const final = {};
-    const at = { table, id, sourceId };
+    const at = { table, id, sourceId, source };
     const proposed = {};
     // The disagreements not filed, whose last values are held: both sources' for a both-changed field,
     // OSM's for its change under research.
@@ -364,8 +431,10 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
       const osmEarlier = correctsName
         ? [nameBefore, ...(sameValue(resLast?.name, resInEffect?.name) ? [osmLast.name] : [])]
         : [osmLast[f]];
-      const underResearch = correctsName || (researchWins(f, resLast) && researchWins(f, resInEffect));
-      if (!derived.includes(f) && underResearch && differsFromAll(osmNew[f], [...osmEarlier, target[f], final[f]])) {
+      const underOwner = !isEmpty(ownerLast?.[f]) && !isEmpty(ownerNew?.[f]);
+      const underResearch = correctsName || underOwner || (researchWins(f, resLast) && researchWins(f, resInEffect));
+      // The first word of a source that just joined the place is no change of its mind.
+      if (leadProv !== undefined && !derived.includes(f) && underResearch && differsFromAll(osmNew[f], [...osmEarlier, target[f], final[f]])) {
         if (!disagree('osmUnderResearch', at, proposed, f, osmNew[f])) heldOsm.add(f);
       }
     }
@@ -386,15 +455,24 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
     // A corrected name held rather than filed is held at the name research saw, which it is measured from.
     const osmBefore = heldOsm.has('name') && nameBefore !== undefined ? { ...osmLast, name: nameBefore } : osmLast;
     const osmNext = holding(osmNew, osmBefore, new Set([...held, ...heldOsm]));
-    if (!sameRecord(osmNext, osmLast)) {
-      plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmNext });
+    if (leadProv === undefined || !sameRecord(osmNext, osmLast)) {
+      plan.provenance.push({ source, source_id: sourceId, place_table: table, place_id: id, last_values: osmNext });
     }
+    rememberBeneath(id);
     if (resNew !== null) {
       const resNext = holding(resNew, resLast, held);
       if (resProv === undefined || !sameRecord(resNext, resLast)) {
-        plan.provenance.push({ source: 'research', source_id: sourceId, place_table: table, place_id: id, last_values: resNext });
+        const filedUnder = resProv?.source_id ?? (result.key.startsWith('site:') ? id : sourceId);
+        plan.provenance.push({ source: 'research', source_id: filedUnder, place_table: table, place_id: id, last_values: resNext });
       }
     }
+    // Emptied, not deleted, once the owner takes a word back: what they last said stays readable as `{}`.
+    const ownerNext = holding(ownerNew ?? {}, ownerLast, [...held].filter((f) => !isEmpty(ownerNew?.[f])));
+    if (!sameRecord(ownerNext, ownerLast ?? {})) {
+      const saidOf = ownerProv?.source_id ?? `${source}:${sourceId}`;
+      plan.provenance.push({ source: 'owner', source_id: saidOf, place_table: table, place_id: id, last_values: ownerNext });
+    }
+    noteJoin(id);
     if (result !== null && result !== undefined) {
       load(id, result, decidedBy(resInEffect, target, final));
     }
@@ -430,10 +508,14 @@ export const planImport = (desired, state, newId, lookUp, own = []) => {
     load(id, result, decidedBy(found, found, values));
   }
 
-  const wanted = new Set(desired.filter((want) => !want.gone).map((want) => want.sourceId));
+  const wanted = new Set(desired.filter((want) => !want.gone && (want.source ?? 'osm') === 'osm').map((want) => want.sourceId));
   for (const row of state.provenance.values()) {
     if (row.source === 'osm' && !wanted.has(row.source_id)) {
       plan.listed.vanished.push({ id: row.place_id, sourceId: row.source_id });
+    }
+    // The list is ours, so a place that left it is somebody's edit there, not a source changing its mind.
+    if (OTHER_SOURCES.includes(row.source) && !notes.onTheList.has(`${row.source}:${row.source_id}`)) {
+      plan.listed.leftTheList.push({ id: row.place_id, sourceId: row.source_id });
     }
   }
   plan.listed.likelyRekeyed = rekeyPairs(plan, state);
@@ -449,7 +531,7 @@ const folded = (name) =>
     .trim();
 
 /** How near a new place must be to a vanished one of the same name to be taken for it. */
-export const REKEY_METRES = 200;
+export const REKEY_METRES = JOIN_METRES;
 
 /**
  * A mapper who redraws a node as a way gives the place a new key: the run inserts it as new and lists

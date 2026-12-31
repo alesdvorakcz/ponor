@@ -45,6 +45,18 @@ export const readOthers = (file) => {
   }).map(({ row }) => row);
 };
 
+/**
+ * A result with the page the place's position is quoted from among its sources, so that the place's page
+ * names it (#236). Last, so the numbers research gave the others stand; once, where research read it too.
+ */
+export const withPage = (result, { source, page, read_at }) => {
+  const { sources } = result.details;
+  if (source !== 'page' || sources.some(({ url }) => url === page)) return result;
+  const { hostname } = new URL(page);
+  const n = Math.max(0, ...sources.map((one) => one.n)) + 1;
+  return { ...result, details: { ...result.details, sources: [...sources, { n, kind: 'other', url: page, title: hostname, publisher: hostname, read_at }] } };
+};
+
 /** Submersion's own word for where it had a site from, as ours. */
 const SOURCE_OF = { research: 'submersion', wikidata: 'wikidata', fknms: 'fknms' };
 

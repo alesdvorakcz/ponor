@@ -104,6 +104,41 @@ export const osmValues = (element, kind) => {
 };
 
 /**
+ * What a place of another source (others.mjs) is before research: the list's name and position, and the
+ * country they lie in. Its region is the caller's to add. It is a wreck by name where research calls it one,
+ * as an OpenStreetMap wreck is by its tags.
+ */
+export const otherValues = ({ source, name, lat, lon }, result) => ({
+  name: trimmed(name),
+  location: { latitude: lat, longitude: lon },
+  country: countryAt(lat, lon),
+  description: null,
+  alt_names: [],
+  min_depth_m: null,
+  max_depth_m: null,
+  entry: [],
+  site_types: [],
+  suitable_for: null,
+  water_body: null,
+  altitude_m: null,
+  wreck_name: result?.compact.site_types.includes('wreck') ? trimmed(name) : null,
+  wreck_sunk_year: null,
+  research: null,
+  notice: null,
+  region_id: null,
+  source,
+  status: 'active',
+});
+
+/** Which of two results of one place counts, either of them null: a verified one, then the newer. */
+export const betterResult = (a, b) => {
+  if (a === null || b === null) return a ?? b;
+  const [first, second] = [a, b].map(({ verdict }) => verdict === 'verified');
+  if (first !== second) return first ? a : b;
+  return new Date(b.researched_at) > new Date(a.researched_at) ? b : a;
+};
+
+/**
  * A result of a site the queue did not hold, read as what it is. The admin marks such a site when OSM has
  * it no longer, or has had it only since the queue was built (#148): it is then researched by the name the
  * place goes by here, and its result has no tags. So the name in it is not OSM's, and saying nothing about

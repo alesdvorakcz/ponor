@@ -66,9 +66,12 @@ const problemOf = (row) => {
   return question.problem(row) ?? (question.answers.includes(row.answer) ? null : `answer must be ${question.answers.join(' or ')}`);
 };
 
+/** What `readAnswers` gives before the owner has answered anything. */
+export const noAnswers = () => ({ samePlace: new Map(), position: new Map(), leaveOut: new Map(), website: new Map() });
+
 /** The answers by what they are about: a place's key, and for `samePlace` our id and the key, `<id> <key>`. */
 export const readAnswers = (file) => {
-  const out = { samePlace: new Map(), position: new Map(), leaveOut: new Map(), website: new Map() };
+  const out = noAnswers();
   for (const { row } of readLines(file, problemOf)) {
     const { map, about } = QUESTIONS[row.question];
     out[map].set(about(row), row);

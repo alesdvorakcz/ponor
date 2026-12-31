@@ -97,14 +97,17 @@ test('a yes for one of ours outranks another that only has the name', () => {
   assert.deepEqual(asked(found), [[OURS, 'osm:node/1', 'several']]);
 });
 
-test('an answer about a place that is not there any more is named, and stops nothing', () => {
+test('an answer about a place that is not there any more changes nothing', () => {
   const gone = answered({ key: 'osm:node/9', answer: 'yes', pin: 'osm' }, { id: SECOND, answer: 'no' });
-  const found = matchPlaces([other('Kelpstone')], [osm('Kelpstone', 150)], gone);
-  assert.deepEqual(found.unused.map(({ id, key }) => [id, key]), [
-    [OURS, 'osm:node/9'],
-    [SECOND, 'osm:node/1'],
-  ]);
-  assert.equal(joined(found).length, 1);
+  assert.equal(joined(matchPlaces([other('Kelpstone')], [osm('Kelpstone', 150)], gone)).length, 1);
+});
+
+test('an element that is one of our places already is joined to no other, by its name or by a yes', () => {
+  const spokenFor = new Set(['osm:node/1']);
+  for (const said of [NONE, answered({ answer: 'yes', pin: 'osm' })]) {
+    const found = matchPlaces([other('Kelpstone')], [osm('Kelpstone', 50)], said, spokenFor);
+    assert.deepEqual([joined(found), asked(found)], [[], [[OURS, 'osm:node/1', 'several']]]);
+  }
 });
 
 test('two yeses that cannot both be right join nothing until one is taken back', () => {

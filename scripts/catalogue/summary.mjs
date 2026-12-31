@@ -45,6 +45,12 @@ const LISTS = [
   ['diverDiffers', 'research says something else of a place a diver added — the place’s value kept'],
   ['diverNo', 'research found no dive site where a diver added one — left as it is, for the admin'],
   ['diverSkipped', 'research of a place a diver added that cannot take it — left out'],
+  ['joined', 'one place from two sources — under one id from now on; a *no* before the write keeps them apart'],
+  ['waitingSamePlace', 'the same place or two? — the new one waits for the owner’s answer (answer.mjs same_place)'],
+  ['samePlaceTwice', 'one place by the owner’s answer, two in the catalogue — merge them'],
+  ['waitingUnclear', 'places of other sources not imported — research has not verified them'],
+  ['leftTheList', 'gone from the list of other sources — left as they are'],
+  ['answersUnused', 'answers about a place the sources no longer have'],
   ['skippedNo', 'not imported — research found no dive site here'],
   ['skippedWreck', 'charted wrecks not imported — research has not verified them'],
 ];
@@ -60,6 +66,7 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
   const { divers } = plan.counts;
   const lines = [
     `OpenStreetMap${osmAsOf ? ` (data as of ${osmAsOf})` : ''}: ${sites} sites and wreck candidates, ${centres} centres; left out ${built.skipped.unnamed} unnamed, ${built.skipped.noPosition} without a position`,
+    ...(built.others?.length > 0 ? [`Other sources: ${built.others.length} sites`] : []),
     `Places without a country: ${built.noCountry} (in open water, or no border near)`,
     `Imported sites without a region: ${plan.counts.noRegion}`,
     `Research results read: ${researchFiles}${built.researchWithoutSite.length ? ` (${built.researchWithoutSite.length} with no OSM site to go to)` : ''}`,
