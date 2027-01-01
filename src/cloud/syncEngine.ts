@@ -105,6 +105,9 @@ export const SAVE_DEBOUNCE_MS = 10_000;
  * five minutes, and is the safe direction, because the alternative is a device that has
  * decided to stop trying.
  *
+ * **Only its own retries climb it** (#106): a cycle somebody asked for that fails while one is waiting
+ * leaves it where it is, or a diver pressing *Try again* would make Ponor's own tries rarer.
+ *
  * The ladder resets on any cycle that ran, successfully or skipped, and the timer is dropped
  * by `stop()` — which `syncTriggers.tsx` calls the moment a session ends, before it asks for the
  * guest download that follows a sign-out (#28). A guest's failed download climbs the same ladder,
@@ -336,7 +339,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   };
 
   const armRetry = () => {
-    clearRetryTimer();
+    // **One that is waiting stays as it is** (#106): only the ladder's own tries climb it. A cycle that a
+    // press, a save or a return to the app asked for may fail meanwhile, and must not push the retry back.
+    if (retryTimer !== null) return;
     const delay = Math.min(RETRY_FIRST_MS * 2 ** retryFailures, RETRY_CEILING_MS);
     retryFailures += 1;
     retryTimer = setTimeout(() => {

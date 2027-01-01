@@ -5,6 +5,7 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View, useCol
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
+import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
 import { RowMark } from '../components/RowMark';
 import { SearchCapsule } from '../components/SearchCapsule';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
@@ -13,6 +14,7 @@ import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { searchSites } from '../cloud/searchSites';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { divesOfRow } from '../domain/catalogueDives';
@@ -22,7 +24,7 @@ import { foldedRegionNames as foldedRegionNamesOf, regionNames as regionNamesOf 
 import { alsoCalled, browseCatalogue } from '../domain/search';
 import { siteDiveLookup } from '../domain/siteDives';
 import { type DiveSite } from '../domain/types';
-import { formatSiteCount, formatSiteRow, unnamedSite, withAlsoCalled } from '../format/display';
+import { formatDownloading, formatSiteCount, formatSiteRow, unnamedSite, withAlsoCalled } from '../format/display';
 import { type UnitSystem } from '../format/units';
 import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
 import { t, useT } from '../i18n';
@@ -90,6 +92,13 @@ export const CLEAR_REGION_GLYPH: PlatformSymbol = { ios: 'xmark', android: 'clos
  * count follows, and the pill inverts to the region's name with its own × that clears the param. An
  * empty `region` is no filter. Search reads region names too (`browseCatalogue`), so typing *red sea*
  * finds the places in it, filtered or not. The list keeps its alphabet — no ranking by marks here.
+ *
+ * ── Before the whole catalogue has been here once (#106) ───────────────────────────────────
+ *
+ * A new device holds no places until its first download is in, so an empty list is not an empty
+ * catalogue, and a search of it that finds nothing proves nothing. Until then the page says what the Map
+ * says (#158, `useCatalogueDownload`): under the title, that the download runs and what has landed; and
+ * when it failed, the card with *Try again* (`CatalogueDownloadNotice`).
  */
 export default function DiveSitesScreen() {
   // The subscription that repaints this screen when the diver changes the language (src/i18n) —
@@ -100,6 +109,7 @@ export default function DiveSitesScreen() {
   const insets = useSafeAreaInsets();
   const units = useUnitSystem();
   const viewer = usePlaceViewer();
+  const download = useCatalogueDownload();
   const catalogue = useDiveSites();
   const regions = useDiveRegions();
   const { dives } = useDives();
@@ -148,6 +158,9 @@ export default function DiveSitesScreen() {
   const message = (): string | null => {
     if (catalogue.error !== undefined) return catalogueUnreadable();
     if (!catalogue.resolved || waitingForRegions) return null;
+    // **Nothing is missing before everything has been here once** (#106): neither *none yet* nor *no
+    // match* is known while the first download runs, or after it failed.
+    if (download !== 'done') return null;
     if (catalogue.sites.length === 0) {
       // **One sentence for a guest and a signed-in diver alike** (#28). A site reaches this table
       // two ways: a download, a guest's included since #28, and the create page the dive form's
@@ -161,6 +174,13 @@ export default function DiveSitesScreen() {
   };
 
   const note = message();
+  /** Whether the list on screen is the device's whole answer: read, and not waiting for a region's name. */
+  const answered = catalogue.resolved && catalogue.error === undefined && !waitingForRegions;
+  const count = shown.length === 0 ? null : formatSiteCount(shown.length);
+  // The count of what is on screen, in the muted mono line every screen in this app hangs under its title.
+  // Absent while the read has not answered, for the reason above; absent under a message too, since the
+  // message is what the line would otherwise be counting.
+  const line = !answered ? null : download === 'running' ? formatDownloading(count) : count;
 
   return (
     // `padding` on iOS and `height` on Android — RN's own documented pairing, and `SearchScreen`
@@ -177,13 +197,8 @@ export default function DiveSitesScreen() {
         ListHeaderComponent={
           <View>
             <Text style={styles.sitesHeading}>{t('site.heading')}</Text>
-            {/* The count of what is on screen, in the muted mono line every screen in this app
-                hangs under its title. Absent while the read has not answered, for the reason
-                above; absent under a message too, since the message is what the line would
-                otherwise be counting. */}
-            {catalogue.resolved && catalogue.error === undefined && !waitingForRegions && note === null && (
-              <Text style={styles.siteSummary}>{formatSiteCount(shown.length)}</Text>
-            )}
+            {line !== null && <Text style={styles.siteSummary}>{line}</Text>}
+            {answered && download === 'failed' && <CatalogueDownloadNotice scheme={scheme} leading={line === null} />}
             {/* The filter, once there is a catalogue to filter — and always while one is on, so its
                 × is never out of reach. Nothing while the region list has not answered. */}
             {!waitingForRegions &&

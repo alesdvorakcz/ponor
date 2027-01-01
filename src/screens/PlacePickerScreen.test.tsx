@@ -4,8 +4,10 @@ import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-lib
 import { BackHandler, Keyboard, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
+import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
 import { useDiveRegions } from '../db/useDiveRegions';
@@ -69,6 +71,9 @@ jest.mock('../navigation/placePick', () => ({
 // (`usePickerLocation.test.tsx`). What is left for this file is what the page draws for each of
 // its answers, and which of its two acts a press calls. Each test says its answer (`located`).
 jest.mock('../hooks/usePickerLocation', () => ({ usePickerLocation: jest.fn() }));
+// How the first download is going, and the engine the notice asks: each has a suite of its own.
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
+jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
 // The online supplement's two halves, mocked where `DiveSitesScreen.test.tsx` mocks them: the
 // RPC clients (whose own suites prove what they ask) and the catalogue writers.
 jest.mock('../cloud/searchSites', () => ({
@@ -87,6 +92,7 @@ jest.mock('../db/client', () => ({ db: {} }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
+const mockDownload = useCatalogueDownload as jest.MockedFunction<typeof useCatalogueDownload>;
 const mockUseDiveRegions = useDiveRegions as jest.MockedFunction<typeof useDiveRegions>;
 const mockUseDiveSiteRead = useDiveSiteRead as jest.MockedFunction<typeof useDiveSiteRead>;
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
@@ -475,6 +481,102 @@ it('editing a dive still counts the others at its site', async () => {
   const t = await showSite();
   expect(rowNames(t)).toEqual([MAP_ROW, 'Alpha']);
   expect(metaOf(rowFor(t, 'Alpha'))).toBe('1 dive · last 10 Jan 2026');
+});
+
+/**
+ * **Until the first download is done, the phone cannot say what there is** (#106). After one that had failed
+ * the page said *Nothing within 50 km.* of a phone that held no place at all, and a name typed into it found
+ * nothing but *Create*, which is how a second Blue Hole gets made. It says what the Map says, over the rows.
+ */
+describe('before the whole catalogue has been here once (#106)', () => {
+  const DOWNLOADING = 'Downloading dive sites and centres…';
+  const FAILED = 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.';
+  const LOOKING = 'Looking for places within 50 km…';
+  afterEach(() => {
+    mockDownload.mockReturnValue('done');
+    (syncEngine.request as jest.Mock).mockReset();
+  });
+
+  it.each([['site', showSite, 'Search sites'], ['centre', showCenter, 'Search centres']] as const)('says on the %s page that it is on its way, and goes on saying so over what is typed', async (_kind, open, field) => {
+    mockDownload.mockReturnValue('running');
+    located({ state: 'ask' });
+    const t = await open();
+    expect(notes(t)).toEqual([DOWNLOADING]);
+    expect(before(t, DOWNLOADING, MAP_ROW)).toBe(true);
+    expect(rowNames(t)).toEqual([MAP_ROW, ASK_ROW]);
+    await type(t, 'Blue Hole', field);
+    expect(notes(t)).toEqual([DOWNLOADING]);
+    expect(rowNames(t)).toEqual(['Create “Blue Hole”']);
+  });
+
+  it('goes on looking near the diver until it is over, and only then says there is nothing', async () => {
+    mockDownload.mockReturnValue('running');
+    located({ state: 'on', fix: FIX });
+    const t = await showSite();
+    await settleNearby();
+    expect(notes(t)).toEqual([DOWNLOADING, LOOKING]);
+    mockDownload.mockReturnValue('done');
+    await t.rerender(<PlacePickerScreen kind="site" />);
+    expect(notes(t)).toEqual(['Nothing within 50 km.']);
+  });
+
+  it.each([['site', showSite], ['centre', showCenter]] as const)('says on the %s page that it failed, and asks again when pressed', async (_kind, open) => {
+    mockDownload.mockReturnValue('failed');
+    (syncEngine.request as jest.Mock).mockResolvedValue({ kind: 'failed' });
+    located({ state: 'ask' });
+    const t = await open();
+    expect(textIn(t)).toContain(FAILED);
+    expect(before(t, FAILED, MAP_ROW)).toBe(true);
+    expect(notes(t)).toEqual([]);
+    expect(syncEngine.request).not.toHaveBeenCalled();
+    await fireEvent.press(labelled(t, 'Try again'));
+    expect(syncEngine.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the card over a typed name, where *Create* is the only row', async () => {
+    mockDownload.mockReturnValue('failed');
+    located({ state: 'ask' });
+    const t = await showSite();
+    await type(t, 'Blue Hole');
+    expect(textIn(t)).toContain(FAILED);
+    expect(rowNames(t)).toEqual(['Create “Blue Hole”']);
+  });
+
+  // The server can still answer for the places near a diver: the signal may be back before the next try.
+  it('leaves *Near you* out once the server found nothing, and keeps it for what it did find', async () => {
+    mockDownload.mockReturnValue('failed');
+    const asked = deferred<Awaited<ReturnType<typeof searchSitesNear>>>();
+    mockSearchSitesNear.mockReturnValue(asked.promise);
+    located({ state: 'on', fix: FIX });
+    const t = await showSite();
+    await settleNearby();
+    expect(notes(t)).toEqual([LOOKING]);
+    await act(async () => asked.resolve([]));
+    await settleNearby();
+    expect(groupTitles(t)).toEqual([]);
+    expect(notes(t)).toEqual([]);
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Near', latitude: FIX.latitude, longitude: FIX.longitude })]));
+    await t.rerender(<PlacePickerScreen kind="site" />);
+    expect(groupTitles(t)).toEqual(['Near you · within 50 km']);
+    expect(textIn(t)).toContain(FAILED);
+  });
+
+  it('says neither before it knows whether one is under way', async () => {
+    mockDownload.mockReturnValue('unread');
+    located({ state: 'ask' });
+    const t = await showSite();
+    expect(notes(t)).toEqual([]);
+    expect(textIn(t)).not.toContain(FAILED);
+  });
+
+  it.each(['running', 'failed'] as const)('says only that the catalogue cannot be read when it cannot (%s)', async (state) => {
+    mockDownload.mockReturnValue(state);
+    mockUseDiveSites.mockReturnValue({ ...sitesState([]), error: new Error('nope') });
+    located({ state: 'ask' });
+    const t = await showSite();
+    expect(notes(t)).toEqual([catalogueUnreadable()]);
+    expect(textIn(t)).not.toContain(FAILED);
+  });
 });
 
 // A new diver opened a page holding a title, a search and a pill and nothing else — no row, no

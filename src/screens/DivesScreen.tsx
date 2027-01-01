@@ -239,8 +239,8 @@ export default function DivesScreen() {
    * *to*. And pull-to-refresh is the Dives list's control, and a guest's list holds nothing a
    * cycle can bring: since #28 a signed-out cycle does run, but all it does is download the
    * community catalogue, which this screen does not show — so the gesture would spin and change
-   * nothing in front of the diver. (Whether a guest should get some way to retry the catalogue
-   * download — after an offline sign-out, say — is a design question, not this gate's.)
+   * nothing in front of the diver. (A guest asks for the catalogue again
+   * where it is missing, once its first download has failed: #106, `CatalogueDownloadNotice`.)
    *
    * `resolved` is deliberately not read: while the session read is still out, `session` is
    * null and both of these are simply absent, which is what they are on the far more likely

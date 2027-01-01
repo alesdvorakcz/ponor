@@ -16,12 +16,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
 import { ClearFieldControl } from '../components/ClearFieldControl';
 import { OutlinePill } from '../components/OutlinePill';
 import { PickerNearRow } from '../components/picker/PickerNearRow';
 import { PlaceCardOverlay } from '../components/picker/PlaceCardOverlay';
 import { PlaceRow } from '../components/place/PlaceRow';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
 import { type Cloud } from '../cloud/supabase';
@@ -220,6 +222,13 @@ type PickerItem =
  * nothing at all: the site's neighbourhood answers *where* better than the diver's position does.
  * Nor does it read anything before that site has answered, since it may turn out to be that page.
  * Typing sets all of it aside — a typed list is never steered by where the diver is now.
+ *
+ * ── Before the whole catalogue has been here once (#106) ───────────────────────────────────
+ *
+ * A new device holds no places until its first download is in. Until then the page does not say that
+ * nothing is near, and over the rows it says what the Map says (#158): that the download runs, or that it
+ * failed, with *Try again* (`CatalogueDownloadNotice`). It stays over a typed name too, because *Create* is
+ * the only row there then, and the place may exist and only not be here yet.
  */
 export default function PlacePickerScreen({ kind }: { kind: PlaceKind }) {
   const params = useLocalSearchParams<{ token?: string | string[] }>();
@@ -311,6 +320,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   const units = useUnitSystem();
   const { dives, resolved: divesResolved } = useDives();
   const { session } = useAuthSession();
+  const download = useCatalogueDownload();
+  // A table that could not be read is not made readable by a download: its own sentence is the one to say.
+  const downloadFailed = catalogue.error === undefined && download === 'failed';
   const [query, setQuery] = useState('');
   // *Show all N* pressed: Near you lists every place within 50 km for as long as the page is open.
   const [showAllNear, setShowAllNear] = useState(false);
@@ -450,12 +462,14 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
         // A failed read is `resolved` too (db/liveQuery.ts) and holds `[]` like an empty table, so
         // over a table it could not read the slot says nothing at all — the unreadable sentence
         // above the list says why.
-        if (nearListed || catalogue.error !== undefined) break;
+        // Nor after a first download that failed, once the server has nothing to add (#106): the phone holds
+        // no places, which says nothing about what is near. The card above the list says why.
+        if (nearListed || catalogue.error !== undefined || (downloadFailed && !askingNear)) break;
         items.push(nearTitle(), {
           type: 'note',
           key: 'near-note',
           text:
-            askingNear || !catalogue.resolved
+            askingNear || !catalogue.resolved || download !== 'done'
               ? t('picker.lookingNear', { distance })
               : t('picker.nothingNear', { distance }),
         });
@@ -494,14 +508,17 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   // the read last held (Review Focus 4).
   const notes: string[] = [];
   if (catalogue.error !== undefined) notes.push(catalogueUnreadable());
+  // The first download is still on its way (#106), so every list here is part of one, a typed one too.
+  else if (download === 'running') notes.push(t('map.downloading'));
   // A page with no place to list — a diver with no dives yet, nothing typed, Near you not theirs —
-  // says that typing is the way in, as the Search screen's empty field does. The row that asks is
+  // says that typing is the way in, as the Search screen's empty field does, once the first download is done:
+  // before that the page says why it has none (#106). The row that asks is
   // not a place, so it does not count. Not before the reads have answered — the logbook, the
   // catalogue, the permission and, on the centre page, the dive's site — so it never stands for a
   // moment over rows about to arrive; and not while Near you holds the slot, whose heading already
   // says what is there.
   const nearOwnsSlot = slot?.state === 'reading' || slot?.state === 'locating' || slot?.state === 'on';
-  if (typed === '' && groups.length === 0 && divesResolved && catalogue.resolved && siteRead && !nearOwnsSlot) {
+  if (typed === '' && groups.length === 0 && divesResolved && catalogue.resolved && download === 'done' && siteRead && !nearOwnsSlot) {
     notes.push(t(kind === 'site' ? 'picker.promptSite' : 'picker.promptCenter'));
   }
 
@@ -643,9 +660,10 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
         keyExtractor={(item) => item.key}
         renderItem={renderItem}
         ListHeaderComponent={
-          notes.length === 0 && listCard === null ? undefined : (
+          notes.length === 0 && listCard === null && !downloadFailed ? undefined : (
             <View>
               {listCard}
+              {downloadFailed && <CatalogueDownloadNotice scheme={scheme} leading />}
               {notes.map((note) => (
                 <View key={note} style={styles.pickerNote}>
                   <Text style={styles.pickerNoteText}>{note}</Text>

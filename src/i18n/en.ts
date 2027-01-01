@@ -1468,6 +1468,11 @@ export const en = {
       /** The same once some have: what the map holds so far, then this. */
       stillDownloading: '{{places}}\u00A0· downloading…',
       downloadFailed: 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.',
+      /** The pill under it, and what stands in its place once a try the diver asked for has failed too (#106).
+       * All of these are the lists' and the pickers' words as well: it is one download. */
+      tryAgain: 'Try again',
+      downloadFailedAgain:
+        'Still couldn’t download the dive sites and centres. Try again later. Ponor keeps trying on its own, too.',
       /** The centres' row in the layers sheet while they wait for a closer zoom (#158). */
       whenCloser: '{{centres}} · when you zoom in',
       noDives: 'No dives logged yet. A dive joins the map at its site’s position.',
@@ -1534,7 +1539,8 @@ export const en = {
       close: 'Close sites',
       /** Names the way a site is made since issue #19 — the dive form's *Site* row, then the
        * picker's *Create* — and promises a sync, to a guest as to a signed-in diver: a guest's phone
-       * downloads the community's sites too since #28. A guest's own new site staying on the phone
+       * downloads the community's sites too since #28. Said only once a first download is done (#106):
+       * before that the directory has the Map's words. A guest's own new site staying on the phone
        * until sign-in is said where it is created (`picker.createSiteGuest`, `newPlace.guestNote`). */
       none:
         'No dive sites yet. On a dive, tap “Site” and type a name to find or create one; your next sync brings the community’s.',

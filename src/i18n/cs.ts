@@ -1231,6 +1231,8 @@ export const cs = {
       downloading: 'Stahuji lokality a centra…',
       stillDownloading: '{{places}}\u00A0· stahuji…',
       downloadFailed: 'Lokality a centra se nepodařilo stáhnout. Ponor to za chvíli zkusí znovu.',
+      tryAgain: 'Zkusit znovu',
+      downloadFailedAgain: 'Lokality a centra se pořád nepodařilo stáhnout. Zkuste to později, Ponor to zkouší i sám.',
       whenCloser: '{{centres}} · po přiblížení',
       noDives: 'Zatím žádný zaznamenaný ponor. Ponor se na mapě objeví v místě své lokality.',
       noDiveSitePositions_one:

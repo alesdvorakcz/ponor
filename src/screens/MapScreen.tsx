@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
+import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
 import { MapLayersSheet, type LayerRow } from '../components/MapLayersSheet';
 import {
   DiveMap,
@@ -1157,11 +1158,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             )}
           </View>
         )}
-        {filling && download === 'failed' && (
-          <View style={styles.mapNotice}>
-            <Text style={styles.mapNoticeText}>{t('map.downloadFailed')}</Text>
-          </View>
-        )}
+        {filling && download === 'failed' && <CatalogueDownloadNotice scheme={scheme} />}
         {/* Why *Show where I am* did not (#159), in the words the maps and the picker share. */}
         {refusal !== null && (
           <View style={styles.mapNotice}>

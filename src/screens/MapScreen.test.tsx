@@ -22,6 +22,7 @@ import { type ProfilePoint } from '../domain/profile';
 import { unnamedCenter, unnamedSite } from '../format/display';
 import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { syncEngine } from '../cloud/syncEngine';
 import { saveMapLayers, useMapLayers } from '../db/useMapLayers';
 import { aroundRegion, EUROPE_AFRICA, openingView } from '../domain/mapOpening';
 import { freshRoughPosition, grantedPosition, type PositionOutcome } from '../platform/location';
@@ -2730,6 +2731,22 @@ describe('the first look', () => {
       // Found in a browser: with no line the ways to the lists rose under the filter button.
       expect(allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSummaryRoom))).toHaveLength(1);
       expect(textIn(t)).toContain('Couldn’t download the dive sites and centres just now. Ponor will try again on its own.');
+    });
+
+    // #106, pick 2 A: one failure, one answer, wherever it is read.
+    it('asks for it again when *Try again* on that card is pressed', async () => {
+      empty();
+      mockDownload.mockReturnValue('failed');
+      const request = jest.spyOn(syncEngine, 'request').mockResolvedValue({ kind: 'failed' });
+      try {
+        const t = await show();
+        expect(request).not.toHaveBeenCalled();
+        await press(t, 'Try again');
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(textIn(t)).toContain('Still couldn’t download the dive sites and centres. Try again later. Ponor keeps trying on its own, too.');
+      } finally {
+        request.mockRestore();
+      }
     });
 
     it('is no business of a map that shows only the diver’s dives', async () => {
