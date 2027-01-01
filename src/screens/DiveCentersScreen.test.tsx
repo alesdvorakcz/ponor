@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-lib
 import { StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 
+import { forgetAsking } from '../cloud/askedDownload';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { searchCenters } from '../cloud/searchCenters';
 import { syncEngine } from '../cloud/syncEngine';
@@ -94,6 +95,8 @@ function divesState(dives: Dive[], over: Partial<DiveListState> = {}): DiveListS
 }
 
 beforeEach(() => {
+  // A press of *Try again* is the app's and not one card's (#106), so it outlives a test.
+  forgetAsking();
   mockDownload.mockReturnValue('done');
   (syncEngine.request as jest.Mock).mockClear();
   mockUseDiveCenters.mockReturnValue(catalogueState([]));

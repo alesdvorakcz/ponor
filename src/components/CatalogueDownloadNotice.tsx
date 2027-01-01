@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { beginAsking, useAskedDownload } from '../cloud/askedDownload';
 import { keptLogbookRefused } from '../cloud/auth';
 import { syncEngine, type SyncOutcome } from '../cloud/syncEngine';
 import { t, useT } from '../i18n';
@@ -27,7 +27,8 @@ export const RING_AT_LEAST_MS = 600;
  *
  * **A press is answered.** The ring stands long enough to be seen (`RING_AT_LEAST_MS`), and the first try that
  * was asked for and failed changes the words; the next ones have the ring. Ponor's own retries change
- * nothing here, as `useCatalogueDownload` has it. The words name no cause (#8).
+ * nothing here, as `useCatalogueDownload` has it. The words name no cause (#8). **The try and its answer are
+ * the app's and not this card's** (`cloud/askedDownload.ts`): a card that is drawn anew goes on from there.
  */
 export function CatalogueDownloadNotice({
   scheme,
@@ -39,23 +40,16 @@ export function CatalogueDownloadNotice({
 }) {
   useT();
   const styles = makeStyles(scheme);
-  const [running, setRunning] = useState(false);
-  // How the last try the diver asked for ended; null until one has.
-  const [answer, setAnswer] = useState<SyncOutcome | null>(null);
-  // The double-press guard: the disabled pill is a render behind the press it follows.
-  const asking = useRef(false);
+  const { running, answer } = useAskedDownload();
 
   const ask = async () => {
-    if (asking.current) return;
-    asking.current = true;
-    setRunning(true);
-    try {
-      const [outcome] = await Promise.all([syncEngine.request(), new Promise((seen) => setTimeout(seen, RING_AT_LEAST_MS))]);
-      setAnswer(outcome);
-    } finally {
-      asking.current = false;
-      setRunning(false);
-    }
+    // Also the double-press guard: the disabled pill is a render behind the press it follows.
+    const end = beginAsking();
+    if (end === null) return;
+    // `request` does not reject (§1). Should it ever, no ring may turn for the life of the app.
+    const tried = syncEngine.request().catch((): SyncOutcome => ({ kind: 'failed' }));
+    const [outcome] = await Promise.all([tried, new Promise((seen) => setTimeout(seen, RING_AT_LEAST_MS))]);
+    end(outcome);
   };
 
   return (

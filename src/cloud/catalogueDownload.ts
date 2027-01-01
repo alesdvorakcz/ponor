@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { useCatalogueDownloaded } from '../db/useCatalogueDownloaded';
 import { useLogbookDownloaded } from '../db/useLogbookDownloaded';
+import { forgetAnswer } from './askedDownload';
 import { cloud } from './supabase';
 import { useAuthSession } from './useAuthSession';
 import { useLogbookOwner } from './useLogbookOwner';
@@ -38,6 +39,8 @@ function tell(): void {
 export function noteDownload(didFail: boolean): void {
   if (failed === didFail) return;
   failed = didFail;
+  // What a try the diver asked for had come to was said of the download before this (#106).
+  forgetAnswer();
   tell();
 }
 

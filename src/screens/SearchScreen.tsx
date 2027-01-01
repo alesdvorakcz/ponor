@@ -162,11 +162,12 @@ export default function SearchScreen() {
    * that finds two dives.
    *
    * **A first download of the places that failed is the card the lists and the Map draw**, with its *Try again*
-   * (#106), and not a sentence. Not over a catalogue that cannot be read: no download makes it readable.
+   * (#106), and not a sentence. Not over a catalogue of which nothing can be read: no download makes it
+   * readable.
    */
   const missing: Line[] = [];
   const unreadable = sites.error !== undefined || centres.error !== undefined;
-  const downloadFailed = !unreadable && download === 'failed';
+  const downloadFailed = download === 'failed' && (sites.error === undefined || centres.error === undefined);
   if (unreadable) missing.push(note(catalogueUnreadable()));
   if (download === 'running') missing.push(note(t('map.downloading')));
   if (downloadFailed) missing.push({ type: 'download', key: 'download' });

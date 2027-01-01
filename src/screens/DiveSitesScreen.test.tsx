@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, within, type RenderResult } from '@tes
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
+import { forgetAsking } from '../cloud/askedDownload';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { searchSites } from '../cloud/searchSites';
 import { syncEngine } from '../cloud/syncEngine';
@@ -126,6 +127,8 @@ function divesState(dives: Dive[], over: Partial<DiveListState> = {}): DiveListS
 }
 
 beforeEach(() => {
+  // A press of *Try again* is the app's and not one card's (#106), so it outlives a test.
+  forgetAsking();
   mockDownload.mockReturnValue('done');
   mockUseDiveSites.mockReturnValue(catalogueState([]));
   mockUseDiveRegions.mockReturnValue(regionsState([RED_SEA, BALI]));

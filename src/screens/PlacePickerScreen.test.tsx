@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-lib
 import { BackHandler, Keyboard, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 
+import { forgetAsking } from '../cloud/askedDownload';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
@@ -245,6 +246,8 @@ const RED_SEA: DiveRegion = {
 };
 
 beforeEach(() => {
+  // A press of *Try again* is the app's and not one card's (#106), so it outlives a test.
+  forgetAsking();
   jest.clearAllMocks();
   mockUseDiveSites.mockReturnValue(sitesState([]));
   mockUseDiveRegions.mockReturnValue({

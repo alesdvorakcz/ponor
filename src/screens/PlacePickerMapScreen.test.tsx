@@ -4,6 +4,7 @@ import { act, fireEvent, render, type RenderResult } from '@testing-library/reac
 import { Platform, StyleSheet } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
+import { forgetAsking } from '../cloud/askedDownload';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -201,6 +202,8 @@ const RAVNIK = at(43.065, 16.19);
 const WATER = { latitude: 43.098474, longitude: 16.249551 };
 
 beforeEach(() => {
+  // A press of *Try again* is the app's and not one card's (#106), so it outlives a test.
+  forgetAsking();
   jest.clearAllMocks();
   mockParams.mockReturnValue({ token: 'tok' });
   mockUseDiveSites.mockReturnValue(sitesState([]));
@@ -536,6 +539,7 @@ describe('before the whole catalogue has been here once (#106)', () => {
     const t = await show(kind);
     expect(mapView(t)).toBeDefined();
     expect(textIn(t)).toContain(FAILED);
+    expect(hosts(t, styles.downloadNoticeLeading)).toHaveLength(1);
     expect(notes(t)).toEqual([]);
     await fireEvent.press(allNodes(t).find((n) => n.props?.accessibilityLabel === 'Try again') as Node);
     expect(syncEngine.request).toHaveBeenCalledTimes(1);

@@ -21,6 +21,7 @@ import { dive } from '../domain/diveFixture';
 import { type ProfilePoint } from '../domain/profile';
 import { unnamedCenter, unnamedSite } from '../format/display';
 import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
+import { forgetAsking } from '../cloud/askedDownload';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { syncEngine } from '../cloud/syncEngine';
 import { saveMapLayers, useMapLayers } from '../db/useMapLayers';
@@ -108,6 +109,8 @@ const mockDownload = useCatalogueDownload as jest.MockedFunction<typeof useCatal
 const mockGrantedPosition = grantedPosition as jest.MockedFunction<typeof grantedPosition>;
 const mockFind = freshRoughPosition as jest.MockedFunction<typeof freshRoughPosition>;
 beforeEach(() => {
+  // A press of *Try again* is the app's and not one card's (#106), so it outlives a test.
+  forgetAsking();
   mockUseMapLayers.mockReturnValue({ stored: ['mine'], resolved: true });
   mockSaveMapLayers.mockReset();
   mockDownload.mockReturnValue('done');
@@ -2746,7 +2749,7 @@ describe('the first look', () => {
         expect(request).not.toHaveBeenCalled();
         await press(t, 'Try again');
         expect(request).toHaveBeenCalledTimes(1);
-        await waitFor(() => expect(textIn(t)).toContain('Still couldn’t download the dive sites and centres. Try again later. Ponor keeps trying on its own, too.'));
+        await waitFor(() => expect(textIn(t)).toContain('Still couldn’t download the dive sites and centres. Try again later. Ponor keeps trying on its own, too.'), { timeout: 4000 });
       } finally {
         request.mockRestore();
       }

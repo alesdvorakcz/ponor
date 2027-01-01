@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { forgetAsking } from '../cloud/askedDownload';
 import { createSyncEngine, syncEngine, type SyncOutcome } from '../cloud/syncEngine';
 import { createDive } from '../db/dives';
 import { createTestDb } from '../db/testDb';
@@ -42,6 +43,7 @@ function held() {
 beforeEach(() => {
   jest.useFakeTimers();
   request.mockReset();
+  forgetAsking();
 });
 afterEach(async () => {
   await cleanup();
@@ -107,6 +109,32 @@ it('keeps the ring long enough to be seen when a try fails at once', async () =>
   expect(ring()).not.toBeNull();
   await pass(1);
   expect(ring()).toBeNull();
+});
+
+// The second review of PR #258: Search draws a new list, and so a new card, for every letter typed.
+it('goes on from where the last card was when it is drawn anew', async () => {
+  const cycle = held();
+  await show();
+  await pressed();
+  await cleanup();
+  await show();
+  expect(ring()).not.toBeNull();
+  await fireEvent.press(pill());
+  expect(request).toHaveBeenCalledTimes(1);
+  await cycle.end({ kind: 'failed' });
+  expect(ring()).toBeNull();
+  expect(screen.getByText(AGAIN)).toBeTruthy();
+  await cleanup();
+  await show();
+  expect(screen.getByText(AGAIN)).toBeTruthy();
+});
+
+it('does not turn for ever should a try ever throw', async () => {
+  request.mockRejectedValue(new Error('the engine promised not to'));
+  await show();
+  await pressed();
+  expect(ring()).toBeNull();
+  expect(screen.getByText(AGAIN)).toBeTruthy();
 });
 
 // A screen reader is told when the words change, where the platform has such a thing (Android, a browser).
