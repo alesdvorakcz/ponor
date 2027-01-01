@@ -322,6 +322,29 @@ it('filters the list as the diver types, accents folded', async () => {
   expect(textIn(t)).toContain('1 site');
 });
 
+// #260. A list handed fewer rows after a scroll stays scrolled, so it opened at its end; and in a browser the
+// jump that follows is a scroll, which dismisses the keyboard: the first letter landed and the rest went
+// nowhere. Jest cannot scroll, and sees the one thing that prevents it: a new word, a new list.
+it('gives every word a list of its own, and keeps it while the word is the same', async () => {
+  mockUseDiveSites.mockReturnValue(catalogueState([rock({ name: 'Barjak' }), rock({ name: 'Teti' })]));
+  const t = await show();
+  const list = () => {
+    const [node] = t.root ? t.root.queryAll((n) => n.props?.keyboardDismissMode !== undefined) : [];
+    if (!node) throw new Error('no list');
+    return node;
+  };
+  const whole = list();
+  await type(t, ' ');
+  expect(list()).toBe(whole);
+  await type(t, 'b');
+  const found = list();
+  expect(found).not.toBe(whole);
+  await type(t, 'b ');
+  expect(list()).toBe(found);
+  await type(t, 'ba');
+  expect(list()).not.toBe(found);
+});
+
 /**
  * #31: `browseCatalogue` finds a site by any name it goes by, so this list does too — and a row
  * named nothing like what was typed says which of its names matched, in the picker's own words

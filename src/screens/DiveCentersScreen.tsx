@@ -134,6 +134,8 @@ export default function DiveCentersScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <FlatList
+        // A list of its own for every word (#260), `DiveSitesScreen`'s and for its reason.
+        key={query.trim()}
         style={styles.centerScroll}
         data={shown}
         keyExtractor={(center) => center.id}

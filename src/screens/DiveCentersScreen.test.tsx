@@ -287,6 +287,29 @@ it('filters the list as the diver types, accents folded', async () => {
   expect(textIn(t)).toContain('1 centre');
 });
 
+// #260. A list handed fewer rows after a scroll stays scrolled, so it opened at its end; and in a browser the
+// jump that follows is a scroll, which dismisses the keyboard: the first letter landed and the rest went
+// nowhere. Jest cannot scroll, and sees the one thing that prevents it: a new word, a new list.
+it('gives every word a list of its own, and keeps it while the word is the same', async () => {
+  mockUseDiveCenters.mockReturnValue(catalogueState([centre({ name: 'Barakuda' }), centre({ name: 'Ponorka' })]));
+  const t = await show();
+  const list = () => {
+    const [node] = t.root ? t.root.queryAll((n) => n.props?.keyboardDismissMode !== undefined) : [];
+    if (!node) throw new Error('no list');
+    return node;
+  };
+  const whole = list();
+  await type(t, ' ');
+  expect(list()).toBe(whole);
+  await type(t, 'b');
+  const found = list();
+  expect(found).not.toBe(whole);
+  await type(t, 'b ');
+  expect(list()).toBe(found);
+  await type(t, 'ba');
+  expect(list()).not.toBe(found);
+});
+
 it('says when nothing matches, which is not the same as having none', async () => {
   mockUseDiveCenters.mockReturnValue(catalogueState([centre({ name: 'Ponorka' })]));
   const t = await show();

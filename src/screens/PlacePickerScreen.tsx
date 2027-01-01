@@ -656,6 +656,10 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
         />
       </View>
       <FlatList
+        // A list of its own for every word (#260), as on the search page and for its reason (`SearchScreen`):
+        // handed fewer rows after a scroll it opens at their end, and in a browser that jump is a scroll, which
+        // dismisses the keyboard and takes the letters typed next with it.
+        key={typed}
         style={styles.pickerList}
         data={items}
         keyExtractor={(item) => item.key}
