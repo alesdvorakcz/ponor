@@ -31,9 +31,12 @@ interface DiveRow {
   duration_min: number | null;
 }
 
+/** One for the page, as the library asks: it warns of a second. */
+let auth: InstanceType<typeof AuthClient> | null = null;
+
 /** The session, renewed when it has run out, as another tab of the app would do it; null when it is over. */
 async function sessionOf({ url, key }: DivesAt): Promise<Session | null> {
-  const auth = new AuthClient({
+  auth ??= new AuthClient({
     url: `${url}/auth/v1`,
     headers: { apikey: key, Authorization: `Bearer ${key}` },
     storageKey: sessionKey(url),
@@ -49,6 +52,7 @@ async function sessionOf({ url, key }: DivesAt): Promise<Session | null> {
     if (error !== null && isAuthRetryableFetchError(error)) throw new Error('The session could not be renewed');
     return data.session;
   } finally {
+    // What it listens with, and nothing else: it can be asked again.
     await auth.dispose();
   }
 }

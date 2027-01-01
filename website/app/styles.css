@@ -2355,6 +2355,13 @@ a.list-link:hover span:first-child {
   }
 }
 
+/* The narrowest of them: the field keeps room for what it says. *What is Ponor* is at the foot of the page too. */
+@media (min-width: 900px) and (max-width: 1039px) {
+  .header-pages a:last-child {
+    display: none;
+  }
+}
+
 @media (min-width: 900px) and (prefers-color-scheme: dark) {
   .panel {
     border-color: var(--border);

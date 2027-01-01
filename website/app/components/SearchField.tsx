@@ -1,13 +1,12 @@
 import { type KeyboardEvent, useId, useState } from 'react';
 import { Form, Link, useNavigate } from 'react-router';
 
-import { useDiver } from '../diver/useDiver';
 import type { PlacesFile } from '../placesFile';
 import { askable } from '../matching';
 import { loadPlaces } from '../placesInBrowser';
 import { suggest } from '../suggest';
 import { text } from '../text';
-import { DiveCount } from './DiveCount';
+import { DiveCountAt } from './DiveCount';
 import { Lens } from './Lens';
 
 const words = text.searchPage;
@@ -20,7 +19,6 @@ const words = text.searchPage;
 export function SearchField({ large = false, wanted = '' }: { large?: boolean; wanted?: string }) {
   const id = useId();
   const go = useNavigate();
-  const { diver } = useDiver();
   const [file, setFile] = useState<PlacesFile | null>(null);
   const [typed, setTyped] = useState(wanted);
   // Another search puts its own words in, and the field stays the one that has the focus.
@@ -126,7 +124,7 @@ export function SearchField({ large = false, wanted = '' }: { large?: boolean; w
                 <span className="place-name">
                   <strong>
                     {line.name}
-                    <DiveCount times={diver?.at(line) ?? 0} />
+                    <DiveCountAt place={line} />
                   </strong>
                   {line.about !== null && <span>{line.about}</span>}
                 </span>

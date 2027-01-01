@@ -767,7 +767,7 @@ describe('signed in', () => {
 
     it.each([
       ['brought this browser’s dives into the account', { adopted: 4, replaced: null }],
-      ['removed somebody else’s logbook', { adopted: 0, replaced: { userId: 'u0', email: 'eva@example.com' } }],
+      ['removed somebody else’s logbook', { adopted: 0, replaced: { id: 'u0', email: 'eva@example.com' } }],
     ])('stays in the app when it %s: the Dives list says so, and nothing is sent yet', async (_what, did) => {
       mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', ...did }));
       const t = await render(<AccountScreen />);

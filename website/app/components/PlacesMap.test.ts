@@ -105,7 +105,7 @@ describe('a map of many sites (#181)', () => {
     vi.mocked(drawPlacesMap).mockReturnValueOnce(new Promise((done) => (finish = done)));
     await act(async () => void turnDark());
     await act(async () => finish(drawn));
-    expect(counts()).toContain(3);
+    await vi.waitFor(() => expect(counts()).toContain(3));
   });
 
   it('gives the focus back to the map when Escape closes the card it was in', async () => {

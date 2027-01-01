@@ -258,7 +258,8 @@ Each part is loaded after the text, and only where it is used:
    for its data.
 2. **The session's one line**, before the first paint: whether this browser holds a Ponor session. It looks for
    the key's name and never reads the value. If there is one, the button at the top says *Your logbook* and the
-   closing band is hidden. An expired session still says *Your logbook*; the app then asks to sign in.
+   closing band is hidden. An expired session still says *Your logbook*. It is renewed where the dives are asked for;
+   when the server refuses, the next page says *Sign in*.
 3. **Suggestions**, loaded when the search field is used: places, regions and countries, folded and matched by
    the app's own `foldForMatching`. Enter goes to `/search` with or without them.
 4. **The map**: MapLibre with OpenFreeMap's two styles, as in the app (442 KB compressed), and `/places.json`,
@@ -286,7 +287,7 @@ them (`dives_select_own`). Nothing new is needed in the SQL.
   is the app's too; the website then forgets the diver on its next page.
 - **One session, two readers.** The website uses the same sign-in library with the same settings and the same key
   in the browser's store, so an expired session is renewed as between two tabs of the app. It loads only for
-  someone who has a session (29 KB compressed).
+  someone who has a session, and only where a page shows their dives (25 KB compressed).
 - **Rules from the app, again:** which dives belong to a site (`domain/siteDives`: by its id, else by the folded
   name) and a dive's number (`domain/diveNumber`, over the whole logbook and the count of dives before Ponor,
   since numbers are computed). So the browser reads the few columns those need for all of the diver's dives,
