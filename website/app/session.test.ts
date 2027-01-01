@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sessionCheck, sessionKey, sessionUser } from './session';
@@ -7,6 +9,24 @@ const KEY = 'sb-diver-auth-token';
 const signedIn = () => document.documentElement.classList.contains('signed-in');
 /** As the page's head runs it. */
 const run = (script: string) => new Function(script)();
+
+/** The same page goes to everybody, and the style sheet says which words of it are seen. */
+it.each([
+  ['nobody', '', 'none', 'inline'],
+  ['somebody', 'signed-in', 'inline', 'none'],
+])('the style sheet shows %s the words that are theirs (#181)', (_who, name, theirs, guests) => {
+  const sheet = document.head.appendChild(document.createElement('style'));
+  sheet.textContent = readFileSync('app/styles.css', 'utf8');
+  document.documentElement.className = name;
+  const shown = (className: string) => {
+    const element = document.body.appendChild(Object.assign(document.createElement('span'), { className }));
+    const { display } = getComputedStyle(element);
+    element.remove();
+    return display;
+  };
+  expect([shown('signed-in-only'), shown('guest-only')].map((display) => (display === 'none' ? 'none' : 'inline'))).toEqual([theirs, guests]);
+  sheet.remove();
+});
 
 describe('whether this browser holds the app’s session (#181)', () => {
   beforeEach(() => {

@@ -97,7 +97,8 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
           },
         });
       }
-      addDived(drawn);
+      // Under the page's own mark: over it, a neighbour's number would read as this place's.
+      addDived(drawn, 'places-here');
     },
   });
   await letters;

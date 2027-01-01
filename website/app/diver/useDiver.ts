@@ -19,7 +19,7 @@ const FAILED: DiverState = { state: 'failed', diver: null };
 let now: DiverState = NONE as DiverState;
 let where: DivesAt | null = null;
 /** The reading under way, or the last one, and whose dives it was for. */
-let reading: { user: string; leave: AbortController; over: boolean } | null = null;
+let reading: { user: string; leave: AbortController; over: boolean; failed: boolean } | null = null;
 const listeners = new Set<() => void>();
 
 function set(next: DiverState): void {
@@ -29,20 +29,24 @@ function set(next: DiverState): void {
 }
 
 function read(from: DivesAt, user: string): void {
-  const mine = { user, leave: new AbortController(), over: false };
+  const mine = { user, leave: new AbortController(), over: false, failed: false };
   reading = mine;
   // What was read before stands until there is something newer.
   const unlessHere = (next: DiverState) => now.state !== 'here' && set(next);
   unlessHere(READING);
   untilItComes(async (signal) => (await script(() => import('./readDives'))).readDives(from, signal), {
     signal: mine.leave.signal,
-    failed: () => reading === mine && unlessHere(FAILED),
+    failed: () => {
+      mine.failed = true;
+      if (reading === mine) unlessHere(FAILED);
+    },
   }).then(
     (diver) => {
       if (reading !== mine) return;
       // Somebody else signed in between the two. `''` is a session that did not say whose it is.
       if (diver !== null && user !== '' && diver.user !== user) {
         reading = null;
+        set(NONE);
         return look();
       }
       mine.over = true;
@@ -50,13 +54,17 @@ function read(from: DivesAt, user: string): void {
     },
     () => {
       if (reading !== mine) return;
-      mine.over = true;
+      mine.over = mine.failed = true;
       unlessHere(FAILED);
     },
   );
 }
 
-/** Looks whose session this browser holds now, and does what follows from it. `again` for dives that may have changed. */
+/**
+ * Looks whose session this browser holds now, and does what follows from it. `again` for dives that may have changed.
+ * Those that did not come are asked for anew whenever it looks: the try that waits for the browser to say that the
+ * connection is back may wait for good.
+ */
 function look(again = false): void {
   if (where === null) return;
   const user = sessionUser(sessionKey(where.url));
@@ -67,7 +75,9 @@ function look(again = false): void {
     set(NONE);
   }
   if (user === null || listeners.size === 0) return;
-  if (reading === null || (again && reading.over)) read(where, user);
+  if (reading !== null && !reading.failed && !(again && reading.over)) return;
+  reading?.leave.abort(new Error('Another try'));
+  read(where, user);
 }
 
 /** On a new page. A session can go without a word: the library takes away one that the server will not renew. */

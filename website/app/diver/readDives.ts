@@ -31,7 +31,8 @@ interface DiveRow {
   duration_min: number | null;
 }
 
-/** One for the page, as the library asks: it warns of a second. */
+/** One for the page, as the library asks: it warns of a second. Not after a session it could not renew for want of a
+ * connection: it remembers that for a minute, and would not ask again when the connection is back. */
 let auth: InstanceType<typeof AuthClient> | null = null;
 
 /** The session, renewed when it has run out, as another tab of the app would do it; null when it is over. */
@@ -46,14 +47,18 @@ async function sessionOf({ url, key }: DivesAt): Promise<Session | null> {
     // It is asked once. Nothing here is to go on renewing it, which is the app's to do.
     autoRefreshToken: false,
   });
+  const mine = auth;
   try {
-    const { data, error } = await auth.getSession();
+    const { data, error } = await mine.getSession();
     // Not reached is not refused: the session stays, and the next try may do.
-    if (error !== null && isAuthRetryableFetchError(error)) throw new Error('The session could not be renewed');
+    if (error !== null && isAuthRetryableFetchError(error)) {
+      auth = null;
+      throw new Error('The session could not be renewed');
+    }
     return data.session;
   } finally {
     // What it listens with, and nothing else: it can be asked again.
-    await auth.dispose();
+    await mine.dispose();
   }
 }
 

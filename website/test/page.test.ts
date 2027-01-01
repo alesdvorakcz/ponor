@@ -72,6 +72,8 @@ describe('a site’s page, as it is sent (#181)', () => {
     // Which of the two is shown is the style sheet's, by the class the head's script sets.
     expect(body).toContain('<span class="guest-only">Open the app</span><span class="signed-in-only">Your logbook</span>');
     expect(body).toMatch(/<section class="band on-dark guest-only"/);
+    // The room of the line about their own dives, which comes later.
+    expect(body).toContain('<p class="panel-dived signed-in-only"></p>');
   });
 
   it('is told to a browser and a search engine by its title, a few words and one address', async () => {

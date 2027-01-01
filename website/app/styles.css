@@ -1929,6 +1929,11 @@ a.list-link:hover span:first-child {
     font-size: 17px;
   }
 
+  /* It takes no room in its line, or a name that just fits would go on a second one when the count comes. There is some beside it. */
+  .places .dive-count {
+    margin-right: -28px;
+  }
+
   .place-depth {
     width: 92px;
     text-align: right;

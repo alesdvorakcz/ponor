@@ -176,6 +176,8 @@ describe('who is signed in, for every part of a page (#181)', () => {
     await back(true);
     expect(readDives).toHaveBeenCalledTimes(2);
     expect(said()).toBe('here anna');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(readDives).mockRejectedValue(new Error('down'));
     await answer.fail();
     expect(said()).toBe('here anna');
   });
@@ -187,6 +189,39 @@ describe('who is signed in, for every part of a page (#181)', () => {
     await vi.waitFor(() => expect(said()).toBe('none'));
     await act(async () => lookForDiver());
     expect(readDives).toHaveBeenCalledTimes(1);
+  });
+
+  it('never leaves the first one’s dives up while the second one’s are read, whatever comes first', async () => {
+    signIn('anna');
+    vi.mocked(readDives).mockResolvedValueOnce(diver('anna'));
+    await open();
+    await vi.waitFor(() => expect(said()).toBe('here anna'));
+    const again = later();
+    await act(async () => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+    signIn('ben');
+    later();
+    await again.come(diver('ben'));
+    expect(said()).toBe('reading');
+  });
+
+  /** A weak signal: the browser says nothing when it is better. */
+  it('is asked for again on the next page after it did not come, and the try before is let go of', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    signIn('anna');
+    vi.mocked(readDives).mockRejectedValue(new Error('down'));
+    await open();
+    await act(() => vi.advanceTimersByTimeAsync(4_100));
+    expect(said()).toBe('failed');
+    const asked = vi.mocked(readDives).mock.calls.length;
+    vi.mocked(readDives).mockResolvedValue(diver('anna'));
+    await act(async () => lookForDiver());
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(said()).toBe('here anna');
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(readDives).toHaveBeenCalledTimes(asked + 1);
+    vi.useRealTimers();
   });
 
   it('says that the dives did not come after three tries, and takes them when they do', async () => {

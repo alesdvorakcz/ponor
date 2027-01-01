@@ -27,10 +27,10 @@ One pull request, `issue-181-signed-in`, `Part of #181`. An independent review o
 
 | What | Call |
 |---|---|
-| A sign-in that brought dives of this browser into the account, or removed another account's logbook | The app stays, on Dives, where it says so (#152). Leaving at once would lose the sentence, and the dives would not be sent yet |
-| One that had nothing to say | Back to the page |
+| A sign-in after which something in this browser is still to be sent, or that removed another account's logbook | The app stays, on Dives, which sends it and says so (#152) |
+| Any other | Back to the page |
 | Somebody already signed in who comes to the form with a page to go back to | Back to the page at once |
-| The app's page of a dive, in a browser that has not downloaded the logbook yet | *Downloading your logbook…* where it said *Dive not found.*, as a site's page does since pick 7 A |
+| The app's page of a dive that is not here, until a sync has gone all the way since the app opened | *Downloading your logbook…* where it said *Dive not found.*, as a site's page does since pick 7 A |
 | A dive named by hand, without a site of the catalogue | Counts at every site of that name, on maps too: the rule of the app's own lists |
 | The address and the public key | From the Worker's settings through the root route, not baked into the build |
 | How long the dives are kept | In memory, until the page is left. Read again when a browser brings the page back, and dropped the moment the session goes |
@@ -49,7 +49,7 @@ One pull request, `issue-181-signed-in`, `Part of #181`. An independent review o
 
 **Files:** create `src/platform/websitePage.ts`, `src/platform/websitePage.web.ts`, `src/platform/websitePage.web.test.ts`; modify `src/screens/AccountScreen.tsx`, `src/navigation/leaveScreen.ts`, `src/cloud/catalogueDownload.ts`, `src/screens/DiveDetailScreen.tsx`, `src/i18n/en.ts`, `src/i18n/cs.ts` and their tests.
 
-**Produces:** `pageOfWebsite(from: unknown): string | null` (null on a phone; in a browser the path, query and hash of an address of this origin outside `webBase()`, else null) · `openWebsitePage(path: string): void` (`location.replace`) · `useLogbookDownload(): CatalogueDownload`.
+**Produces:** `pageOfWebsite(): string | null` (null on a phone; in a browser what `?from=` says, when it is a path of this origin outside `webBase()`, else null) · `openWebsitePage(path: string): void` (`location.replace`) · `useLogbookDownload(): CatalogueDownload`.
 
 - [ ] Tests of `pageOfWebsite`: `/site/ss-thistlegorm-42d4ef96207f`, `/map#8.35/27.6/34.05` and `/search?q=blue` come back as they are; `//x.test/a`, `/\\x.test`, `https://x.test/`, `javascript:alert(1)`, `/app`, `/app/account?from=/map`, `/site/../app/account`, `''`, `undefined` and an array give null; with no base path, null.
 - [ ] Tests of the account page with `from`: a sign-in that has nothing to say opens the page and goes nowhere in the app; one that adopted dives goes to `/` and leaves the notice; a session already there opens the page; a new password still owed does not; *‹ Back* opens the page; without `from` all is as it was.
@@ -58,7 +58,7 @@ One pull request, `issue-181-signed-in`, `Part of #181`. An independent review o
 
 ### Task 2: the website knows that somebody is signed in
 
-**Files:** create `website/app/session.ts` (+ test), `website/app/nonce.ts`, `website/app/components/SignIn.tsx`; modify `root.tsx`, `entry.server.tsx`, `contentPolicy.ts` (+ test), `appLinks.ts` (+ test), `components/Header.tsx`, `ClosingBand.tsx`, `AppBand.tsx`, `text.ts`, `styles.css`, `test/page.test.ts`.
+**Files:** create `website/app/session.ts` (+ test), `website/app/scriptMark.ts`, `website/app/components/SignIn.tsx`; modify `root.tsx`, `entry.server.tsx`, `contentPolicy.ts` (+ test), `appLinks.ts` (+ test), `components/Header.tsx`, `ClosingBand.tsx`, `AppBand.tsx`, `text.ts`, `styles.css`, `test/page.test.ts`.
 
 **Produces:** `sessionKey(url: string): string` (`sb-<first part of the host>-auth-token`, the library's own) · `sessionCheck(key: string): string`, the script · class `signed-in` on `<html>` · `appLinks.signIn(from: string)`, `appLinks.dive(id: string)` · root loader `{ supabase: { url, key } }` · `policyFor(html, mark, connect: string)`.
 
@@ -77,7 +77,7 @@ One pull request, `issue-181-signed-in`, `Part of #181`. An independent review o
 
 ### Task 4: your dives on a site's page (pick 12 A)
 
-**Files:** create `website/app/components/YourDives.tsx` (+ test), `DivedHere.tsx`; modify `PlacePanel.tsx`, `routes/site.tsx`, `text.ts`, `styles.css`.
+**Files:** create `website/app/components/YourDives.tsx` (+ test); modify `PlacePanel.tsx`, `routes/site.tsx`, `text.ts`, `styles.css`.
 
 - [ ] Tests: *You dived here 3 times, last on 12 May 2026* (once, twice) leads to the section; five rows, then *All 12 dives here* shows the rest and the focus stays; a row opens the dive in the app; nobody who has not dived there sees either; *Your dives could not be loaded.*; the line's room is kept while they are read.
 - [ ] Code, commit.

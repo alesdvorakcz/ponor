@@ -124,6 +124,17 @@ describe('what the website answers (#181)', () => {
     expect(html).toContain('A made-up wreck.');
   });
 
+  /** Since the root has something to say of its own, a click inside the website leaves it out, and says so in the address. */
+  it('answers a click with the page’s own part, and keeps it as long', async () => {
+    const [whole, part] = [await ask('/search.data?q=stone'), await ask(`/search.data?q=stone&_routes=${encodeURIComponent('routes/search')}`)];
+    expect([part.status, part.headers.get('cloudflare-cdn-cache-control')]).toEqual([whole.status, whole.headers.get('cloudflare-cdn-cache-control')]);
+    const said = await part.text();
+    expect(said).toContain('dive sites');
+    expect(said).not.toContain(FAKE_KEY);
+    const site = await ask(`${FULL}.data?_routes=${encodeURIComponent('routes/site')}`);
+    expect([site.status, (await site.text()).includes('SS Kelpstone')]).toEqual([200, true]);
+  });
+
   it('never says who made a place', async () => {
     for (const [, path] of TABLE) {
       for (const address of [path, `${path}.data`]) {

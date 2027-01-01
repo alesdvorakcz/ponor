@@ -3,7 +3,7 @@
  * app's own mark (`MAP_COUNT` and `markRadius` in its `mapMarks.tsx`), a filled round with the number in it, over
  * the place's dot.
  */
-import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
+import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap } from 'maplibre-gl';
 
 import type { Inks } from './baseMap.client';
 
@@ -45,12 +45,13 @@ export const divedLetters = async (): Promise<void> => {
   await document.fonts?.load(LETTERS).catch(() => {});
 };
 
-/** The layer, over whatever is on the map. A mark of `places` has one when it has a `dived`, its number. */
-export function addDived(map: MapLibreMap): void {
-  map.addLayer({
+/** The layer, over whatever is on the map or under the layer `under`. A mark of `places` has one when it has a `dived`, its number. */
+export function addDived(map: MapLibreMap, under?: string): void {
+  const layer: LayerSpecification = {
     id: DIVED, type: 'symbol', source: 'places', filter: ['has', 'dived'],
     layout: { 'icon-image': ['concat', 'dived-', ['to-string', ['get', 'dived']]], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'dived'] },
-  });
+  };
+  map.addLayer(layer, under);
 }
 
 /** Makes the pictures for these numbers that the map has not got yet. */

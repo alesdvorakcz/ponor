@@ -36,6 +36,9 @@ export function loader({ context }: Route.LoaderArgs) {
   return { dives: { url, key } };
 }
 
+/** It is the same on every page. Asked for again at every click, a page of words could not open without the server. */
+export const shouldRevalidate = () => false;
+
 export function Layout({ children }: { children: ReactNode }) {
   const mark = use(ScriptMark);
   const dives = useRouteLoaderData<typeof loader>('root')?.dives;

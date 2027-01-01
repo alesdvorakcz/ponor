@@ -77,6 +77,26 @@ describe('reading a signed-in diver’s dives (#181)', () => {
     expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').expires_at).toBeGreaterThan(Date.now() / 1_000);
   });
 
+  /** The library remembers for a minute that a session could not be renewed, and would say so again without asking. */
+  it('asks anew once the connection is back, when the session could not be renewed without it', async () => {
+    vi.useFakeTimers();
+    signIn(ANNA, -60);
+    tables.dives = [dive({ site_id: SITE })];
+    const online = globalThis.fetch;
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const first = read().then(() => 'came', (error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(await first).toBe('The session could not be renewed');
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+    vi.stubGlobal('fetch', online);
+    const second = read();
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await second)?.at(AT)).toBe(1);
+    vi.useRealTimers();
+  });
+
   it('is nobody when the server will not renew it', async () => {
     signIn(ANNA, -60);
     how = { refuses: true };
