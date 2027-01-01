@@ -207,6 +207,7 @@ describe('what a site’s page says outside itself (#181, strip 7)', () => {
       name: 'SS Kelpstone',
       url: `https://ponor.app/site/ss-kelpstone-${ENDS.full}`,
       description: 'A made-up wreck.',
+      image: 'https://ponor.app/photos/ss-kelpstone-1a2b3c4d.webp',
       geo: { '@type': 'GeoCoordinates', latitude: 27.814092, longitude: 33.9200482 },
       address: { '@type': 'PostalAddress', addressCountry: 'EG' },
     });

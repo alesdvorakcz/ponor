@@ -8,6 +8,7 @@
  */
 import { foldForMatching } from '@app/domain/search';
 import type { SourcedText } from '@app/domain/siteDetails';
+import { sitePicture } from '@app/domain/sitePictures';
 import {
   creditLines,
   knownSources,
@@ -37,8 +38,9 @@ import {
   formatWreck,
   METADATA_SEPARATOR,
 } from '@app/format/display';
+import { pictureAuthor, pictureKind, pictureLicence } from '@app/format/pictureCredit';
 
-import { countryPath, picturePath, placeEnd, regionPath, sitePath } from './address';
+import { countryPath, photoPath, picturePath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
 import { centreLine } from './centreWords';
 import { breadcrumbs } from './head';
@@ -59,6 +61,20 @@ export interface Fact {
   figure: boolean;
   /** What stands under it, smaller: the sources' other figures, or their own wording. */
   under: string[];
+}
+
+/** The place's own picture (#267) without its blurred top, which is for the app's bar, and whose it is. */
+export interface PlacePhoto {
+  file: string;
+  width: number;
+  height: number;
+  top: number;
+  shows: string;
+  /** What it is, when it was made and by whom, in the page's order. */
+  credit: string;
+  licence: { text: string; url: string | null };
+  /** The original. */
+  source: string | null;
 }
 
 export interface SitePageView {
@@ -88,6 +104,7 @@ export interface SitePageView {
   position: string | null;
   map: SiteMapData | null;
 
+  photo: PlacePhoto | null;
   /** Nothing is known but the name and the position, and the page says so. */
   onlyPlace: boolean;
   description: SourcedText | null;
@@ -222,6 +239,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
     line.kind === 'researched' ? [text.researched(formatStampDate(line.at), line.count)] : [],
   )[0];
 
+  const picture = sitePicture(site.pictures);
   return {
     address,
     path,
@@ -236,6 +254,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
         name,
         url: address,
         ...(description === null ? {} : { description: description.text }),
+        ...(picture === null ? {} : { image: `${ORIGIN}${photoPath(picture.file)}` }),
         ...(position === null ? {} : { geo: { '@type': 'GeoCoordinates', latitude: site.latitude, longitude: site.longitude } }),
         ...(country === null ? {} : { address: { '@type': 'PostalAddress', addressCountry: site.country } }),
       },
@@ -261,6 +280,19 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
     position,
     map: siteMapData(site, near),
 
+    photo:
+      picture === null
+        ? null
+        : {
+            file: photoPath(picture.file),
+            width: picture.width,
+            height: picture.height,
+            top: picture.top,
+            shows: t('picture.heard', { name, credit: pictureAuthor(picture) }),
+            credit: [pictureKind(picture), picture.year, pictureAuthor(picture)].filter((part) => part !== null).join(METADATA_SEPARATOR),
+            licence: { text: pictureLicence(picture), url: picture.licenceUrl },
+            source: picture.source,
+          },
     onlyPlace,
     description,
     highlights,

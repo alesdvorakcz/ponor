@@ -37,7 +37,7 @@ export const HOSTILE = '</script><script>alert(1)</script><img src=x onerror=ale
 const nothing = {
   name: null, country: null, latitude: null, longitude: null, salinity: null, water_body: null, entry: [], min_depth_m: null, max_depth_m: null,
   altitude_m: null, site_types: [], suitable_for: null, alt_names: [], description: null, wreck_name: null, wreck_sunk_year: null, research: null,
-  notice: null, source: null, updated_at: '2026-12-20T10:00:00.000Z',
+  notice: null, source: null, pictures: [], updated_at: '2026-12-20T10:00:00.000Z',
 };
 /** 90 letters without one place to break, and a notice of 600. */
 export const LONG_NAME = 'Kelpstone'.repeat(10);
@@ -59,6 +59,13 @@ export const answers: Record<string, unknown> = {
       name: 'SS Kelpstone', country: 'EG', latitude: 27.814092, longitude: 33.9200482, water_body: 'ocean', entry: ['boat'], min_depth_m: 17,
       max_depth_m: 30, site_types: ['wreck'], suitable_for: 'experienced', description: 'A made-up wreck.', notice: 'sensitive',
       wreck_name: 'SS Kelpstone', wreck_sunk_year: 1941, research: 'verified', source: 'osm',
+      pictures: [
+        { file: 'damaged.svg', width: 4, height: 4, top: 1, licence: 'CC0' },
+        {
+          file: 'ss-kelpstone-1a2b3c4d.webp', width: 1320, height: 1360, top: 370, preview: 'UklGRg==', kind: 'model', year: 2007, author: 'A. Modeller & Son',
+          licence: 'CC BY-SA 4.0', licence_url: 'https://creativecommons.org/licenses/by-sa/4.0/', source: 'https://commons.wikimedia.org/wiki/File:Kelpstone.jpg',
+        },
+      ],
     }),
     region: { id: idOf('0000000000f1'), name: 'Long Bay' },
     details: {

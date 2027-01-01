@@ -22,7 +22,7 @@ const saidIn = (value: unknown): string[] =>
   typeof value === 'string' ? [value]
   : Array.isArray(value) ? value.flatMap(saidIn)
   : typeof value === 'object' && value !== null
-    ? Object.entries(value).flatMap(([key, member]) => (['address', 'path', 'url', 'logDive', 'inApp', 'title', 'summary', 'picture', 'structured', 'headings'].includes(key) && !(key === 'title' && !('address' in value)) ? [] : saidIn(member)))
+    ? Object.entries(value).flatMap(([key, member]) => (['address', 'path', 'url', 'file', 'source', 'shows', 'logDive', 'inApp', 'title', 'summary', 'picture', 'structured', 'headings'].includes(key) && !(key === 'title' && !('address' in value)) ? [] : saidIn(member)))
     : [];
 
 const SITES = [ENDS.full, ENDS.rich, ENDS.prohibited, ENDS.unconfirmed, ENDS.bare, ENDS.nameless, ENDS.onlyKind, ENDS.onlyBan, ENDS.onlyUnclear, ENDS.nothing, ENDS.hostile, ENDS.damaged, ENDS.long];
@@ -37,6 +37,15 @@ describe('a site’s page, as it is sent (#181)', () => {
     for (const one of said) expect(page.words).toContain(one.replace(/\s+/g, ' '));
     expect(page.body.match(/<h1/g)).toHaveLength(1);
     expect(page.words).toContain(CREDIT);
+  });
+
+  it('shows the place’s own picture without its blurred top, and whose it is, before the words (#267)', async () => {
+    const page = await pageAt(pathOf(ENDS.full));
+    expect(page.body).toContain('<svg viewBox="0 370 1320 990" role="img" aria-label="Picture of SS Kelpstone. A. Modeller &amp; Son"><image href="/photos/ss-kelpstone-1a2b3c4d.webp" width="1320" height="1360">');
+    expect(page.words).toContain('Model of the ship · 2007 · A. Modeller & Son · CC BY-SA 4.0 · Wikimedia Commons · made smaller');
+    for (const link of ['https://creativecommons.org/licenses/by-sa/4.0/', 'https://commons.wikimedia.org/wiki/File:Kelpstone.jpg']) expect(page.body).toContain(`<a href="${link}">`);
+    expect(page.body.indexOf('<figure')).toBeLessThan(page.body.indexOf('A made-up wreck.'));
+    expect((await pageAt(pathOf(ENDS.bare))).body).not.toContain('<figure');
   });
 
   it('draws no heading over nothing', async () => {

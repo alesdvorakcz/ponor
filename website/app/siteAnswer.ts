@@ -9,7 +9,7 @@ export type PublicSite = Pick<
   DiveSite,
   | 'id' | 'name' | 'country' | 'latitude' | 'longitude' | 'salinity' | 'waterBody' | 'entry' | 'minDepthM' | 'maxDepthM'
   | 'altitudeM' | 'siteTypes' | 'suitableFor' | 'altNames' | 'description' | 'wreckName' | 'wreckSunkYear' | 'research'
-  | 'notice' | 'source'
+  | 'notice' | 'source' | 'pictures'
 > & { updatedAt: string | null };
 
 /** A site near another one, as far as a list and a map show it. */
@@ -50,6 +50,7 @@ function publicSite(row: Row, id: string): PublicSite {
     research: word(row.research),
     notice: word(row.notice),
     source: text(row.source),
+    pictures: Array.isArray(row.pictures) ? row.pictures : [],
     updatedAt: text(row.updated_at),
   };
 }

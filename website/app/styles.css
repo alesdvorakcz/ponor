@@ -460,6 +460,25 @@ h1:focus-visible {
   display: none;
 }
 
+/* A place's own picture, before the words about it (#267). On a phone it runs to both edges. */
+.photo {
+  margin: 0 calc(-1 * var(--side));
+}
+
+.photo > svg {
+  display: block;
+  width: 100%;
+  background: #111820;
+}
+
+.photo figcaption {
+  padding: 8px var(--side) 0;
+  color: var(--fg-muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 /* A new line in a text is its author's (DESIGN.md §0.6). */
 .description,
 .history p {
@@ -1869,6 +1888,23 @@ a.list-link:hover span:first-child {
 
   .about > * {
     grid-column: 1;
+  }
+
+  .photo {
+    margin: 0;
+  }
+
+  .photo > svg {
+    border-radius: 12px;
+  }
+
+  .photo figcaption {
+    padding: 8px 0 0;
+  }
+
+  /* The words about the place belong to its picture. */
+  .photo + .description {
+    margin-top: -24px;
   }
 
   .about section {
