@@ -190,6 +190,11 @@ export default function DiveSitesScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <FlatList
+        // A list of its own for every word (#260), as on the search page and for its reason (`SearchScreen`):
+        // handed fewer rows after a scroll it opens at their end, and in a browser that jump is a scroll, which
+        // dismisses the keyboard and takes the letters typed next with it. **A region needs none**: its pill
+        // stands in the list's own head, so the list is at its top whenever one is chosen or cleared.
+        key={query.trim()}
         style={styles.siteScroll}
         data={shown}
         keyExtractor={(site) => site.id}
