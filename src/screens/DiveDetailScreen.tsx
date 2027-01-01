@@ -93,8 +93,9 @@ import { pickImportFile } from '../platform/pickImportFiles';
 import { showOnMap } from '../platform/showOnMap';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { notifyAttachRefusalIn } from './attachRefusal';
 
 /**
@@ -995,7 +996,7 @@ function DiveDetailScreenBody({
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme: ColorScheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // How far down this screen's content begins, read off the device (`screenTopInset`,
   // theme/styles.ts — the app's one owner of that rule) rather than baked into the sheet.
   // Read here even when embedded in the wide layout's detail pane: the same provider answers

@@ -12,8 +12,9 @@ import { type GearItem } from '../domain/types';
 import { t, useT } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, type Styles } from '../theme/styles';
+import { type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * One item of the diver's gear (#58): its type's drawing, its name, and its type with how many logged
@@ -78,7 +79,7 @@ export default function GearScreen() {
   // Re-renders the page when the language changes; the words themselves come from `t`.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const { items: gearItems, error: gearError, resolved: gearResolved } = useGearItems();
   const { use: gearUse, resolved: gearUseResolved, error: gearUseError } = useGearUse();
   const gearCounted = gearUseResolved && gearUseError === undefined;
@@ -118,7 +119,7 @@ export default function GearScreen() {
             accessibilityState={{ expanded: retiredGearShown }}
             accessibilityLabel={t('settings.gearRetired', { count: retiredGear.length })}
           >
-            <View style={styles.formFieldRow}>
+            <View style={styles.formFieldLine}>
               <Text style={styles.settingsGearRetiredLabel}>
                 {t('settings.gearRetired', { count: retiredGear.length })}
               </Text>

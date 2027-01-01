@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { setTextSize } from '../testing/textSize';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { DateTimeField, type DateTimeFieldProps } from './DateTimeField';
 import { FormPage } from './FormPage';
@@ -612,4 +613,18 @@ it('fills its whole row while the value is held', async () => {
   await openPicker(t, 'Date');
   await fireEvent(triggerOf(t, 'Date')!, 'pressIn');
   expect(cardFill()).toBe(theme.border);
+});
+
+// #200: a date and the ring that clears it are one group beside the label, so that at a large text size
+// they go under it together. As three children of the row the ring would stand on a line of its own.
+it('keeps a value and its ring together at every text size', async () => {
+  for (const fontScale of [1, 3.571]) {
+    setTextSize(fontScale);
+    const sheet = makeStyles('light', fontScale > 1);
+    const t = await render(<Field label="Time in" value="09:40" mode="time" onChange={noop} onClear={noop} scheme="light" />);
+    const end = t.root!.queryAll((n) => n.props?.style === sheet.formFieldEnd)[0];
+    expect(end?.queryAll((n) => n.props?.accessibilityLabel === 'Time in: 09:40').length).toBeGreaterThan(0);
+    expect(end?.queryAll((n) => n.props?.accessibilityLabel === 'Clear Time in').length).toBeGreaterThan(0);
+    await t.unmount();
+  }
 });

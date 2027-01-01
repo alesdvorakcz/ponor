@@ -6,8 +6,9 @@ import { type Working } from '../format/working';
 import { t, type TranslationKey } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
-import { INFO_SHEET_MAX_SHARE, INFO_STEP_ICON, makeStyles } from '../theme/styles';
+import { INFO_SHEET_MAX_SHARE, INFO_STEP_ICON } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { ConditionIcon } from './ConditionIcon';
 import { EmphasisText } from './EmphasisText';
 import { useSheetCard } from './sheetCard';
@@ -123,7 +124,7 @@ function InfoSheet({
   visible: boolean;
   onClose: () => void;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const card = useSheetCard(styles);
   const { height } = useWindowDimensions();
   const text = (value: string, extra?: object) => (

@@ -1,6 +1,7 @@
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
+import { setTextSize } from '../testing/textSize';
 import { makeStyles } from '../theme/styles';
 import { SettingsHubRow } from './SettingsHubRow';
 
@@ -71,4 +72,31 @@ it('calls onPress when pressed', async () => {
   const t = await render(<SettingsHubRow label="About" announce="Open about" onPress={onPress} scheme="dark" />);
   await fireEvent.press(button(t));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+// #200: at a large text size the value stands under the label, whole; a row with no value has nothing to
+// put there, so its › stays on the label's line.
+describe('at a large text size', () => {
+  const rowOf = (t: RenderResult) => button(t).children.find((n): n is Exclude<typeof n, string> => typeof n !== 'string')!;
+
+  it('puts the value under the label and never ends it in dots', async () => {
+    setTextSize(3.571);
+    const t = await render(<SettingsHubRow label="Preferences" value="Metric · English" announce="Open preferences" onPress={() => {}} scheme="dark" />);
+    expect(flat(rowOf(t).props.style).flexDirection).toBe('column');
+    expect(textNamed(t, 'Metric · English').props.numberOfLines).toBeUndefined();
+    expect(flat(textNamed(t, 'Metric · English').props.style).textAlign).toBe('left');
+  });
+
+  it('keeps a row with no value on one line', async () => {
+    setTextSize(3.571);
+    const t = await render(<SettingsHubRow label="About" announce="Open about" onPress={() => {}} scheme="dark" />);
+    expect(flat(rowOf(t).props.style).flexDirection).toBe('row');
+  });
+
+  it('is one line with its value at an ordinary size', async () => {
+    setTextSize(1.353);
+    const t = await render(<SettingsHubRow label="Preferences" value="Metric · English" announce="Open preferences" onPress={() => {}} scheme="dark" />);
+    expect(flat(rowOf(t).props.style).flexDirection).toBe('row');
+    expect(textNamed(t, 'Metric · English').props.numberOfLines).toBe(1);
+  });
 });

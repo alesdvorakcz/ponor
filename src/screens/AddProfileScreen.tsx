@@ -23,8 +23,9 @@ import { leaveTo } from '../navigation/leaveScreen';
 import { forgetProfile, pendingProfile, type PendingProfile } from '../navigation/profilePick';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { liftedBottomInset, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import {
   ChangeRow,
   GasGroup,
@@ -233,7 +234,7 @@ export interface AddProfileScreenProps {
 export default function AddProfileScreen({ diveId, token }: AddProfileScreenProps) {
   useT();
   const scheme: ColorScheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const { dives, numbers, resolved, error } = useDives();
   const units = useUnitSystem();

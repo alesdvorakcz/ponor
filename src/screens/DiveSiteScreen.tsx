@@ -82,13 +82,13 @@ import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import {
   liftedBottomInset,
-  makeStyles,
   screenBottomInset,
   screenTopInset,
   SITE_REGION_HIT_SLOP,
   type Styles,
 } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **One dive site's own page** (`/site/[id]`, M3f) — the screen `dive_sites` never had, and the
@@ -405,7 +405,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const units = useUnitSystem();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string | string[]; pick?: string | string[]; depth?: string | string[] }>();

@@ -32,6 +32,7 @@ import { type UnitSystem } from '../format/units';
 import { t, type TranslationKey } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { type Styles } from '../theme/styles';
+import { useLargeText } from '../theme/useStyles';
 
 /*
  * **The *Add profile* page's gases** (#25, spec §2 items 5–6, §3, §4; board strips 2–4): which of
@@ -405,6 +406,7 @@ export function GasGroup({
   disabled: boolean;
   onOpen: (gas: number) => void;
 }) {
+  const largeText = useLargeText();
   return (
     <>
       <View style={styles.fillClusterHeader}>
@@ -426,7 +428,7 @@ export function GasGroup({
             </View>
             <View style={styles.pairingTarget}>
               <Text style={styles.pairingArrow}>→</Text>
-              <Text style={styles.pairingTargetText} numberOfLines={1}>
+              <Text style={styles.pairingTargetText} numberOfLines={largeText ? undefined : 1}>
                 {row.target}
               </Text>
             </View>

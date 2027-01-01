@@ -54,7 +54,8 @@ import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { backToSettings, openDives } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
-import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { liftedBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 import { AccountDataPage, noBackendMessage } from './AccountDataScreen';
 
 /** The screen's acts that go to the network or the database, each shown on its own control while
@@ -223,7 +224,7 @@ export default function AccountScreen() {
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // The device's own top clearance, from the app's one owner of that rule (`screenTopInset`,
   // theme/styles.ts) — never a constant, which is inside the safe area on an island phone.
   const insets = useSafeAreaInsets();

@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native';
 
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * The line of text under a field that has something to say about its own value, or nothing
@@ -61,7 +61,7 @@ export function FieldNote({
    * on the card's inner inset, the column its row's value ends on, rather than the screen's. */
   grouped?: boolean;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   if (message === undefined) return null;
   return (
     <View style={[styles.formFieldError, grouped && styles.formFieldErrorGrouped]}>

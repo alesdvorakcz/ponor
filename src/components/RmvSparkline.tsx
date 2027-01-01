@@ -3,8 +3,9 @@ import { View } from 'react-native';
 import { formatRmv } from '../format/display';
 import { type UnitSystem } from '../format/units';
 import { t } from '../i18n';
-import { makeStyles, RMV_SPARK_STEPS } from '../theme/styles';
+import { RMV_SPARK_STEPS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **The fewest dives that make a shape.** One bar is not a sparkline: normalised against
@@ -139,7 +140,7 @@ export interface RmvSparklineProps {
  * is not even a band to argue about. `rmvSparkCell` is `fgMuted`.
  */
 export function RmvSparkline({ values, scheme, system }: RmvSparklineProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // The same refusal `rmv` already makes, restated where a shape is drawn rather than trusted
   // to arrive: a NaN in the series makes `max` NaN and every bar zero cells — a row that says
   // it has data and draws none — and an Infinity makes every other bar the shortest, which is

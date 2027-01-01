@@ -2,8 +2,8 @@ import { type ReactNode } from 'react';
 import { Text, View, type ColorValue } from 'react-native';
 
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { ChoiceGrid, type ChoiceBehaviour, type ChoiceExtraTile } from './ChoiceGrid';
 
 export interface TokenGridProps<T extends string> {
@@ -117,7 +117,7 @@ export interface TokenChipsProps<T extends string> extends TokenGridProps<T> {
  * row; it follows the offered ones in its stored order.
  */
 export function TokenChips<T extends string>({ label, caption, children, scheme, ...grid }: TokenChipsProps<T>) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   return (
     <View style={styles.formField}>
       <View style={styles.formFieldRow}>

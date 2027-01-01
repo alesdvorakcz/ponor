@@ -2,10 +2,10 @@ import { type CSSProperties, useState } from 'react';
 import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
 import { ClearFieldControl } from './ClearFieldControl';
 import { FieldLabel } from './FieldLabel';
 import type { DateTimeField as NativeDateTimeField, DateTimeFieldProps } from './DateTimeField';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * The browser's `DateTimeField`. Web only; Metro picks this file over `DateTimeField.tsx`
@@ -51,7 +51,7 @@ import type { DateTimeField as NativeDateTimeField, DateTimeFieldProps } from '.
  * emptied them — a press on the words opens nothing.
  */
 export function DateTimeField({ label, info, value, onChange, mode, scheme, onClear, stated }: DateTimeFieldProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const [focused, setFocused] = useState(false);
 
   const stored = value ?? '';

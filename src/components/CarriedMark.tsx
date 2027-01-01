@@ -96,11 +96,14 @@ export function CarriedValue({
   carried,
   scheme,
   style,
+  numberOfLines,
   children,
 }: {
   carried: boolean;
   scheme: ColorScheme;
   style: StyleProp<TextStyle>;
+  /** Only for the unseen copy under a field the diver is typing in (`FormField`), which is one line. */
+  numberOfLines?: number;
   children: string;
 }) {
   const styles = makeStyles(scheme);
@@ -109,7 +112,7 @@ export function CarriedValue({
   const { fontScale } = useWindowDimensions();
   const bottom = (styles.formCarriedInline.height * fontScale - CARRIED_MARK_SIZE) / 2;
   return (
-    <Text style={style}>
+    <Text style={style} numberOfLines={numberOfLines}>
       {carried && (
         <>
           {WORD_JOINER}

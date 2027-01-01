@@ -10,7 +10,7 @@ import { openWebsite } from '../platform/openWebsite';
 import { outsideLink } from '../platform/outsideLink';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /** Help's address, checked once: a constant that passes `mailtoUrl` always does. */
 const supportHref = mailtoUrl(SUPPORT_EMAIL);
@@ -27,7 +27,7 @@ export default function AboutScreen() {
   // Re-renders the page when the language changes; the words themselves come from `t`.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
 
   return (
     <SettingsPage title={t('settings.about')} scheme={scheme}>
@@ -66,7 +66,7 @@ export default function AboutScreen() {
         style={pressedStyle(styles, 'row', styles.formField)}
         accessibilityLabel={t('settings.openPrivacy')}
       >
-        <View style={[styles.formFieldRow, styles.settingsValueRow]}>
+        <View style={[styles.formFieldLine, styles.settingsValueRow]}>
           <Text style={styles.settingsHelpLabel}>{t('settings.privacy')}</Text>
           <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
             <RowMark kind="out" scheme={scheme} />

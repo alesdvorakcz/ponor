@@ -4,8 +4,8 @@ import { Platform, Pressable, Text, TextInput, useWindowDimensions, View, type T
 import { type Suggestion } from '../domain/suggest';
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useLargeText, useStyles } from '../theme/useStyles';
 import { useCaretAtEnd } from './caretAtEnd';
 import { CarriedMark, CarriedValue } from './CarriedMark';
 import { caretLine, COPY_END, useKeepInView, useListOpen, type LaidLine } from './FormReveal';
@@ -312,7 +312,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   { label, leading, info, value, onChange, onBlur, onFocus, scheme, keyboardType, signed, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
   ref,
 ) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const [focused, setFocused] = useState(false);
   const keepInView = useKeepInView();
 
@@ -331,6 +331,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
 
   const atEnd = useCaretAtEnd(inputRef);
   const { fontScale } = useWindowDimensions();
+  const largeText = useLargeText();
 
   // The node the form keeps in view — the whole field, card AND list, since the list is what
   // has to fit above the keyboard.
@@ -381,6 +382,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // unreadable — so this follows it there: the label keeps its row, and the box drops to the
   // full width beneath it, in the slot §0.6 gives a field's second line.
   const stacked = multiline === true;
+  const secret = secureTextEntry === true;
 
   // §0.6 gives the list to the FOCUSED row, and the same `focused` state the fill already
   // reads is what says which row that is — so a form with several autocompleting fields shows
@@ -390,10 +392,22 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   const offered = focused && suggestions !== undefined ? suggestions : [];
   useListOpen(offered.length > 0);
 
+  // **At a large text size a one-line field is read from a copy of what it holds** (#200, `formFieldCopy`):
+  // the value, whole, on as many lines as it takes, its mark before it and its unit after. The input lies
+  // over it and keeps its ink to itself until the diver is in it. A block already wraps.
+  const copiedLine = largeText && !stacked;
+  const quiet = copiedLine && !focused;
+
   const input = (
     <TextInput
       ref={attachInput}
-      style={[styles.formFieldInput, mono === true && styles.formFieldInputMono, stacked ? styles.formFieldInputMultiline : showCarried && styles.formFieldInputCarried]}
+      style={[
+        styles.formFieldInput,
+        mono === true && styles.formFieldInputMono,
+        stacked ? styles.formFieldInputMultiline : showCarried && styles.formFieldInputCarried,
+        copiedLine && styles.formFieldInputLaid,
+        quiet && !secret && styles.formFieldInputQuiet,
+      ]}
       value={value}
       onChangeText={(text) => onChange(typedOn(keyboardType, text, signed))}
       onFocus={() => {
@@ -456,7 +470,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       //
       // *Not set* is never one either (issue #5): see `emptyWord`, and `wordNode` below.
       placeholder={unit !== undefined ? undefined : placeholder}
-      placeholderTextColor={styles.formFieldLabel.color}
+      placeholderTextColor={quiet ? styles.formFieldInputQuiet.color : styles.formFieldLabel.color}
       // Nothing else on the row says out loud that the value was carried (#156), and a hint is not
       // heard in a browser, so the input's own name does.
       accessibilityLabel={showCarried ? t('field.labelCarried', { label }) : label}
@@ -492,7 +506,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // then ends at the trailing edge with room before it, so there the mark opens the copy's own first
   // line (`CarriedValue`). The copy is held to one line's height, which is where that line stands.
   const wraps = Platform.OS === 'ios' && !focused && mono !== true;
-  const carriedNode = showCarried ? (
+  const carriedNode = showCarried && !copiedLine ? (
     <View
       style={styles.formFieldCarried}
       pointerEvents="none"
@@ -527,6 +541,34 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
         </>
       )}
       {unit !== undefined && <Text style={[styles.formFieldUnit, styles.formFieldCarriedUnseen]}>{unit}</Text>}
+    </View>
+  ) : null;
+
+  // What the field holds, or what stands in its place: *Not set*, a hint of its own, or nothing, whose
+  // one space keeps the line its height. **Never a password**: that stays the input's own dots.
+  const hint = placeholder !== undefined && unit === undefined ? placeholder : ' ';
+  const read = secret ? ' ' : value !== '' ? value : focused ? ' ' : showWord ? word : hint;
+  const copyNode = copiedLine ? (
+    <View
+      style={styles.formFieldCopy}
+      pointerEvents="none"
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <CarriedValue
+        carried={showCarried}
+        scheme={scheme}
+        numberOfLines={focused ? 1 : undefined}
+        style={[
+          mono === true && !showWord ? styles.formFieldCopyMono : styles.formFieldCopyText,
+          value === '' && styles.formFieldCopyMuted,
+          focused && styles.formFieldCarriedUnseen,
+        ]}
+      >
+        {read}
+      </CarriedValue>
+      {unit !== undefined && !showWord && <Text style={styles.formFieldUnit}>{unit}</Text>}
     </View>
   ) : null;
 
@@ -567,12 +609,13 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
           {!stacked ? (
             <View style={styles.formFieldValue}>
               {input}
-              {wordNode}
+              {!copiedLine && wordNode}
               {/* The muted suffix (§0.6), in every state but *Not set* — see `placeholder` above for why
                   an empty figure's unit is a suffix rather than a placeholder, and `emptyWord` for the
                   word that stands alone when the row is empty and unfocused. */}
-              {unit !== undefined && !showWord && <Text style={styles.formFieldUnit}>{unit}</Text>}
+              {unit !== undefined && !showWord && !copiedLine && <Text style={styles.formFieldUnit}>{unit}</Text>}
               {carriedNode}
+              {copyNode}
             </View>
           ) : (
             // A block's text fills the width under its label, so what a one-line row says beside its

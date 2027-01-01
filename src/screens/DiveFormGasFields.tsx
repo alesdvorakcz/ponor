@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
+import { Pressable, Text, TextInput, useWindowDimensions, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { Controller, useWatch, type FieldPath } from 'react-hook-form';
 
 import { useCaretAtEnd } from '../components/caretAtEnd';
@@ -29,8 +29,9 @@ import {
 } from '../format/display';
 import { unitLabel, type UnitSystem } from '../format/units';
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
+import { pressureSlotAt } from '../theme/largeText';
 import { type ColorScheme } from '../theme/tokens';
+import { useLargeText, useStyles } from '../theme/useStyles';
 import type { FormControl } from './DiveFormScreen';
 
 /*
@@ -362,7 +363,7 @@ export function PressurePairRow({
   /** Focus the start pressure as the row appears: a cylinder the diver just added. */
   focusStart?: boolean;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const keepInView = useKeepInView();
   const row = useRef<ViewInstance | null>(null);
   const hold = (holding: boolean) => {
@@ -376,24 +377,28 @@ export function PressurePairRow({
     <View ref={row} style={styles.formField}>
       <View style={styles.formFieldRow}>
         <FieldLabel label={label} scheme={scheme} info={info === true ? 'pressure' : undefined} />
-        <View style={styles.formFieldValue}>
-          <PressureSlot
-            control={control}
-            name={`tanks.${index}.startBar`}
-            label={startLabel}
-            scheme={scheme}
-            onHold={hold}
-            focusOnMount={focusStart}
-          />
-          <Text style={styles.pressureArrow}>→</Text>
-          <PressureSlot
-            control={control}
-            name={`tanks.${index}.endBar`}
-            label={endLabel}
-            scheme={scheme}
-            onHold={hold}
-          />
-          <Text style={styles.formFieldUnit}>{unitLabel('pressure', units)}</Text>
+        <View style={styles.pressurePair}>
+          <View style={styles.pressureHalf}>
+            <PressureSlot
+              control={control}
+              name={`tanks.${index}.startBar`}
+              label={startLabel}
+              scheme={scheme}
+              onHold={hold}
+              focusOnMount={focusStart}
+            />
+            <Text style={styles.pressureArrow}>→</Text>
+          </View>
+          <View style={styles.pressureHalf}>
+            <PressureSlot
+              control={control}
+              name={`tanks.${index}.endBar`}
+              label={endLabel}
+              scheme={scheme}
+              onHold={hold}
+            />
+            <Text style={styles.formFieldUnit}>{unitLabel('pressure', units)}</Text>
+          </View>
         </View>
       </View>
     </View>
@@ -417,7 +422,9 @@ function PressureSlot({
   onHold: (holding: boolean) => void;
   focusOnMount?: boolean;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
+  const largeText = useLargeText();
+  const { fontScale } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInputInstance | null>(null);
   const step = useFocusChainStep(name, true);
@@ -444,7 +451,7 @@ function PressureSlot({
               field.ref(node);
               input.current = node;
             }}
-            style={[styles.pressureSlot, focused && styles.pressureSlotFocused]}
+            style={[styles.pressureSlot, largeText && pressureSlotAt(fontScale), focused && styles.pressureSlotFocused]}
             value={toInputString(field.value)}
             onChangeText={(text) => field.onChange(typedOn('decimal-pad', text))}
             onFocus={() => {

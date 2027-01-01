@@ -10252,8 +10252,9 @@ describe('what the form’s own rows say (#5)', () => {
     return row;
   }
 
-  /** What stands in a place row, in order — the row's own children, each named by what it is. A ›
-   * drawn inside the value would not be the row's own. */
+  /** What stands in a place row, in order — its label and, in the group beside it (`formFieldEnd`, #200),
+   * the value and what follows it, each named by what it is. A › drawn inside the value would not be the
+   * row's own. */
   function partsOf(row: TestNode, label: string): string[] {
     const name = (node: TestNode | string): string[] => {
       if (typeof node === 'string') return [];
@@ -10262,6 +10263,7 @@ describe('what the form’s own rows say (#5)', () => {
       if (said.startsWith(`${label}: `)) return ['value'];
       // A place is emptied in its picker (#156), so none is expected here.
       if (said.startsWith('Clear ')) return ['ring'];
+      if (wears(node, sheet.formFieldEnd)) return node.children.flatMap(name);
       if (node.props?.name === 'return') return ['return'];
       if (node.props?.testID === 'row-mark-page') return ['›'];
       if (node.queryAll((n) => n.props?.testID === 'row-mark-page').length > 0) return ['›'];
@@ -10283,8 +10285,11 @@ describe('what the form’s own rows say (#5)', () => {
       const word = row.queryAll((n) => n.type === 'Text' && n.children.includes('Not set'))[0];
       expect(word !== undefined && wears(word, sheet.formFieldNotSet)).toBe(true);
       // Centred on the row's cross axis — not the detail row's box.
+      const end = row.queryAll((n) => wears(n, sheet.formFieldEnd))[0];
+      if (end === undefined) throw new Error('the value and its mark are not one group');
       expect(StyleSheet.flatten(row.props.style as never)?.alignItems).toBe('center');
-      const mark = row.children.find(
+      expect(StyleSheet.flatten(end.props.style as never)?.alignItems).toBe('center');
+      const mark = end.children.find(
         (child): child is TestNode =>
           typeof child !== 'string' && child.queryAll((n) => n.props?.testID === 'row-mark-page').length > 0,
       );

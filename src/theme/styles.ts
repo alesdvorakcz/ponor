@@ -2,6 +2,7 @@ import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-nati
 
 import { DIVE_TWO_COLUMNS, EMPTY_TWO_HALVES, LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH, SHEET_CARD, STATS_TWO_COLUMNS } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
+import { atLargeText } from './largeText';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
 
@@ -879,6 +880,15 @@ function build(scheme: ColorScheme) {
     borderTopWidth: 1,
     borderTopColor: theme.border,
   } satisfies ViewStyle;
+  // The line a row's label and value share (`formFieldRow`), and the one a label shares with a mark or a
+  // control alone (`formFieldLine`).
+  const fieldRow: ViewStyle = {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  };
   // **A muted mono aside of a line or two** — mono 11.5 on a 16 line: what the app says about a
   // value it filled in (the *On this dive* set's Night caption, #63) and what an action on the
   // item page does (#58). One definition, two keys.
@@ -5067,11 +5077,19 @@ function build(scheme: ColorScheme) {
     // all — and it is what makes `FIELD_EXTRA_CLEARANCE`'s own note ("the row above it... is
     // `minHeight: 48` with its input stretched to match") true of every field rather than of
     // most of them. A no-op wherever the row was already 48, which is every other field.
-    formFieldRow: {
-      minHeight: 48,
+    //
+    // **At a large text size the row is a column** (#200, `theme/largeText.ts`): the value goes under the
+    // label. `formFieldLine` is the row that stays one line there, because what follows its label is a
+    // mark or a control and not a value: a Settings row with nothing but its ›, a carried group of chips.
+    formFieldRow: fieldRow,
+    formFieldLine: fieldRow,
+    // **A value and the control or mark after it, as one** (#200): a date and its ring, a place and its ›,
+    // a cylinder and its ⌄. It takes what the label leaves, so at an ordinary size they stand where they
+    // stood as the row's own children; at a large one they go under the label together.
+    formFieldEnd: {
+      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
       gap: 12,
     },
     // §0.6's carried treatment, as M1h's design sheet redrew it — **a drawn return mark, where a
@@ -5277,6 +5295,30 @@ function build(scheme: ColorScheme) {
       fontSize: 15,
       color: theme.fgMuted,
     },
+    // **A typed value at a large text size** (#200): a copy of it, drawn, with the input laid over it. A
+    // one-line input cuts what does not fit, and figures with it — `21 °C` read *2 °C* — where a text
+    // wraps. So while the diver is not in the field the copy is what is read and the input keeps its ink
+    // to itself; in the field it is the other way round, and the copy, held to one line, still says where
+    // the unit stands. On the 20 line `formCarriedInline` counts on, as a place's name is.
+    formFieldCopy: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flexShrink: 1,
+    },
+    formFieldCopyText: { ...rowValueSans, lineHeight: 20, textAlign: 'left', flexShrink: 1 },
+    formFieldCopyMono: { ...rowValueMono, lineHeight: 20, textAlign: 'left', flexShrink: 1 },
+    formFieldCopyMuted: { color: theme.fgMuted },
+    formFieldInputLaid: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      minHeight: 0,
+      textAlign: 'left',
+    },
+    formFieldInputQuiet: { color: 'transparent' },
     // Notes, and notes alone: the one field the detail screen does NOT render as a row —
     // there it is `detailNotes`, a full-width paragraph under its cluster, because a
     // paragraph right-aligned in a trailing slot is unreadable. So the form follows it there
@@ -5512,6 +5554,21 @@ function build(scheme: ColorScheme) {
       justifyContent: 'center',
     },
     // The arrow between the two slots, mono 13 and muted: it says which reading is which.
+    // The pair in the row's value slot, and each half of it: *start* with the arrow, *end* with the unit.
+    // Halves because at a large text size *end* goes under *start* (#200); at an ordinary one they stand
+    // as the four did, 5 apart.
+    pressurePair: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: 5,
+    },
+    pressureHalf: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
     pressureArrow: {
       fontFamily: fonts.mono,
       fontSize: 13,
@@ -6185,13 +6242,12 @@ function build(scheme: ColorScheme) {
     // **A Settings row that carries a value** (#163): a hub row, *Signed in as*, *Location access*,
     // *Contact us*, *Version*. The label and the value share the line while both fit, and a value that does not
     // fit beside the label moves to a line of its own under it, still at the trailing edge with its
-    // mark — so at a large text size *Not signed in* is read whole rather than as *N…*, and *Contact
-    // us* is not broken as *Conta / ct us* with its ↗ pushed off the screen (#163's large-text pass).
+    // mark. That is a narrow row at an ordinary text size; at a large one the whole row is a column
+    // (#200, `theme/largeText.ts`), and nothing here wraps.
     // The wrap decides on the natural widths, so the label never shares a line it would have to
     // shrink on; alone on its line it may wrap. The value's text gives way to its mark
-    // (`settingsValueText`), so a value wider than the whole row — the support address at the
-    // largest sizes — wraps, right-aligned, beside a ↗ that stays on the screen; a hub row's value
-    // keeps to one line and ends in an ellipsis instead.
+    // (`settingsValueText`), so a value wider than the whole row wraps, right-aligned, beside a ↗
+    // that stays on the screen; a hub row's value keeps to one line and ends in an ellipsis instead.
     // `alignContent` keeps a one-line row centred in its 48 floor: a wrapping row's lines otherwise
     // stack from the top, which moved *Contact us* up its row at the normal text size.
     settingsValueRow: { flexWrap: 'wrap', alignContent: 'center' },
@@ -7473,7 +7529,7 @@ function build(scheme: ColorScheme) {
       flexShrink: 1,
     },
     // The coordinates in that group: figures, so mono in a row's value slot, as *Country*'s code is.
-    // They give way to the › at a large text size and wrap, right-aligned, at the space between the
+    // They give way to the › in a narrow row and wrap, right-aligned, at the space between the
     // two figures — as the support address does beside its ↗ (`settingsValueText`) — so the › stays
     // on the screen and neither figure is cut short by an ellipsis.
     newPlacePositionCoords: {
@@ -7711,8 +7767,12 @@ function build(scheme: ColorScheme) {
 
 const sheets = { light: build('light'), dark: build('dark') };
 
-export function makeStyles(scheme: ColorScheme) {
-  return sheets[scheme];
+// Built on first need: most divers never see it. Kept by reference, as the two above are.
+const largeSheets: { [S in ColorScheme]?: Styles } = {};
+
+/** `largeText` is the sheet of `theme/largeText.ts` (#200); a component asks for it through `useStyles`. */
+export function makeStyles(scheme: ColorScheme, largeText = false): Styles {
+  return largeText ? (largeSheets[scheme] ??= atLargeText(sheets[scheme])) : sheets[scheme];
 }
 
-export type Styles = ReturnType<typeof makeStyles>;
+export type Styles = ReturnType<typeof build>;

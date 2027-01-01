@@ -42,5 +42,7 @@ module.exports = {
   },
   // A test that prints to console.error fails (#61); see the file for why and how a test that
   // means to provoke one says so.
-  setupFilesAfterEnv: ['<rootDir>/src/testing/failOnConsoleError.ts'],
+  //
+  // And every suite starts at the ordinary text size (#200), which React Native's mock doubles.
+  setupFilesAfterEnv: ['<rootDir>/src/testing/failOnConsoleError.ts', '<rootDir>/src/testing/ordinaryText.ts'],
 };

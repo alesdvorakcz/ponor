@@ -29,7 +29,8 @@ import { useLocationAccessChange } from '../hooks/useLocationAccessChange';
 import { locationPermission, type LocationPermissionState } from '../platform/locationPermission';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset } from '../theme/styles';
+import { screenBottomInset } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /** Shown when a settings write rejects. §1's "never block a save" cuts both ways, and this
  * is the other one: a diver who changes a setting and is not told the change failed is
@@ -163,7 +164,7 @@ export default function PreferencesScreen() {
   // the page that must repaint the instant the chip is pressed.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   // Both live reads, so this screen shows what is actually stored rather than what it last
   // wrote — the same discipline DivesScreen keeps with `useDives()`. A write below is never

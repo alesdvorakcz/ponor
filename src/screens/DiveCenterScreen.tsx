@@ -46,7 +46,8 @@ import { RowMark } from '../components/RowMark';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
-import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { liftedBottomInset, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **One dive centre's own page** (`/center/[id]`, M3c) — the screen `dive_centers` never had.
@@ -232,7 +233,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const units = useUnitSystem();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string | string[]; pick?: string | string[]; depth?: string | string[] }>();
@@ -643,10 +644,12 @@ function LinkRow({
       >
         <View style={styles.centerLinkRow}>
           <Text style={styles.factLabel}>{label}</Text>
-          <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
-          {/* ↗ leaves Ponor (#5): after the value, on its first line (`centerLinkMark`). */}
-          <View style={styles.centerLinkMark}>
-            <RowMark kind="out" scheme={scheme} />
+          <View style={styles.formFieldEnd}>
+            <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
+            {/* ↗ leaves Ponor (#5): after the value, on its first line (`centerLinkMark`). */}
+            <View style={styles.centerLinkMark}>
+              <RowMark kind="out" scheme={scheme} />
+            </View>
           </View>
         </View>
       </Pressable>

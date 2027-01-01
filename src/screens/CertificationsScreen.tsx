@@ -12,8 +12,9 @@ import { certificationLabel, formatCertificationSummary } from '../format/displa
 import { t, useT } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, type Styles } from '../theme/styles';
+import { type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { certificationsUnreadable } from './CertificationScreen';
 
 /**
@@ -105,7 +106,7 @@ export default function CertificationsScreen() {
   // Re-renders the page when the language changes; the words themselves come from `t`.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const { certifications, error, resolved } = useCertifications();
   /**
    * What day it is where the diver is, read once per render and handed down.

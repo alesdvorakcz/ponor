@@ -43,8 +43,8 @@ import {
 import { displayValueFor, type UnitSystem } from '../format/units';
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import type { CarryOverControls, FormControl } from './DiveFormScreen';
 import {
   GasMixField,
@@ -288,7 +288,7 @@ const NEW_EXTRA: FormTank = {
 
 /** *+ Add cylinder*: the outlined pill at the foot of the group. */
 function AddCylinderControl({ scheme, onAdd }: { scheme: ColorScheme; onAdd: () => void }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   return (
     <Pressable
       style={styles.formAddCylinder}
@@ -505,7 +505,7 @@ export function BackGasPressureRows({
  */
 function BackGasCylinder(props: BackGasCylindersProps) {
   const { control, setValue, getValues, units, scheme, carryOver, country, tanks, back } = props;
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const { lead, path, write, mirror, drop, markOf } = backGasWriting(back, setValue, carryOver);
   const tank = tanks[lead] as FormTank;
   const sides = back.map((index) => tanks[index]?.role);
@@ -672,7 +672,7 @@ function CylinderSummaryRow({
   onToggle: (expanded: boolean) => void;
   scheme: ColorScheme;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const label = t('field.cylinder');
   const sheet = useInfoSheet();
   return (
@@ -692,17 +692,19 @@ function CylinderSummaryRow({
     >
       <View style={styles.formFieldRow}>
         <FieldLabel label={label} scheme={scheme} info="cylinder" />
-        <View style={styles.formFieldPlace}>
-          <CarriedValue
-            carried={carried}
-            scheme={scheme}
-            style={muted ? styles.formCylinderValueMuted : styles.formCylinderValue}
-          >
-            {value}
-          </CarriedValue>
-          {caption !== null && <Text style={styles.formValueCaption}>{caption}</Text>}
+        <View style={styles.formFieldEnd}>
+          <View style={styles.formFieldPlace}>
+            <CarriedValue
+              carried={carried}
+              scheme={scheme}
+              style={muted ? styles.formCylinderValueMuted : styles.formCylinderValue}
+            >
+              {value}
+            </CarriedValue>
+            {caption !== null && <Text style={styles.formValueCaption}>{caption}</Text>}
+          </View>
+          <RowMark kind="fold" open={expanded} scheme={scheme} />
         </View>
-        <RowMark kind="fold" open={expanded} scheme={scheme} />
       </View>
     </Pressable>
   );
@@ -733,7 +735,7 @@ function ExtraCylinderBlock(props: {
   onRemove: () => void;
 }) {
   const { control, setValue, units, scheme, carryOver, index, tank } = props;
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const [expanded, setExpanded] = useState(props.focusStart);
   const { focusStart, onSettled } = props;
   useEffect(() => {
@@ -803,14 +805,16 @@ function ExtraCylinderBlock(props: {
         accessibilityState={{ expanded }}
       >
         <Text style={styles.formCylinderRole}>{roleText}</Text>
-        <CarriedValue
-          carried={headCarried}
-          scheme={scheme}
-          style={[summary === null ? styles.formCylinderValueMuted : styles.formCylinderValue, styles.formCylinderSummary]}
-        >
-          {shown}
-        </CarriedValue>
-        <RowMark kind="fold" open={expanded} scheme={scheme} />
+        <View style={styles.formFieldEnd}>
+          <CarriedValue
+            carried={headCarried}
+            scheme={scheme}
+            style={[summary === null ? styles.formCylinderValueMuted : styles.formCylinderValue, styles.formCylinderSummary]}
+          >
+            {shown}
+          </CarriedValue>
+          <RowMark kind="fold" open={expanded} scheme={scheme} />
+        </View>
       </Pressable>
       {expanded && (
         <>
