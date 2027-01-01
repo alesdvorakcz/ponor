@@ -933,8 +933,9 @@ a.list-link:hover span:first-child {
   border-radius: 3.5px;
 }
 
-.world-missing:not(:empty) {
-  margin-bottom: 14px;
+.world-missing {
+  font-size: 15px;
+  line-height: 22px;
 }
 
 .world-centres {

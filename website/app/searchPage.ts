@@ -6,7 +6,7 @@ import { centrePath, centresPath, countryPath, regionPath } from './address';
 import type { CatalogueIndex, ListedCentre, ListedSite } from './catalogueLists';
 import { centreNamed, servicesOf } from './centreWords';
 import { calledOf } from './countryCalled';
-import { joined, orNull, SEPARATOR } from './joined';
+import { counted, joined, orNull, SEPARATOR } from './joined';
 import { areasNamed, askable, foldedSites, sitesNamed } from './matching';
 import { countryOf, type PlaceLine, placeLine } from './placeWords';
 import { text } from './text';
@@ -91,8 +91,8 @@ export function searchView(wanted: string, index: CatalogueIndex, found: Found, 
   const heading = nothing
     ? words.nothing
     : found.all > found.sites.length
-      ? joined([words.first(found.sites.length, found.all), found.allCentres === 0 ? null : text.centre.many(found.allCentres)], words.and)
-      : joined(
+      ? counted([words.first(found.sites.length, found.all), found.allCentres === 0 ? null : text.centre.many(found.allCentres)], words.and)
+      : counted(
           [
             regions.length === 0 ? null : text.lists.regions(regions.length),
             countries.length === 0 ? null : text.lists.countries(countries.length),

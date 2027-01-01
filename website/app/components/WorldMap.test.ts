@@ -266,7 +266,8 @@ describe('the map page, when something on the way to it fails once (#181)', () =
       expect(said()).toBe('');
       await pass(5_000);
       expect(said()).toBe('The dive centres could not be loaded.');
-      // Under the row a phone would have it below its edge.
+      // Under the row a phone would have it below its edge, and between the two it would push the row down from under the finger.
+      expect(ground.querySelector('.world-head')!.contains(ground.querySelector('[role="status"]'))).toBe(true);
       expect(ground.querySelector('[role="status"]')!.compareDocumentPosition(ground.querySelector('.kinds')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       await press();
       expect(ground.textContent).not.toContain('could not be loaded');
