@@ -68,7 +68,7 @@ describe('the 48 dp floor a style claims is a floor it keeps', () => {
    * **Every control drawn as a small pill inside a bigger target keeps the target** (M3c).
    *
    * §0.6's day strip, §2.4's *Complete dive*, the Map's
-   * *All centres* all use one shape: `actionPill` nested inside a `Pressable` whose own box is
+   * *Site page* all use one shape: `actionPill` nested inside a `Pressable` whose own box is
    * §0.5's 48 dp floor — "small visible control, generous hidden target". The pill itself is
    * 11 pt of label and ~26 dp tall, so **the floor is the only thing making any of them
    * pressable by a wet thumb**, and nothing was checking it: the sweep above only refuses a
@@ -1565,9 +1565,9 @@ describe('the app content column', () => {
   // header is a style borrowing the capsule's clearance for no reason.
   //
   // **The Map tab's two header lines joined them in M2n**, and they carry a DIFFERENT reserve
-  // rather than the same one: that capsule holds one glyph (§3's layer toggle) against this
-  // one's two, so `MAP_HEADER_TRAILING_INSET` is narrower than `DIVES_HEADER_TRAILING_INSET` by
-  // one glyph box and one hairline. Both are derived from `actionCapsuleWidth`; neither is
+  // rather than the same one: that capsule holds three glyphs since #160 against this one's two, so
+  // `MAP_HEADER_TRAILING_INSET` is wider than `DIVES_HEADER_TRAILING_INSET` by one glyph box and one
+  // hairline. Both are derived from `actionCapsuleWidth`; neither is
   // typed. **`mapHeaderFocused` (#160)** is both of them on a map pointed at one place, which has no
   // magnifier. The test below asserts the membership; the two `it`s after it assert that each set
   // clears its own capsule.

@@ -1252,13 +1252,14 @@ export const cs = {
       noCentres:
         'Zatím tu nejsou žádná potápěčská centra. Centra přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
       noCentrePositions_one:
-        'Vaše jediné centrum zatím nemá polohu. Klepnutím na lupu vpravo nahoře je můžete procházet.',
+        'Vaše jediné centrum zatím nemá polohu.',
       noCentrePositions_few:
-        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na lupu vpravo nahoře je můžete procházet.',
+        'Žádné z vašich {{count, figure}} center zatím nemá polohu.',
       noCentrePositions_many:
-        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na lupu vpravo nahoře je můžete procházet.',
+        'Žádné z vašich {{count, figure}} center zatím nemá polohu.',
       noCentrePositions_other:
-        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na lupu vpravo nahoře je můžete procházet.',
+        'Žádné z vašich {{count, figure}} center zatím nemá polohu.',
+      browseCentres: 'Klepnutím na lupu vpravo nahoře je můžete procházet.',
       nothingSelected:
         'Nic není vybráno. Filtrem vpravo nahoře zapněte své ponory, komunitní lokality nebo potápěčská centra a objeví se na mapě.',
       webUnavailable: 'Tento prohlížeč mapu nakreslit neumí. Aplikace Ponor v telefonu ano.',

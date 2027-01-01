@@ -930,11 +930,13 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         // entered the water, so writing it to a centre files a dive site as the shop's address"*.
         // So a centre has a position only when someone gave it one — a catalogue that surveyed it,
         // or a diver setting one on the map page from the create page — and the honest answer is
-        // to send the diver to the list, where a centre with no position is still a row.
+        // to send the diver to the list, where a centre with no position is still a row. **Not on a map
+        // pointed at one place**, which has no magnifier to send them to (#160).
         // This one used to compose `formatCenterCount`'s phrase into the sentence, which is
         // the exact shape Czech breaks — so the sentence declines the noun itself, in both
         // languages, and the two forms are byte-identical to what that composition produced.
-        reasons.push(t('map.noCentrePositions', { count: centres.centers.length }));
+        const none = t('map.noCentrePositions', { count: centres.centers.length });
+        reasons.push(focused ? none : `${none} ${t('map.browseCentres')}`);
       }
     }
     // **Nothing switched on is a legitimate state and the sheet is what says so** — no row is

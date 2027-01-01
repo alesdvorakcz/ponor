@@ -1499,9 +1499,11 @@ export const en = {
        * than from a bare number — so both forms are kept, and both are byte-identical to what
        * that composition produced. */
       noCentrePositions_one:
-        'None of your {{count, figure}} centre has a position yet. Tap the magnifier at the top right to browse them.',
+        'None of your {{count, figure}} centre has a position yet.',
       noCentrePositions_other:
-        'None of your {{count, figure}} centres has a position yet. Tap the magnifier at the top right to browse them.',
+        'None of your {{count, figure}} centres has a position yet.',
+      /** After the sentence above, on the Map tab alone: a map opened from a place has no magnifier (#160). */
+      browseCentres: 'Tap the magnifier at the top right to browse them.',
       nothingSelected:
         'Nothing selected. Use the filter at the top right to put your dives, community sites or dive centres on the map.',
       /** A browser that cannot draw the map — no WebGL (`DiveMap.web.tsx`, #26). */

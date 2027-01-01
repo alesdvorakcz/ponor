@@ -42,13 +42,13 @@ const exits = [
   // a card on *Certifications*, an item on *My gear* — one level under the hub.
   ['backToCertifications', backToCertifications, '/certifications'],
   ['backToGear', backToGear, '/gear'],
-  // The two M3c added: the centres directory sits on §3's Map tab, where the centre layer is,
-  // and one centre's page sits on the directory. Each is here rather than only in the screen
+  // The two M3c added: the centres directory sits on the search page (#160; on the Map tab until
+  // then), and one centre's page sits on the directory. Each is here rather than only in the screen
   // that calls it, for the reason above — and each names a DIFFERENT route, which is what makes
   // the fallback assertion below able to fail at all.
   ['backToSearch', backToSearch, '/search'],
   ['backToCenters', backToCenters, '/centers'],
-  // ...and the one M3f added: a site's page sits on the sites directory, which sits on the Map
+  // ...and the one M3f added: a site's page sits on the sites directory, which sits on Search
   // beside the centres one. Both directories share `backToSearch` rather than each getting an exit
   // of its own, because they are reached from one screen and land on it.
   ['backToSites', backToSites, '/sites'],

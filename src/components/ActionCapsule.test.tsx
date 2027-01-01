@@ -245,7 +245,7 @@ it('announces a switch’s state, in both of its states', async () => {
 
 // The switch keeps §0.5's floor: the 48 dp box is the Pressable and the inverted pill is drawn
 // inside it, so what a diver aims at does not change with the state. `dayStripAction` and the
-// map's *All centres* control make the same "small visible control, generous hidden target"
+// map's *Site page* pill make the same "small visible control, generous hidden target"
 // split, and this is that rule arriving inside the capsule.
 it('keeps a switch’s tap target the same size as a trigger’s', async () => {
   mockIsLiquidGlassAvailable.mockReturnValue(false);

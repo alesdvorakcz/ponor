@@ -433,8 +433,8 @@ describe('the way to the two lists', () => {
   });
 
   // The keyboard is up from the moment the page opens. A first press that only put it away would be a
-  // row that does not answer.
-  it('opens a list on the first press, with the keyboard up', async () => {
+  // row that does not answer. What the two props do is React Native's, and was seen on the simulator.
+  it('keeps a first press on a row for the row, and not for the keyboard', async () => {
     stubDives(TWO_DIVES);
     const t = await render(<SearchScreen />);
     const [scroll] = t.root ? t.root.queryAll((n) => n.props?.keyboardDismissMode !== undefined) : [];

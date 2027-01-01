@@ -2070,6 +2070,18 @@ describe('pointed at one place', () => {
     expect(marks(focused, 'Directions to Blue Hole')).toEqual([0, 1]);
   });
 
+  // Found by the independent review of PR #256: the sentence named a magnifier this map has not.
+  it('does not send the diver to a magnifier it has not', async () => {
+    mockUseDives.mockReturnValue(divesState([blueDeep, split]));
+    mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka' })]));
+    const t = await showFocused({ kind: 'site', id: 'blue' });
+    await press(t, 'Show dive centres');
+    await press(t, 'Hide your dives');
+    await press(t, 'Hide community sites');
+    expect(textIn(t)).toContain('None of your 1 centre has a position yet.');
+    expect(textIn(t).join(' ')).not.toContain('magnifier');
+  });
+
   // #160: a map pointed at one place is about that place. Its capsule is a glyph narrower than the
   // tab's, and its header takes the width back rather than folding its line for a glyph it has not.
   it('has no magnifier, and a header as wide as its own capsule leaves it', async () => {

@@ -130,7 +130,7 @@ export default function SearchScreen() {
   /**
    * The line under the two lists: what a typed word searches, unless there is something the diver has to
    * know first — a logbook that cannot be read, or, in the Map's own words, a catalogue still on its way
-   * or not come at all (#158). The lists can be opened meanwhile, and say the rest for themselves.
+   * or not come at all (#158). The lists can be opened meanwhile.
    */
   const note = error
     ? logbookUnreadable()
