@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
 import { SearchCapsule } from '../components/SearchCapsule';
-import { useFirstLogbookDownload } from '../cloud/catalogueDownload';
+import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
 import { useLogbookViewer } from '../cloud/useLogbookViewer';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { useDiveCenters } from '../db/useDiveCenters';
@@ -58,8 +58,10 @@ type Line = { type: 'title'; key: string; state: PlaceState; count: number } | {
  *
  * **The places of an account come down with its logbook** and not with the catalogue a guest already has, so
  * what is said before they are here follows `useFirstLogbookDownload`: that they are on their way, or that they
- * did not come, and never that nothing was added. A guest's were made on this phone, and it says nothing of a
- * download to them.
+ * did not come, and never that nothing was added. **In the catalogue's words while that is missing too, and in
+ * the logbook's once it is not**: somebody who used Ponor as a guest has every site and centre when they sign
+ * in, and is not told that those did not download. A guest's own were made on this phone, and it says nothing
+ * of a download to them.
  */
 export default function AddedPlacesScreen() {
   // The subscription that repaints this screen when the diver changes the language (src/i18n) —
@@ -73,6 +75,7 @@ export default function AddedPlacesScreen() {
   const { signedIn, userId } = useLogbookViewer();
   const nobodyIsSignedIn = !usePlaceViewer().signedIn;
   const download = useFirstLogbookDownload();
+  const catalogueIsHere = useCatalogueDownload() === 'done';
   const sites = useDiveSites();
   const centres = useDiveCenters();
   const { regions } = useDiveRegions();
@@ -84,7 +87,8 @@ export default function AddedPlacesScreen() {
     [sites.sites, centres.centers, signedIn, userId],
   );
   const names = useMemo(() => foldedRegionNames(regions), [regions]);
-  const groups = addedGroups(added, query, names);
+  // Whose places these are is not known before it is known who is signed in, and nothing is listed until then.
+  const groups = download === 'unread' ? [] : addedGroups(added, query, names);
   const atSite = useMemo(() => siteDiveLookup(dives), [dives]);
   const atCentre = useMemo(() => centerDiveLookup(dives), [dives]);
 
@@ -97,20 +101,24 @@ export default function AddedPlacesScreen() {
   /** Whether what is on screen is the phone's whole answer: both tables read. */
   const answered = sites.resolved && centres.resolved && !unreadable;
 
+  /** The logbook alone did not come, which the search page says in the same words. The card about the catalogue
+   * would be untrue over a whole one, and has nothing to ask for once the session ended by itself: no cycle
+   * brings the places then until the diver is back. */
+  const logbookFailed = download === 'failed' && (catalogueIsHere || nobodyIsSignedIn);
+
   /** What is said where the rows would be, and only what is known (§10, and #106's rule for every list). */
   const message = (): string | null => {
     if (unreadable) return catalogueUnreadable();
     if (!answered) return null;
-    // Signed out by itself before its places were in: nothing is asked for until the diver is back.
-    if (download === 'failed' && nobodyIsSignedIn) return t('search.logbookPartly');
+    if (logbookFailed) return t('search.logbookPartly');
     if (download !== 'done') return null;
     if (added.length === 0) return t('added.none');
     return groups.length === 0 ? t('search.noMatches') : null;
   };
   const note = message();
   const count = formatAddedCount(groups.flatMap((group) => group.places));
-  // Nothing is counted before it is known who is signed in, and so whose places these are.
-  const line = !answered || download === 'unread' ? null : download === 'running' ? formatDownloading(count) : count;
+  const coming = count === null && catalogueIsHere ? t('detail.downloading') : formatDownloading(count);
+  const line = !answered ? null : download === 'running' ? coming : count;
 
   const close: readonly CapsuleAction[] = [
     { key: 'close-added', symbol: CLOSE_ADDED_GLYPH, label: t('added.close'), onPress: backToSearch },
@@ -123,6 +131,10 @@ export default function AddedPlacesScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <FlatList
+        // A list of its own for every word, as on the search page and for its reason (`SearchScreen`): handed
+        // fewer rows after a scroll it would open at their end, and in a browser that jump is a scroll, which
+        // dismisses the keyboard and takes the letters typed next with it.
+        key={query.trim()}
         style={styles.siteScroll}
         data={lines}
         keyExtractor={(one) => one.key}
@@ -130,7 +142,7 @@ export default function AddedPlacesScreen() {
           <View>
             <Text style={styles.sitesHeading}>{t('added.heading')}</Text>
             {line !== null && <Text style={styles.siteSummary}>{line}</Text>}
-            {answered && download === 'failed' && !nobodyIsSignedIn && (
+            {answered && download === 'failed' && !logbookFailed && (
               <CatalogueDownloadNotice scheme={scheme} leading={line === null} />
             )}
             {note !== null && (

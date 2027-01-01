@@ -1,11 +1,12 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
 import { forgetAsking } from '../cloud/askedDownload';
-import { useFirstLogbookDownload } from '../cloud/catalogueDownload';
+import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
 import { syncEngine } from '../cloud/syncEngine';
 import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
@@ -25,7 +26,7 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
 }));
 // How the download is going and whose logbook the phone keeps: each has a suite of its own.
-jest.mock('../cloud/catalogueDownload', () => ({ useFirstLogbookDownload: jest.fn() }));
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(), useFirstLogbookDownload: jest.fn() }));
 jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
 jest.mock('../cloud/useLogbookOwner', () => ({ useLogbookOwner: jest.fn() }));
@@ -62,7 +63,10 @@ const DIVES = [
   dive({ id: 'd2', date: '2026-07-02', siteId: 'kamena', siteName: 'Kamena vrata', centerId: null, centerName: null }),
 ];
 
-const download = useFirstLogbookDownload as jest.Mock;
+const logbook = useFirstLogbookDownload as jest.Mock;
+const catalogue = useCatalogueDownload as jest.Mock;
+/** A new phone, where both are on their way together. */
+const download = { mockReturnValue: (state: string) => { logbook.mockReturnValue(state); catalogue.mockReturnValue(state); } };
 type Read = { resolved?: boolean; error?: Error };
 function places(sites: DiveSite[], centers: DiveCenter[], over: Read = {}, centresOver: Read = over) {
   (useDiveSites as jest.Mock).mockImplementation(() => ({ sites, resolved: true, error: undefined, ...over }));
@@ -172,14 +176,39 @@ describe('a typed word', () => {
     expect(said(t)).toContain('Greben');
   });
 
+  // Found by the independent review. A list handed fewer rows after a scroll keeps its offset, and in a browser
+  // the jump that follows dismisses the keyboard: the first letter landed and the rest went nowhere.
+  it('gives every word a list of its own, and keeps it while the word is the same', async () => {
+    const list = (t: RenderResult) => {
+      const node = nodes(t).find((n) => n.type === 'RCTScrollView');
+      if (node === undefined) throw new Error('no list');
+      return node;
+    };
+    const t = await show();
+    const whole = list(t);
+    await fireEvent.changeText(field(t), ' ');
+    expect(list(t)).toBe(whole);
+    await fireEvent.changeText(field(t), 'k');
+    const found = list(t);
+    expect(found).not.toBe(whole);
+    await fireEvent.changeText(field(t), 'k ');
+    expect(list(t)).toBe(found);
+  });
+
   it('stands on the keys while they are up, with no gap for the home indicator they cover', async () => {
-    const dock = (t: RenderResult) => nodes(t).map((n) => StyleSheet.flatten(n.props?.style) as { paddingBottom?: number; gap?: number } | undefined).filter((s) => s?.gap === 12 && s.paddingBottom !== undefined).map((s) => s?.paddingBottom);
-    const down = dock(await show());
-    await cleanup();
+    const dock = async () => {
+      const t = await render(
+        <SafeAreaInsetsContext.Provider value={{ top: 59, right: 0, bottom: 34, left: 0 }}>
+          <AddedPlacesScreen />
+        </SafeAreaInsetsContext.Provider>,
+      );
+      const gaps = nodes(t).map((n) => StyleSheet.flatten(n.props?.style) as { paddingBottom?: number; gap?: number } | undefined).filter((s) => s?.gap === 12 && s.paddingBottom !== undefined).map((s) => s?.paddingBottom);
+      await cleanup();
+      return gaps;
+    };
+    expect(await dock()).toEqual([46]);
     (useKeyboardShown as jest.Mock).mockReturnValue(true);
-    const up = dock(await show());
-    expect(up).toEqual([12]);
-    expect(down).toHaveLength(1);
+    expect(await dock()).toEqual([12]);
   });
 });
 
@@ -215,9 +244,9 @@ describe('what is said before it is known', () => {
     expect(said(await show())).toEqual(['Added by you']);
   });
 
-  it('counts nothing before it is known whose the places are', async () => {
+  it('lists and counts nothing before it is known whose the places are', async () => {
     download.mockReturnValue('unread');
-    expect(said(await show())).not.toContain('5 sites · 1 centre');
+    expect(said(await show())).toEqual(['Added by you']);
   });
 
   it('says that the places are on their way, with what has landed', async () => {
@@ -246,6 +275,26 @@ describe('what is said before it is known', () => {
     expect(syncEngine.request).toHaveBeenCalledTimes(1);
   });
 
+  // Somebody who used Ponor as a guest has the catalogue when they sign in, and only their own is on its way.
+  describe('after a guest has signed in', () => {
+    beforeEach(() => catalogue.mockReturnValue('done'));
+
+    it('speaks of the logbook that is coming, and not of sites and centres that are here', async () => {
+      logbook.mockReturnValue('running');
+      expect(said(await show())).toContain('5 sites · 1 centre · downloading…');
+      await cleanup();
+      places([], []);
+      expect(said(await show())).toEqual(['Added by you', 'Downloading your logbook…']);
+    });
+
+    it('says that it did not come, in the search page’s words', async () => {
+      logbook.mockReturnValue('failed');
+      const t = await show();
+      expect(said(t).slice(0, 3)).toEqual(['Added by you', '5 sites · 1 centre', 'Your logbook isn’t all here yet.']);
+      expect(said(t).join(' ')).not.toContain('Couldn’t download');
+    });
+  });
+
   it('offers no try to nobody: a session that ended before its places were in', async () => {
     guest();
     (useLogbookOwner as jest.Mock).mockReturnValue({ id: 'me', email: null });
@@ -258,7 +307,7 @@ describe('what is said before it is known', () => {
   it.each([
     ['the sites', { error: new Error('disk') }, {}],
     ['the centres', {}, { error: new Error('disk') }],
-  ])('says so when %s could not be read, and counts nothing', async (_, sites, centres) => {
+  ])('says so when %s could not be read, and does not add up the rest', async (_, sites, centres) => {
     places(SITES, [], sites, centres);
     const t = await show();
     expect(said(t).slice(0, 2)).toEqual(['Added by you', catalogueUnreadable()]);

@@ -17,8 +17,8 @@ export const RING_AT_LEAST_MS = 600;
 /**
  * **The first download of the catalogue failed, and the diver can ask for it again** (#106, board b106,
  * the owner's picks 1 B and 2 A): one card, wherever a device that never had the whole catalogue would
- * show an empty one. The Map, *Dive sites*, *Dive centres*, the search page that opens them, and the pages a
- * dive's place is chosen on, the list's and the map's.
+ * show an empty one. The Map, *Dive sites*, *Dive centres*, what the diver added (#150), the search page that
+ * opens the three, and the pages a dive's place is chosen on, the list's and the map's.
  * Whoever draws it has asked `useCatalogueDownload` and been told `failed`.
  *
  * **The press is the engine's own request** (`cloud/syncEngine.ts`), so a guest's brings the catalogue and

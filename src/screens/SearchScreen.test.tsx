@@ -742,6 +742,11 @@ describe('the way to the two lists', () => {
       expect(labels(await render(<SearchScreen />))).toContain('Added by you: 1 site');
     });
 
+    it('counts nothing before both tables have answered', async () => {
+      stubPlaces([place('a', 'Kamena vrata', own)], [], { resolved: false });
+      expect(labels(await render(<SearchScreen />))).toContain('Added by you');
+    });
+
     it('counts nothing of a table that could not be read', async () => {
       stubPlaces([place('a', 'Kamena vrata', own)], [], { error: new Error('disk') });
       expect(labels(await render(<SearchScreen />))).toContain('Added by you');
