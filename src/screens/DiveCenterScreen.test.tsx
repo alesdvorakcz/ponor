@@ -11,13 +11,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
 import { usePlaceMissing } from '../db/usePlaceMissing';
 import { useDives, type DiveListState } from '../db/useDives';
+import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { assignDiveNumbers } from '../domain/diveNumber';
 import { dive } from '../domain/diveFixture';
 import { type ProfilePoint } from '../domain/profile';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
-import { type Dive, type DiveCenter, type OwnVersion } from '../domain/types';
+import { type Dive, type DiveCenter, type DiveSite, type OwnVersion } from '../domain/types';
 import { en } from '../i18n/en';
 import { setActiveLanguage } from '../i18n';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
@@ -63,6 +64,7 @@ jest.mock('../db/placeVersions', () => ({
   dropOwnField: jest.fn(),
 }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
+jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
 // Whether the place was looked for by itself and not found; `usePlaceMissing.test.ts` owns the rule.
 jest.mock('../db/usePlaceMissing', () => ({ usePlaceMissing: jest.fn((_kind: string, _id: string, asks: boolean) => asks) }));
@@ -109,6 +111,7 @@ const mockSetSharing = setPlaceSharing as jest.MockedFunction<typeof setPlaceSha
 const GUEST = { signedIn: false, userId: null };
 const ME = { signedIn: true, userId: 'u1' };
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
+const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
 const mockUseDiveSampleShapes = useDiveSampleShapes as jest.MockedFunction<typeof useDiveSampleShapes>;
 const mockUseUnitSystem = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
 const mockParams = useLocalSearchParams as jest.MockedFunction<typeof useLocalSearchParams>;
@@ -171,9 +174,14 @@ function divesState(dives: Dive[], over: Partial<DiveListState> = {}): DiveListS
   };
 }
 
+function sitesState(sites: DiveSite[], over: Partial<DiveSiteListState> = {}): DiveSiteListState {
+  return { sites, resolved: true, error: undefined, ...over };
+}
+
 beforeEach(() => {
   mockUseDiveCenters.mockReturnValue(catalogueState([centre()]));
   mockUseDives.mockReturnValue(divesState([]));
+  mockUseDiveSites.mockReturnValue(sitesState([]));
   mockUseDiveSampleShapes.mockReturnValue({ shapes: new Map(), resolved: true, error: undefined });
   mockUseUnitSystem.mockReturnValue('metric');
   mockParams.mockReturnValue({ id: 'c1' });
@@ -1397,6 +1405,162 @@ describe('a dive logged from the page (#157)', () => {
     setActiveLanguage('cs');
     try {
       expect(textIn(await show())).toContain('Zaznamenat ponor');
+    } finally {
+      await cleanup();
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('where the centre goes (#196)', () => {
+  /** A site so many hundredths of a degree north of the centre, which is about 1.1 km each. */
+  const site = (id: string, north: number, over: Partial<DiveSite> = {}): DiveSite => ({
+    id,
+    name: id,
+    country: 'EG',
+    latitude: 28.5 + north / 100,
+    longitude: 34.5,
+    salinity: null,
+    waterBody: null,
+    entry: [],
+    maxDepthM: null,
+    minDepthM: null,
+    siteTypes: [],
+    suitableFor: null,
+    altNames: [],
+    description: null,
+    wreckName: null,
+    wreckSunkYear: null,
+    altitudeM: null,
+    regionId: null,
+    research: null,
+    notice: null,
+    source: null,
+    rejectedAt: null,
+    rejectionNote: null,
+    createdBy: null,
+    status: 'active',
+    mergedInto: null,
+    createdAt: '2026-08-16T00:00:00.000Z',
+    updatedAt: '2026-08-16T00:00:00.000Z',
+    deletedAt: null,
+    dirty: false,
+    ...over,
+  });
+  const SIX = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((name, at) => site(name, at + 1));
+  const goingTo = (sites: readonly DiveSite[], over: Partial<DiveCenter> = {}) => {
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre({ latitude: 28.5, longitude: 34.5, siteIds: sites.map(({ id }) => id), ...over })]));
+    mockUseDiveSites.mockReturnValue(sitesState([...sites]));
+  };
+  const at = (text: readonly string[], ...words: string[]) => words.map((word) => text.indexOf(word));
+  /** The press a row's name stands in. */
+  const rowOf = (t: RenderResult, name: string) => {
+    const row = allNodes(t).find((n) => n.props?.accessibilityRole === 'button' && within(n).queryByText(name) !== null);
+    if (row === undefined) throw new Error(`nothing to press says ${name}`);
+    return row;
+  };
+
+  it('lists the sites with their depth and how far they are, between the services and the diver’s dives', async () => {
+    goingTo([site('Lighthouse', 2, { minDepthM: 5, maxDepthM: 30 }), site('Eel Garden', 10)], { services: ['boat'] });
+    mockUseDives.mockReturnValue(divesState([withPonorka()]));
+    const text = textIn(await show());
+    expect(text).toEqual(expect.arrayContaining(['Where it goes · 2', 'Lighthouse', '5–30 m', '2.2 km', 'Eel Garden', '11 km']));
+    const order = at(text, 'Boat dives', 'Where it goes · 2', 'Lighthouse', 'Eel Garden', 'Your dives with them · 1');
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order).not.toContain(-1);
+  });
+
+  it('puts the diver’s own sites first and counts every dive there, in ink on a muted line', async () => {
+    goingTo([site('Lighthouse', 2), site('Canyon', 10, { maxDepthM: 30 })]);
+    // One with this centre, one with another: both are the diver's dives at the site.
+    mockUseDives.mockReturnValue(divesState([withPonorka({ siteId: 'Canyon' }), dive({ siteId: 'Canyon', centerId: 'c2' })]));
+    const t = await show();
+    const count = allNodes(t).find((n) => n.type === 'Text' && n.children[0] === '2 of your dives');
+    expect(count).toBeDefined();
+    const styles = makeStyles('light');
+    expect(StyleSheet.flatten(count?.props.style).color).toBe(themeFor('light').fg);
+    expect(styles.pickerRowMeta.color).toBe(themeFor('light').fgMuted);
+    const [canyon, lighthouse] = at(textIn(t), 'Canyon', 'Lighthouse');
+    expect(canyon).toBeLessThan(lighthouse as number);
+  });
+
+  it('opens the site’s page from its row', async () => {
+    goingTo([site('Lighthouse', 2)]);
+    const t = await show();
+    await fireEvent.press(rowOf(t, 'Lighthouse'));
+    expect(router.push).toHaveBeenCalledWith('/site/Lighthouse');
+  });
+
+  it('shows five whole, and from six the first five until Show all is pressed', async () => {
+    goingTo(SIX.slice(0, 5));
+    expect(textIn(await show())).not.toContain('Show all 5');
+    await cleanup();
+
+    goingTo(SIX);
+    const t = await show();
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Where it goes · 6', 'Five', 'Show all 6']));
+    expect(textIn(t)).not.toContain('Six');
+    await fireEvent.press(rowOf(t, 'Show all 6'));
+    expect(textIn(t)).toContain('Six');
+    expect(textIn(t)).not.toContain('Show all 6');
+  });
+
+  it('says a banned site is banned, and counts only the sites this device may show', async () => {
+    goingTo([site('Lighthouse', 2, { notice: 'prohibited', maxDepthM: 30 }), site('Canyon', 3, { research: 'unclear' })]);
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre({ latitude: 28.5, longitude: 34.5, siteIds: ['Lighthouse', 'hidden', 'Canyon'] })]));
+    expect(textIn(await show())).toEqual(expect.arrayContaining(['Where it goes · 2', 'diving prohibited · 30 m', 'unconfirmed']));
+  });
+
+  it('says where the list is from at the foot, and nothing of it at a centre with no known sites', async () => {
+    const source = 'Dive sites from the centre’s own website, or confirmed by us.';
+    goingTo([site('Lighthouse', 2)], { source: 'osm' });
+    const text = textIn(await show());
+    const order = at(text, source, 'Place data © OpenStreetMap contributors, ODbL.');
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(order[1]).toBeGreaterThan(order[0] as number);
+    await cleanup();
+
+    // Two sites stand beside it, and the page says nothing of them: what is near is not where it goes.
+    goingTo([], { source: 'osm' });
+    mockUseDiveSites.mockReturnValue(sitesState(SIX));
+    const without = textIn(await show());
+    expect(without.filter((word) => word.startsWith('Where it goes'))).toEqual([]);
+    expect(without).not.toContain(source);
+    expect(without).not.toContain('One');
+  });
+
+  it('waits for both reads, so no row changes its place', async () => {
+    goingTo(SIX);
+    mockUseDives.mockReturnValue(divesState([], { resolved: false }));
+    expect(textIn(await show())).not.toContain('One');
+    await cleanup();
+    mockUseDives.mockReturnValue(divesState([]));
+    mockUseDiveSites.mockReturnValue(sitesState([], { resolved: false }));
+    expect(textIn(await show()).filter((word) => word.startsWith('Where it goes'))).toEqual([]);
+  });
+
+  it('draws the list without the counts when the logbook cannot be read', async () => {
+    goingTo([site('Lighthouse', 2)]);
+    mockUseDives.mockReturnValue(divesState([], { error: new Error('unreadable') }));
+    const text = textIn(await show());
+    expect(text).toEqual(expect.arrayContaining(['Where it goes · 1', 'Lighthouse', logbookUnreadable()]));
+  });
+
+  it('gives the distance in miles to a diver who reads feet', async () => {
+    mockUseUnitSystem.mockReturnValue('imperial');
+    goingTo([site('Lighthouse', 10)]);
+    expect(textIn(await show())).toContain('6.9 mi');
+  });
+
+  it('speaks Czech, in each of its plurals', async () => {
+    setActiveLanguage('cs');
+    try {
+      goingTo(SIX, { source: 'osm' });
+      const dives = (id: string, n: number) => Array.from({ length: n }, () => dive({ siteId: id }));
+      mockUseDives.mockReturnValue(divesState([...dives('One', 1), ...dives('Two', 3), ...dives('Three', 5)]));
+      expect(textIn(await show())).toEqual(
+        expect.arrayContaining(['Kam jezdí · 6', '1 váš ponor', '3 vaše ponory', '5 vašich ponorů', 'Zobrazit všech 6', 'Lokality podle webu centra, nebo potvrzené námi.']),
+      );
     } finally {
       await cleanup();
       setActiveLanguage('en');

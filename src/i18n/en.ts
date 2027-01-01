@@ -1606,6 +1606,8 @@ export const en = {
       credit: {
         researched_one: "Researched {{date}} from {{count, figure}} source. The texts are Ponor's own words.",
         researched_other: "Researched {{date}} from {{count, figure}} sources. The texts are Ponor's own words.",
+        /** Where a centre's list of sites is from (#196), in the website's words. */
+        centreSites: 'Dive sites from the centre’s own website, or confirmed by us.',
         osm: 'Place data © OpenStreetMap contributors, ODbL.',
         submersion: 'Place data © Submersion contributors, ODbL.',
         wikidata: 'Place data from Wikidata, through the Submersion catalogue, ODbL.',
@@ -1633,6 +1635,11 @@ export const en = {
       allDivesWithThem_one: '{{count, figure}} dive with them',
       allDivesWithThem_other: 'All {{count, figure}} dives with them',
       yourDivesWithThem: 'Your dives with them',
+      /** The sites the centre goes to (#196), called what the website calls them, and the diver's own
+       * dives at one of them — *your*, because beside a centre *3 dives* could be what it offers. */
+      whereItGoesCount: 'Where it goes · {{count, figure}}',
+      yourDivesAtSite_one: '{{count, figure}} of your dives',
+      yourDivesAtSite_other: '{{count, figure}} of your dives',
       heading: 'Dive centres',
       notFound: 'Centre not found.',
       /** What a press on a centre's address, number or email says it will do (#31). */

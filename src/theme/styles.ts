@@ -7302,6 +7302,11 @@ function build(scheme: ColorScheme) {
     pickerRowName: suggestionName,
     // `4 dives · last 18 May 2026`, `community · HR` — `nameMeta`, a dive row's metadata treatment.
     pickerRowMeta: nameMeta,
+    // The part of that line that is the diver's own, in ink on the muted rest: *3 of your dives* at a
+    // site on a centre's page (#196). Ink and not a hue, §0.1.
+    pickerRowMetaInk: {
+      color: theme.fg,
+    },
     // The deepest dive at a place: Plex Mono **in ink and never in a band colour** — it is a
     // deepest-of-a-set, which §0.6 has ruled takes no band (the Dives header and the map's site
     // summary say the same). Ink, because it is the row's one figure and the canvas draws it as

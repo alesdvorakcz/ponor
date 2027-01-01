@@ -233,6 +233,11 @@ describe('creditLines', () => {
   it('gives none for a diver\'s site', () => {
     expect(creditLines({ details: null, source: null, offlineCopyAt: null })).toEqual([]);
   });
+  it('says where a centre’s list of sites is from, before whose its place is (#196)', () => {
+    expect(creditLines({ details: null, source: 'osm', offlineCopyAt: null, listsSites: true })).toEqual([{ kind: 'centreSites' }, { kind: 'osm' }]);
+    expect(creditLines({ details: null, source: null, offlineCopyAt: null, listsSites: true })).toEqual([{ kind: 'centreSites' }]);
+    expect(creditLines({ details: null, source: 'osm', offlineCopyAt: null, listsSites: false })).toEqual([{ kind: 'osm' }]);
+  });
   it('gives no researched line for details never researched', () => {
     expect(creditLines({ details: details(), source: null, offlineCopyAt: null })).toEqual([]);
   });

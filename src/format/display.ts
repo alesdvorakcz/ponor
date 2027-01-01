@@ -773,6 +773,19 @@ export function formatSiteGlance(site: SiteGlanceSource, system: UnitSystem, vie
   ]);
 }
 
+/**
+ * **What a site's row on a centre's page says under the name** (#196): its mark and its depth, `diving
+ * prohibited · 5–30 m`. Less than `formatSiteGlance` on purpose: the country is the centre's own in all
+ * but a few, the site's page is one press away, and the diver's dives there share the line.
+ */
+export function formatCenterSiteFacts(
+  site: Pick<DiveSite, 'minDepthM' | 'maxDepthM' | 'research' | 'notice'>,
+  system: UnitSystem,
+): string | null {
+  const mark = listMark(site);
+  return joinGlance([mark === null ? null : formatMarkWord(mark), formatSiteRange(site.minDepthM, site.maxDepthM, 'depth', system)]);
+}
+
 /** **The same for a dive centre**: `Cyprus · Adonidos 13` (#158). */
 export function formatCenterGlance(
   center: Pick<DiveCenter, 'country' | 'address' | 'status' | 'rejectedAt' | 'createdBy' | 'dirty'>,
@@ -2590,6 +2603,8 @@ export function formatCreditLine(line: CreditLine): string {
   switch (line.kind) {
     case 'researched':
       return t('site.credit.researched', { date: formatStampDate(line.at), count: line.count });
+    case 'centreSites':
+      return t('site.credit.centreSites');
     case 'osm':
       return t('site.credit.osm');
     case 'submersion':

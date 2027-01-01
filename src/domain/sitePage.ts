@@ -197,6 +197,7 @@ export type CreditedSource = (typeof CREDITED_SOURCES)[number];
 
 export type CreditLine =
   | { kind: 'researched'; at: string; count: number }
+  | { kind: 'centreSites' }
   | { kind: CreditedSource }
   | { kind: 'saved'; at: string };
 
@@ -204,11 +205,14 @@ export function creditLines(input: {
   details: SiteDetails | null;
   source: string | null;
   offlineCopyAt: string | null;
+  /** Whether the page lists the sites a centre goes to (#196), which are not its place's source's. */
+  listsSites?: boolean;
 }): CreditLine[] {
   const lines: CreditLine[] = [];
   if (input.details?.researchedAt) {
     lines.push({ kind: 'researched', at: input.details.researchedAt, count: input.details.sources.length });
   }
+  if (input.listsSites === true) lines.push({ kind: 'centreSites' });
   const credited = CREDITED_SOURCES.find((word) => word === input.source);
   if (credited !== undefined) lines.push({ kind: credited });
   if (input.offlineCopyAt) lines.push({ kind: 'saved', at: input.offlineCopyAt });
