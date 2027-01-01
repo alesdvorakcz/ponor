@@ -41,4 +41,4 @@ jobs:
       # that Jest leaves out (jest.config.js). The catalogue's database tests skip themselves here: they
       # need a local throwaway Postgres (scripts/catalogue/README.md).
       - name: Script tests
-        run: node --test 'scripts/osm/*.test.mjs' 'scripts/research/*.test.mjs' 'scripts/catalogue/*.test.mjs' 'scripts/web/*.test.mjs'
+        run: node --test 'scripts/osm/*.test.mjs' 'scripts/research/*.test.mjs' 'scripts/catalogue/*.test.mjs' 'scripts/pictures/*.test.mjs' 'scripts/web/*.test.mjs'

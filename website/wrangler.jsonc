@@ -18,7 +18,7 @@
   // page without them. One that is to go is taken out here first and then taken off at Cloudflare; taken
   // off there alone, the next deploy puts it back.
   "routes": [
-    "ponor.app/assets/*", "ponor.app/pictures/*", "ponor.app/places.json*", "ponor.app/centres.json*",
+    "ponor.app/assets/*", "ponor.app/pictures/*", "ponor.app/photos/*", "ponor.app/places.json*", "ponor.app/centres.json*",
     "ponor.app/about*", "ponor.app/support*", "ponor.app/privacy*", "ponor.app/cs/*",
     "ponor.app/site/*", "ponor.app/centre/*", "ponor.app/region/*", "ponor.app/country/*", "ponor.app/regions*", "ponor.app/countries*", "ponor.app/map*", "ponor.app/search*",
     "ponor.app/*"

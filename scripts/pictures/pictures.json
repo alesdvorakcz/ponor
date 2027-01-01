@@ -1,0 +1,1957 @@
+[
+  {
+    "slug": "admiral-graf-spee",
+    "places": [
+      "osm:node/6168879129"
+    ],
+    "commons": "Bundesarchiv DVM 10 Bild-23-63-06, Panzerschiff \"Admiral Graf Spee\".jpg",
+    "kind": "photo",
+    "year": 1936,
+    "author": "Bundesarchiv, DVM 10 Bild-23-63-06",
+    "licence": "CC BY-SA 3.0 de"
+  },
+  {
+    "slug": "aeolus",
+    "places": [
+      "osm:node/663869499"
+    ],
+    "commons": "USS Aeolus (ARC-3) underway at sea, circa in the 1960s.jpg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "akitsushima",
+    "places": [
+      "osm:node/663871197"
+    ],
+    "commons": "Japanese seaplane carrier Akitsushima.jpg",
+    "kind": "photo",
+    "year": 1942,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "alaunia",
+    "places": [
+      "osm:node/663869575"
+    ],
+    "commons": "RMS Alaunia (1).jpg",
+    "kind": "photo",
+    "year": 1914,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "algoma",
+    "places": [
+      "osm:node/10805376015",
+      "osm:node/2171721457"
+    ],
+    "commons": "Algoma.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ambassador",
+    "places": [
+      "osm:node/4930733364"
+    ],
+    "commons": "StateLibQld 1 125739 British Ambassador (ship).jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "amesbury",
+    "places": [
+      "osm:node/13382701660",
+      "site:01a2c65d-4804-74f0-98de-c6b1b1ef3ea1"
+    ],
+    "commons": "USS Amesbury (APD-46) at anchor in 1945.jpg",
+    "kind": "photo",
+    "year": 1945,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ammersee-wrack-bojenfeld-stegen",
+    "places": [
+      "osm:node/6477590153"
+    ],
+    "commons": "Aerial image of the Ammersee (view from the south).jpg",
+    "kind": "lake",
+    "year": 2021,
+    "author": "Carsten Steger",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "anne-mildred-brovig",
+    "places": [
+      "osm:node/663870617"
+    ],
+    "commons": "Anne Mildred Brovig, Kopie.jpg",
+    "kind": "photo",
+    "year": 1966,
+    "author": "Frila",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "antonio-lopez",
+    "places": [
+      "osm:node/6760336586"
+    ],
+    "commons": "Antonio López (ship) in Log of the USS Yosemite.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "astron",
+    "places": [
+      "osm:node/512287101",
+      "osm:way/170000345"
+    ],
+    "commons": "Punta Cana Astron shipwreck 2.jpg",
+    "kind": "photo",
+    "year": 2008,
+    "author": "CT Cooper",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "atlantic",
+    "places": [
+      "osm:node/663869478"
+    ],
+    "commons": "Atlantic (steamboat 1848) 01.jpg",
+    "kind": "drawing",
+    "year": 1895,
+    "author": "Samuel Ward Stanton",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "banter-see-uwc-heim",
+    "places": [
+      "osm:node/663870622"
+    ],
+    "commons": "Luftaufnahmen Nordseekueste 2012 05 D90 by-RaBoe 133.jpg",
+    "kind": "lake",
+    "year": 2012,
+    "author": "Ra Boe / Wikipedia",
+    "licence": "CC BY-SA 3.0 de"
+  },
+  {
+    "slug": "baron-gautsch",
+    "places": [
+      "osm:node/663869712"
+    ],
+    "commons": "BaronGautsch.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "benwood",
+    "places": [
+      "site:01a2c65d-4809-7466-a88e-aea3f53c4294"
+    ],
+    "commons": "Benwood-28.JPG",
+    "kind": "photo",
+    "year": 2010,
+    "author": "Elkman",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "bibb",
+    "places": [
+      "site:01a2c65d-480a-74fd-a54a-b647c9b2bd52"
+    ],
+    "commons": "USCGC Bibb WPG-31.jpg",
+    "kind": "photo",
+    "author": "U.S. Coast Guard Historian’s Office",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "bos-400-shipwreck",
+    "places": [
+      "osm:node/305141561"
+    ],
+    "commons": "BOS 400 2006-02-05.JPG",
+    "kind": "photo",
+    "year": 2006,
+    "author": "Timothy Haig-Smith",
+    "licence": "CC BY 2.5"
+  },
+  {
+    "slug": "bostalsee",
+    "places": [
+      "osm:node/663870487"
+    ],
+    "commons": "Aerial image of Bostalsee (view from the southwest).jpg",
+    "kind": "lake",
+    "year": 2024,
+    "author": "Carsten Steger",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "bremen",
+    "places": [
+      "osm:node/663870634"
+    ],
+    "commons": "Bundesarchiv Bild 102-11081, Schnelldamper \"Bremen\".jpg",
+    "kind": "photo",
+    "year": 1929,
+    "author": "Georg Pahl, Bundesarchiv, Bild 102-11081",
+    "licence": "CC BY-SA 3.0 de"
+  },
+  {
+    "slug": "bull-of-the-woods-logging",
+    "places": [
+      "osm:node/11729736557"
+    ],
+    "commons": "\"Bull of the Woods\" on Birch Lake. St. Croix Logging and Milling Company (5187332113).jpg",
+    "kind": "photo",
+    "author": "Superior National Forest",
+    "licence": "CC BY 2.0"
+  },
+  {
+    "slug": "bungsberg",
+    "places": [
+      "osm:node/8150916776"
+    ],
+    "commons": "Eva 1924 China Reederei.jpg",
+    "kind": "photo",
+    "author": "Deutsche Digitale Bibliothek",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "slug": "carnatic",
+    "places": [
+      "osm:node/663869809"
+    ],
+    "commons": "Carnatic ss.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "cedarville",
+    "places": [
+      "osm:node/663869532"
+    ],
+    "commons": "Cedarville.jpg",
+    "kind": "photo",
+    "year": 2014,
+    "author": "Gotanero",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "champlain-ii",
+    "places": [
+      "osm:node/663869520"
+    ],
+    "commons": "The Steamboat 'Oakes Ames', ca. 1868.jpg",
+    "kind": "painting",
+    "author": "James Bard",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "cimbria",
+    "places": [
+      "osm:node/663870621"
+    ],
+    "commons": "Cimbria 1867 engraving.jpg",
+    "kind": "print",
+    "year": 1867,
+    "author": "A. Scherzer",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "city-of-york",
+    "places": [
+      "osm:node/5792018089"
+    ],
+    "commons": "City of York 010.jpg",
+    "kind": "painting",
+    "author": "David Mitchinson",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "cromhall-quarry",
+    "places": [
+      "osm:way/3991768"
+    ],
+    "commons": "Cromhall quarry.jpg",
+    "kind": "photo",
+    "year": 2007,
+    "author": "Roger Cornfoot",
+    "licence": "CC BY-SA 2.0"
+  },
+  {
+    "slug": "d1",
+    "places": [
+      "osm:node/8730688077"
+    ],
+    "commons": "HMS D1 (WWI).jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "dry-tortugas-national-park",
+    "places": [
+      "osm:relation/4437721"
+    ],
+    "commons": "Fort-Jefferson Dry-Tortugas.jpg",
+    "kind": "area",
+    "author": "U.S. National Park Service",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "duane",
+    "places": [
+      "site:01a2c65d-4821-743c-ab7e-b16f56abe3ad"
+    ],
+    "commons": "Duane33.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "eagle",
+    "places": [
+      "site:01a2c65d-4822-7135-afca-e91f6c27326b"
+    ],
+    "commons": "Raila Dan (IMO 5289340) Sjöhistoriska museet Fo16831.jpg",
+    "kind": "photo",
+    "year": 1963,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "edmund-fitzgerald",
+    "places": [
+      "osm:node/663869533"
+    ],
+    "commons": "Edmund Fitzgerald, 1971, 3 of 4 (restored; cropped).jpg",
+    "kind": "photo",
+    "year": 1971,
+    "author": "Greenmars",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "enchanted-capri",
+    "places": [
+      "osm:way/1155194734"
+    ],
+    "commons": "Azerbaidjan IMO 7359474 P Corfu 09-1981.jpg",
+    "kind": "photo",
+    "year": 1981,
+    "author": "Wolfgang Fricke",
+    "licence": "CC BY 3.0"
+  },
+  {
+    "slug": "epave-afrique",
+    "places": [
+      "osm:node/2937595458"
+    ],
+    "commons": "Paquebot afrique.jpg",
+    "kind": "photo",
+    "author": "Marcel Delboy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "french-battleship-france",
+    "places": [
+      "osm:node/6080804881"
+    ],
+    "commons": "France in Toulon-Agence Rol-1.jpeg",
+    "kind": "photo",
+    "year": 1914,
+    "author": "Agence Rol",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "fujikawa-maru",
+    "places": [
+      "osm:node/4031617721"
+    ],
+    "commons": "Fujikawa maru.jpg",
+    "kind": "photo",
+    "year": 2018,
+    "author": "Motoki Kurabayashi",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "geffrard",
+    "places": [
+      "osm:node/5794121985"
+    ],
+    "commons": "Geffrard bell.jpg",
+    "kind": "bell",
+    "year": 2012,
+    "author": "Julia Denton-Barker",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "general-grant",
+    "places": [
+      "osm:node/1866606316"
+    ],
+    "commons": "Wreck of the American Ship General Grant.jpg",
+    "kind": "print",
+    "year": 1868,
+    "author": "William Tibbits",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "george-a-marsh",
+    "places": [
+      "osm:node/663869503"
+    ],
+    "commons": "George A. Marsh.jpg",
+    "kind": "drawing",
+    "year": 1929,
+    "author": "North Bay Nugget",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "glenlyon",
+    "places": [
+      "osm:node/10809018180",
+      "osm:node/2171849465"
+    ],
+    "commons": "Glenyon vessel.jpg",
+    "kind": "photo",
+    "author": "U.S. National Park Service",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "guns-of-plavnik",
+    "places": [
+      "osm:node/663869739"
+    ],
+    "commons": "Aerial image of Plavnik (view from the south).jpg",
+    "kind": "area",
+    "year": 2026,
+    "author": "Carsten Steger",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "h-m-h-s-britannic",
+    "places": [
+      "osm:relation/11597601"
+    ],
+    "commons": "HMHS Britannic.jpg",
+    "kind": "photo",
+    "author": "Allan C. Green",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "heian-maru",
+    "places": [
+      "osm:node/4031617722"
+    ],
+    "commons": "Heian Maru.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hilma-hooker",
+    "places": [
+      "osm:node/635881808"
+    ],
+    "commons": "Hilma hooker.jpg",
+    "kind": "photo",
+    "year": 2019,
+    "author": "Purpleshepp",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "hmas-hobart",
+    "places": [
+      "osm:node/2272727169"
+    ],
+    "commons": "HMAS Hobart (D39).jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hmas-perth",
+    "places": [
+      "osm:node/1347780019"
+    ],
+    "commons": "Australische kruiser HMAS Perth, (1936-1942) (2158 072435).jpg",
+    "kind": "photo",
+    "author": "Koninklijke Marine",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "hmcs-annapolis",
+    "places": [
+      "osm:node/8526894453"
+    ],
+    "commons": "HMCS Annapolis DDH-265.jpg",
+    "kind": "photo",
+    "year": 1995,
+    "author": "Bbaumgardner",
+    "licence": "CC BY 3.0"
+  },
+  {
+    "slug": "hmcs-lasalle",
+    "places": [
+      "osm:way/817763094"
+    ],
+    "commons": "HMCSLasalle.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hmcs-runnymede",
+    "places": [
+      "osm:way/817763091"
+    ],
+    "commons": "Runnymederiverclassfrigate.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hmcs-yukon",
+    "places": [
+      "osm:node/12072605584"
+    ],
+    "commons": "HMCS Yukon Crowsnest Jun 1963.jpg",
+    "kind": "photo",
+    "year": 1963,
+    "author": "Royal Canadian Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hmnzs-canterbury",
+    "places": [
+      "osm:node/8067633991"
+    ],
+    "commons": "HMNZS Canterbury (F421) underway at sea, circa in 1996.jpg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hmnzs-puriri",
+    "places": [
+      "osm:node/9236894298"
+    ],
+    "commons": "HMS 'Puriri', minesweeper sunk in 1941 (17120216187).jpg",
+    "kind": "photo",
+    "author": "Archives New Zealand",
+    "licence": "CC BY-SA 2.0"
+  },
+  {
+    "slug": "hms-ariadne",
+    "places": [
+      "osm:node/663869573"
+    ],
+    "commons": "HMS Ariadne.jpg",
+    "kind": "photo",
+    "author": "Symonds & Co",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-buffalo",
+    "places": [
+      "osm:node/9239185897"
+    ],
+    "commons": "HMS Buffalo 1813 model.jpg",
+    "kind": "model",
+    "year": 2007,
+    "author": "Peripitus",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "hms-erebus",
+    "places": [
+      "osm:node/14340080925"
+    ],
+    "commons": "François Etienne Musin (1820-1888) - HMS 'Erebus' in the Ice, 1846 - BHC3325 - Royal Museums Greenwich.jpg",
+    "kind": "painting",
+    "author": "François Musin",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-hermes",
+    "places": [
+      "osm:node/12583283943"
+    ],
+    "commons": "HMS Hermes (95) off Yantai China c1931.jpeg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-investigator",
+    "places": [
+      "osm:node/6516940271"
+    ],
+    "commons": "HMS Investigator stuck in ice (cropped).jpg",
+    "kind": "print",
+    "author": "Samuel Gurney Cresswell",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-maori",
+    "places": [
+      "osm:node/1245126314"
+    ],
+    "commons": "HMS Maori (F24).jpg",
+    "kind": "photo",
+    "author": "Royal Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-minion",
+    "places": [
+      "osm:node/663869591"
+    ],
+    "commons": "HMS Minion (1915) IWM SP 1399.jpg",
+    "kind": "photo",
+    "author": "Oscar Parkes",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-moldavia",
+    "places": [
+      "osm:node/663869551"
+    ],
+    "commons": "RMS Moldavia.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-port-napier",
+    "places": [
+      "osm:relation/20325186"
+    ],
+    "commons": "HMS Port Napier wreck 17.jpg",
+    "kind": "photo",
+    "year": 2010,
+    "author": "Mike Peel (www.mikepeel.net)",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "hms-prince-george",
+    "places": [
+      "osm:node/3657132076"
+    ],
+    "commons": "Present - 1897. Her Majesty's Ship Prince George. First Class Battleship RMG PU0294 (cropped).jpg",
+    "kind": "print",
+    "year": 1897,
+    "author": "William Frederick Mitchell",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-scylla",
+    "places": [
+      "osm:node/817597929"
+    ],
+    "commons": "HMS Scylla (F71) underway in the Persian Gulf c1988.jpg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hms-thrush",
+    "places": [
+      "osm:node/12505755039"
+    ],
+    "commons": "HMS Thrush.jpg",
+    "kind": "painting",
+    "author": "William Frederick Mitchell",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "hohenwarte-stausee-eichenwaldchen",
+    "places": [
+      "osm:node/663870861",
+      "osm:node/663870862",
+      "osm:node/663870864",
+      "osm:node/663870865",
+      "osm:node/663870866",
+      "osm:node/663870867"
+    ],
+    "commons": "Hohenwarte.JPG",
+    "kind": "lake",
+    "year": 2008,
+    "author": "Steffen Löwe",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "huaguangjiao-shipwreck-site",
+    "places": [
+      "osm:node/13283973790"
+    ],
+    "commons": "South China Sea Museum 28.jpg",
+    "kind": "replica",
+    "year": 2021,
+    "author": "STW932",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "indra",
+    "places": [
+      "osm:node/663869498"
+    ],
+    "commons": "USS Indra (ARL-37) underway, circa 1967-1969 (NH 97353).jpg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "irako",
+    "places": [
+      "osm:node/663871195"
+    ],
+    "commons": "Japanese supply ship Irako 1944.jpg",
+    "kind": "photo",
+    "year": 1944,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "jan-heweliusz",
+    "places": [
+      "osm:node/663871133"
+    ],
+    "commons": "Jan Heweliusz 1986.jpg",
+    "kind": "photo",
+    "year": 1986,
+    "author": "Balcer",
+    "licence": "CC BY 2.5"
+  },
+  {
+    "slug": "king-philip",
+    "places": [
+      "osm:node/12627902088"
+    ],
+    "commons": "King Philip stern at Ocena Beach.jpg",
+    "kind": "photo",
+    "year": 2011,
+    "author": "Brocken Inaglory",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "kreisera-bremen-vraks",
+    "places": [
+      "osm:node/11391649375"
+    ],
+    "commons": "SMS Bremen LOC ggbain 09545.jpg",
+    "kind": "photo",
+    "author": "Bain News Service",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "la-zelee",
+    "places": [
+      "osm:node/663869242"
+    ],
+    "commons": "Zelee.jpg",
+    "kind": "photo",
+    "year": 1911,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "lady-elizabeth",
+    "places": [
+      "osm:node/4583455899"
+    ],
+    "commons": "Sailors Art Diorama Full Rigged Ship Lady Elizabeth.jpg",
+    "kind": "model",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "laje-de-santos",
+    "places": [
+      "osm:node/1725539818",
+      "osm:node/1725539831",
+      "osm:way/10900514"
+    ],
+    "commons": "Laje de Santos.jpg",
+    "kind": "area",
+    "year": 2013,
+    "author": "Anael Ferraz de Carvalho",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "loch-sloy",
+    "places": [
+      "osm:node/6043562208"
+    ],
+    "commons": "Loch Sloy 1.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "louis-sheid",
+    "places": [
+      "osm:node/13949170104"
+    ],
+    "commons": "Louis Sheid (1920) river Scheldt AS.1968.001.2331.jpg",
+    "kind": "photo",
+    "author": "Louis Claes",
+    "licence": "CC0"
+  },
+  {
+    "slug": "m-v-kowloon-bridge",
+    "places": [
+      "osm:node/663869556"
+    ],
+    "commons": "Model of the M.V. English Bridge.jpg",
+    "kind": "model",
+    "year": 2014,
+    "author": "Mike Peel (www.mikepeel.net)",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "meigs-shipwreck",
+    "places": [
+      "osm:node/4971124093"
+    ],
+    "commons": "USS General M. C. Meigs (AP-116) underway in Hampton Roads, Virginia (USA), on 4 July 1944 (80-G-235158).jpg",
+    "kind": "photo",
+    "year": 1944,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "millstatter-see-bucht-von-dobriach",
+    "places": [
+      "osm:node/663870707"
+    ],
+    "commons": "Aerial image of Millstätter See (view from the south).jpg",
+    "kind": "lake",
+    "year": 2026,
+    "author": "Carsten Steger",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "mohegan",
+    "places": [
+      "osm:node/270798713"
+    ],
+    "commons": "SS Mohegan wrecked.jpg",
+    "kind": "photo",
+    "year": 1898,
+    "author": "Gibsons of Scilly",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "motzener-see",
+    "places": [
+      "osm:node/663870976"
+    ],
+    "commons": "Motzener See, 2025.jpg",
+    "kind": "lake",
+    "year": 2025,
+    "author": "Krib",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "ms-king-cruiser",
+    "places": [
+      "osm:node/340378903"
+    ],
+    "commons": "Wrack of the King Cruiser - panoramio.jpg",
+    "kind": "photo",
+    "author": "Ralf Schmidt",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "ms-mikhail-lermontov",
+    "places": [
+      "osm:node/9236801064"
+    ],
+    "commons": "Mikhail Lermontov at Tilbury - geograph.org.uk - 1548525.jpg",
+    "kind": "photo",
+    "year": 1983,
+    "author": "John Rostron",
+    "licence": "CC BY-SA 2.0"
+  },
+  {
+    "slug": "mt-hephaestus",
+    "places": [
+      "osm:node/10203592554"
+    ],
+    "commons": "Hephaestus, Marsa, Malta (50718005826).jpg",
+    "kind": "photo",
+    "year": 2020,
+    "author": "Pom’",
+    "licence": "CC BY-SA 2.0"
+  },
+  {
+    "slug": "mv-cita",
+    "places": [
+      "osm:node/380756984"
+    ],
+    "commons": "MV Cita wrecked on the Isles of Scilly.jpg",
+    "kind": "photo",
+    "year": 1997,
+    "author": "Scillystuff",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "mv-goya",
+    "places": [
+      "osm:node/663871156"
+    ],
+    "commons": "30130 300841 goya.jpg",
+    "kind": "photo",
+    "year": 1940,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "mv-rena",
+    "places": [
+      "osm:node/6618883092"
+    ],
+    "commons": "NZ Defence Force assistance to OP Rena.jpg",
+    "kind": "photo",
+    "year": 2011,
+    "author": "New Zealand Defence Force",
+    "licence": "CC BY 2.0"
+  },
+  {
+    "slug": "mv-rozi",
+    "places": [
+      "osm:node/4158314992"
+    ],
+    "commons": "MV Rozi 01.jpg",
+    "kind": "photo",
+    "year": 2011,
+    "author": "Richard Kingfelt",
+    "licence": "CC0"
+  },
+  {
+    "slug": "nagara",
+    "places": [
+      "osm:node/12557837279"
+    ],
+    "commons": "Nagara.jpg",
+    "kind": "photo",
+    "year": 1932,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "nisshin",
+    "places": [
+      "osm:node/14492523828"
+    ],
+    "commons": "Japanese seaplane tender Nisshin 1942.jpg",
+    "kind": "photo",
+    "year": 1942,
+    "author": "Kure Naval Arsenal",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "northern-pacific",
+    "places": [
+      "site:01a2c65d-47f9-710a-8e0f-30fbfed75627"
+    ],
+    "commons": "SS Northern Pacific.jpeg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "oceana",
+    "places": [
+      "osm:node/663869572"
+    ],
+    "commons": "OCEANA (P. & O.) LCCN2014690211.jpg",
+    "kind": "photo",
+    "year": 1910,
+    "author": "Bain News Service",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ohioan",
+    "places": [
+      "osm:node/9802744724"
+    ],
+    "commons": "SS Ohioan.jpg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "orp-grom-ii",
+    "places": [
+      "osm:way/284658686"
+    ],
+    "commons": "ORP Grom(1950) po1960.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "orp-gryf",
+    "places": [
+      "osm:node/663871154"
+    ],
+    "commons": "ORP Gryf.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "orp-kujawiak",
+    "places": [
+      "osm:node/663871152"
+    ],
+    "commons": "Polskie op typu M.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "orp-wicher-ii",
+    "places": [
+      "osm:way/284658684"
+    ],
+    "commons": "ORP wicher2.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "p29-patrol-boat",
+    "places": [
+      "osm:node/4158241401"
+    ],
+    "commons": "Malte P29 09.jpg",
+    "kind": "photo",
+    "year": 2014,
+    "author": "Pstraudo",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "p31",
+    "places": [
+      "osm:node/4159831390",
+      "site:01a2c65d-4864-7341-86ac-ac936d6cd153"
+    ],
+    "commons": "Mal P31.jpg",
+    "kind": "photo",
+    "author": "Eugenio Castillo Pert",
+    "licence": "CC BY 3.0"
+  },
+  {
+    "slug": "pickles-reef",
+    "places": [
+      "site:01a2c65d-4846-7f8f-8514-7660017cb0b2"
+    ],
+    "commons": "School of Gruntfish and Sergeant Majors on Pickles Reef, Key Largo (15275816787).jpg",
+    "kind": "photo",
+    "year": 2014,
+    "author": "Matt Kieffer",
+    "licence": "CC BY-SA 2.0"
+  },
+  {
+    "slug": "ps-cumberland",
+    "places": [
+      "osm:way/1075689292"
+    ],
+    "commons": "Cumberland vessel.jpg",
+    "kind": "photo",
+    "author": "U.S. National Park Service",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "quincy-dredge-number-two",
+    "places": [
+      "osm:way/173310207"
+    ],
+    "commons": "Calumet and Hecla Dredge.jpg",
+    "kind": "photo",
+    "year": 2010,
+    "author": "Andrew Jameson",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "rex",
+    "places": [
+      "osm:node/5169080930"
+    ],
+    "commons": "Italian liner Rex.jpg",
+    "kind": "photo",
+    "year": 1933,
+    "author": "Daniela Tanzj, Andrea Bentivegna",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "rms-lusitania",
+    "places": [
+      "osm:node/1817927040"
+    ],
+    "commons": "RMS Lusitania coming into port, possibly in New York, 1907-13-crop.jpg",
+    "kind": "photo",
+    "author": "George Grantham Bain",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "robert-j-walker",
+    "places": [
+      "site:01a2c65d-47fc-7fa3-b2e0-d8449da7e5bb"
+    ],
+    "commons": "USCSRobertJWalker1852.jpg",
+    "kind": "painting",
+    "year": 1852,
+    "author": "W. A. K. Martin",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "s-s-america",
+    "places": [
+      "osm:node/2171748489",
+      "osm:node/6563011236"
+    ],
+    "commons": "America ship.png",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "s-s-minnehaha",
+    "places": [
+      "osm:node/663869555"
+    ],
+    "commons": "MINNEHAHA sailing LCCN2014696961.jpg",
+    "kind": "photo",
+    "year": 1914,
+    "author": "Bain News Service",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "s-s-sapona",
+    "places": [
+      "osm:way/952659147"
+    ],
+    "commons": "Sapona Panoramic.jpg",
+    "kind": "photo",
+    "year": 2009,
+    "author": "Compsciscubadive",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "salem-express",
+    "places": [
+      "osm:node/663869778"
+    ],
+    "commons": "ScamaroniCGT1966.jpg",
+    "kind": "photo",
+    "author": "SunJackey33",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "santa-fe",
+    "places": [
+      "osm:node/10176649391"
+    ],
+    "commons": "Steigerwald, asset x1WWKWXBkNGmKOFoVqA0c3ZW.jpg",
+    "kind": "photo",
+    "author": "Louis Claes",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "saratovskiy-ledokol",
+    "places": [
+      "osm:way/983677602"
+    ],
+    "commons": "IcebreakerSaratov.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sas-good-hope",
+    "places": [
+      "site:01a2c65d-48ce-7b53-8d2f-2216004a2db7"
+    ],
+    "commons": "SAS Good Hope.png",
+    "kind": "photo",
+    "year": 1945,
+    "author": "Royal Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "schweriner-see",
+    "places": [
+      "osm:node/663871105"
+    ],
+    "commons": "SchwerinerSeeSO.jpg",
+    "kind": "lake",
+    "year": 2005,
+    "author": "Nigrita",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "senftenberger-see",
+    "places": [
+      "osm:node/663870922"
+    ],
+    "commons": "Ausblick aussichtsturm senftenberger see.JPG",
+    "kind": "lake",
+    "year": 2008,
+    "author": "LeonRascal",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sms-brummer",
+    "places": [
+      "osm:node/663869626"
+    ],
+    "commons": "SMS Brummer.jpg",
+    "kind": "photo",
+    "year": 1918,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sms-coln",
+    "places": [
+      "osm:node/663869630"
+    ],
+    "commons": "SMS Cöln (1916).jpg",
+    "kind": "photo",
+    "year": 1919,
+    "author": "Royal Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sms-cormoran",
+    "places": [
+      "osm:node/6515042462"
+    ],
+    "commons": "SMS Cormoran (1909).jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sms-dresden-1907",
+    "places": [
+      "osm:node/12194228776"
+    ],
+    "commons": "SMS Dresden German Cruiser LOC 16727.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sms-dresden-1917",
+    "places": [
+      "osm:node/663869628"
+    ],
+    "commons": "SMS Dresden (Light Cruiser) scuttled 17 June 1919.jpg",
+    "kind": "photo",
+    "year": 1919,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sms-karlsruhe",
+    "places": [
+      "osm:node/406542586",
+      "osm:node/663869619"
+    ],
+    "commons": "Navy - Naval Operations - Surrender of the German Fleet - Individual Ships - Surrender of the German fleet. German light cruiser Karhsruhe - NARA - 45511666 (cropped).jpg",
+    "kind": "photo",
+    "author": "Central News Photo Service",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sms-kronprinz-wilhelm",
+    "places": [
+      "osm:node/663869632"
+    ],
+    "commons": "SMS Kronprinz Wilhelm in Scapa Flow.jpg",
+    "kind": "photo",
+    "year": 1919,
+    "author": "Royal Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "sms-markgraf",
+    "places": [
+      "osm:node/663869624"
+    ],
+    "commons": "The German battleships 'Markgraf' and 'Bayern' in the Firth of Forth, November 1918 RMG PW1742.jpg",
+    "kind": "drawing",
+    "year": 1918,
+    "author": "William Lionel Wyllie",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "spiegel-grove",
+    "places": [
+      "osm:node/663869445"
+    ],
+    "commons": "USS Spiegel Grove LSD-32.jpg",
+    "kind": "photo",
+    "year": 1984,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-alert",
+    "places": [
+      "osm:node/4873315212"
+    ],
+    "commons": "SS Alert 1882.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-andrea-doria",
+    "places": [
+      "osm:node/12692473826"
+    ],
+    "commons": "SS Andrea Doria.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-antilla",
+    "places": [
+      "osm:way/337807284"
+    ],
+    "commons": "Antilla.jpg",
+    "kind": "photo",
+    "year": 1939,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-appomattox",
+    "places": [
+      "osm:node/12914820332"
+    ],
+    "commons": "Appomattox.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-cardena",
+    "places": [
+      "osm:way/817763092"
+    ],
+    "commons": "Off Prospect Point, c. 1925.jpg",
+    "kind": "photo",
+    "author": "Cyril R. Littlebury",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-city-of-launceston",
+    "places": [
+      "osm:node/4742480779"
+    ],
+    "commons": "StateLibQld 1 126107 City of Launceston (ship).jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-columbia",
+    "places": [
+      "osm:node/2452320367"
+    ],
+    "commons": "SS Columbia Undated Photograph.png",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-dauntless",
+    "places": [
+      "osm:node/2261080075"
+    ],
+    "commons": "Dauntless (steamboat 1899).jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-lusitania",
+    "places": [
+      "site:01a2c65d-4964-7fb7-b19d-016dc61da2d8"
+    ],
+    "commons": "Lusitania 2a.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-maori",
+    "places": [
+      "site:01a2c65d-4965-777c-bd73-49fcdc2058fe"
+    ],
+    "commons": "Maori-sinking.jpg",
+    "kind": "photo",
+    "year": 1909,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-oryoku-maru",
+    "places": [
+      "osm:node/9172116651"
+    ],
+    "commons": "S.S Ōryoku Maru(Pre War).webp",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-president-coolidge",
+    "places": [
+      "osm:node/1873948248"
+    ],
+    "commons": "S.S. President Coolidge at sea, 1930s.jpg",
+    "kind": "photo",
+    "author": "Los Angeles Times",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "slug": "ss-tahoe",
+    "places": [
+      "osm:node/7259522813"
+    ],
+    "commons": "Steamer Tahoe 1919.jpg",
+    "kind": "photo",
+    "focus": 1,
+    "year": 1919,
+    "author": "Tallac Studio",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-talune",
+    "places": [
+      "osm:node/12082202512"
+    ],
+    "commons": "Tahiti. Papeete. S.S. Taluna at wharf, 1910, PH-NEG-2815 001 (cropped).jpg",
+    "kind": "photo",
+    "year": 1910,
+    "author": "Henry Winkelmann",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-thistlegorm",
+    "places": [
+      "osm:node/255316037"
+    ],
+    "commons": "Thistlegorm train parts minus red edit.jpg",
+    "kind": "photo",
+    "year": 2007,
+    "author": "Woodym555, edited by Fir0002",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "ss-thomas-t-tucker",
+    "places": [
+      "site:01a2c65d-4966-70fe-a087-3174d945f950"
+    ],
+    "commons": "Thomas Tucker shipwreck 24 Jun 2006.JPG",
+    "kind": "photo",
+    "year": 2006,
+    "author": "Timothy Haig-Smith",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "ss-umbria-wreck",
+    "places": [
+      "osm:node/663869681",
+      "osm:node/9721478944"
+    ],
+    "commons": "Bahia Blanca HSDG.jpg",
+    "kind": "photo",
+    "year": 1920,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-united-states",
+    "places": [
+      "osm:node/14369068523"
+    ],
+    "commons": "StateLibQld 1 169487 United States (ship).jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-valencia",
+    "places": [
+      "osm:node/2452316961"
+    ],
+    "commons": "SS Valencia Side.jpg",
+    "kind": "photo",
+    "year": 1904,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "ss-yongala",
+    "places": [
+      "osm:node/579671114"
+    ],
+    "commons": "Yongala (ship, 1903) - SLV H91.108-2943.jpg",
+    "kind": "photo",
+    "author": "Allan C. Green",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "stoney-cove",
+    "places": [
+      "osm:way/24920367"
+    ],
+    "commons": "Stoney Cove Diving.jpg",
+    "kind": "photo",
+    "year": 2007,
+    "author": "John Greenwood",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "sweepstakes",
+    "places": [
+      "osm:node/663869535"
+    ],
+    "commons": "Tobermory, Ontario DSC 0052 (5843866983).jpg",
+    "kind": "photo",
+    "year": 2011,
+    "author": "Lord of the Wings",
+    "licence": "CC BY-SA 2.0"
+  },
+  {
+    "slug": "tatsuta",
+    "places": [
+      "osm:node/12560660564"
+    ],
+    "commons": "Japanese cruiser Tatsuta in Aug 1919.jpg",
+    "kind": "photo",
+    "year": 1919,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "the-conestoga",
+    "places": [
+      "osm:node/7814063292"
+    ],
+    "commons": "Conestoga ship.jpg",
+    "kind": "photo",
+    "year": 1906,
+    "author": "Detroit Publishing Co.",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "tokai-maru",
+    "places": [
+      "osm:node/663871204"
+    ],
+    "commons": "SS Tokai Maru.tif",
+    "kind": "photo",
+    "year": 1937,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "transylvania",
+    "places": [
+      "osm:node/4843147743"
+    ],
+    "commons": "RMS Transylvania I.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "troy-spring",
+    "places": [
+      "osm:node/3167637595"
+    ],
+    "commons": "Troy Springs SP springs01.jpg",
+    "kind": "photo",
+    "year": 2009,
+    "author": "Ebyabe",
+    "licence": "CC BY-SA 2.5"
+  },
+  {
+    "slug": "u-1105",
+    "places": [
+      "osm:node/6748047776"
+    ],
+    "commons": "U1105 1949.jpg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "u-35",
+    "places": [
+      "osm:node/6516967675"
+    ],
+    "commons": "U35 Kriegsmarine.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "u-85",
+    "places": [
+      "osm:node/663869496"
+    ],
+    "commons": "U -85 diver and deck gun.jpg",
+    "kind": "photo",
+    "year": 2008,
+    "author": "Joseph Hoyt, NOAA",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "um-el-faroud",
+    "places": [
+      "osm:node/663869707"
+    ],
+    "commons": "Partie arrière du Um El Faroud.jpg",
+    "kind": "photo",
+    "year": 2014,
+    "author": "Pstraudo",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "united-malika",
+    "places": [
+      "osm:way/323360302"
+    ],
+    "commons": "United Malika.jpg",
+    "kind": "photo",
+    "year": 2014,
+    "author": "Ammar Hassan",
+    "licence": "CC BY 2.0"
+  },
+  {
+    "slug": "usat-liberty-wreck",
+    "places": [
+      "osm:node/2480654035"
+    ],
+    "commons": "USAT Liberty.jpg",
+    "kind": "photo",
+    "year": 1918,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uscgc-lotus",
+    "places": [
+      "site:01a2c65d-4869-7c09-98bc-00d0e2faff33"
+    ],
+    "commons": "USLHT Lotus in ice.png",
+    "kind": "photo",
+    "year": 1936,
+    "author": "Edmond L. Arruda",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "usns-general-hoyt-s-vandenberg",
+    "places": [
+      "osm:node/663869444",
+      "site:01a2c65d-4857-726c-aebf-87cd71bc9e7c"
+    ],
+    "commons": "USNS Hoyt S. Vandenberg (T-AGM-10).png",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "usns-mission-san-miguel",
+    "places": [
+      "osm:node/12077684865"
+    ],
+    "commons": "PMNM - Mission San Miguel (27226604103).jpg",
+    "kind": "photo",
+    "year": 2015,
+    "author": "NOAA",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-aaron-ward",
+    "places": [
+      "osm:node/2651816728"
+    ],
+    "commons": "USS Aaron Ward (DD-483) underway in the South Pacific, 17 August 1942 (80-G-12263).jpg",
+    "kind": "photo",
+    "year": 1942,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-alligator-shipwreck",
+    "places": [
+      "osm:node/8945139020"
+    ],
+    "commons": "USS Alligator.jpg",
+    "kind": "drawing",
+    "author": "NOAA",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-cyclops",
+    "places": [
+      "osm:node/663869491"
+    ],
+    "commons": "USS Cyclops in Hudson River 19111003.jpg",
+    "kind": "photo",
+    "year": 1911,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-grouse",
+    "places": [
+      "osm:node/12077564743"
+    ],
+    "commons": "USS Grouse.jpg",
+    "kind": "photo",
+    "year": 1950,
+    "author": "Popman56",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "uss-gwin",
+    "places": [
+      "osm:node/14492523825"
+    ],
+    "commons": "USS Gwin (DD-433) underway in 1941 (NH 51094).jpg",
+    "kind": "photo",
+    "year": 1941,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-huron-shipwreck",
+    "places": [
+      "osm:node/4235881448"
+    ],
+    "commons": "U. S. S. Huron, which was lost Nov. 24, 1877 near Oregon Inlet, North Carolina LCCN2013646052.tif",
+    "kind": "photo",
+    "year": 1875,
+    "author": "C. F. Holden",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-kittiwake-shipwreck",
+    "places": [
+      "osm:node/8817882426"
+    ],
+    "commons": "USS Kittiwake (ASR-13) underway, circa in the 1970s.jpg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-majaba",
+    "places": [
+      "osm:node/9172028879"
+    ],
+    "commons": "SSPointBonitaJune1918.jpg",
+    "kind": "photo",
+    "year": 1918,
+    "author": "United States Shipping Board",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-massachusetts",
+    "places": [
+      "osm:node/663869447"
+    ],
+    "commons": "Massachusetts (BB2). Starboard bow at wharf, 06-1901 - NARA - 535432.jpg",
+    "kind": "photo",
+    "year": 1901,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-merrimac",
+    "places": [
+      "osm:node/5749996984"
+    ],
+    "commons": "USS Merrimac - 19-N-19-18-4.jpg",
+    "kind": "photo",
+    "year": 1898,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-monitor",
+    "places": [
+      "osm:node/10962633013"
+    ],
+    "commons": "USS Monitor at sea.jpg",
+    "kind": "drawing",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-oriskany",
+    "places": [
+      "osm:node/663869446"
+    ],
+    "commons": "USS Oriskany (CVA-34) near Midway Atoll 1967.jpg",
+    "kind": "photo",
+    "year": 1967,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-pc-815",
+    "places": [
+      "osm:node/12072350823"
+    ],
+    "commons": "Uss pc-815 1.jpg",
+    "kind": "photo",
+    "year": 1943,
+    "author": "U.S. Navy",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "uss-stringham",
+    "places": [
+      "osm:way/1586989244"
+    ],
+    "commons": "USS Stringham (TB-19) NH 63736.jpg",
+    "kind": "photo",
+    "year": 1907,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "vendemiaire",
+    "places": [
+      "osm:node/5284668004"
+    ],
+    "commons": "Vendemiaire-ELD.jpg",
+    "kind": "photo",
+    "author": "Eugène Le Deley",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "walchensee-galerie",
+    "places": [
+      "osm:node/663870674",
+      "osm:node/663870676",
+      "osm:node/663870678",
+      "osm:node/663870679",
+      "osm:node/663870680",
+      "osm:node/663870683",
+      "osm:node/663870687"
+    ],
+    "commons": "Aerial image of the Walchensee (view from the southwest).jpg",
+    "kind": "lake",
+    "year": 2022,
+    "author": "Carsten Steger",
+    "licence": "CC BY-SA 4.0"
+  },
+  {
+    "slug": "wellington",
+    "places": [
+      "osm:node/9231686991"
+    ],
+    "commons": "Wellington arriving 2.jpg",
+    "kind": "photo",
+    "year": 2005,
+    "author": "Phillip Capper",
+    "licence": "CC BY 2.0"
+  },
+  {
+    "slug": "wexford",
+    "places": [
+      "osm:node/663869471"
+    ],
+    "commons": "Wexford prior to 1913 Great Lakes storm.png",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "winfield-scott",
+    "places": [
+      "osm:node/2780241699"
+    ],
+    "commons": "Winfield Scott Litho.jpg",
+    "kind": "print",
+    "author": "Currier & Ives",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wrack-sagona",
+    "places": [
+      "osm:node/663869693"
+    ],
+    "commons": "SS Sagona.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wreck-of-the-lisbon-maru",
+    "places": [
+      "osm:node/12798881320"
+    ],
+    "commons": "Lisbon-maru.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wreck-of-the-ottawa",
+    "places": [
+      "osm:node/10922173296"
+    ],
+    "commons": "Ottawa ship.jpeg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wreck-of-the-ss-chester",
+    "places": [
+      "osm:node/10805354741"
+    ],
+    "commons": "Chester A. Congdon.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wreck-of-the-ss-emperor",
+    "places": [
+      "osm:node/10805348395"
+    ],
+    "commons": "The Emperor in the St. Marys River.jpg",
+    "kind": "photo",
+    "year": 1939,
+    "author": "U.S. Army Corps of Engineers",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wreck-of-the-ss-kamloops",
+    "places": [
+      "osm:node/6563267632"
+    ],
+    "commons": "Kamloops ship.jpg",
+    "kind": "photo",
+    "year": 1925,
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wreck-of-the-ss-monarch",
+    "places": [
+      "osm:node/10805328569"
+    ],
+    "commons": "Monarch ship.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wreck-of-the-ss-sevona",
+    "places": [
+      "osm:node/10905811520"
+    ],
+    "commons": "The Sevona underway.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "wreck-of-the-thomas-friant",
+    "places": [
+      "osm:node/10922173295"
+    ],
+    "commons": "Thomas Friant.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  },
+  {
+    "slug": "yolanda-reef",
+    "places": [
+      "osm:node/278086478"
+    ],
+    "commons": "YolandaWreckToiletts.jpg",
+    "kind": "photo",
+    "year": 2005,
+    "author": "Roland Unger",
+    "licence": "CC BY-SA 3.0"
+  },
+  {
+    "slug": "yugure",
+    "places": [
+      "osm:node/14492523826"
+    ],
+    "commons": "Hatsuharu-class destroyer Yūgure.jpg",
+    "kind": "photo",
+    "licence": "public_domain"
+  }
+]
