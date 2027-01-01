@@ -812,13 +812,18 @@ function build(scheme: ColorScheme) {
   const DIVES_HEADER_TRAILING_INSET =
     CONTENT_INSET + actionCapsuleWidth(DIVES_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
 
-  // **The same clearance for the Map tab's header**, for its own capsule: *Show where I am* (#159) and
-  // the button that opens the sheet of what the map shows (#113) — three layer switches from M3e until then.
-  // Derived from the count, never typed, for the reason `actionCapsuleWidth` exists; the day the
-  // capsule gains a glyph, only this number moves.
-  const MAP_CAPSULE_GLYPHS = 2;
+  // **The same clearance for the Map tab's header**, for its own capsule: the magnifier (#160), *Show
+  // where I am* (#159) and the button that opens the sheet of what the map shows (#113) — three layer
+  // switches from M3e until then. Derived from the count, never typed, for the reason
+  // `actionCapsuleWidth` exists; the day the capsule gains a glyph, only this number moves.
+  const MAP_CAPSULE_GLYPHS = 3;
   const MAP_HEADER_TRAILING_INSET =
     CONTENT_INSET + actionCapsuleWidth(MAP_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
+  // **A map pointed at one place has no magnifier** (#160), so its header has a glyph's width more. It
+  // keeps its *Directions* row, and a line folded for a glyph that is not there would only push it down.
+  const FOCUSED_MAP_CAPSULE_GLYPHS = 2;
+  const FOCUSED_MAP_HEADER_TRAILING_INSET =
+    CONTENT_INSET + actionCapsuleWidth(FOCUSED_MAP_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
 
   // The row the dive form's heading sits in: the heading alone. The form used to share this
   // line with a Logged/Planned control and the Dives list with its search/`+` capsule; the
@@ -2459,9 +2464,8 @@ function build(scheme: ColorScheme) {
     // in the frame before it does.
     mapSurface: { flex: 1 },
     // The large title, in every respect the Dives title's twin apart from its trailing cap —
-    // this screen's capsule holds ONE glyph (the layer toggle) rather than two, and
-    // `MAP_HEADER_TRAILING_INSET` is derived from that count rather than copied from the other
-    // screen's number. `screenHeading` is what a screen calls itself (§4.1, one rule); the
+    // this screen's capsule counts its own glyphs (three since #160), and `MAP_HEADER_TRAILING_INSET`
+    // is derived from that count rather than copied from the other screen's number. `screenHeading` is what a screen calls itself (§4.1, one rule); the
     // 16 dp column and `SCREEN_HEADING_TOP` are what put "Map" on exactly the line "Dives" and
     // "Settings" sit on.
     mapTitle: {
@@ -2485,8 +2489,11 @@ function build(scheme: ColorScheme) {
       paddingRight: MAP_HEADER_TRAILING_INSET,
       paddingBottom: 8,
     },
-    // The same line's room when there is nothing to say in it (#158): the ways to the lists stand under
-    // it, and without it they rise into the filter button, which floats beside the title.
+    // Both lines on a map pointed at one place, whose capsule is a glyph narrower (#160).
+    mapHeaderFocused: { paddingRight: FOCUSED_MAP_HEADER_TRAILING_INSET },
+    // The same line's room when there is nothing to say in it (#158): what stands under it — a notice, a
+    // focused map's *Directions*, the map — would otherwise rise into the capsule, which floats beside
+    // the title.
     mapSummaryRoom: { height: 23 },
     // ── The map's marks (issue #84, the owner's pick D) ────────────────────────────────────
     //
@@ -2907,12 +2914,10 @@ function build(scheme: ColorScheme) {
     // and a screen that reported nothing would quietly show fewer marks than were asked for.
     mapNotice: noticeBanner,
     mapNoticeText: noticeBannerText,
-    // **The ways into the two catalogue directories** — centres while centres are switched on
-    // (M3c), sites while community sites are (M3f) — in the row they share, in the app's one
-    // column, directly under the summary line. **One row rather than one per kind**: they are two
-    // pills of the same object side by side, and a second row would move the map down by a row's
-    // height for a diver who switched both on.
-    mapDirectoryRow: {
+    // **A focused map's *Directions*** (issue #21), in the app's one column, directly under the summary
+    // line. The ways into the two catalogue directories shared this row from M3c and M3f until #160,
+    // which gave the map its height back: they stand on the search page now.
+    mapDirectionsRow: {
       flexDirection: 'row',
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 8,
@@ -2920,17 +2925,17 @@ function build(scheme: ColorScheme) {
     // §0.5's 48 dp floor on the Pressable, centred around a visually smaller pill — the "small
     // visible control, generous hidden target" split `dayStripAction` already
     // makes, and the reason the pill is nested rather than being the Pressable itself.
-    mapDirectoryAction: mapAction,
+    mapPillBox: mapAction,
     // The pill and its label: `actionPill`/`actionPillLabel` at the top of this function, the
     // same quiet bordered control §0.6 gives the day strip. One definition
     // under a name that says where it is placed — a second set of pill properties for one screen
     // is the drift §4.1 is about.
     // A row since #5, so the line-size › or ↗ can follow the words (`MapPill`'s `mark`).
-    mapDirectoryActionPill: { ...actionPill, flexDirection: 'row', alignItems: 'center' },
-    mapDirectoryActionLabel: actionPillLabel,
+    mapPill: { ...actionPill, flexDirection: 'row', alignItems: 'center' },
+    mapPillLabel: actionPillLabel,
     // **What a place's sheet offers about its place** (M3f; every sheet's since #158): the way to its
     // page, and a new dive there (#157), drawn only where the catalogue knows the place the sheet is
-    // about. The same two pills as `mapDirectoryRow`'s, one screen region down, in the sheet's own card
+    // about. The same pill as `mapDirectionsRow`'s, one screen region down, in the sheet's own card
     // rather than under the header.
     //
     // A row, so the pills hug their words at the leading edge: a lone pill as the sheet's direct child
@@ -3291,6 +3296,27 @@ function build(scheme: ColorScheme) {
       ...pageColumn,
       paddingBottom: 12,
     },
+    // **The two lists the page offers while nothing is typed** (#160): *Browse* over *Dive sites* and
+    // *Dive centres*, each name in ink with its count muted before the ›. The picker's short row
+    // (`pickerActionRowShort`) and a region's count (`regionRowCount`), one of each and no new value.
+    searchBrowseTitle: {
+      ...clusterLabel,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 16,
+      paddingBottom: 8,
+    },
+    searchBrowseRow: { ...pickerRowShape, minHeight: 48 },
+    searchBrowseName: { ...suggestionName, flex: 1 },
+    searchBrowseCount: {
+      fontFamily: fonts.mono,
+      fontSize: 12,
+      fontVariant: ['tabular-nums'],
+      color: theme.fgMuted,
+    },
+    // The sentence under them: what the page searches, or what the catalogue is doing meanwhile. The
+    // picker's own (`pickerNote`, `pickerNoteText`).
+    searchBrowseNote: captionBlock,
+    searchBrowseNoteText: captionText,
     // DiveRow (§3: "row = number, site, depth · time chips, rating"). §0.5's tap-target
     // floor applies to the row as a whole, not just its icon-sized controls, hence
     // minHeight here rather than on some inner element.

@@ -101,20 +101,19 @@ export function backToGear(): void {
 }
 
 /**
- * The way out of either catalogue directory — centres (M3c) and sites (M3f) — both of which are
- * reached from §3's Map tab, where the filter that draws a kind also carries the pill that opens
- * the whole list of it.
+ * The way out of either catalogue directory — centres (M3c) and sites (M3f) — both of which open from
+ * the search page while nothing is typed (#160; from two pills on the Map tab until then).
  *
- * The Map rather than the Dives list, on `backToSettings`' own reasoning: a diver who deep-linked
+ * Search rather than the Dives list, on `backToSettings`' own reasoning: a diver who deep-linked
  * into a directory and pressed the way out should land on the screen it belongs to, not on an
  * answer to a question they did not ask.
  *
  * **One exit for both directories rather than two**, unlike the two page exits below: they are
- * reached from one screen and land on it, so a `backToMapFromSites` would be the same call under
+ * reached from one screen and land on it, so a `backToSearchFromSites` would be the same call under
  * a second name. The pages differ because they land on *different* screens.
  */
-export function backToMap(): void {
-  leaveTo('/map');
+export function backToSearch(): void {
+  leaveTo('/search');
 }
 
 /**

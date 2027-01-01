@@ -1341,13 +1341,13 @@ describe('the app content column', () => {
     'mapLabel',
     // The hint floating over a picker's map (issue #30): the padding inside its pill, on the map.
     'pickerMapHint',
-    // The Map's pills that leave the screen — *All sites* and *All centres* under the summary line
-    // (M3c, M3f), and *Site page* and *+ Log a dive* inside an open sheet: the 48 dp target around
+    // The Map's pills that leave the screen — a focused map's *Directions* under the summary line
+    // (issue #21), and *Site page* and *+ Log a dive* inside an open sheet: the 48 dp target around
     // each and the pill's own label padding. All of them are distances INSIDE a control —
-    // `mapDirectoryRow` is the one that says where the row begins, and that is in the column and
+    // `mapDirectionsRow` is the one that says where the row begins, and that is in the column and
     // asserted below.
-    'mapDirectoryAction',
-    'mapDirectoryActionPill',
+    'mapPillBox',
+    'mapPill',
     // The sheet's own row of them: 4 short of the column, which is the 4 between a pill and the edge
     // of its 48 dp box, so the pill stands on it.
     'mapSheetActions',
@@ -1442,11 +1442,14 @@ describe('the app content column', () => {
     'mapSheetHeader',
     'mapSheetSummary',
     'mapSheetFacts',
-    // The two layers' ways into their directories (M3c, M3f) and the four screens behind them. A
-    // control under the layer's summary line hangs off the same column that line does, and a
-    // catalogue row's page and its directory are ordinary row screens — Settings' shape, Settings'
-    // column.
-    'mapDirectoryRow',
+    // A focused map's *Directions* and the catalogue's four screens. A control under the summary line
+    // hangs off the same column that line does, and a catalogue row's page and its directory are
+    // ordinary row screens — Settings' shape, Settings' column.
+    'mapDirectionsRow',
+    // The search page's two lists (#160).
+    'searchBrowseTitle',
+    'searchBrowseRow',
+    'searchBrowseNote',
     'centerHeading',
     'centerSummary',
     'centerSectionTitle',
@@ -1565,7 +1568,8 @@ describe('the app content column', () => {
   // rather than the same one: that capsule holds one glyph (§3's layer toggle) against this
   // one's two, so `MAP_HEADER_TRAILING_INSET` is narrower than `DIVES_HEADER_TRAILING_INSET` by
   // one glyph box and one hairline. Both are derived from `actionCapsuleWidth`; neither is
-  // typed. The test below asserts the membership; the two `it`s after it assert that each set
+  // typed. **`mapHeaderFocused` (#160)** is both of them on a map pointed at one place, which has no
+  // magnifier. The test below asserts the membership; the two `it`s after it assert that each set
   // clears its own capsule.
   //
   // **`diveMissingTag` (#40) is on the list for a different reason**: it is a small chip inside a
@@ -1595,6 +1599,7 @@ describe('the app content column', () => {
         'divesPending',
         'divesSummary',
         'divesTitle',
+        'mapHeaderFocused',
         'mapSummary',
         'mapTitle',
         'pickerSelected',
@@ -1607,21 +1612,21 @@ describe('the app content column', () => {
   // **The Map tab's own cap, read the same way and against its own capsule** (M2n).
   //
   // Written as a relation for the reason the Dives one is, and as a test of its own because each
-  // capsule counts its own glyphs. Both hold two today (#159); they have held different numbers
-  // before, and then a sheet that gave one header the other's reserve put a line under the glass or
-  // left a column of empty header. Neither can happen while both are derived, and this is what fails
-  // if either stops being.
+  // capsule counts its own glyphs: three here since #160, two on Dives. A sheet that gave one header
+  // the other's reserve put a line under the glass or left a column of empty header. Neither can
+  // happen while both are derived, and this is what fails if either stops being.
   it('stops the map header text column short of its own capsule, glyph for glyph', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-      // **Two glyphs since #159** — *Show where I am* and the filter button; the filter alone under #113,
-      // three under M3e (a switch per kind), two under M3c, one under M2n's toggle. The count moves
-      // here each time because a hand-typed reserve is the defect this pairing exists to catch.
-      const twoGlyphCapsule =
+      // **Three glyphs since #160** — the magnifier, *Show where I am* and the filter button; two under
+      // #159, the filter alone under #113, three under M3e (a switch per kind), two under M3c, one under
+      // M2n's toggle. The count moves here each time because a hand-typed reserve is the defect this
+      // pairing exists to catch.
+      const capsuleOf = (glyphs: number) =>
         (sheet.actionCapsulePlain?.paddingHorizontal as number) * 2 +
-        (sheet.capsuleGlyph?.width as number) * 2 +
-        (sheet.capsuleDivider?.width as number);
-      const leadingEdge = (sheet.capsuleFloat?.right as number) + twoGlyphCapsule;
+        (sheet.capsuleGlyph?.width as number) * glyphs +
+        (sheet.capsuleDivider?.width as number) * (glyphs - 1);
+      const leadingEdge = (sheet.capsuleFloat?.right as number) + capsuleOf(3);
       expect(leadingEdge).toBeGreaterThan(0);
 
       const short = ['mapTitle', 'mapSummary'].filter((name) => {
@@ -1631,10 +1636,10 @@ describe('the app content column', () => {
       expect(short).toEqual([]);
       // One column, so one cap across both lines of the block.
       expect(sheet.mapSummary?.paddingRight).toBe(sheet.mapTitle?.paddingRight);
-      // ...and it is the Dives header's own since #159, two glyphs each (narrower from #113 until then).
-      // Asserted as a relation rather than a number, so the day either capsule changes only the one
-      // that changed has to move.
-      expect(sheet.mapTitle?.paddingRight).toBe(sheet.divesTitle?.paddingRight);
+      // ...and a map pointed at one place has the Dives header's own, two glyphs each. Asserted as a
+      // relation rather than a number, so the day either capsule changes only the one that changed
+      // has to move.
+      expect(sheet.mapHeaderFocused?.paddingRight).toBe(sheet.divesTitle?.paddingRight);
       // The LEADING edge is untouched, exactly as on the Dives header.
       expect(sheet.mapTitle?.paddingHorizontal).toBe(sheet.diveRow?.paddingHorizontal);
     }

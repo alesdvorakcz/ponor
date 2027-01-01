@@ -1215,8 +1215,6 @@ export const cs = {
       hideCommunity: 'Skrýt komunitní lokality',
       showCenters: 'Zobrazit potápěčská centra',
       hideCenters: 'Skrýt potápěčská centra',
-      allSites: 'Všechny lokality',
-      allCentres: 'Všechna centra',
       sitePage: 'Stránka lokality',
       centrePage: 'Stránka centra',
       /** *Na místě* carries the case, so the name after it stays as it is written (§4.1). */
@@ -1254,13 +1252,13 @@ export const cs = {
       noCentres:
         'Zatím tu nejsou žádná potápěčská centra. Centra přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
       noCentrePositions_one:
-        'Vaše jediné centrum zatím nemá polohu. Klepnutím na „Všechna centra“ je můžete procházet.',
+        'Vaše jediné centrum zatím nemá polohu. Klepnutím na lupu vpravo nahoře je můžete procházet.',
       noCentrePositions_few:
-        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na „Všechna centra“ je můžete procházet.',
+        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na lupu vpravo nahoře je můžete procházet.',
       noCentrePositions_many:
-        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na „Všechna centra“ je můžete procházet.',
+        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na lupu vpravo nahoře je můžete procházet.',
       noCentrePositions_other:
-        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na „Všechna centra“ je můžete procházet.',
+        'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na lupu vpravo nahoře je můžete procházet.',
       nothingSelected:
         'Nic není vybráno. Filtrem vpravo nahoře zapněte své ponory, komunitní lokality nebo potápěčská centra a objeví se na mapě.',
       webUnavailable: 'Tento prohlížeč mapu nakreslit neumí. Aplikace Ponor v telefonu ano.',
@@ -1390,6 +1388,8 @@ export const cs = {
     },
 
     search: {
+      open: 'Hledat',
+      browse: 'Procházet',
       close: 'Zavřít hledání',
       prompt: 'Hledejte ve svých ponorech podle lokality, centra, buddyho nebo poznámek.',
     },

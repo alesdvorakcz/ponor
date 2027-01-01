@@ -5,8 +5,8 @@ export { default } from '../screens/DiveCentersScreen';
  * as `/search` is and for the same reason: its field rides the keyboard, and on a tab screen
  * there is a native tab bar between the two.
  *
- * A sibling of `search.tsx` outside the `(tabs)` group. Reached from the Map tab's centre layer,
- * which draws the centres that have a position and is where a diver finds out that most do not.
+ * A sibling of `search.tsx` outside the `(tabs)` group. Opened from the search page
+ * while nothing is typed (#160).
  *
  * **Nothing under `src/app/` carries a test** — expo-router sweeps this tree into the bundle.
  */

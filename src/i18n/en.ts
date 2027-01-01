@@ -1449,8 +1449,6 @@ export const en = {
       hideCommunity: 'Hide community sites',
       showCenters: 'Show dive centres',
       hideCenters: 'Hide dive centres',
-      allSites: 'All sites',
-      allCentres: 'All centres',
       sitePage: 'Site page',
       centrePage: 'Centre page',
       /** Beside the page's pill on a place's sheet (#157): a new dive at that place. The announcement
@@ -1501,9 +1499,9 @@ export const en = {
        * than from a bare number — so both forms are kept, and both are byte-identical to what
        * that composition produced. */
       noCentrePositions_one:
-        'None of your {{count, figure}} centre has a position yet. Tap “All centres” to browse them.',
+        'None of your {{count, figure}} centre has a position yet. Tap the magnifier at the top right to browse them.',
       noCentrePositions_other:
-        'None of your {{count, figure}} centres has a position yet. Tap “All centres” to browse them.',
+        'None of your {{count, figure}} centres has a position yet. Tap the magnifier at the top right to browse them.',
       nothingSelected:
         'Nothing selected. Use the filter at the top right to put your dives, community sites or dive centres on the map.',
       /** A browser that cannot draw the map — no WebGL (`DiveMap.web.tsx`, #26). */
@@ -1660,6 +1658,10 @@ export const en = {
     /** §3's search screen. Its "no matches" sentence is `dives.noMatches`, which the Dives list
      * already says about the same failure. */
     search: {
+      /** The magnifier on Dives and on the Map, which open this page (#160). */
+      open: 'Search',
+      /** Over the two lists, *Dive sites* and *Dive centres*, while nothing is typed (#160). */
+      browse: 'Browse',
       close: 'Close search',
       prompt: 'Search your dives by site, centre, buddy or notes.',
     },

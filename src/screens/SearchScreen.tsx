@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { FlatList, KeyboardAvoidingView, Platform, Text, View, useColorScheme } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import { DiveRow } from '../components/DiveRow';
+import { RowMark } from '../components/RowMark';
 import { SearchCapsule } from '../components/SearchCapsule';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
+import { useDiveSites } from '../db/useDiveSites';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 // M3m: whether the keyboard is covering the bottom edge, which is what decides whether the
 // dock below still has a home indicator to clear (`liftedBottomInset`).
@@ -14,10 +18,14 @@ import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { logbookUnreadable } from '../domain/logbook';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { searchDives } from '../domain/search';
+import { formatCenterCount, formatSiteCount } from '../format/display';
+import { figureText } from '../format/units';
 import { t, useT } from '../i18n';
 import { backToDives } from '../navigation/leaveScreen';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
+import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 
 /** The way out, in the same slot the Dives screen's magnifier occupies at the other end of
  * the app — one glyph, monochrome, in a capsule. `symbolName` (components/symbolName.ts)
@@ -52,6 +60,11 @@ export const CLOSE_SEARCH_GLYPH = { ios: 'xmark', android: 'close' } as const;
  * than the whole logbook. A screen that opened showing every dive would look like the list
  * the diver just left, and the first keystroke would appear to delete most of it.
  *
+ * **What stands there instead is the way to the two lists** (#160, the owner's pick 1 A): *Browse*,
+ * with *Dive sites* and *Dive centres* under it. Until then each had a pill over the map, and only
+ * while the map's filter showed that kind. This page is where a diver looks for a place, it opens from
+ * Dives and from the Map, and it has the room while nothing is typed.
+ *
  * Results are a **flat list, not trips.** `groupIntoTrips` answers "which dives belong
  * together", which is the right question for a logbook read in order and the wrong one for
  * matches gathered from across it — a search for "Blue Hole" spanning four years would draw
@@ -69,6 +82,9 @@ export default function SearchScreen() {
   // own `resolved`/`error` consulted: a failed sample-series read must not blank this screen
   // the way a failed DIVES read does.
   const { shapes } = useDiveSampleShapes();
+  const sites = useDiveSites();
+  const centres = useDiveCenters();
+  const download = useCatalogueDownload();
   const insets = useSafeAreaInsets();
   // M3m — read here rather than inside the dock's style, so the one screen that knows about
   // the keyboard is the one that owns the layout it changes.
@@ -87,14 +103,13 @@ export default function SearchScreen() {
   // The three states a diver can be in here, kept visibly distinct for the same reason
   // DivesScreen keeps its own three apart: a failed read must never read as "no matches",
   // and "nothing typed yet" must never read as "nothing found".
+  // (Nothing typed is the browse rows' own state, below, and not one of these sentences.)
   const body = () => {
+    if (!asked) return null;
     if (error) {
       // `logbookUnreadable` (db/useDives.ts), not a literal: four screens say this about
       // this hook's own `error`, and three spellings of it had already appeared.
       return <Text style={styles.messageText}>{logbookUnreadable()}</Text>;
-    }
-    if (!asked) {
-      return <Text style={styles.messageText}>{t('search.prompt')}</Text>;
     }
     if (matching.length === 0) {
       return <Text style={styles.messageText}>{t('dives.noMatches')}</Text>;
@@ -103,6 +118,27 @@ export default function SearchScreen() {
   };
 
   const message = body();
+
+  /**
+   * **How many a list holds, or nothing until that is known** (§10): while the first download runs, or
+   * after it failed, what has landed is not the catalogue's size, and a read that has not answered or
+   * could not be made is not a nought.
+   */
+  const known = (read: { resolved: boolean; error: Error | undefined }, count: number): number | null =>
+    download === 'done' && read.resolved && read.error === undefined ? count : null;
+
+  /**
+   * The line under the two lists: what a typed word searches, unless there is something the diver has to
+   * know first — a logbook that cannot be read, or, in the Map's own words, a catalogue still on its way
+   * or not come at all (#158). The lists can be opened meanwhile, and say the rest for themselves.
+   */
+  const note = error
+    ? logbookUnreadable()
+    : download === 'running'
+      ? t('map.downloading')
+      : download === 'failed'
+        ? t('map.downloadFailed')
+        : t('search.prompt');
 
   return (
     // `padding` on iOS is the behaviour that actually moves a bottom-anchored element clear
@@ -116,7 +152,37 @@ export default function SearchScreen() {
       style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      {message !== null ? (
+      {!asked ? (
+        // Scrolls, for a small phone at a large text size with the keyboard up; and a press on a row
+        // opens it rather than being spent on the keyboard, as on a result below.
+        <ScrollView
+          style={styles.siteScroll}
+          contentContainerStyle={styles.searchResults}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text style={styles.searchBrowseTitle}>{t('search.browse')}</Text>
+          <BrowseRow
+            name={t('site.heading')}
+            count={known(sites, sites.sites.length)}
+            say={formatSiteCount}
+            onPress={() => router.push('/sites')}
+            scheme={scheme}
+            styles={styles}
+          />
+          <BrowseRow
+            name={t('centre.heading')}
+            count={known(centres, centres.centers.length)}
+            say={formatCenterCount}
+            onPress={() => router.push('/centers')}
+            scheme={scheme}
+            styles={styles}
+          />
+          <View style={styles.searchBrowseNote}>
+            <Text style={styles.searchBrowseNoteText}>{note}</Text>
+          </View>
+        </ScrollView>
+      ) : message !== null ? (
         <View style={styles.centerFill}>{message}</View>
       ) : (
         <FlatList
@@ -155,5 +221,41 @@ export default function SearchScreen() {
         <ActionCapsule scheme={scheme} actions={close} />
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * One of the two lists the page offers while nothing is typed (#160): the list's own title, how many it
+ * holds once that is known, and the › of a row that opens a page (#5).
+ */
+function BrowseRow({
+  name,
+  count,
+  say,
+  onPress,
+  scheme,
+  styles,
+}: {
+  name: string;
+  count: number | null;
+  /** The count as it is announced: *4148 sites*, where the row shows the figure alone. */
+  say: (count: number) => string;
+  onPress: () => void;
+  scheme: ColorScheme;
+  styles: Styles;
+}) {
+  return (
+    <Pressable
+      style={pressedStyle(styles, 'row', styles.searchBrowseRow)}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={count === null ? name : t('field.labelValue', { label: name, value: say(count) })}
+    >
+      <Text style={styles.searchBrowseName}>{name}</Text>
+      {count !== null && <Text style={styles.searchBrowseCount}>{figureText(count)}</Text>}
+      <View style={styles.rowMarkAfterGap}>
+        <RowMark kind="page" scheme={scheme} />
+      </View>
+    </Pressable>
   );
 }

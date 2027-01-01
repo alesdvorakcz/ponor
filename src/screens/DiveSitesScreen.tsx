@@ -26,7 +26,7 @@ import { formatSiteCount, formatSiteRow, unnamedSite, withAlsoCalled } from '../
 import { type UnitSystem } from '../format/units';
 import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
 import { t, useT } from '../i18n';
-import { backToMap } from '../navigation/leaveScreen';
+import { backToSearch } from '../navigation/leaveScreen';
 import { firstParam } from '../navigation/placePick';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
@@ -53,11 +53,10 @@ export const CLEAR_REGION_GLYPH: PlatformSymbol = { ios: 'xmark', android: 'clos
  * of a row — §6 gives a centre a country and a website, and a site four facts more, which is why
  * `formatSiteRow` is not `formatCenterRow`.
  *
- * Reached from §3's Map tab while community sites are switched on, which is where the catalogue's
- * sites are drawn and where a diver discovers that **most of them cannot be drawn at all**: §2.3
- * gives a new site the pin of the dive that created it and nothing when that dive had none, so the
- * map shows the sites that have a position and this list shows all of them. The map answers
- * *where*, this answers *which*.
+ * Opened from the search page while nothing is typed (#160; from a pill on §3's Map tab, while
+ * community sites were switched on, until then) and by a site's page, narrowed to its region. The map
+ * shows the sites that have a position and this list shows all of them: the map answers *where*, this
+ * answers *which*.
  *
  * ── This is where `search_sites` finally gets a caller ─────────────────────────────────────
  *
@@ -77,7 +76,7 @@ export const CLEAR_REGION_GLYPH: PlatformSymbol = { ios: 'xmark', android: 'clos
  * ── Not `SearchScreen`, and the difference is one line of behaviour ───────────────────────
  *
  * That screen clears its list on arrival, because the list it would otherwise show is the logbook
- * the diver has just left. **This one opens on the whole catalogue**, because a directory is a
+ * the diver has just left, and offers this one meanwhile. **This one opens on the whole catalogue**, because a directory is a
  * directory first and a search second. Everything else is that screen's: the field docked at the
  * bottom on the keyboard (§0.6, measured off Messages), the way out beside it, and a pushed route
  * over the tabs so the bottom of the screen is the bottom of the screen.
@@ -135,7 +134,7 @@ export default function DiveSitesScreen() {
   const diveLookup = useMemo(() => siteDiveLookup(dives), [dives]);
 
   const close: readonly CapsuleAction[] = [
-    { key: 'close-sites', symbol: CLOSE_SITES_GLYPH, label: t('site.close'), onPress: backToMap },
+    { key: 'close-sites', symbol: CLOSE_SITES_GLYPH, label: t('site.close'), onPress: backToSearch },
   ];
 
   /**
