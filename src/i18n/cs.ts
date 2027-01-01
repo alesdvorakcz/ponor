@@ -1401,6 +1401,17 @@ export const cs = {
       prompt: 'Napište název a najdete ponor, lokalitu nebo centrum. Ponory najdete i podle buddyho, průvodce a poznámek.',
     },
 
+    /** Co potápěč přidal (#150) — viz `en.ts`. */
+    added: {
+      heading: 'Přidáno vámi',
+      close: 'Zavřít přidaná místa',
+      searchPlaceholder: 'Hledat v přidaných místech',
+      public: 'Veřejné',
+      kind: { site: 'lokalita', center: 'centrum' },
+      noPosition: 'bez polohy',
+      none: 'Zatím jste nepřidali žádnou lokalitu ani centrum.',
+    },
+
     /** **Every place name is interpolated in the nominative**, so the two headings that name one
      * hang it off a noun instead of a preposition: *U lokality Vrak Teti*, *3,4 km od lokality
      * Vrak Teti* — *poblíž* would want a genitive no template can give a name. *Přidáno vámi* is

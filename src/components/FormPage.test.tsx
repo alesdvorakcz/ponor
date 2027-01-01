@@ -152,7 +152,7 @@ it('is the page of every screen with a text field', () => {
   expect(contents.filter(([, name]) => bottom(name) < 20)).toEqual([]);
 
   // The search pages lift a field of their own; nothing else answers the keyboard by itself.
-  const SEARCHES = ['DiveCentersScreen.tsx', 'DiveSitesScreen.tsx', 'PlacePickerScreen.tsx', 'SearchScreen.tsx'];
+  const SEARCHES = ['AddedPlacesScreen.tsx', 'DiveCentersScreen.tsx', 'DiveSitesScreen.tsx', 'PlacePickerScreen.tsx', 'SearchScreen.tsx'];
   expect(draws('KeyboardAvoidingView').filter((file) => !SEARCHES.includes(file))).toEqual(['FormPage.tsx']);
 });
 

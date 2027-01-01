@@ -12,6 +12,7 @@ import { SearchCapsule } from '../components/SearchCapsule';
 import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
 import { searchCenters } from '../cloud/searchCenters';
 import { searchSites } from '../cloud/searchSites';
+import { useLogbookViewer } from '../cloud/useLogbookViewer';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { applyPulledDiveCenters, applyPulledDiveSites } from '../db/catalogue';
 import { useDiveCenters } from '../db/useDiveCenters';
@@ -24,6 +25,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 // dock below still has a home indicator to clear (`liftedBottomInset`).
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
+import { addedPlaces } from '../domain/addedPlaces';
 import { divesOfRow } from '../domain/catalogueDives';
 import { centerDiveLookup } from '../domain/centerDives';
 import { todayCalendarDate } from '../domain/datetime';
@@ -33,6 +35,7 @@ import { searchGroups, shownOf, type FoundPlace, type SearchGroupKey } from '../
 import { siteDiveLookup } from '../domain/siteDives';
 import { type Dive } from '../domain/types';
 import {
+  formatAddedCount,
   formatCenterCount,
   formatFoundCenter,
   formatFoundFigure,
@@ -105,7 +108,8 @@ const NOTHING_OPENED: ReadonlySet<SearchGroupKey> = new Set();
  * **What stands there instead is the way to the two lists** (#160, the owner's pick 1 A): *Browse*,
  * with *Dive sites* and *Dive centres* under it. Until then each had a pill over the map, and only
  * while the map's filter showed that kind. This page is where a diver looks for a place, it opens from
- * Dives and from the Map, and it has the room while nothing is typed.
+ * Dives and from the Map, and it has the room while nothing is typed. **Under them, once there is one, the
+ * places the diver added** (#150), which are in both lists and told apart in neither.
  *
  * **Both catalogues ask the server as well**, as their own lists do (`useCatalogueSupplement`): a place
  * added since this phone's last sync lands in the table and so among the rows.
@@ -245,7 +249,16 @@ export default function SearchScreen() {
   const known = (read: { resolved: boolean; error: Error | undefined }, count: number): number | null =>
     download === 'done' && read.resolved && read.error === undefined ? count : null;
 
-  /** The line under the two lists: what a typed word searches, unless something is missing from it. */
+  // What the diver added themselves (#150). Theirs come down with the logbook, so it is that download the
+  // count waits for; a guest's have been here from the start.
+  const { signedIn: kept, userId: keeper } = useLogbookViewer();
+  const added = useMemo(
+    () => addedPlaces(sites.sites, centres.centers, { signedIn: kept, userId: keeper }),
+    [sites.sites, centres.centers, kept, keeper],
+  );
+  const addedKnown = logbook === 'done' && sites.resolved && centres.resolved && !unreadable;
+
+  /** The line under the lists: what a typed word searches, unless something is missing from it. */
   const underLists = missing[0] ?? note(t('search.prompt'));
 
   const placeLine = (kind: 'site' | 'center', found: FoundPlace): string | null => {
@@ -347,6 +360,17 @@ export default function SearchScreen() {
             scheme={scheme}
             styles={styles}
           />
+          {/* Only for a diver who has added something: to anybody else it would be a row about nothing. */}
+          {added.length > 0 && (
+            <BrowseRow
+              name={t('added.heading')}
+              count={addedKnown ? added.length : null}
+              say={() => formatAddedCount(added) ?? ''}
+              onPress={() => router.push('/added')}
+              scheme={scheme}
+              styles={styles}
+            />
+          )}
           {renderLine(underLists)}
         </ScrollView>
       ) : groups.length === 0 && !downloadFailed ? (
@@ -396,7 +420,7 @@ export default function SearchScreen() {
 }
 
 /**
- * One of the two lists the page offers while nothing is typed (#160): the list's own title, how many it
+ * One of the lists the page offers while nothing is typed (#160, #150): the list's own title, how many it
  * holds once that is known, and the › of a row that opens a page (#5).
  */
 function BrowseRow({

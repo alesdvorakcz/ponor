@@ -13,6 +13,7 @@ import { PAIRING_CHOSEN_GLYPH } from '../screens/AddProfileGas';
 import { PROFILE_NOTICE_GLYPH } from '../screens/AddProfileScreen';
 import { ADD_PROFILE_GLYPH, DELETE_DIVE_GLYPH } from '../screens/DiveDetailScreen';
 import { LOG_DIVE_GLYPH } from '../screens/DivesScreen';
+import { CLOSE_ADDED_GLYPH } from '../screens/AddedPlacesScreen';
 import { CLOSE_CENTERS_GLYPH } from '../screens/DiveCentersScreen';
 import { CLEAR_REGION_GLYPH, CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
 import { MAP_FILTER_GLYPH } from '../screens/MapScreen';
@@ -219,6 +220,7 @@ const CAPSULE_GLYPHS = [
   // The shop drawn inside a centre's mark and in the sheet's centres row (`DiveMap.tsx`).
   ['map’s centre mark', CENTERS_GLYPH, 'storefront'],
   ['centres directory’s close', CLOSE_CENTERS_GLYPH, 'close'],
+  ['close of what the diver added', CLOSE_ADDED_GLYPH, 'close'],
   ['sites directory’s close', CLOSE_SITES_GLYPH, 'close'],
   // *Show where I am* on the map page (#162). Missing its Material name, the browser's and
   // Android's capsule would hold an empty box where the one way to the phone's position is.

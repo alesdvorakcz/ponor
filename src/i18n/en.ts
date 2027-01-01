@@ -1682,6 +1682,20 @@ export const en = {
       prompt: 'Type a name to find a dive, a site or a centre. Your dives are found by buddy, guide and notes too.',
     },
 
+    /** The sites and centres the diver added, on one page by where each stands (#150). Three of its four
+     * headings are the titles of a place's own state card (`placeState.title`). */
+    added: {
+      /** The page's title and its row on the search page: the picker's own words for such a place. */
+      heading: 'Added by you',
+      close: 'Close the places you added',
+      searchPlaceholder: 'Search what you added',
+      public: 'Public',
+      /** A row's first word, since the two kinds stand together. */
+      kind: { site: 'site', center: 'centre' },
+      noPosition: 'no position',
+      none: 'You haven’t added any sites or centres yet.',
+    },
+
     /**
      * The *Choose a site* / *Choose a centre* page the dive form's two place rows open (issue
      * #19). The row meta lines are composed by `format/display.ts` (`formatPickerMeta` and its

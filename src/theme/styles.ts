@@ -2919,8 +2919,8 @@ function build(scheme: ColorScheme) {
     mapNotice: noticeBanner,
     mapNoticeText: noticeBannerText,
     // **The first download failed, and *Try again*** (#106, `CatalogueDownloadNotice`): the Map's card with
-    // an act in it, on the Map, in the two directories, on the search page that opens them and on the picker's
-    // pages. `Leading` is the gap above it where nothing else brings one: a title with no count under it, a
+    // an act in it, on the Map, in the two directories, on the page of what the diver added (#150), on the
+    // search page that opens them and on the picker's pages. `Leading` is the gap above it where nothing else brings one: a title with no count under it, a
     // search field, a row.
     downloadNotice: noticeWithAct,
     downloadNoticeLeading: { marginTop: 8 },
