@@ -4,6 +4,9 @@ import { act, fireEvent, render, type RenderResult } from '@testing-library/reac
 import { Platform, StyleSheet } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
+import { forgetAsking } from '../cloud/askedDownload';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
 import { useDives, type DiveListState } from '../db/useDives';
@@ -29,6 +32,9 @@ jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
 jest.mock('../db/client', () => ({ db: {} }));
+// How the first download is going, and the engine the notice asks: each has a suite of its own.
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
+jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
 jest.mock('../cloud/useAuthSession', () => ({
   useAuthSession: jest.fn(() => ({ session: null, resolved: true })),
 }));
@@ -76,6 +82,7 @@ const accessChanged = () => {
   for (const listener of [...mockListening]) listener();
 };
 
+const mockDownload = useCatalogueDownload as jest.MockedFunction<typeof useCatalogueDownload>;
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
 const mockUseDiveSiteRead = useDiveSiteRead as jest.MockedFunction<typeof useDiveSiteRead>;
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
@@ -195,6 +202,8 @@ const RAVNIK = at(43.065, 16.19);
 const WATER = { latitude: 43.098474, longitude: 16.249551 };
 
 beforeEach(() => {
+  // A press of *Try again* is the app's and not one card's (#106), so it outlives a test.
+  forgetAsking();
   jest.clearAllMocks();
   mockParams.mockReturnValue({ token: 'tok' });
   mockUseDiveSites.mockReturnValue(sitesState([]));
@@ -504,6 +513,52 @@ it('says the catalogue could not be read over the map', async () => {
   const t = await show();
   expect(mapView(t)).toBeDefined();
   expect(textIn(t)).toContain(catalogueUnreadable());
+});
+
+// The same reason before the whole catalogue has been here once (#106; review of PR #258): the map is as empty
+// then, a tap on the water offers *Create a site here*, and the place may exist and only not be here yet.
+describe('before the whole catalogue has been here once (#106)', () => {
+  const DOWNLOADING = 'Downloading dive sites and centres…';
+  const FAILED = 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.';
+  const notes = (t: RenderResult) => hosts(t, styles.pickerNoteText).map(textOf);
+  afterEach(() => {
+    mockDownload.mockReturnValue('done');
+    (syncEngine.request as jest.Mock).mockReset();
+  });
+
+  it.each(['site', 'center'] as const)('says over the %s map that it is on its way', async (kind) => {
+    mockDownload.mockReturnValue('running');
+    const t = await show(kind);
+    expect(mapView(t)).toBeDefined();
+    expect(notes(t)).toEqual([DOWNLOADING]);
+  });
+
+  it.each(['site', 'center'] as const)('says over the %s map that it failed, and asks again when pressed', async (kind) => {
+    mockDownload.mockReturnValue('failed');
+    (syncEngine.request as jest.Mock).mockResolvedValue({ kind: 'failed' });
+    const t = await show(kind);
+    expect(mapView(t)).toBeDefined();
+    expect(textIn(t)).toContain(FAILED);
+    expect(hosts(t, styles.downloadNoticeLeading)).toHaveLength(1);
+    expect(notes(t)).toEqual([]);
+    await fireEvent.press(allNodes(t).find((n) => n.props?.accessibilityLabel === 'Try again') as Node);
+    expect(syncEngine.request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['unread', 'done'] as const)('says nothing of it when it is %s', async (state) => {
+    mockDownload.mockReturnValue(state);
+    const t = await show();
+    expect(notes(t)).toEqual([]);
+    expect(textIn(t)).not.toContain(FAILED);
+  });
+
+  it.each(['running', 'failed'] as const)('says only that the catalogue cannot be read when it cannot (%s)', async (state) => {
+    mockDownload.mockReturnValue(state);
+    mockUseDiveSites.mockReturnValue(sitesState([], { error: new Error('nope') }));
+    const t = await show();
+    expect(notes(t)).toEqual([catalogueUnreadable()]);
+    expect(textIn(t)).not.toContain(FAILED);
+  });
 });
 
 // #30's review focus, carried: an answer that lands after the diver moved on changes nothing — and

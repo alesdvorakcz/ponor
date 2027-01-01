@@ -504,6 +504,10 @@ function build(scheme: ColorScheme) {
     paddingHorizontal: 16,
     paddingVertical: 10,
   };
+  // The same card with an act of its own under its words: *Share the file* (#216), *Try again* (#106). The
+  // pill's 48 pt box brings 6 of air of its own above and below the pill, so the card gives 12 over the
+  // words and 2 under it.
+  const noticeWithAct: ViewStyle = { ...noticeBanner, paddingTop: 12, paddingBottom: 2 };
   const noticeBannerText: TextStyle = {
     fontFamily: fonts.sans,
     fontSize: 14,
@@ -2914,6 +2918,13 @@ function build(scheme: ColorScheme) {
     // and a screen that reported nothing would quietly show fewer marks than were asked for.
     mapNotice: noticeBanner,
     mapNoticeText: noticeBannerText,
+    // **The first download failed, and *Try again*** (#106, `CatalogueDownloadNotice`): the Map's card with
+    // an act in it, on the Map, in the two directories, on the search page that opens them and on the picker's
+    // pages. `Leading` is the gap above it where nothing else brings one: a title with no count under it, a
+    // search field, a row.
+    downloadNotice: noticeWithAct,
+    downloadNoticeLeading: { marginTop: 8 },
+    downloadNoticeText: noticeBannerText,
     // **A focused map's *Directions*** (issue #21), in the app's one column, directly under the summary
     // line. The ways into the two catalogue directories shared this row from M3c and M3f until #160,
     // which gave the map its height back: they stand on the search page now.
@@ -3703,9 +3714,8 @@ function build(scheme: ColorScheme) {
     // alarmingly, over and over.
     syncNotice: noticeBanner,
     syncNoticeText: noticeBannerText,
-    // A notice with an act of its own under its words (#216, *Share the file*). The pill's 48 pt box brings
-    // 6 of air of its own above and below the pill, so the card gives 12 over the words and 2 under it.
-    syncNoticeWithAct: { ...noticeBanner, paddingTop: 12, paddingBottom: 2 },
+    // A notice with an act of its own under its words (#216, *Share the file*).
+    syncNoticeWithAct: noticeWithAct,
     // The press that puts such a notice away: the whole card, inside its hairline, under the words and the
     // act. The card is never shorter than its pill's box, and the floor says so.
     noticePress: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, minHeight: 48, borderRadius: 11 },

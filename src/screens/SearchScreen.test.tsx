@@ -6,11 +6,13 @@
 // `mock`/`require`, and every jest.mock() call is hoisted above every import regardless.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { forgetAsking } from '../cloud/askedDownload';
 import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
+import { syncEngine } from '../cloud/syncEngine';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -35,6 +37,10 @@ jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(), useFirstLogbookDownload: jest.fn() }));
+// The engine the failed download's card asks (#106); the card has a suite of its own.
+jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
+jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
+jest.mock('../db/client', () => ({ db: {} }));
 // #165: what the page reads to find places as well.
 jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn(() => ({ regions: [], byId: new Map(), resolved: true, error: undefined })) }));
 jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn(() => ({ signedIn: false, userId: null })) }));
@@ -102,6 +108,8 @@ function stubCatalogue(sites: number, centres: number, over: { resolved?: boolea
 }
 
 beforeEach(() => {
+  // A press of *Try again* is the app's and not one card's (#106), so it outlives a test.
+  forgetAsking();
   stubCatalogue(3, 2);
   mockDownload.mockReturnValue('done');
   mockLogbook.mockReturnValue('done');
@@ -529,12 +537,69 @@ describe('one search for everything', () => {
     // #158, and #106's rule for every search over the catalogue: until the download is done, "nothing"
     // is not known to be so.
     it.each([
-      ['running', 'Downloading dive sites and centres…'],
-      ['failed', 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.'],
-    ] as const)('never says that nothing matches while the first download is %s', async (download, sentence) => {
+      ['running', ['Downloading dive sites and centres…']],
+      ['failed', ['Couldn’t download the dive sites and centres just now. Ponor will try again on its own.', 'Try again']],
+    ] as const)('never says that nothing matches while the first download is %s', async (download, said) => {
       mockDownload.mockReturnValue(download);
       const t = await typed('nowhere');
-      expect(textIn(t)).toEqual(['No dives match your search.', sentence]);
+      expect(textIn(t)).toEqual(['No dives match your search.', ...said]);
+    });
+
+    // #106: one failure, one answer, wherever it is read: under what was found, and where nothing was.
+    it.each(['thistle', 'nowhere'])('asks for a failed download again from under the results of “%s”', async (word) => {
+      mockDownload.mockReturnValue('failed');
+      (syncEngine.request as jest.Mock).mockReset().mockResolvedValue({ kind: 'failed' });
+      const t = await typed(word);
+      const again = t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Try again')[0];
+      expect(textIn(t).at(-1)).toBe('Try again');
+      await fireEvent.press(again as never);
+      expect(syncEngine.request).toHaveBeenCalledTimes(1);
+    });
+
+    // The second review of PR #258: a new word is a new list and a new card, and the press was forgotten with
+    // the old one, its ring while the try was still out and its answer after that.
+    it('remembers the press while the diver types on', async () => {
+      let end: (outcome: { kind: 'failed' }) => void = () => undefined;
+      (syncEngine.request as jest.Mock).mockReset().mockReturnValue(new Promise((done) => { end = done; }));
+      mockDownload.mockReturnValue('failed');
+      const t = await typed('now');
+      const again = () => t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Try again')[0] as never as { props: { accessibilityState: object } };
+      await fireEvent.press(again() as never);
+      await fireEvent.changeText(findField(t), 'nowh');
+      expect(again().props.accessibilityState).toEqual({ disabled: true, busy: true });
+      await act(async () => end({ kind: 'failed' }));
+      await waitFor(() => expect(textIn(t).join(' ')).toContain('Still couldn’t download'), { timeout: 4000 });
+      await fireEvent.changeText(findField(t), '');
+      expect(textIn(t).join(' ')).toContain('Still couldn’t download');
+      expect(syncEngine.request).toHaveBeenCalledTimes(1);
+    });
+
+    // A new phone signed in with no signal: neither the places nor the dives ever came.
+    it.each([
+      ['failed', {}, 'Your logbook isn’t all here yet.'],
+      ['done', { error: new Error('disk') }, null],
+    ] as const)('offers the download and says what the logbook lacks (%s)', async (logbook, over, sentence) => {
+      mockDownload.mockReturnValue('failed');
+      mockLogbook.mockReturnValue(logbook);
+      stubDives({ dives: [], numbers: new Map(), error: undefined, ...over });
+      const said = textIn(await typed('nowhere'));
+      expect(said.slice(-2)).toEqual(['Try again', sentence ?? logbookUnreadable()]);
+      expect(said).not.toContain('No dives match your search.');
+    });
+
+    // A catalogue that cannot be read is not made readable by a download. Half of one still waits for it.
+    it('offers no download over a catalogue that cannot be read, and does over half of one', async () => {
+      stubPlaces([], [], { error: new Error('disk') });
+      mockDownload.mockReturnValue('failed');
+      expect(textIn(await typed('nowhere'))).toEqual(['No dives match your search.', catalogueUnreadable()]);
+      for (const broken of [mockUseDiveSites, mockUseDiveCenters]) {
+        await cleanup();
+        stubPlaces([], []);
+        broken.mockImplementation(() => ({ sites: [], centers: [], resolved: true, error: new Error('disk') }));
+        const said = textIn(await typed('nowhere'));
+        expect(said.slice(0, 2)).toEqual(['No dives match your search.', catalogueUnreadable()]);
+        expect(said.at(-1)).toBe('Try again');
+      }
     });
 
     it('says it under what was found, and keeps it in sight of a group that stands alone', async () => {
@@ -676,6 +741,26 @@ describe('the way to the two lists', () => {
     const t = await render(<SearchScreen />);
     expect(textIn(t)).toContain(sentence);
     expect(textIn(t).join(' ')).not.toContain('Type a name to find a dive');
+  });
+
+  // #106: the lists are a page further, and the press is here.
+  it('asks for a failed download again from the page itself', async () => {
+    stubDives(TWO_DIVES);
+    mockDownload.mockReturnValue('failed');
+    (syncEngine.request as jest.Mock).mockReset().mockResolvedValue({ kind: 'failed' });
+    const t = await render(<SearchScreen />);
+    expect(syncEngine.request).not.toHaveBeenCalled();
+    await fireEvent.press(row(t, 'Try again'));
+    expect(syncEngine.request).toHaveBeenCalledTimes(1);
+    expect(t.root?.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').downloadNoticeLeading))).toHaveLength(1);
+    // The card is the sentence: it does not stand under it a second time.
+    expect(textIn(t).filter((said) => said.startsWith('Couldn’t download'))).toHaveLength(1);
+  });
+
+  it.each(['running', 'done', 'unread'] as const)('has nothing to press while the download is %s', async (state) => {
+    stubDives(TWO_DIVES);
+    mockDownload.mockReturnValue(state);
+    expect(textIn(await render(<SearchScreen />))).not.toContain('Try again');
   });
 
   // A logbook that cannot be read takes the dives away and not the lists, which are another table's.

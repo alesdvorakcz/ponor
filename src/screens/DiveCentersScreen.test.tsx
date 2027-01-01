@@ -4,7 +4,10 @@ import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-lib
 import { StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 
+import { forgetAsking } from '../cloud/askedDownload';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { searchCenters } from '../cloud/searchCenters';
+import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { applyPulledDiveCenters } from '../db/catalogue';
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
@@ -18,6 +21,7 @@ import { unnamedCenter } from '../format/display';
 import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
 import { countedLogbook } from '../testing/countedLogbook';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { makeStyles } from '../theme/styles';
 import DiveCentersScreen from './DiveCentersScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -29,6 +33,9 @@ jest.mock('../cloud/useAuthSession', () => ({
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
 }));
+// How the first download is going, and the engine the notice asks: each has a suite of its own.
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
+jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
 // The two halves of the online supplement, mocked at their own seams: the RPC client (whose own
 // suite proves what it asks and what it refuses) and the catalogue write (whose rule —
 // `applyPulledRows`, clean and only where it may safely replace — is db/dirty.ts's). What is
@@ -42,6 +49,7 @@ jest.mock('../db/client', () => ({ db: {} }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
 
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
+const mockDownload = useCatalogueDownload as jest.MockedFunction<typeof useCatalogueDownload>;
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
 const mockUseAuthSession = useAuthSession as jest.MockedFunction<typeof useAuthSession>;
 const mockSearchCenters = searchCenters as jest.MockedFunction<typeof searchCenters>;
@@ -87,6 +95,10 @@ function divesState(dives: Dive[], over: Partial<DiveListState> = {}): DiveListS
 }
 
 beforeEach(() => {
+  // A press of *Try again* is the app's and not one card's (#106), so it outlives a test.
+  forgetAsking();
+  mockDownload.mockReturnValue('done');
+  (syncEngine.request as jest.Mock).mockClear();
   mockUseDiveCenters.mockReturnValue(catalogueState([]));
   mockUseDives.mockReturnValue(divesState([]));
   mockUseAuthSession.mockReturnValue({ session: null, resolved: true });
@@ -428,6 +440,112 @@ it('says why it is empty, and says the same to a guest as to a signed-in diver (
   mockUseAuthSession.mockReturnValue({ session: { user: { id: 'u1' } } as never, resolved: true });
   const member = textIn(await show()).join(' ');
   expect(member).toContain(EMPTY_CENTRES);
+});
+
+/**
+ * **Until the first download is done, an empty list is not an empty catalogue** (#106), the sites
+ * directory's rule and its words, which are the Map's.
+ */
+describe('before the whole catalogue has been here once (#106)', () => {
+  const DOWNLOADING = 'Downloading dive sites and centres…';
+  const FAILED = 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.';
+  const NONE = /No dive centres yet|No centres match|next sync/;
+  const line = (t: RenderResult) => allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').centerSummary)).flatMap((n) => n.children);
+
+  it.each(['guest', 'member'] as const)('says to a %s that it is on its way, where the count will stand', async (who) => {
+    if (who === 'member') mockUseAuthSession.mockReturnValue({ session: { user: { id: 'u1' } } as never, resolved: true });
+    mockDownload.mockReturnValue('running');
+    const t = await show();
+    expect(line(t)).toEqual([DOWNLOADING]);
+    expect(textIn(t).join(' ')).not.toMatch(NONE);
+    expect(textIn(t)).not.toContain('Try again');
+  });
+
+  it('counts what has landed so far, then all of it', async () => {
+    mockDownload.mockReturnValue('running');
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre({ name: 'Ponorka' }), centre({ name: 'Kotelna' })]));
+    const t = await show();
+    expect(line(t)).toEqual(['2 centres\u00A0· downloading…']);
+    mockDownload.mockReturnValue('done');
+    await t.rerender(<DiveCentersScreen />);
+    expect(line(t)).toEqual(['2 centres']);
+  });
+
+  it('does not say that nothing matches a search while more is coming', async () => {
+    mockDownload.mockReturnValue('running');
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre({ name: 'Ponorka' })]));
+    const t = await show();
+    await fireEvent.changeText(labelled(t, 'Search centres'), 'nautica');
+    expect(line(t)).toEqual([DOWNLOADING]);
+    expect(textIn(t).join(' ')).not.toMatch(NONE);
+  });
+
+  it.each(['guest', 'member'] as const)('says to a %s that it failed, and asks again when pressed', async (who) => {
+    if (who === 'member') mockUseAuthSession.mockReturnValue({ session: { user: { id: 'u1' } } as never, resolved: true });
+    mockDownload.mockReturnValue('failed');
+    (syncEngine.request as jest.Mock).mockResolvedValueOnce({ kind: 'failed' });
+    const t = await show();
+    expect(textIn(t)).toContain(FAILED);
+    expect(line(t)).toEqual([]);
+    expect(textIn(t).join(' ')).not.toMatch(NONE);
+    expect(syncEngine.request).not.toHaveBeenCalled();
+    await fireEvent.press(labelled(t, 'Try again'));
+    expect(syncEngine.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so over the part that came, which it still counts', async () => {
+    mockDownload.mockReturnValue('failed');
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre({ name: 'Ponorka' })]));
+    const t = await show();
+    expect(textIn(t)).toContain(FAILED);
+    expect(line(t)).toEqual(['1 centre']);
+    expect(rowNames(t)).toEqual(['Ponorka']);
+  });
+
+  // The card brings no gap of its own: under a title with no count it is told to (review of PR #258).
+  it('keeps the card off the title, and under a count leaves the gap to the count', async () => {
+    const card = (t: RenderResult) => allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').downloadNotice));
+    const gap = (t: RenderResult) => StyleSheet.flatten(card(t)?.props.style)?.marginTop;
+    mockDownload.mockReturnValue('failed');
+    const bare = await show();
+    expect(card(bare)).toBeDefined();
+    expect(gap(bare)).toBe(makeStyles('light').downloadNoticeLeading.marginTop);
+    await cleanup();
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre({ name: 'Vis' })]));
+    const counted = await show();
+    expect(card(counted)).toBeDefined();
+    expect(gap(counted)).toBeUndefined();
+  });
+
+  // §10: no answer, no statement. The one about the download may come after the one about the list.
+  it('says nothing of an empty list before it knows whether one is under way', async () => {
+    mockDownload.mockReturnValue('unread');
+    const t = await show();
+    expect(line(t)).toEqual([]);
+    expect(textIn(t).join(' ')).not.toMatch(NONE);
+    expect(textIn(t)).not.toContain(FAILED);
+  });
+
+  // A list that could not be read is not made readable by a download.
+  it.each(['running', 'failed'] as const)('says only that the catalogue cannot be read when it cannot (%s)', async (state) => {
+    mockDownload.mockReturnValue(state);
+    mockUseDiveCenters.mockReturnValue(catalogueState([], { error: new Error('nope') }));
+    const t = await show();
+    expect(textIn(t)).toContain(catalogueUnreadable());
+    expect(textIn(t)).not.toContain(FAILED);
+    expect(line(t)).toEqual([]);
+  });
+
+  it('speaks Czech', async () => {
+    mockDownload.mockReturnValue('running');
+    setActiveLanguage('cs');
+    try {
+      expect(line(await show())).toEqual(['Stahuji lokality a centra…']);
+    } finally {
+      await cleanup();
+      setActiveLanguage('en');
+    }
+  });
 });
 
 // §0.1's sweep: nothing on this screen is painted from outside the sheet, and nothing here is a

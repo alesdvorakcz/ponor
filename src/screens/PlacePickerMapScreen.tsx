@@ -4,8 +4,10 @@ import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule } from '../components/ActionCapsule';
+import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
 import { locateAction } from '../components/locateAction';
 import { PickerMap, type PickerMapHandle } from '../components/PickerMap';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
@@ -196,6 +198,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
   const units = useUnitSystem();
   const { dives, resolved: divesResolved } = useDives();
   const { session } = useAuthSession();
+  const download = useCatalogueDownload();
   const signedIn = session !== null;
   const userId = session?.user.id ?? null;
   const selectedId = request?.selected?.id ?? null;
@@ -328,8 +331,12 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
   // What stands over the map: a catalogue that could not be read leaves it empty, and without the
   // reason a diver would drop a pin for a place that is there; and why the location was refused, the
   // newest word only: a press's over the opening's, when the rule asked and the map opened zoomed out.
+  // **The first download of the catalogue leaves it empty the same way** while it runs, and once it has
+  // failed (#106), so the page says so in the list's words, with the list's card for the failure.
   const notes: string[] = [];
   if (catalogue.error !== undefined) notes.push(catalogueUnreadable());
+  else if (download === 'running') notes.push(t('map.downloading'));
+  const downloadFailed = catalogue.error === undefined && download === 'failed';
   const refused = refusal ?? openingRefusal;
   if (refused !== null) notes.push(roughPositionRefusalSentence(refused));
 
@@ -355,6 +362,11 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
       <Text style={styles.pickerHeading} accessibilityRole="header">
         {t('picker.mapRow')}
       </Text>
+      {downloadFailed && (
+        <View style={styles.pageColumn}>
+          <CatalogueDownloadNotice scheme={scheme} leading />
+        </View>
+      )}
       {notes.map((note) => (
         <View key={note} style={styles.pickerNote}>
           <Text style={styles.pickerNoteText}>{note}</Text>

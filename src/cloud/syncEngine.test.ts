@@ -739,6 +739,32 @@ describe('§7.5’s "connectivity restored", as a retry ladder', () => {
     expect(calls().length).toBe(afterRecovery + 3);
   });
 
+  /**
+   * **Only the ladder's own tries climb it** (#106). A cycle somebody else asked for (a press of *Try
+   * again*, a return to the app, a save) may fail while a retry is waiting, and says nothing about how long
+   * the wait should be. Until #106 it took the armed retry down and put a longer one in its place: four
+   * presses in a row left Ponor trying again in five minutes, not in thirty seconds, and a diver who kept
+   * pressing was waiting longer for it than one who did not.
+   */
+  it('keeps the retry that is waiting when a cycle somebody asked for fails too', async () => {
+    const { attempts, client: dead } = deadBackend();
+    const engine = createSyncEngine({ db, client: () => dead });
+
+    await engine.request();
+    await advance(RETRY_FIRST_MS / 2);
+    for (let i = 0; i < 4; i += 1) expect(await engine.request()).toEqual({ kind: 'failed' });
+    expect(attempts.count).toBe(5);
+
+    // The first failure's retry, when it was due.
+    await advance(RETRY_FIRST_MS / 2 - 1);
+    expect(attempts.count).toBe(5);
+    await advance(1);
+    expect(attempts.count).toBe(6);
+    // And it is the ladder's second rung that follows, not its sixth.
+    await advance(RETRY_FIRST_MS * 2);
+    expect(attempts.count).toBe(7);
+  });
+
   it('drops the retry when the session ends (`stop`)', async () => {
     const engine = engineOver();
     await createDive(db, { date: '2026-08-16' });

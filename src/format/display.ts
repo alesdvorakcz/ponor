@@ -1737,6 +1737,15 @@ export function formatSiteCount(count: number): string {
 }
 
 /**
+ * The line under a directory's title while the device's first download runs (#106), in the Map's words
+ * (#158): what has landed so far and that more is coming, or that it is coming when nothing has. `places` is
+ * the count as it will read once all of it is here, or null for none yet.
+ */
+export function formatDownloading(places: string | null): string {
+  return places === null ? t('map.downloading') : t('map.stillDownloading', { places });
+}
+
+/**
  * **How many readings the profile was drawn from**, as a phrase: "1 sample", "222 samples" —
  * `formatDiveCount`'s and `formatSiteCount`'s sibling above, and the first half of the profile
  * card's caption (profile spec §3), joined to `formatSampleInterval` by the caller.

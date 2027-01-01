@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import { DiveRow } from '../components/DiveRow';
+import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
 import { PlaceRow } from '../components/place/PlaceRow';
 import { RowMark } from '../components/RowMark';
 import { SearchCapsule } from '../components/SearchCapsule';
@@ -56,13 +57,17 @@ import { type ColorScheme } from '../theme/tokens';
  * name — see `DivesScreen`'s two for why no suite that renders this screen can. */
 export const CLOSE_SEARCH_GLYPH = { ios: 'xmark', android: 'close' } as const;
 
-/** One line of what was found: a group's heading, a place, a dive, a group's *Show all N*, or a sentence. */
+/** One line of what was found: a group's heading, a place, a dive, a group's *Show all N*, a sentence, or the
+ * card of a first download that failed (#106). */
 type Line =
   | { type: 'title'; key: string; group: SearchGroupKey; count: number }
   | { type: 'place'; key: string; kind: 'site' | 'center'; found: FoundPlace }
   | { type: 'dive'; key: string; dive: Dive }
   | { type: 'showAll'; key: string; group: SearchGroupKey; count: number }
-  | { type: 'note'; key: string; text: string };
+  | { type: 'note'; key: string; text: string }
+  | { type: 'download'; key: string };
+
+const note = (text: string): Line => ({ type: 'note', key: text, text });
 
 const NOTHING_OPENED: ReadonlySet<SearchGroupKey> = new Set();
 
@@ -155,17 +160,23 @@ export default function SearchScreen() {
    * first download of either still running or not come at all, the places' in the Map's words (#158). Said under whatever
    * was found, so a word that finds two dives while the places are on their way never reads as a word
    * that finds two dives.
+   *
+   * **A first download of the places that failed is the card the lists and the Map draw**, with its *Try again*
+   * (#106), and not a sentence. Not over a catalogue of which nothing can be read: no download makes it
+   * readable.
    */
-  const missing: string[] = [];
-  if (sites.error !== undefined || centres.error !== undefined) missing.push(catalogueUnreadable());
-  if (download === 'running') missing.push(t('map.downloading'));
-  if (download === 'failed') missing.push(t('map.downloadFailed'));
+  const missing: Line[] = [];
+  const unreadable = sites.error !== undefined || centres.error !== undefined;
+  const downloadFailed = download === 'failed' && (sites.error === undefined || centres.error === undefined);
+  if (unreadable) missing.push(note(catalogueUnreadable()));
+  if (download === 'running') missing.push(note(t('map.downloading')));
+  if (downloadFailed) missing.push({ type: 'download', key: 'download' });
   // `logbookUnreadable` (domain/logbook.ts), not a literal: four screens say this about
   // this hook's own `error`, and three spellings of it had already appeared.
-  if (error) missing.push(logbookUnreadable());
+  if (error) missing.push(note(logbookUnreadable()));
   // An account's dives come down after its sign-in, over a catalogue a guest already had.
-  else if (logbook === 'running') missing.push(t('detail.downloading'));
-  else if (logbook === 'failed') missing.push(t('search.logbookPartly'));
+  else if (logbook === 'running') missing.push(note(t('detail.downloading')));
+  else if (logbook === 'failed') missing.push(note(t('search.logbookPartly')));
   /** Whether all three tables are here whole, and every one of them has said so: a table that has not
    * answered yet is not an empty one, and a group beside it does not stand alone. */
   const complete =
@@ -211,10 +222,10 @@ export default function SearchScreen() {
    * places missing it is the dives alone that do not match, and not even they while the logbook is not
    * all here; before the tables have answered, nothing is said at all.
    */
-  const nothingFound = (): string[] => {
+  const nothingFound = (): Line[] => {
     const divesWhole = resolved && !error && logbook === 'done';
-    if (missing.length > 0) return divesWhole ? [t('dives.noMatches'), ...missing] : missing;
-    return complete ? [t('search.noMatches')] : [];
+    if (missing.length > 0) return divesWhole ? [note(t('dives.noMatches')), ...missing] : missing;
+    return complete ? [note(t('search.noMatches'))] : [];
   };
 
   const lines: Line[] = groups.flatMap((group): Line[] => [
@@ -224,7 +235,7 @@ export default function SearchScreen() {
       : group.rows.map((found): Line => ({ type: 'place', key: `${group.key}:${found.row.id}`, kind: group.key === 'sites' ? 'site' : 'center', found }))),
     ...(group.rows.length < group.count ? [{ type: 'showAll', key: `${group.key}:all`, group: group.key, count: group.count } as const] : []),
   ]);
-  lines.push(...missing.map((text): Line => ({ type: 'note', key: text, text })));
+  lines.push(...missing);
 
   /**
    * **How many a list holds, or nothing until that is known** (§10): while the first download runs, or
@@ -235,7 +246,7 @@ export default function SearchScreen() {
     download === 'done' && read.resolved && read.error === undefined ? count : null;
 
   /** The line under the two lists: what a typed word searches, unless something is missing from it. */
-  const note = missing[0] ?? t('search.prompt');
+  const underLists = missing[0] ?? note(t('search.prompt'));
 
   const placeLine = (kind: 'site' | 'center', found: FoundPlace): string | null => {
     const id = found.row.id;
@@ -255,6 +266,8 @@ export default function SearchScreen() {
             <Text style={styles.searchNoteText}>{line.text}</Text>
           </View>
         );
+      case 'download':
+        return <CatalogueDownloadNotice scheme={scheme} leading />;
       case 'dive':
         return (
           <DiveRow
@@ -334,15 +347,13 @@ export default function SearchScreen() {
             scheme={scheme}
             styles={styles}
           />
-          <View style={styles.searchNote}>
-            <Text style={styles.searchNoteText}>{note}</Text>
-          </View>
+          {renderLine(underLists)}
         </ScrollView>
-      ) : groups.length === 0 ? (
+      ) : groups.length === 0 && !downloadFailed ? (
         <View style={styles.centerFill}>
-          {nothingFound().map((sentence) => (
-            <Text key={sentence} style={styles.messageText}>
-              {sentence}
+          {nothingFound().map((line) => (
+            <Text key={line.key} style={styles.messageText}>
+              {line.type === 'note' ? line.text : null}
             </Text>
           ))}
         </View>
@@ -353,7 +364,9 @@ export default function SearchScreen() {
           // instead costs the browser the keyboard: react-native-web dismisses it at any scroll, not only
           // a finger's, and the letters typed next went nowhere (the independent review of PR #257).
           key={word}
-          data={lines}
+          // Nothing found over a failed download stands here too, and not in the middle of the page: the card is
+          // a page's width, and at a large text size it has to scroll.
+          data={groups.length === 0 ? nothingFound() : lines}
           keyExtractor={(line) => line.key}
           renderItem={({ item }) => renderLine(item)}
           contentContainerStyle={styles.searchResults}

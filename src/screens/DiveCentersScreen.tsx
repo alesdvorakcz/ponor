@@ -4,10 +4,12 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View, useCol
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
+import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
 import { SearchCapsule } from '../components/SearchCapsule';
 import { applyPulledDiveCenters } from '../db/catalogue';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { searchCenters } from '../cloud/searchCenters';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { divesOfRow } from '../domain/catalogueDives';
@@ -17,7 +19,7 @@ import { type PlaceViewer } from '../domain/placeState';
 import { browseCatalogue } from '../domain/search';
 import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
 import { type DiveCenter } from '../domain/types';
-import { formatCenterCount, formatCenterRow, unnamedCenter } from '../format/display';
+import { formatCenterCount, formatCenterRow, formatDownloading, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { backToSearch } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
@@ -70,6 +72,7 @@ export default function DiveCentersScreen() {
   const catalogue = useDiveCenters();
   const { dives } = useDives();
   const viewer = usePlaceViewer();
+  const download = useCatalogueDownload();
   const [query, setQuery] = useState('');
 
   /**
@@ -102,6 +105,8 @@ export default function DiveCentersScreen() {
   const message = (): string | null => {
     if (catalogue.error !== undefined) return catalogueUnreadable();
     if (!catalogue.resolved) return null;
+    // Nothing is missing before everything has been here once (#106), the sites directory's rule.
+    if (download !== 'done') return null;
     if (catalogue.centers.length === 0) {
       // **One sentence for a guest and a signed-in diver alike** (#28) — the sites directory's
       // reason: a guest's phone downloads the community's centres too.
@@ -112,6 +117,12 @@ export default function DiveCentersScreen() {
   };
 
   const note = message();
+  const answered = catalogue.resolved && catalogue.error === undefined;
+  const count = shown.length === 0 ? null : formatCenterCount(shown.length);
+  // The count of what is on screen, in the muted mono line every screen in this app hangs under its title.
+  // Absent while the read has not answered, for the reason above; absent under a message too, since the
+  // message is what the line would otherwise be counting. While the first download runs it says so (#106).
+  const line = !answered ? null : download === 'running' ? formatDownloading(count) : count;
 
   return (
     // `padding` on iOS and `height` on Android — RN's own documented pairing, and
@@ -128,13 +139,8 @@ export default function DiveCentersScreen() {
         ListHeaderComponent={
           <View>
             <Text style={styles.centersHeading}>{t('centre.heading')}</Text>
-            {/* The count of what is on screen, in the muted mono line every screen in this app
-                hangs under its title. Absent while the read has not answered, for the reason
-                above; absent under a message too, since the message is what the line would
-                otherwise be counting. */}
-            {catalogue.resolved && catalogue.error === undefined && note === null && (
-              <Text style={styles.centerSummary}>{formatCenterCount(shown.length)}</Text>
-            )}
+            {line !== null && <Text style={styles.centerSummary}>{line}</Text>}
+            {answered && download === 'failed' && <CatalogueDownloadNotice scheme={scheme} leading={line === null} />}
             {note !== null && (
               <View style={styles.centerEmpty}>
                 <Text style={styles.messageText}>{note}</Text>
