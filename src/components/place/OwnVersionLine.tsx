@@ -8,8 +8,9 @@ import { formatCoordinates, formatDistance, NO_FIGURE } from '../../format/displ
 import { type UnitSystem } from '../../format/units';
 import { t } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
-import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../../theme/styles';
+import { OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
+import { useStyles } from '../../theme/useStyles';
 import { RowMark } from '../RowMark';
 
 /** The state alone — *yours*, *yours · waiting for approval*, the position in its own words. */
@@ -81,7 +82,7 @@ export function OwnVersionLine({
   onUsePublic: () => void;
   scheme: ColorScheme;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const [open, setOpen] = useState(false);
   const words =
     named && field !== 'position'

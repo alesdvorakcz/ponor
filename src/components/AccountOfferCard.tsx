@@ -2,8 +2,8 @@ import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { AccountPerks } from './AccountPerks';
 
 interface AccountOfferCardProps {
@@ -32,7 +32,7 @@ interface AccountOfferCardProps {
  * a guest, and signing in is what takes it away.
  */
 export function AccountOfferCard({ scheme, onPress }: AccountOfferCardProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   return (
     <View style={styles.accountOfferCard}>
       <View style={styles.accountOfferHead}>
@@ -60,7 +60,7 @@ export function AccountOfferCard({ scheme, onPress }: AccountOfferCardProps) {
  * same thing it says on screen.
  */
 export function OrRule({ scheme }: { scheme: ColorScheme }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   return (
     <View style={styles.orRule}>
       <View style={styles.orRuleLine} />

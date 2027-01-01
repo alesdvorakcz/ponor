@@ -13,8 +13,8 @@ import {
 
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useLargeText, useStyles } from '../theme/useStyles';
 import { CarriedMark } from './CarriedMark';
 import { ConditionIcon } from './ConditionIcon';
 import { tileRows } from './tileRows';
@@ -106,7 +106,8 @@ export function ChoiceGrid<T extends string | number>({
   behaviour,
   extraTile,
 }: ChoiceGridProps<T>) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
+  const largeText = useLargeText();
   const tiles = layout === 'tiles';
   const renderOption = (option: T) => {
     const { on, onPress, role, state, assumed, carried, hint, note } = behaviour(option);
@@ -157,8 +158,14 @@ export function ChoiceGrid<T extends string | number>({
             )}
             {/* Held, an unchosen option's ground is its fill, so the icon's knocks follow it. */}
             {icon?.(option, ink, groundOf(pressedStyle(styles, held)(press), restingGround))}
-            <Text style={[text, on && textOn]}>{word}</Text>
-            {noted && <Text style={[styles.formTileNote, on && textOn]}>{note}</Text>}
+            {noted ? (
+              <View style={styles.formTileWords}>
+                <Text style={[text, on && textOn]}>{word}</Text>
+                <Text style={[styles.formTileNote, on && textOn]}>{note}</Text>
+              </View>
+            ) : (
+              <Text style={[text, on && textOn]}>{word}</Text>
+            )}
           </>
         )}
       </Pressable>
@@ -195,6 +202,16 @@ export function ChoiceGrid<T extends string | number>({
   };
   const cells: ({ option: T } | { extra: ChoiceExtraTile })[] = options.map((option) => ({ option }));
   if (extraTile !== undefined) cells.push({ extra: extraTile });
+  // **At a large text size a tile is a chip with its drawing before the word** (#261, the owner's pick
+  // 1 A): as wide as the word, in the row the chips without a drawing wrap in. Three to a line broke
+  // every word there.
+  if (largeText) {
+    return (
+      <View style={styles.formChipRow}>
+        {cells.map((cell) => ('extra' in cell ? renderExtra(cell.extra) : renderOption(cell.option)))}
+      </View>
+    );
+  }
   return (
     <View style={styles.formTileGrid}>
       {tileRows(cells, columns).map((row, index) => (

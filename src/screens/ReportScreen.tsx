@@ -26,7 +26,8 @@ import { t, useT } from '../i18n';
 import { backToPlace } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset } from '../theme/styles';
+import { screenTopInset } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /** The longest note the server keeps (`report_place` cuts it there), so the field stops where the words would be lost. */
 const REPORT_NOTE_CAP = 1000;
@@ -51,7 +52,7 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const { session, resolved: authResolved } = useAuthSession();
   const viewer = usePlaceViewer();

@@ -4,7 +4,8 @@ import { basename, join } from 'node:path';
 import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
 import { setTextSize } from '../testing/textSize';
-import { CHANGES, LARGE_TEXT, pressureSlotAt } from './largeText';
+import { fonts } from './fonts';
+import { CONTENT_INSET, LARGE_TEXT } from './largeText';
 import { makeStyles } from './styles';
 import { useLargeText, useStyles } from './useStyles';
 
@@ -24,13 +25,14 @@ describe('the sheet for the diver’s text size (#200)', () => {
     setTextSize(fontScale);
     const { result } = await renderHook(() => ({ styles: useStyles('light'), large: useLargeText() }));
     expect(result.current.large).toBe(true);
-    expect(result.current.styles).toBe(makeStyles('light', true));
+    expect(result.current.styles).toBe(makeStyles('light', fontScale));
     expect(result.current.styles).not.toBe(makeStyles('light'));
   });
 
-  it('is built once for each scheme, as the ordinary one is', () => {
-    expect(makeStyles('dark', true)).toBe(makeStyles('dark', true));
-    expect(makeStyles('dark', true)).not.toBe(makeStyles('light', true));
+  it('is built once for each scheme and size, as the ordinary one is for each scheme', () => {
+    expect(makeStyles('dark', 2.143)).toBe(makeStyles('dark', 2.143));
+    expect(makeStyles('dark', 2.143)).not.toBe(makeStyles('light', 2.143));
+    expect(makeStyles('dark', 2.143)).not.toBe(makeStyles('dark', 3.571));
   });
 
   it('switches between iOS’s last ordinary size and its first accessibility size', () => {
@@ -40,18 +42,19 @@ describe('the sheet for the diver’s text size (#200)', () => {
 });
 
 describe('a row at a large text size', () => {
-  const sheet = makeStyles('dark', true) as unknown as Record<string, ViewStyle & TextStyle>;
+  const sheet = makeStyles('dark', 3.571) as unknown as Record<string, ViewStyle & TextStyle>;
   const plain = makeStyles('dark') as unknown as Record<string, ViewStyle & TextStyle>;
   const ROWS = ['formFieldRow', 'detailRow', 'siteFactRowLine', 'centerLinkRow', 'accountReadRow', 'formCylinderHead', 'statsCountryRow', 'pairingRow'];
+  const PARTS = ['dayStrip', 'detailHero', 'diveRowTop', 'tripHeader', 'statsTileRow', 'conditionTileRow', 'formGroupHeader', 'regionPill'];
 
-  it.each(ROWS)('%s is a column: the label, then the value', (key) => {
+  it.each([...ROWS, ...PARTS])('%s is a column: what stood side by side, one under the other', (key) => {
     expect(plain[key]?.flexDirection).toBe('row');
     expect(sheet[key]?.flexDirection).toBe('column');
   });
 
   // In a column a `flex: 1` is a height: the value's line would close up to nothing.
   it('keeps no value that grows along the column', () => {
-    for (const key of ['formFieldValue', 'formFieldEnd', 'pressurePair', 'siteFactValue', 'centerFactValue', 'centerFactFigure', 'factHiddenValue', 'infoLineNote']) {
+    for (const key of ['formFieldValue', 'formFieldEnd', 'pressurePair', 'siteFactValue', 'centerFactValue', 'centerFactFigure', 'factHiddenValue', 'infoLineNote', 'statsTile', 'conditionTile', 'formTile', 'diveRowMain', 'diveSite', 'detailHeroMain', 'formGroupTitle', 'dayStripText']) {
       expect([key, plain[key]?.flex]).toEqual([key, 1]);
       expect([key, sheet[key]?.flex]).toEqual([key, 0]);
     }
@@ -70,9 +73,7 @@ describe('a row at a large text size', () => {
   /** What ends at the right edge at every size, and why it is no row's value. */
   const STAYS_RIGHT = new Set([
     'adminNearDistance', 'adminNoteCount', // the admin area, a table in a browser
-    'tripDateRange', // #98's own rule
-    'depthLegendLabel', 'depthValue', 'statsBandCount', // a scale, a list's own column, a chart
-    'formGroupHint', 'formGroupHintCaption', // what a folded group holds, on its heading's line
+    'depthLegendLabel', 'statsBandCount', // a scale and a chart: their figures end at one line
     'formFieldInput', 'formFieldInputMono', // `formFieldInputLaid` is over them
     'formFieldCarriedCopy', 'formFieldPickerTextUnset', // drawn at ordinary sizes only; the second in a browser only
     'settingsLocationStatus', 'settingsLocationStatusUnread', 'settingsHelpAddress', // `settingsValueText` is over them
@@ -87,23 +88,65 @@ describe('a row at a large text size', () => {
 
   it('grows a pressure’s box with its figure, four of them wide', () => {
     const MONO = 0.6; // IBM Plex Mono's advance, of the font size
-    for (const fontScale of LARGE) {
-      const { width, height } = pressureSlotAt(fontScale) as { width: number; height: number };
-      expect(width).toBeGreaterThan(4 * MONO * 15 * fontScale + 3);
-      expect(height).toBeGreaterThan(15 * 1.3 * fontScale + 3);
+    for (const textSize of LARGE) {
+      const { width, height } = makeStyles('dark', textSize).pressureSlot as { width: number; height: number };
+      expect(width).toBeGreaterThan(4 * MONO * 15 * textSize + 3);
+      expect(height).toBeGreaterThan(15 * 1.3 * textSize + 3);
     }
   });
+});
+
+// #261: at the largest size a title broke *certification*, and the header of a dive's page put its ⋯ off
+// the screen in Czech. Their letters stop where the longest of those words fits a 375 pt screen.
+describe('letters that stop growing', () => {
+  const plain = makeStyles('light') as unknown as Record<string, TextStyle>;
+  const onScreen = (key: string, textSize: number) => ((makeStyles('light', textSize) as unknown as Record<string, TextStyle>)[key]?.fontSize ?? 0) * textSize;
+  const titles = Object.keys(plain).filter((key) => (plain[key]?.fontSize ?? 0) >= 20 && [fonts['sans-semibold'], fonts['sans-bold']].includes(plain[key]?.fontFamily as never));
+
+  it('holds every title to 52, and the line it stands on with it', () => {
+    expect(titles.length).toBeGreaterThan(8);
+    for (const key of titles) for (const textSize of LARGE) expect([key, textSize, onScreen(key, textSize) <= 52.001]).toEqual([key, textSize, true]);
+    const { fontSize, lineHeight } = makeStyles('light', 3.571).detailHeroSite as { fontSize: number; lineHeight: number };
+    expect(lineHeight / fontSize).toBeCloseTo((plain.detailHeroSite!.lineHeight as number) / plain.detailHeroSite!.fontSize!);
+  });
+
+  it('never makes a letter smaller than it was at a smaller text size', () => {
+    const held = [...titles, 'actionLabel', 'secondaryActionLabel', 'keyboardBarDoneLabel', 'detailActionLabel', 'detailBackLabel', 'formBackLabel', 'depthValueHero', 'mapSheetTitle', 'mapPickCardName', 'railRowLabel', 'confirmSheetActionLabel'];
+    const sizes = [1, 1.353, ...LARGE].sort((a, b) => a - b);
+    for (const key of held) {
+      const seen = sizes.map((textSize) => onScreen(key, textSize));
+      expect([key, seen.every((size, at) => at === 0 || size >= seen[at - 1]! - 0.001)]).toEqual([key, true]);
+    }
+  });
+
+  it('holds a page’s header, its button and the bar over the keys', () => {
+    for (const [key, most] of [['detailBackLabel', 28], ['detailActionLabel', 28], ['formBackLabel', 28], ['railRowLabel', 28], ['mapSheetTitle', 40], ['mapPickCardName', 40], ['actionLabel', 46], ['confirmSheetActionLabel', 46], ['placeStateCardButtonLabel', 46], ['keyboardBarDoneLabel', 32]] as const) {
+      expect([key, Math.round(onScreen(key, 3.571) * 100) / 100]).toEqual([key, most]);
+    }
+  });
+
+  it('lets what is read grow in full', () => {
+    for (const key of ['formFieldInput', 'detailValue', 'detailNotes', 'diveSite', 'formTileText', 'statsTileFigure']) {
+      expect([key, onScreen(key, 3.571)]).toEqual([key, plain[key]!.fontSize! * 3.571]);
+    }
+  });
+});
+
+it('puts the summary lines on the page’s own column', () => {
+  expect(CONTENT_INSET).toBe(makeStyles('dark').formField.paddingHorizontal);
 });
 
 // A component that took the ordinary sheet would draw its row on one line at every size, and nothing else
 // would say so: its own tests run at the ordinary one. A component handed its styles is only as right as
 // whoever hands them, so the question goes up to every file that draws it.
-describe('every component that draws a row', () => {
+describe('every component that draws what the large sheet changes', () => {
   const root = join(__dirname, '..');
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && !f.includes('.test.'));
   const sources = new Map(files.map((file) => [file, readFileSync(join(root, file), 'utf8')]));
-  const draws = (source: string) => Object.keys(CHANGES).some((key) => new RegExp(`\\bstyles\\.${key}\\b`).test(source));
-  /** The files with the ordinary sheet that end up drawing one of `file`'s rows. */
+  const [plain, large] = [makeStyles('dark'), makeStyles('dark', 3.571)];
+  const changed = new Set(Object.keys(plain).filter((key) => plain[key as keyof typeof plain] !== large[key as keyof typeof large]));
+  const draws = (source: string) => [...source.matchAll(/\bstyles\.(\w+)/g)].some(([, key]) => changed.has(key!));
+  /** The files with the ordinary sheet that end up drawing one of `file`'s parts. */
   const ordinary = (file: string, seen = new Set<string>()): string[] => {
     if (seen.has(file)) return [];
     seen.add(file);

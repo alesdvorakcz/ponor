@@ -5,8 +5,8 @@ import { type PlaceKind } from '../../domain/placePicker';
 import { SUPPORT_EMAIL } from '../../domain/support';
 import { t } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
-import { makeStyles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
+import { useStyles } from '../../theme/useStyles';
 
 /**
  * **Where a diver's own place stands, on its page** (#54, strip 3's pick A): `NoticeCard`'s surface
@@ -41,7 +41,7 @@ export function PlaceStateCard({
   rejectionNote: string | null;
   onShare: () => void;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const canShare = hasPosition && !suspended;
   const note = state === 'notAdded' && rejectionNote !== null && rejectionNote.trim() !== '' ? rejectionNote : null;
   return (

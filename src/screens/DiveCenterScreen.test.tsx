@@ -1598,7 +1598,7 @@ describe('where the centre goes (#196)', () => {
 // under the address. It goes under the label with the value it follows.
 it('keeps a link’s ↗ with its value at a large text size', async () => {
   setTextSize(3.571);
-  const large = makeStyles('light', true);
+  const large = makeStyles('light', 3.571);
   mockUseDiveCenters.mockReturnValue(catalogueState([nautica()]));
   const t = await show();
   const rows = allNodes(t).filter((n) => n.props?.style === large.centerLinkRow);

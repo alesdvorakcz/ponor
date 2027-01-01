@@ -24,8 +24,9 @@ import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /** One tile's drawing in the ink and on the ground the tile wears (`OptionChips`' `icon` prop). */
 function gearTileIcon(option: string | number, ink: ColorValue, ground: ColorValue): ReactNode {
@@ -82,7 +83,7 @@ export interface GearItemScreenProps {
 export default function GearItemScreen({ mode, gearId, token }: GearItemScreenProps) {
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const { items, error, resolved } = useGearItems();
   const { use, resolved: useResolved, error: useError } = useGearUse();

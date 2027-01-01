@@ -14,8 +14,9 @@ import { onAdmin, openTab, railOffersNewDive, railTab, useRootPages, type TabNam
 import { jsTabItems } from '../navigation/tabs';
 import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
-import { makeStyles, screenTopInset } from '../theme/styles';
+import { screenTopInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { RailFoldGlyph } from './RailFoldGlyph';
 import { symbolName } from './symbolName';
 import { TabBarGlyph } from './TabBarGlyph';
@@ -56,7 +57,7 @@ export interface AppRailProps {
  */
 export function AppRail({ scheme, rail, foldable, onCover }: AppRailProps) {
   useT();
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const theme = themeFor(scheme);
   // Ponor can be one of several windows on an iPad, and then the window's own three buttons stand in
   // this corner: the adapted inset is the one that knows.

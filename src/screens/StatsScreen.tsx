@@ -43,7 +43,7 @@ import { type UnitSystem } from '../format/units';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
-import { useStyles } from '../theme/useStyles';
+import { useLargeText, useStyles } from '../theme/useStyles';
 
 /* **Why this screen draws an em dash where the rest of the app omits.**
  *
@@ -232,6 +232,7 @@ function oneFigure(parts: { value: string; unit: string } | null): FigureParts |
  * figure together rather than as two stops.
  */
 function Tile({ label, figure, styles }: { label: string; figure: TileFigure; styles: Styles }) {
+  const largeText = useLargeText();
   return (
     <View style={styles.statsTile} accessible>
       <Text style={styles.statsTileLabel}>{label}</Text>
@@ -242,7 +243,8 @@ function Tile({ label, figure, styles }: { label: string; figure: TileFigure; st
             : figure.map((part, index) => {
                 // The space between two parts (`96 h · 12 min`) is set in the unit's own small
                 // face, closing the unit before it: in the figure's mono 20 it reads as a gap
-                // twice the board's. Non-breaking either way, so a figure never splits.
+                // twice the board's. Non-breaking either way, so a figure never splits; at a large
+                // text size `127 h` and `12 min` may part, or one of them would break (#261).
                 const last = index === figure.length - 1;
                 const afterUnit = index > 0 && figure[index - 1]?.unit !== undefined;
                 return (
@@ -250,7 +252,7 @@ function Tile({ label, figure, styles }: { label: string; figure: TileFigure; st
                     {index === 0 || afterUnit ? part.value : `${NON_BREAKING_SPACE}${part.value}`}
                     {part.unit === undefined ? null : (
                       <Text style={styles.statsTileUnit}>
-                        {`${NON_BREAKING_SPACE}${part.unit}${last ? '' : NON_BREAKING_SPACE}`}
+                        {`${NON_BREAKING_SPACE}${part.unit}${last ? '' : largeText ? ' ' : NON_BREAKING_SPACE}`}
                       </Text>
                     )}
                   </Fragment>

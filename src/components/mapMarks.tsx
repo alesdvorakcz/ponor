@@ -6,6 +6,7 @@ import { CENTRES_FROM_STEP, halfOverlap, inDrawnArea, stepLadderFor, zoomStep } 
 import { type Covered } from '../domain/mapFocus';
 import { estimateLabelWidth, placeLabels, projectPoint, type LabelSide, type MapSize } from '../domain/mapLabels';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
+import { LARGE_TEXT } from '../theme/largeText';
 import {
   makeStyles,
   MAP_CHOSEN,
@@ -427,7 +428,7 @@ export function MarkDrawing({
       {chosen && <View style={styles.mapMarkHalo} />}
       {mark.kind === 'mine' ? (
         <View style={[styles.mapCount, chosen && styles.mapCountChosen]}>
-          <Text style={[styles.mapCountLabel, chosen && styles.mapCountLabelChosen]}>{mark.badge}</Text>
+          <Text style={[styles.mapCountLabel, chosen && styles.mapCountLabelChosen]} maxFontSizeMultiplier={LARGE_TEXT}>{mark.badge}</Text>
         </View>
       ) : mark.kind === 'centers' ? (
         <View
@@ -479,7 +480,7 @@ export function MarkDrawing({
             ]}
           />
         )}
-        <Text style={[styles.mapLabelText, chosen && styles.mapLabelTextChosen]} numberOfLines={1}>
+        <Text style={[styles.mapLabelText, chosen && styles.mapLabelTextChosen]} numberOfLines={1} maxFontSizeMultiplier={LARGE_TEXT}>
           {mark.name}
         </Text>
       </View>

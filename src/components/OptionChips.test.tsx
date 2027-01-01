@@ -423,7 +423,7 @@ describe('quietOptions (#57)', () => {
 // its mark and its ring, and they stay at the end of the label's line.
 it('keeps a carried group’s mark and ring on the label’s line at a large text size', async () => {
   setTextSize(3.571);
-  const large = makeStyles('dark', true);
+  const large = makeStyles('dark', 3.571);
   const headOf = async (props: Parameters<typeof renderChips>[0]) => {
     const t = await renderChips(props);
     return t.root!.queryAll((n) => [n.props?.style].flat().some((style) => style === large.formFieldLine || style === large.formFieldRow))[0]?.props.style;

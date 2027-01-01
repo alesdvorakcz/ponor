@@ -24,7 +24,8 @@ import { t, useT } from '../i18n';
 import { backToSearch } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /** The way out, in the same slot the Map's own capsule glyphs occupy — one glyph, monochrome,
  * in a capsule. Exported so `symbolName.test.tsx` can check the Android half against a real
@@ -67,7 +68,7 @@ export default function DiveCentersScreen() {
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const catalogue = useDiveCenters();
   const { dives } = useDives();

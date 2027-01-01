@@ -11,7 +11,7 @@ import { t, useT } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
-import { makeStyles } from '../../theme/styles';
+import { useStyles } from '../../theme/useStyles';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminPill } from './AdminRows';
@@ -107,7 +107,7 @@ export interface WaitingListProps {
  */
 export function WaitingList({ items, filter, onFilter, selected, onSelect }: WaitingListProps) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const sorted = useMemo(() => oldestFirst(items), [items]);
   const counts: Record<WaitingFilter, number> = { all: items.length, places: 0, suggestions: 0, reports: 0, names: 0 };
   for (const item of items) counts[FILTER_OF[item.item]] += 1;
@@ -213,7 +213,7 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
  */
 export function WaitingListView({ ctx }: { ctx: AdminSlotContext }) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const [filter, setFilter] = useState<WaitingFilter>('all');
   const query = useAdminQuery((client) => fetchQueue(client), [ctx.version]);
   // The last queue that arrived, kept while the next loads (state set on the render that sees the new one).

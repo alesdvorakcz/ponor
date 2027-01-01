@@ -50,8 +50,9 @@ import { t, useT } from '../i18n';
 import { backToDives } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { liftedBottomInset, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /** The way out, in the same slot the Dives screen's magnifier occupies at the other end of
  * the app — one glyph, monochrome, in a capsule. `symbolName` (components/symbolName.ts)
@@ -124,7 +125,7 @@ export default function SearchScreen() {
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const units = useUnitSystem();
   const { dives, numbers, resolved, error } = useDives();
   // Task 6's row sparkline map — its own hook, read alongside `useDives()` with neither of its

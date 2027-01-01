@@ -2,7 +2,7 @@ import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-nati
 
 import { DIVE_TWO_COLUMNS, EMPTY_TWO_HALVES, LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH, SHEET_CARD, STATS_TWO_COLUMNS } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
-import { atLargeText } from './largeText';
+import { atLargeText, LARGE_TEXT } from './largeText';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
 
@@ -5690,6 +5690,9 @@ function build(scheme: ColorScheme) {
       color: theme.fgMuted,
       textAlign: 'right',
     },
+    // The fold mark's box: nothing at an ordinary size, where the mark is the header's last child. At a
+    // large one the header is a column (#261), and the mark keeps the header's right end.
+    formGroupMark: {},
     // The hint and its caption as one right-aligned pair before the chevron (#63): the hint's own
     // 60% cap moves to the block, so a caption cannot push the title off the row.
     formGroupHintBlock: {
@@ -5972,6 +5975,9 @@ function build(scheme: ColorScheme) {
       right: 4,
       opacity: 0.75,
     },
+    // A tile's word and its note, as far apart as the tile's own parts are; under each other at every size,
+    // where at a large one the drawing stands before them (#261).
+    formTileWords: { alignItems: 'center', gap: 6 },
     // **A word under a tile's own** (#58: *retired* on an item the dive already holds), the board's
     // caption: mono 10 in capitals, in the tile's ink at 70 % — so a chosen tile's note inverts with
     // its word (`formTileTextSelected` over it) and still reads quieter than the word.
@@ -7205,6 +7211,8 @@ function build(scheme: ColorScheme) {
     // The line-size › inside the plain pill (#5): 6 after the words, as in every pill — the pill's
     // own 8 gap taken back, so the mark's 6 is all that stands between them.
     regionPillMark: { marginLeft: -8 },
+    // The region and its ›, which go under *Region* together at a large text size (#261).
+    regionPillEnd: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     // **Filtered, the pill inverts** — `action` / `actionFg`, the inverted ink of every chosen
     // thing in the app (the canvas's `sel_bg` / `sel_ink`) — and holds the region's name and its own
     // ×. Two controls in one capsule, each with the full 48 target: a 48 row of two pressables, the
@@ -7767,12 +7775,23 @@ function build(scheme: ColorScheme) {
 
 const sheets = { light: build('light'), dark: build('dark') };
 
-// Built on first need: most divers never see it. Kept by reference, as the two above are.
-const largeSheets: { [S in ColorScheme]?: Styles } = {};
+// Built on first need: most divers never see one, and a diver who does keeps one text size. Kept by
+// reference, as the two above are.
+const largeSheets = new Map<string, Styles>();
 
-/** `largeText` is the sheet of `theme/largeText.ts` (#200); a component asks for it through `useStyles`. */
-export function makeStyles(scheme: ColorScheme, largeText = false): Styles {
-  return largeText ? (largeSheets[scheme] ??= atLargeText(sheets[scheme])) : sheets[scheme];
+/**
+ * `textSize` is how many times the ordinary size the diver's text is; a component hands it on through
+ * `useStyles`. From `LARGE_TEXT` up it is the sheet of `theme/largeText.ts` (#200, #261), one for each
+ * size, since some letters there stop growing.
+ */
+export function makeStyles(scheme: ColorScheme, textSize = 1): Styles {
+  if (textSize < LARGE_TEXT) return sheets[scheme];
+  const key = `${scheme} ${textSize}`;
+  const held = largeSheets.get(key);
+  if (held !== undefined) return held;
+  const built = atLargeText(sheets[scheme], textSize);
+  largeSheets.set(key, built);
+  return built;
 }
 
 export type Styles = ReturnType<typeof build>;

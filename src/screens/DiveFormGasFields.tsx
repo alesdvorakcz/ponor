@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, useWindowDimensions, View, type TextInputInstance, type ViewInstance } from 'react-native';
+import { Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { Controller, useWatch, type FieldPath } from 'react-hook-form';
 
 import { useCaretAtEnd } from '../components/caretAtEnd';
@@ -29,9 +29,8 @@ import {
 } from '../format/display';
 import { unitLabel, type UnitSystem } from '../format/units';
 import { t } from '../i18n';
-import { pressureSlotAt } from '../theme/largeText';
 import { type ColorScheme } from '../theme/tokens';
-import { useLargeText, useStyles } from '../theme/useStyles';
+import { useStyles } from '../theme/useStyles';
 import type { FormControl } from './DiveFormScreen';
 
 /*
@@ -423,8 +422,6 @@ function PressureSlot({
   focusOnMount?: boolean;
 }) {
   const styles = useStyles(scheme);
-  const largeText = useLargeText();
-  const { fontScale } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInputInstance | null>(null);
   const step = useFocusChainStep(name, true);
@@ -451,7 +448,7 @@ function PressureSlot({
               field.ref(node);
               input.current = node;
             }}
-            style={[styles.pressureSlot, largeText && pressureSlotAt(fontScale), focused && styles.pressureSlotFocused]}
+            style={[styles.pressureSlot, focused && styles.pressureSlotFocused]}
             value={toInputString(field.value)}
             onChangeText={(text) => field.onChange(typedOn('decimal-pad', text))}
             onFocus={() => {

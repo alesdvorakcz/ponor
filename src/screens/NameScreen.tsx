@@ -17,7 +17,8 @@ import { t, useT } from '../i18n';
 import { backToAccountData } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, type Styles } from '../theme/styles';
+import { type Styles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **The name a diver may give** (#147, DESIGN.md §0.6), opened from its row on *Account & data*. One
@@ -30,7 +31,7 @@ import { makeStyles, type Styles } from '../theme/styles';
 export default function NameScreen() {
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const here = useProfileNames();
   const suspended = useSuspended();
   const { session, resolved } = useAuthSession();

@@ -29,7 +29,8 @@ import { completePositionPick, forgetPositionPick, positionPickRequest, type Pos
 import { currentPosition } from '../platform/location';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset } from '../theme/styles';
+import { screenTopInset } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **Where is the site? / Where is the centre?** (`/pick/position`, issue #30) — opened by the create
@@ -113,7 +114,7 @@ function PlacingPage({
 }: PlacingSource & { kind: PlaceKind; places: readonly PickerPlace[]; placesRead: boolean }) {
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const { dives, resolved: divesRead } = useDives();
   const { session } = useAuthSession();
@@ -191,7 +192,7 @@ function PlacingMap({
   onPlace: (point: MapPoint, altitude?: number) => void;
 }) {
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const marks = useMemo(() => pickerMarks(kind, mapped), [kind, mapped]);
   const start = request?.start ?? null;

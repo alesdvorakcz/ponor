@@ -43,7 +43,8 @@ import { t, useT } from '../i18n';
 import { onTabAgain } from '../navigation/tabAgain';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 import DiveDetailScreen from './DiveDetailScreen';
 
 /**
@@ -217,7 +218,7 @@ export default function DivesScreen() {
   // The diver's units (§3), read once here and threaded down exactly as `scheme` is — one
   // place per screen decides, and every component below stays a pure function of its props.
   const units = useUnitSystem();
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // `resolved` is read alongside the list because `dives` alone cannot say whether it has been
   // read yet — see the branch below the fatal one, and `DiveListState.resolved` for why the
   // signal is `updatedAt` rather than an empty `data`.

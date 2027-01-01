@@ -10,9 +10,10 @@ export function useLargeText(): boolean {
 }
 
 /**
- * **`makeStyles` at the diver's text size** (#200): the sheet for a component that draws a label and its
- * value, or hands its styles to one. At the ordinary sizes it is the very sheet `makeStyles` returns.
+ * **`makeStyles` at the diver's text size** (#200): the sheet for a component that draws anything
+ * `theme/largeText.ts` says differently at a large one, or hands its styles to one that does. At the
+ * ordinary sizes it is the very sheet `makeStyles` returns.
  */
 export function useStyles(scheme: ColorScheme): Styles {
-  return makeStyles(scheme, useLargeText());
+  return makeStyles(scheme, useWindowDimensions().fontScale);
 }

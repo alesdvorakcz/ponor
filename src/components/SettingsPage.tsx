@@ -2,8 +2,9 @@ import { type ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
+import { screenBottomInset, screenTopInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { BackControl } from './BackControl';
 
 export interface SettingsPageProps {
@@ -33,7 +34,7 @@ export interface SettingsPageProps {
  * & data* waits for the session's) is this with nothing under the title, and fills in under it.
  */
 export function SettingsPage({ title, scheme, onBack, children }: SettingsPageProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>

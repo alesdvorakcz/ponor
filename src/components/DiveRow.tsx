@@ -16,8 +16,8 @@ import {
 import { missingSentence } from '../format/unfinished';
 import { type UnitSystem } from '../format/units';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useLargeText, useStyles } from '../theme/useStyles';
 import { DepthValue } from './DepthValue';
 import { MissingTag } from './MissingTag';
 // The drawn rating (§0.6), which this row used to own outright. It moved to its own module
@@ -55,7 +55,8 @@ interface DiveRowProps {
    * Overrides the depth value's own slot at the row's trailing edge, in place of
    * rendering `<DepthValue />` there — the seam ReorderControls uses (M1c task 6,
    * DESIGN.md §0.6) to put its arrows exactly where the depth value normally sits, so
-   * entering hand-ordering mode does not change the row's height. `undefined` (every
+   * entering hand-ordering mode does not change the row's height (at a large text size, where the
+   * depth has a line of its own, it does, by the difference of the two; #261). `undefined` (every
    * caller but ReorderControls) renders `<DepthValue />` exactly as this row always has;
    * this stays optional so it defaults to that unchanged behaviour rather than asking
    * every other call site to pass it. Kept on `DiveRow` itself, rather than duplicated as
@@ -196,7 +197,8 @@ function DiveRowComponent({
   // the reason they always were: a caller may legitimately want either, and a test wants to
   // render both.
   useT();
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
+  const largeText = useLargeText();
   // `diveSiteLabel` (format/display.ts), never an inline `siteName ?? centerName ?? ...`
   // here: this row and the dive's own detail hero must call a dive the same thing, and the
   // one time they each owned the rule they drifted — the row said "Unnamed site" where the
@@ -269,7 +271,7 @@ function DiveRowComponent({
           {/* Only with a number: every dive has one now (§2.5), and a row handed none has
               nothing true to put in this slot. */}
           {number !== undefined && <Text style={styles.diveNumber}>{`#${number}`}</Text>}
-          <Text style={styles.diveSite} numberOfLines={2}>
+          <Text style={styles.diveSite} numberOfLines={largeText ? undefined : 2}>
             {site}
           </Text>
         </View>
@@ -282,12 +284,14 @@ function DiveRowComponent({
               width to draw in, and a `Text` that shrinks with nowhere to grow wraps rather than
               truncates — which would grow the row exactly as the shape being squeezed out did.
               The same pairing, for the same reason, as the profile card's own scrub readout. */}
-          {hasMetaText && <Text style={styles.diveChip} numberOfLines={1}>{metaText}</Text>}
+          {hasMetaText && <Text style={styles.diveChip} numberOfLines={largeText ? undefined : 1}>{metaText}</Text>}
           {/* The one separator `.join(METADATA_SEPARATOR)` above can't supply: RatingDots is a row of
               drawn circles (§0.6: "drawn, not typed", task 7), not a string, so it can't
               join into `metaText` the way the three text chips do. Rendered only when both
-              sides actually exist, so the line never opens or closes on a stray middot. */}
-          {hasMetaText && dive.rating !== null && (
+              sides actually exist, so the line never opens or closes on a stray middot. At a large
+              text size the line is whole, on as many as it takes, and the dots go under it where they have
+              no room after it (#261). */}
+          {hasMetaText && dive.rating !== null && !largeText && (
             <Text style={styles.diveChip} numberOfLines={1}>{METADATA_SEPARATOR}</Text>
           )}
           {dive.rating !== null && <RatingDots rating={dive.rating} scheme={scheme} />}
@@ -303,7 +307,7 @@ function DiveRowComponent({
   );
 }
 
-// makeStyles(scheme) hands back the same object by reference per scheme (styles.ts) so
+// useStyles(scheme) hands back the same object by reference per scheme (styles.ts) so
 // that memoisation here is worth something — a fresh sheet every render would make
 // `styles` a new prop identity each time and defeat this on every row of a long list.
 export const DiveRow = memo(DiveRowComponent);

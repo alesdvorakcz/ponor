@@ -5,7 +5,7 @@ import { ADMIN_VIEWS, type AdminView } from '../../domain/adminRoute';
 import { t, useT } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme, themeFor } from '../../theme/resolve';
-import { makeStyles } from '../../theme/styles';
+import { useStyles } from '../../theme/useStyles';
 
 export interface AdminRailProps {
   view: AdminView;
@@ -22,7 +22,7 @@ export interface AdminRailProps {
 export function AdminRail({ view, onSelect, onBack, counts }: AdminRailProps) {
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const ink = themeFor(scheme);
   return (
     <View style={[styles.rail, styles.adminRail]} accessibilityRole="navigation" accessibilityLabel={t('admin.rail.spoken')}>

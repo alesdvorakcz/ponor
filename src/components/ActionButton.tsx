@@ -3,8 +3,8 @@ import { Pressable, useColorScheme, type LayoutChangeEvent } from 'react-native'
 import { useT } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { ActLabel } from './ActLabel';
 
 export interface ActionButtonProps {
@@ -55,7 +55,7 @@ export function ActionButton({
 }: ActionButtonProps) {
   useT();
   const own = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme ?? own);
+  const styles = useStyles(scheme ?? own);
   const base = kind === 'primary' ? styles.action : kind === 'secondary' ? styles.secondaryAction : styles.adminTextAction;
   const shut = running || busy || unavailable || disabled;
   const dimmed = !running && (busy || unavailable);

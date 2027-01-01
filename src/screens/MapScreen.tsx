@@ -87,8 +87,9 @@ import { freshRoughPosition } from '../platform/location';
 import { openInMaps } from '../platform/mapsLink';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { MAP_CARD_INSET, makeStyles, screenTopInset, sheetBottomInset, type Styles } from '../theme/styles';
+import { MAP_CARD_INSET, screenTopInset, sheetBottomInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * ── §3's layers are a FILTER, not a mode (owner's call, M3e, reversing M3c) ────────────────
@@ -434,7 +435,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const units = useUnitSystem();
   const viewer = usePlaceViewer();
   const insets = useSafeAreaInsets();

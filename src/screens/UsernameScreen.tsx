@@ -18,7 +18,7 @@ import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { t, useT } from '../i18n';
 import { backToAccountData } from '../navigation/leaveScreen';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 import { BackControl } from './NameScreen';
 
 /**
@@ -37,7 +37,7 @@ import { BackControl } from './NameScreen';
 export default function UsernameScreen() {
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const here = useProfileNames();
   const suspended = useSuspended();
   const { session, resolved } = useAuthSession();

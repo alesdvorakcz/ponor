@@ -3,8 +3,8 @@ import { Pressable, Text, View, type LayoutRectangle } from 'react-native';
 
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **The sheet a mark on the Map opens, whichever mark it is** (issue #158, the owner's pick 4 A): the
@@ -53,7 +53,7 @@ export function PlaceSheet({
   onStand: (layout: LayoutRectangle) => void;
   children?: ReactNode;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // A caller's `cond && <List />` hands in `false` for no list.
   const listed = Boolean(children);
   const stood = useRef(false);

@@ -2,6 +2,7 @@ import { fireEvent, render, type RenderResult } from '@testing-library/react-nat
 import { useState } from 'react';
 import { Text } from 'react-native';
 
+import { setTextSize } from '../testing/textSize';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { FormGroup } from './FormGroup';
@@ -334,4 +335,17 @@ it('turns the header’s fold mark when open, through RowMark', async () => {
       <Text>{CHILD}</Text>
     </FormGroup>);
   expect([fold().props.style].flat(5)).toContain(styles.disclosureChevronExpanded);
+});
+
+// #261: the heading broke beside its hint (`LOKA / LITA`), and the hint ended in dots.
+it('puts a folded group’s hint under its heading, whole, at a large text size', async () => {
+  setTextSize(3.571);
+  const t = await render(
+    <FormGroup title="The site" scheme="dark" expanded={false} onToggle={() => {}} hint="water, ways in, altitude" hintCaption="from the site">
+      <Text>{CHILD}</Text>
+    </FormGroup>,
+  );
+  const styles = makeStyles('dark', 3.571);
+  expect(headerOf(t).children.map((n) => (typeof n === 'string' ? n : n.props.style))).toEqual([styles.formGroupTitle, styles.formGroupHintBlock, styles.formGroupMark]);
+  for (const node of textNodesOf(t)) expect(node.props.numberOfLines).toBeUndefined();
 });

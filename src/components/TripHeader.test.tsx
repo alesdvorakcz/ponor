@@ -1,5 +1,5 @@
 import { render, type RenderResult } from '@testing-library/react-native';
-import { useWindowDimensions } from 'react-native';
+import { StyleSheet, type TextStyle, useWindowDimensions, type ViewStyle } from 'react-native';
 
 import { fonts } from '../theme/fonts';
 import { themeFor } from '../theme/resolve';
@@ -78,6 +78,17 @@ it('keeps more of the row for the name the larger the text is', async () => {
     return flatStyle(nodeReading(t, 'Reef Divers')).reduce((acc: unknown, s) => s.flexBasis ?? acc, undefined);
   };
   expect(await leastWidth()).toBe(130);
+  atTextSize(1.353);
+  expect(await leastWidth()).toBeCloseTo(175.89);
+});
+
+// #261: there is no row to share at a large text size. The dates stand under the name at its own edge, as
+// every value stands under its label (#200).
+it('puts the dates under the name at the leading edge at a large text size', async () => {
   atTextSize(3.571);
-  expect(await leastWidth()).toBeCloseTo(464.23);
+  const t = await render(<TripHeader title="Reef Divers" trailing="1 May 2026" scheme="dark" />);
+  const styleOf = (words: string) => StyleSheet.flatten(nodeReading(t, words)?.props.style as never) as TextStyle;
+  expect((StyleSheet.flatten(nodeReading(t, 'Reef Divers')?.parent?.props.style as never) as ViewStyle).flexDirection).toBe('column');
+  expect(styleOf('Reef Divers')).toMatchObject({ flexGrow: 0, flexBasis: 'auto' });
+  expect(styleOf('1 May 2026')).toMatchObject({ textAlign: 'left', marginLeft: 0 });
 });

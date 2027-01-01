@@ -1,8 +1,8 @@
 import { Text, View, type ColorValue } from 'react-native';
 
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { ConditionIcon, type ConditionIconName } from './ConditionIcon';
 import { tileRows } from './tileRows';
 
@@ -29,7 +29,7 @@ export interface ConditionTile {
  * conditions has no empty grid (§1: a sparse dive is normal).
  */
 export function ConditionTiles({ tiles, scheme }: { tiles: ConditionTile[]; scheme: ColorScheme }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   if (tiles.length === 0) return null;
   const ink = styles.conditionTileValue.color as ColorValue;
   const ground = styles.conditionTile.backgroundColor as ColorValue;

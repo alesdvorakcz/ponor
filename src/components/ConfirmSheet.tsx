@@ -4,8 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { useSheetCard } from './sheetCard';
 
 /** One act on the sheet: `key` keys the row, `label` is its words, `onAction` runs before the close. */
@@ -42,7 +42,7 @@ export function ConfirmSheet({
   actions: readonly ConfirmAct[];
   onClose: () => void;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const card = useSheetCard(styles);
   const insets = useSafeAreaInsets();
   const acted = useRef(false);

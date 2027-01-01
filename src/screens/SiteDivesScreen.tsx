@@ -13,7 +13,8 @@ import { unnamedSite } from '../format/display';
 import { t, useT } from '../i18n';
 import { leaveTo } from '../navigation/leaveScreen';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset } from '../theme/styles';
+import { screenTopInset } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **Every dive at one place** (`/site/[id]/dives`, #93 strip 10's pick A) — what the site page's
@@ -32,7 +33,7 @@ export default function SiteDivesScreen({ id: idProp }: { id?: string } = {}) {
   // A screen root: nothing above it re-renders on a change of language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const units = useUnitSystem();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string | string[] }>();

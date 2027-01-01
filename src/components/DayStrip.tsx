@@ -3,8 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import { formatDiveCount, formatDiveDate } from '../format/display';
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 interface DayStripProps {
   /** The one calendar date this strip is for — one `sameDateGroups` (domain/trips.ts)
@@ -45,7 +45,7 @@ interface DayStripProps {
  * exists.
  */
 export function DayStrip({ date, count, active, scheme, onToggle }: DayStripProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const formattedDate = formatDiveDate(date);
 
   return (
