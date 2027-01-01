@@ -4,6 +4,7 @@ import { useCatalogueDownloaded } from '../db/useCatalogueDownloaded';
 import { useLogbookDownloaded } from '../db/useLogbookDownloaded';
 import { cloud } from './supabase';
 import { useAuthSession } from './useAuthSession';
+import { useLogbookOwner } from './useLogbookOwner';
 
 /**
  * **How the first download of the catalogue is going, for a screen that would otherwise call an empty
@@ -25,13 +26,26 @@ export type CatalogueDownload = 'unread' | 'done' | 'running' | 'failed';
 
 /** Whether the last word from the engine was a failure. In memory: after a restart the first cycle says it again. */
 let failed = false;
+/** Whether an account's cycle has gone all the way since the app opened. In memory for the same reason. */
+let synced = false;
 const listeners = new Set<() => void>();
+
+function tell(): void {
+  for (const listener of listeners) listener();
+}
 
 /** The sync engine's word (`SyncEngineDeps.onDownload`). */
 export function noteDownload(didFail: boolean): void {
   if (failed === didFail) return;
   failed = didFail;
-  for (const listener of listeners) listener();
+  tell();
+}
+
+/** The engine's word too (`SyncEngineDeps.onSynced`); `false` is a test's. */
+export function noteSynced(now = true): void {
+  if (synced === now) return;
+  synced = now;
+  tell();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -42,6 +56,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 const lastFailed = () => failed;
+const sinceOpened = () => synced;
 
 export function useCatalogueDownload(): CatalogueDownload {
   const didFail = useSyncExternalStore(subscribe, lastFailed, lastFailed);
@@ -53,15 +68,23 @@ export function useCatalogueDownload(): CatalogueDownload {
 
 /**
  * The same of an account's own logbook, for the page of a dive that is not here (#181). The website shows a
- * signed-in diver their dives, and a press on one opens the app, perhaps for the first time in this browser:
- * *Dive not found* would be said of a dive that is only on its way. `done` for a guest, whose logbook is here
- * and nowhere else.
+ * signed-in diver their dives and asks the server for them itself, so it can know of one that this device does
+ * not: a press on it opens the app, perhaps for the first time in this browser, or with a logbook from last
+ * week. *Dive not found* would be said of a dive that is only on its way. So `done` takes a cycle that went all
+ * the way since the app opened, and not only a download that ended once.
+ *
+ * `done` for a guest, whose logbook is here and nowhere else. A logbook that is somebody's and not all here,
+ * with nobody signed in, is one whose session could not be renewed: `failed`, for the same sentence.
  */
 export function useLogbookDownload(): CatalogueDownload {
   const didFail = useSyncExternalStore(subscribe, lastFailed, lastFailed);
+  const didSync = useSyncExternalStore(subscribe, sinceOpened, sinceOpened);
   const { session, resolved } = useAuthSession();
+  const owner = useLogbookOwner();
   const finished = useLogbookDownloaded();
-  if (!cloud.configured || finished === true || (resolved && session === null)) return 'done';
+  if (!cloud.configured) return 'done';
   if (finished === undefined || !resolved) return 'unread';
+  if (session === null) return finished || owner === null ? 'done' : 'failed';
+  if (finished && didSync) return 'done';
   return didFail ? 'failed' : 'running';
 }

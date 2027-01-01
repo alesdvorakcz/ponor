@@ -1254,6 +1254,24 @@ describe('word of how a download is going', () => {
     expect(onDownload).toHaveBeenLastCalledWith(false);
   });
 
+  /** #181: whether the server has been asked for everything since the app opened. */
+  it('says that an account’s cycle ended well, and not one that failed, stopped or was a guest’s', async () => {
+    const onSynced = jest.fn();
+    let down = true;
+    const signedIn = {
+      rpc: (rpc: string, args: Record<string, unknown>) =>
+        fakeRequest(async () => (down ? { data: null, error: { message: 'offline', code: 'PGRST000' } } : server.call(rpc, args))),
+      auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
+    } as unknown as SupabaseClient;
+    await createSyncEngine({ db, client: () => guestOf(), onSynced }).request();
+    const engine = createSyncEngine({ db, client: () => signedIn, onSynced });
+    await engine.request();
+    expect(onSynced).not.toHaveBeenCalled();
+    down = false;
+    expect((await engine.request()).kind).toBe('synced');
+    expect(onSynced).toHaveBeenCalledTimes(1);
+  });
+
   it('counts a keychain that will not answer as a download that did not happen', async () => {
     const { engine, onDownload } = told(guestOf('unreadable'));
     await engine.request();

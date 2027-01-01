@@ -4,7 +4,7 @@
  * app returns there. Only a browser has the two beside each other (`websitePage.web.ts`), so on a phone
  * there is none, whatever a link says.
  */
-export function pageOfWebsite(_from: unknown): string | null {
+export function pageOfWebsite(): string | null {
   return null;
 }
 

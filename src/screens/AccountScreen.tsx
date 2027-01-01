@@ -1,4 +1,3 @@
-import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -239,8 +238,7 @@ export default function AccountScreen() {
   const owner = useLogbookOwner();
   const pending = usePendingChanges();
   // The page of the website whose *Sign in* opened this one (#181), for a sign-in and *‹ Back* to go to.
-  const { from } = useLocalSearchParams<{ from?: string | string[] }>();
-  const page = pageOfWebsite(from);
+  const [page] = useState(pageOfWebsite);
   const back = page === null ? undefined : () => openWebsitePage(page);
 
   const [mode, setMode] = useState<AuthMode>('signIn');
@@ -363,8 +361,8 @@ export default function AccountScreen() {
   };
   useBackPress(resetPage, closeReset);
   // Signed in before they came: the website was open since before that, and there is nothing to do here.
-  // Not when the session comes while this page is open, which is a mail's link in another tab: this one
-  // then takes the logbook into the account, and has to say what it did.
+  // Not when the session comes while this page is open, which is a mail's link in another tab: this one has
+  // the logbook, and takes it into the account and sends it from here.
   const [cameAsGuest, setCameAsGuest] = useState(false);
   if (resolved && session === null && !cameAsGuest) setCameAsGuest(true);
   const returning = session !== null && !cameAsGuest && newPassword !== 'ask' ? page : null;
@@ -434,10 +432,11 @@ export default function AccountScreen() {
       return false;
     }
     leaveSignInNotice({ adopted: outcome.adopted, replaced: outcome.replaced ?? removed });
-    // Back to the website (#181), unless the sign-in did something to the logbook in this browser. Only
-    // Dives can say what, and the dives that went into the account are sent from here: the app stays.
+    // Back to the website (#181), unless there is something for the app to do or to say: a change in this
+    // browser that the account has not got, which is sent from here and which the form may have just promised
+    // to send, or what the sign-in did to the logbook. Dives says both.
     if (page === null) backToSettings();
-    else if (signInNotice() === null) openWebsitePage(page);
+    else if (signInNotice() === null && pending === 0) openWebsitePage(page);
     else openDives();
     return true;
   };
@@ -633,7 +632,7 @@ export default function AccountScreen() {
         client={client}
         userId={session.user.id}
         email={session.user.email}
-        back={<BackControl styles={styles} />}
+        back={<BackControl styles={styles} onPress={back} />}
         onSaved={() => setAuthLinkState(passwordSaved(authLinkState()))}
       />
     );
@@ -647,7 +646,7 @@ export default function AccountScreen() {
   // until somebody else signs in, or unless the deletion took nothing, which the page says
   // (`onDeleting(null)`).
   if ((session !== null && !signingIn) || deletionFor !== null) {
-    return <AccountDataPage authSession={authSession} onDeleting={setDeletionFor} />;
+    return <AccountDataPage authSession={authSession} onDeleting={setDeletionFor} onBack={back} />;
   }
 
   if (confirmationSentTo !== null) {

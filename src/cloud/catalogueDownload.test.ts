@@ -2,18 +2,21 @@ import { act, renderHook } from '@testing-library/react-native';
 
 import { useCatalogueDownloaded } from '../db/useCatalogueDownloaded';
 import { useLogbookDownloaded } from '../db/useLogbookDownloaded';
-import { noteDownload, useCatalogueDownload, useLogbookDownload } from './catalogueDownload';
+import { noteDownload, noteSynced, useCatalogueDownload, useLogbookDownload } from './catalogueDownload';
 import { cloud } from './supabase';
 import { useAuthSession } from './useAuthSession';
+import { useLogbookOwner } from './useLogbookOwner';
 
 jest.mock('../db/useCatalogueDownloaded', () => ({ useCatalogueDownloaded: jest.fn() }));
 jest.mock('../db/useLogbookDownloaded', () => ({ useLogbookDownloaded: jest.fn() }));
 jest.mock('./supabase', () => ({ cloud: { configured: true } }));
 jest.mock('./useAuthSession', () => ({ useAuthSession: jest.fn() }));
+jest.mock('./useLogbookOwner', () => ({ useLogbookOwner: jest.fn() }));
 
 const mockDownloaded = useCatalogueDownloaded as jest.Mock;
 const mockLogbook = useLogbookDownloaded as jest.Mock;
 const mockSession = useAuthSession as jest.Mock;
+const mockOwner = useLogbookOwner as jest.Mock;
 const build = cloud as { configured: boolean };
 
 beforeEach(() => {
@@ -21,7 +24,9 @@ beforeEach(() => {
   mockDownloaded.mockReturnValue(false);
   mockLogbook.mockReturnValue(false);
   mockSession.mockReturnValue({ session: { user: { id: 'u1' } }, resolved: true });
+  mockOwner.mockReturnValue(null);
   noteDownload(false);
+  noteSynced(false);
 });
 
 it('is running until the first download is over', async () => {
@@ -71,6 +76,32 @@ describe('an account’s logbook', () => {
   });
 
   it('is here once it is over', async () => {
+    mockLogbook.mockReturnValue(true);
+    noteSynced();
+    expect((await said()).current).toBe('done');
+  });
+
+  /** The website asks the server itself, so it can know of a dive that was logged on the phone since this browser last asked. */
+  it('may lack a dive until the server was asked since the app opened, however whole it once was', async () => {
+    mockLogbook.mockReturnValue(true);
+    const result = await said();
+    expect(result.current).toBe('running');
+    await act(async () => noteDownload(true));
+    expect(result.current).toBe('failed');
+    await act(async () => {
+      noteDownload(false);
+      noteSynced();
+    });
+    expect(result.current).toBe('done');
+    // Asked once is enough: what comes later is news like any other.
+    await act(async () => noteDownload(true));
+    expect(result.current).toBe('done');
+  });
+
+  it('has failed when it is somebody’s, not all here, and the server cannot be asked who is signed in', async () => {
+    mockSession.mockReturnValue({ session: null, resolved: true });
+    mockOwner.mockReturnValue({ id: 'u1', email: null });
+    expect((await said()).current).toBe('failed');
     mockLogbook.mockReturnValue(true);
     expect((await said()).current).toBe('done');
   });

@@ -189,10 +189,12 @@ export interface AccountDataPageProps {
    * there is the form again, as before.
    */
   readonly onDeleting?: (accountId: string | null) => void;
+  /** Where *‹ Back* leads instead of Settings: the page of the website the account screen was opened from (#181). */
+  readonly onBack?: () => void;
 }
 
 /** Account & data itself, for the route above and for the account screen signed in. */
-export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProps) {
+export function AccountDataPage({ authSession, onDeleting, onBack }: AccountDataPageProps) {
   // Re-renders the page when the language changes; the words themselves come from `t`.
   useT();
   const scheme = resolveScheme(useColorScheme());
@@ -563,14 +565,14 @@ export function AccountDataPage({ authSession, onDeleting }: AccountDataPageProp
         client={destructiveClient}
         userId={session.user.id}
         email={session.user.email}
-        back={<BackControl styles={styles} />}
+        back={<BackControl styles={styles} onPress={onBack} />}
         onSaved={() => setAuthLinkState(passwordSaved(authLinkState()))}
       />
     );
   }
 
   return (
-    <SettingsPage title={t('settings.accountData')} scheme={scheme}>
+    <SettingsPage title={t('settings.accountData')} scheme={scheme} onBack={onBack}>
       {/* **A guest's page opens with the account offer** (issue #24, the owner's call) — the
           first-run screen's card, at the top. Whether it shows is `offersAccount`'s answer, the
           same one the empty logbook and Settings read. Nothing to dismiss: signing in is what
