@@ -215,12 +215,15 @@ const WIDE_KM = [1_000, 1_600, 2_500, 4_000, 6_000, 9_000];
 export const ENOUGH = 400;
 
 export function landToKnowBy(place) {
-  let most = null;
+  const all = [];
   for (const kilometres of WIDE_KM) {
     const land = { ...landAround({ ...place, kilometres }), kilometres };
     if (land.seen >= ENOUGH) return land;
-    if (most === null || land.seen + land.specks > most.seen + most.specks) most = land;
+    all.push(land);
   }
-  // In the middle of the Pacific there is no such width, and the islands around are what there is to show.
-  return most;
+  // In the middle of the Pacific there is no such width, and the islands around are what there is to show: from as near
+  // as shows about the most of them, or two places on one coast would have maps of a thousand kilometres and of six.
+  const shown = ({ seen, specks }) => seen + specks;
+  const most = Math.max(...all.map(shown));
+  return all.find((land) => shown(land) >= most * 0.8);
 }

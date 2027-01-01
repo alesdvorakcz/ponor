@@ -147,11 +147,18 @@ describe('a site’s own picture for a shared link (#181)', () => {
       expect(landToKnowBy({ ...beside, latitude: 27.814, longitude: 33.92 }).kilometres).toBe(1_000);
     });
 
-    it('is, where no width has enough, the one with the most islands', () => {
-      // Huahine: the Society Islands, and nothing else for thousands of kilometres.
-      const { kilometres, specks } = landToKnowBy({ ...beside, latitude: -16.7, longitude: -151 });
-      expect(kilometres).toBeLessThan(3_000);
+    // The Society Islands, and nothing else for thousands of kilometres. At six thousand there are two pixels more of them on the second one.
+    it.each([['Huahine', -16.7, -151], ['Tahiti', -17.63, -149.62], ['Tahiti, two kilometres on', -17.65, -149.63]])('is, where no width has enough, the nearest with about the most islands: %s', (_, latitude, longitude) => {
+      const { kilometres, specks } = landToKnowBy({ ...beside, latitude, longitude });
+      expect(kilometres).toBe(1_000);
       expect(specks).toBeGreaterThan(50);
+    });
+
+    it('does not count what the place’s own dot covers', () => {
+      // Guam is forty-eight kilometres long, and the dot fifty-six wide.
+      const guam = { ...beside, latitude: 13.45, longitude: 144.78 };
+      expect(landAround({ ...guam, kilometres: 1_000 }).seen).toBe(0);
+      expect(landAround({ ...guam, kilometres: 400 }).seen).toBeGreaterThan(0);
     });
 
     // What the panel hides tells nobody anything: the coast of America is behind it at first.
