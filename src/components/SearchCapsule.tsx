@@ -2,7 +2,6 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import { TextInput, View } from 'react-native';
 
-import { t } from '../i18n';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -32,13 +31,11 @@ interface SearchCapsuleProps {
    * What the empty field says, and what a screen reader calls it — **one string for both**,
    * which is the whole reason this is a prop rather than two (M3c).
    *
-   * They were the literal `"Search dives"` twice over while the logbook was the only thing
-   * anybody searched. §3's centres directory is the second caller and searches a different
-   * population, so a field promising dives there would be a placeholder that lies and an
-   * announcement that lies with it — and two props would let them drift apart in the way §4.1
-   * opens with. Defaulted rather than required, so the screen this was written for is unchanged.
+   * Each page searches something of its own — everything, the sites, the centres — so a field promising
+   * another's would be a placeholder that lies and an announcement that lies with it, and two props
+   * would let them drift apart in the way §4.1 opens with.
    */
-  placeholder?: string;
+  placeholder: string;
 }
 
 /**
@@ -68,11 +65,6 @@ export function SearchCapsule({
 }: SearchCapsuleProps) {
   const styles = makeStyles(scheme);
   const theme = themeFor(scheme);
-  // The default is read here rather than written as a parameter default, because a parameter
-  // default is still evaluated per render and this is the one that has to be: the words
-  // follow the language, which can change under a mounted field.
-  const prompt = placeholder ?? t('dives.search');
-
   // An SF Symbol, not a drawn/imported approximation (expo-symbols, DESIGN.md §0.6) — real
   // enough that SearchCapsule.test.tsx can pin the exact native module it resolves to.
   // `name`'s object form supplies Material Symbols' own "search" off iOS (expo-symbols falls
@@ -93,14 +85,14 @@ export function SearchCapsule({
   const input = (
     <TextInput
       style={styles.searchCapsuleInput}
-      placeholder={prompt}
+      placeholder={placeholder}
       placeholderTextColor={theme.fgMuted}
       value={value}
       onChangeText={onChangeText}
       autoCapitalize="none"
       autoCorrect={false}
       autoFocus={autoFocus}
-      accessibilityLabel={prompt}
+      accessibilityLabel={placeholder}
     />
   );
 

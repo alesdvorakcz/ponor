@@ -465,7 +465,6 @@ export const cs = {
 
     dives: {
       title: 'Ponory',
-      search: 'Hledat ponory',
       logDive: 'Zaznamenat ponor',
       /** §10 already wrote this one, in the entry about why a rule must never key on a display
        * string: *"the day it becomes `Další v pořadí`"*. */
@@ -1392,7 +1391,12 @@ export const cs = {
       open: 'Hledat',
       browse: 'Procházet',
       close: 'Zavřít hledání',
-      prompt: 'Hledejte ve svých ponorech podle lokality, centra, buddyho nebo poznámek.',
+      field: 'Ponory, lokality a centra',
+      sites: 'Lokality',
+      centres: 'Centra',
+      noMatches: 'Hledání nic neodpovídá.',
+      logbookPartly: 'Váš deník tu ještě není celý.',
+      prompt: 'Napište název a najdete ponor, lokalitu nebo centrum. Ponory najdete i podle buddyho, průvodce a poznámek.',
     },
 
     /** **Every place name is interpolated in the nominative**, so the two headings that name one

@@ -1446,10 +1446,10 @@ describe('the app content column', () => {
     // hangs off the same column that line does, and a catalogue row's page and its directory are
     // ordinary row screens — Settings' shape, Settings' column.
     'mapDirectionsRow',
-    // The search page's two lists (#160).
-    'searchBrowseTitle',
+    // The search page's headings (#165), its two lists (#160) and the sentence under either.
+    'searchGroupTitle',
     'searchBrowseRow',
-    'searchBrowseNote',
+    'searchNote',
     'centerHeading',
     'centerSummary',
     'centerSectionTitle',

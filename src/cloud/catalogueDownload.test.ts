@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 
 import { useCatalogueDownloaded } from '../db/useCatalogueDownloaded';
 import { useLogbookDownloaded } from '../db/useLogbookDownloaded';
-import { noteDownload, noteSynced, useCatalogueDownload, useLogbookDownload } from './catalogueDownload';
+import { noteDownload, noteSynced, useCatalogueDownload, useFirstLogbookDownload, useLogbookDownload } from './catalogueDownload';
 import { cloud } from './supabase';
 import { useAuthSession } from './useAuthSession';
 import { useLogbookOwner } from './useLogbookOwner';
@@ -132,6 +132,44 @@ describe('an account’s logbook', () => {
   });
 
   it('is here on a build with no backend', async () => {
+    build.configured = false;
+    expect((await said()).current).toBe('done');
+  });
+});
+
+describe('whether the logbook has ever been here whole (#165)', () => {
+  const said = async () => (await renderHook(() => useFirstLogbookDownload())).result;
+  const nobody = { session: null, resolved: true };
+
+  it('is running for an account until its first download ends, and failed after a failed cycle', async () => {
+    const result = await said();
+    expect(result.current).toBe('running');
+    await act(async () => noteDownload(true));
+    expect(result.current).toBe('failed');
+  });
+
+  // Where `useLogbookDownload` waits for a cycle since the app opened: a diver on a boat searches the
+  // logbook they have.
+  it('is done for good once one has ended, without a cycle since the app opened', async () => {
+    mockLogbook.mockReturnValue(true);
+    const result = await said();
+    await act(async () => noteDownload(true));
+    expect(result.current).toBe('done');
+  });
+
+  it('is done for a guest, and not for an account signed out half way', async () => {
+    mockSession.mockReturnValue(nobody);
+    expect((await said()).current).toBe('done');
+    mockOwner.mockReturnValue({ userId: 'u1', email: 'diver@example.com' });
+    expect((await said()).current).toBe('failed');
+  });
+
+  it('does not know before the device and the session have answered, and has nothing to wait for without a backend', async () => {
+    mockLogbook.mockReturnValue(undefined);
+    expect((await said()).current).toBe('unread');
+    mockLogbook.mockReturnValue(false);
+    mockSession.mockReturnValue({ session: null, resolved: false });
+    expect((await said()).current).toBe('unread');
     build.configured = false;
     expect((await said()).current).toBe('done');
   });

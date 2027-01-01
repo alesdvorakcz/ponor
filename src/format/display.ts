@@ -21,6 +21,7 @@ import { wordsOf } from '../domain/words';
 // Types again, and for the same reason: `domain/placePicker.ts` reaches this module through
 // `logbookStats`, so only the shape of a picker row may come back.
 import type { PickerGroupKey, PickerRow, PlaceKind, Provenance } from '../domain/placePicker';
+import type { FoundPlace, SearchGroupKey } from '../domain/searchGroups';
 import type { InlineSuggestedField, SuggestedField, SuggestionHistory } from '../domain/suggest';
 // A value since #93 (`listMark`), and safe as one: `domain/sitePage.ts` imports nothing from the app
 // but `domain/types.ts` and a type.
@@ -582,6 +583,52 @@ export function formatPickerGroupTitle(
     }
   })();
   return count === null ? title : `${title}${METADATA_SEPARATOR}${count}`;
+}
+
+/**
+ * **A search group's heading** — *SITES · 38* under the cluster label (#165). The figure is how many the
+ * word found, and not how many rows stand under the heading.
+ */
+export function formatSearchGroupTitle(group: SearchGroupKey, count: number): string {
+  const title = group === 'sites' ? t('search.sites') : group === 'dives' ? t('dives.title') : t('search.centres');
+  return `${title}${METADATA_SEPARATOR}${count}`;
+}
+
+/**
+ * **The muted line of a place the search found** (#165). Where the diver has dived it is the picker's
+ * *Dived here* line, how often and when; anywhere else it is the line the place has in its own list, since
+ * a diver who finds *Blue Hole* three times over tells them apart by the country and the depth. `dives` is
+ * the list's own count, which a dive written ahead is in and *Dived here* is not.
+ */
+export function formatFoundSite(
+  { row, dived }: FoundPlace,
+  site: SiteFactsSource,
+  dives: number,
+  system: UnitSystem,
+  viewer: PlaceViewer,
+): string | null {
+  return dived ? formatDivedPlace(row, 'site', system) : withAlsoCalled(row.alsoCalled, formatSiteRow(site, dives, system, viewer));
+}
+
+/** `formatFoundSite` for a centre. */
+export function formatFoundCenter(
+  { row, dived }: FoundPlace,
+  center: Parameters<typeof formatCenterRow>[0],
+  dives: number,
+  system: UnitSystem,
+  viewer: PlaceViewer,
+): string | null {
+  return dived ? formatDivedPlace(row, 'center', system) : formatCenterRow(center, dives, viewer);
+}
+
+/** The picker's own line for a place under *Dived here*, whose wording needs neither a site nor a radius. */
+function formatDivedPlace(row: PickerRow, kind: PlaceKind, system: UnitSystem): string | null {
+  return formatPickerMeta(row, 'dived', kind, { siteName: '', nearRadiusKm: 0, system });
+}
+
+/** What trails a place the search found: the deepest dive at a dived site, as in the picker. */
+export function formatFoundFigure({ row, dived }: FoundPlace, kind: PlaceKind, system: UnitSystem): string | null {
+  return dived ? formatPickerFigure(row, 'dived', kind, system) : null;
 }
 
 /**

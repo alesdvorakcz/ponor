@@ -65,10 +65,12 @@ afterEach(() => {
 it('wires the search input to the given value and reports edits via onChangeText, rather than leaving it inert', async () => {
   mockIsLiquidGlassAvailable.mockReturnValue(false);
   const onChangeText = jest.fn();
-  const t = await render(<SearchCapsule scheme="dark" value="Blue" onChangeText={onChangeText} />);
+  const t = await render(<SearchCapsule scheme="dark" value="Blue" onChangeText={onChangeText} placeholder="Search sites" />);
   const input = findInput(t);
   expect(input.props.value).toBe('Blue');
-  expect(input.props.accessibilityLabel).toBe('Search dives');
+  // One string for the empty field and for a screen reader, the page's own.
+  expect(input.props.accessibilityLabel).toBe('Search sites');
+  expect(input.props.placeholder).toBe('Search sites');
   await fireEvent.changeText(input, 'Blue Hole');
   expect(onChangeText).toHaveBeenCalledWith('Blue Hole');
 });
@@ -89,7 +91,7 @@ it('wires the search input to the given value and reports edits via onChangeText
 // Android symbol fails `tsc`, not a runtime assertion that cannot observe it.
 it('points the magnifier at a real SF Symbol, resolved through to the native layer', async () => {
   mockIsLiquidGlassAvailable.mockReturnValue(false);
-  const t = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} />);
+  const t = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} placeholder="Search sites" />);
   const symbol = findSymbol(t);
   expect(symbol.props.name).toBe('magnifyingglass');
 });
@@ -103,7 +105,7 @@ it('points the magnifier at a real SF Symbol, resolved through to the native lay
 // that always renders one branch regardless of the gate.
 it('renders the real Liquid Glass material when the device has it', async () => {
   mockIsLiquidGlassAvailable.mockReturnValue(true);
-  const t = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} />);
+  const t = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} placeholder="Search sites" />);
   expect(mockIsLiquidGlassAvailable).toHaveBeenCalled();
   expect(String(t.root?.type)).toContain('ExpoGlassEffect');
   expect(t.root?.type).not.toBe('View');
@@ -111,7 +113,7 @@ it('renders the real Liquid Glass material when the device has it', async () => 
 
 it('falls back to a plain surface capsule when Liquid Glass is unavailable — the common case on every pre-26 iPhone and all of Android', async () => {
   mockIsLiquidGlassAvailable.mockReturnValue(false);
-  const t = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} />);
+  const t = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} placeholder="Search sites" />);
   expect(mockIsLiquidGlassAvailable).toHaveBeenCalled();
   expect(t.root?.type).toBe('View');
   expect(String(t.root?.type)).not.toContain('ExpoGlassEffect');
@@ -126,9 +128,9 @@ it('falls back to a plain surface capsule when Liquid Glass is unavailable — t
 // pass either branch's own render but fail this comparison.
 it('gives the fallback the identical measured shape as the glass version — same height, same full rounding, same shadow, no border, only the fill differs', async () => {
   mockIsLiquidGlassAvailable.mockReturnValue(true);
-  const glass = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} />);
+  const glass = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} placeholder="Search sites" />);
   mockIsLiquidGlassAvailable.mockReturnValue(false);
-  const plain = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} />);
+  const plain = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} placeholder="Search sites" />);
 
   const glassStyle = flatStyle(glass.root);
   const plainStyle = flatStyle(plain.root);
@@ -172,7 +174,7 @@ it('gives the fallback the identical measured shape as the glass version — sam
 // placeholder in muted ink beside it."
 it('tints the magnifier in near-full ink and the placeholder text in muted ink', async () => {
   mockIsLiquidGlassAvailable.mockReturnValue(false);
-  const t = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} />);
+  const t = await render(<SearchCapsule scheme="dark" value="" onChangeText={() => {}} placeholder="Search sites" />);
   expect(findSymbol(t).props.tintColor).toBe(themeFor('dark').fg);
   expect(findInput(t).props.placeholderTextColor).toBe(themeFor('dark').fgMuted);
 });
@@ -185,7 +187,7 @@ it('tints the magnifier in near-full ink and the placeholder text in muted ink',
 // since GlassView supplies its own material).
 it('recolours the fallback capsule for the light scheme rather than carrying a fixed colour', async () => {
   mockIsLiquidGlassAvailable.mockReturnValue(false);
-  const t = await render(<SearchCapsule scheme="light" value="" onChangeText={() => {}} />);
+  const t = await render(<SearchCapsule scheme="light" value="" onChangeText={() => {}} placeholder="Search sites" />);
   expect(flatStyle(t.root).some((s) => s.backgroundColor === themeFor('light').surface)).toBe(true);
   expect(flatStyle(t.root).some((s) => s.backgroundColor === themeFor('dark').surface)).toBe(false);
   expect(findSymbol(t).props.tintColor).toBe(themeFor('light').fg);
