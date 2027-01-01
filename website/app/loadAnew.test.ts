@@ -89,8 +89,8 @@ describe('a page whose own script does not come (#181)', () => {
     });
     new Function(loadsAnew)();
   };
-  const missing = (tag: string) => {
-    const element = document.head.appendChild(document.createElement(tag));
+  const missing = (tag: string, more = {}) => {
+    const element = document.head.appendChild(Object.assign(document.createElement(tag), more));
     element.dispatchEvent(new Event('error'));
     element.remove();
   };
@@ -127,8 +127,15 @@ describe('a page whose own script does not come (#181)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('is, when it has no looks', async () => {
+    missing('link', { rel: 'stylesheet' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('is not for a picture, a mistake in a script or a request of its own that failed', async () => {
     missing('img');
+    missing('link', { rel: 'icon' });
     window.dispatchEvent(new ErrorEvent('error', { message: 'x is undefined' }));
     refused('Failed to fetch');
     await vi.advanceTimersByTimeAsync(5_000);
