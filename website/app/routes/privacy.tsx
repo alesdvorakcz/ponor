@@ -8,7 +8,7 @@ export const meta = () => headOf(textPages.privacy.en);
 export default function PrivacyPage() {
   return (
     <TextPage page={textPages.privacy.en}>
-      <p className="words-quiet">Last changed on 1 January 2027.</p>
+      <p className="words-quiet">Last changed on 2 January 2027.</p>
       <p><strong>In short</strong></p>
       <ul>
         <li>Without an account, your logbook stays on your device.</li>
@@ -27,7 +27,7 @@ export default function PrivacyPage() {
       <p><strong>Technical records.</strong> The servers see the IP address a request comes from, as every server does, and keep a record of requests for a short time. For each device you are signed in on, the server also keeps its IP address and what kind of browser or phone it is.</p>
       <p>We keep these three because we need to keep the catalogue right, answer you, and keep the service running and safe (in the words of the law, our legitimate interests).</p>
       <h2>What the app asks the server</h2>
-      <p>This is the same with an account and without one. The app downloads the dive sites and centres. When you look for a place, it sends what you typed, and your position if you allowed it, to find places near you. When you add a place, it sends its name and position, to find out whether we have it already. When you open a site’s page, it asks for that site. The server answers and doesn’t save the question.</p>
+      <p>This is the same with an account and without one. The app downloads the dive sites and centres. When you look for a place, it sends what you typed, and your position if you allowed it, to find places near you. When you add a place, it sends its name and position, to find out whether we have it already. When you open a site’s page, it asks for that site. The server answers and doesn’t save the question. When a site has a picture, the app downloads it from this website the first time you open the site or a dive there, and keeps it.</p>
       <p>This website’s search sends what you typed too, once you start it. It is then also in the address of the page with the results, and Cloudflare keeps that page for ten minutes for whoever looks for the same words. It doesn’t say who did.</p>
       <p>This website uses the app’s sign-in. When you are signed in, your browser asks the server for your dives, to show you where you have dived. They come straight to your browser, and no page kept for other visitors has them in it.</p>
       <p>Without an account nothing from your logbook is sent.</p>
@@ -36,7 +36,7 @@ export default function PrivacyPage() {
       <h2>Who helps us run it</h2>
       <ul>
         <li><strong><a href="https://supabase.com/privacy">Supabase</a></strong> keeps the accounts and the logbooks. The database is in the European Union.</li>
-        <li><strong><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a></strong> delivers this website and the app in a browser, and forwards mail sent to support@ponor.app to our mailbox.</li>
+        <li><strong><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a></strong> delivers this website, the pictures of dive sites and the app in a browser, and forwards mail sent to support@ponor.app to our mailbox.</li>
         <li><strong><a href="https://resend.com/legal/privacy-policy">Resend</a></strong> sends the mails that confirm your address and let you choose a new password. It keeps your address and the mail for 30 days in the United States.</li>
         <li><strong><a href="https://openfreemap.org/privacy/">OpenFreeMap</a></strong> sends the map to your browser. It sees which part of the map you look at.</li>
         <li><strong><a href="https://www.apple.com/legal/privacy/">Apple</a></strong> draws the map on an iPhone, and tells the app which country a new place is in from its position or address.</li>

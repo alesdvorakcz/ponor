@@ -8,13 +8,14 @@
 #   only to an isolated page. Without these two the logbook cannot open at all.
 # · Content-Security-Policy: the signed-in session sits in localStorage (cloud/sessionStore.web.ts),
 #   which any script on this origin can read, so only this origin's scripts may run. Beyond 'self':
-#   wasm for wa-sqlite, the Supabase project for sign-in and sync, OpenFreeMap for the map, and
+#   wasm for wa-sqlite, the Supabase project for sign-in and sync, OpenFreeMap for the map, ponor.app
+#   for the places' pictures, which is elsewhere to a preview (#267), and
 #   blob: workers, because Expo starts the database's worker from a blob on an isolated page
 #   (expo/src/async-require/asyncRequireModule.ts, `unstable_createWorker`).
 /app/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://tiles.openfreemap.org; img-src 'self' data: blob: https://tiles.openfreemap.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://tiles.openfreemap.org; img-src 'self' data: blob: https://ponor.app https://tiles.openfreemap.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
   Permissions-Policy: geolocation=(self), camera=(), microphone=()
