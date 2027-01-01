@@ -36,6 +36,7 @@
     "@types/react-dom": "~19.3.0",
     "happy-dom": "^21.0.4",
     "opentype.js": "2.0.2",
+    "sane-topojson": "^4.0.0",
     "sharp": "0.35.5",
     "topojson-client": "3.1.0",
     "typescript": "~6.0.3",

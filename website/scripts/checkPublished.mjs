@@ -9,11 +9,13 @@
 //
 // With `--app` it ends with 3 when the website answers for the app, which is the one reason to give the root
 // back, and with 1 when the app is not right for another.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const filesOf = (body, folder) => [...body.matchAll(/(?:src|href)="(\/[^"]*)"/g)].map((match) => match[1]).filter((file) => file.startsWith(folder));
+/** A site's own picture for a shared link (scripts/drawPictures.mjs). */
+const pictureOf = (body) => [...body.matchAll(/<meta property="og:image" content="https:\/\/ponor\.app(\/pictures\/[^"]*)"/g)].map((match) => match[1]);
 const isFile = ({ status, headers }) => status === 200 && !(headers['content-type'] ?? 'text/html').startsWith('text/html');
 
 /**
@@ -104,7 +106,7 @@ export async function problems({ pages, trails, files: loose, nothing, isBuilt, 
   const [trailed, told] = await Promise.all([Promise.all(trails.map(({ from, links }) => follow(from, links))), Promise.all(pages.map(page))]);
   const found = [...told, ...trailed.flat()];
   // A page that is not right has said so already.
-  const files = new Set([...loose, ...found.flatMap(({ answer, problem }) => (problem === null ? filesOf(answer.body, '/assets/') : []))]);
+  const files = new Set([...loose, ...found.flatMap(({ answer, problem }) => (problem === null ? [...filesOf(answer.body, '/assets/'), ...pictureOf(answer.body)] : []))]);
   const others = await Promise.all([nobody, robots, places, centres, sitemap, leadsTo(until, '/mail/icon.png', '/app/mail/icon.png'), ...[...files].map((one) => file(until, one))]);
   return said([...found, ...others]);
 }
@@ -127,16 +129,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   ];
   const built = new URL('../build/client/', import.meta.url);
   const isBuilt = (file) => existsSync(fileURLToPath(new URL(`.${file}`, built)));
-  // One of the sites' own (scripts/drawPictures.mjs). Without any this asks for a picture nobody has, and says so.
-  const pictures = new URL('pictures/', built);
-  const [picture] = existsSync(fileURLToPath(pictures)) ? readdirSync(fileURLToPath(pictures)) : [];
   const ask = async (address) => {
     const answer = await fetch(new URL(address, process.argv[2]), { redirect: 'manual', signal: AbortSignal.timeout(20_000) });
     return { status: answer.status, headers: Object.fromEntries(answer.headers), body: await answer.text() };
   };
   const asking = { nothing: text.unknown.title, ask, tries: 6, pause: 5000 };
   const ofApp = process.argv.includes('--app');
-  const wrong = await (ofApp ? appProblems(asking) : problems({ pages, trails, files: ['/app/mail/icon.png', `/pictures/${picture}`], isBuilt, ...asking }));
+  const wrong = await (ofApp ? appProblems(asking) : problems({ pages, trails, files: ['/app/mail/icon.png'], isBuilt, ...asking }));
   for (const problem of wrong) console.error(`::error::${problem}`);
   if (wrong.length > 0) process.exit(codeOf(wrong));
   console.log(ofApp ? 'The app is at ponor.app/app as it was.' : 'The website’s pages and files are on ponor.app as they were made.');

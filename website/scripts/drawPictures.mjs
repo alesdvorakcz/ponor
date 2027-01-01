@@ -11,12 +11,12 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isMainThread, Worker, workerData } from 'node:worker_threads';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
 import { Resvg } from '@resvg/resvg-js';
 import sharp from 'sharp';
 
-import { joined, listed, orNull, SEPARATOR } from '../app/joined.ts';
+import { joined, listed, orNull } from '../app/joined.ts';
 import { countryOnMap } from './pictures/land.mjs';
 import { pictureOf } from './pictures/picture.mjs';
 import { FONTS } from './pictures/words.mjs';
@@ -24,6 +24,8 @@ import { FONTS } from './pictures/words.mjs';
 const ONE_IN = 40;
 /** The list has every site the counts of the countries speak of, but for a few. */
 const ENOUGH = 0.9;
+/** So many places may fail for something in their words, and have no picture of their own. More than that is a fault of the drawing. */
+const MAY_FAIL = 5;
 
 /** @param {import('../app/placesFile.ts').PlacesFile} file */
 export function placesIn({ regions, countries, kinds, sites }) {
@@ -31,13 +33,13 @@ export function placesIn({ regions, countries, kinds, sites }) {
   if (sites.length === 0 || sites.length < counted * ENOUGH) throw new Error(`/places.json has ${sites.length} sites, and its countries count ${counted}`);
   return sites.flatMap(([path, name, , latitude, longitude, , its, depth, region, country, mark]) => {
     if (latitude === null || longitude === null) return [];
-    const kind = orNull(joined([listed(its.map((one) => kinds[one] ?? one)), mark || null], SEPARATOR));
     return [
       {
         end: path.slice(-12),
         name,
         depth: depth || null,
-        kind: kind && kind[0].toUpperCase() + kind.slice(1),
+        kind: orNull(listed(its.map((one) => kinds[one] ?? one))),
+        mark: mark || null,
         where: orNull(joined([regions[region]?.[0] ?? null, countries[country]?.[0] ?? null], ', ')),
         country: countries[country]?.[0] ?? null,
         latitude,
@@ -58,13 +60,23 @@ export async function fileOf(place) {
 }
 
 async function drawInto(places, into) {
+  const told = { drawn: 0, failed: [] };
   for (const place of places) {
-    const picture = await fileOf(place);
-    if (picture !== null) writeFileSync(`${into}/${place.end}.png`, picture);
+    let picture;
+    try {
+      picture = await fileOf(place);
+    } catch (error) {
+      told.failed.push(`${place.end}: ${error.message ?? error}`);
+      continue;
+    }
+    if (picture === null) continue;
+    writeFileSync(`${into}/${place.end}.png`, picture);
+    told.drawn += 1;
   }
+  return told;
 }
 
-/** Draws them on every core there is, and answers how many places were asked for. */
+/** Draws them on every core there is, and answers how many it drew of how many it was asked for. */
 export async function drawPictures({ file, into, some = false }) {
   const places = placesIn(file).filter((_, at) => !some || at % ONE_IN === 0);
   const unknown = [...new Set(places.map(({ country }) => country))].filter((country) => country !== null && countryOnMap(country) === null);
@@ -73,17 +85,22 @@ export async function drawPictures({ file, into, some = false }) {
   rmSync(into, { recursive: true, force: true });
   mkdirSync(into, { recursive: true });
   const hands = Math.min(availableParallelism(), places.length);
-  await Promise.all(
+  const told = await Promise.all(
     Array.from({ length: hands }, (_, hand) => {
       const mine = places.filter((_one, at) => at % hands === hand);
       return new Promise((done, fail) => {
+        let its = null;
         new Worker(new URL(import.meta.url), { workerData: { places: mine, into } })
+          .on('message', (message) => (its = message))
           .on('error', fail)
-          .on('exit', (code) => (code === 0 ? done() : fail(new Error(`Drawing ended with ${code}`))));
+          .on('exit', (code) => (code === 0 && its !== null ? done(its) : fail(new Error(`Drawing ended with ${code}`))));
       });
     }),
   );
-  return places.length;
+  const failed = told.flatMap((one) => one.failed);
+  for (const one of failed) console.log(`Not drawn, ${one}`);
+  if (failed.length > MAY_FAIL) throw new Error(`${failed.length} pictures could not be drawn`);
+  return { asked: places.length, drawn: told.reduce((all, one) => all + one.drawn, 0) };
 }
 
 async function main() {
@@ -98,15 +115,15 @@ async function main() {
   });
   try {
     await website.ready;
-    const answer = await fetch(new URL('/places.json', await website.url));
+    const answer = await fetch(new URL('/places.json', await website.url), { signal: AbortSignal.timeout(60_000) });
     if (!answer.ok) throw new Error(`/places.json answered ${answer.status}`);
     const started = performance.now();
-    const drawn = await drawPictures({ file: await answer.json(), into: fileURLToPath(new URL('../build/client/pictures', import.meta.url)), some: process.argv.includes('--some') });
-    console.log(`Drew the pictures of ${drawn} sites in ${Math.round((performance.now() - started) / 1000)} s.`);
+    const { drawn, asked } = await drawPictures({ file: await answer.json(), into: fileURLToPath(new URL('../build/client/pictures', import.meta.url)), some: process.argv.includes('--some') });
+    console.log(`Drew the pictures of ${drawn} sites of ${asked} in ${Math.round((performance.now() - started) / 1000)} s.`);
   } finally {
     await website.dispose();
   }
 }
 
-if (!isMainThread) await drawInto(workerData.places, workerData.into);
+if (!isMainThread) parentPort.postMessage(await drawInto(workerData.places, workerData.into));
 else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -69,7 +69,8 @@ export interface SitePageView {
   title: string;
   summary: string;
   /** What a shared link shows, and its words for whoever does not see it. */
-  picture: { path: string; shows: string };
+  /** Its own for a shared link, and null for one that has the website's. */
+  picture: { path: string; shows: string } | null;
   structured: object[];
 
   crumbs: { text: string; path: string | null }[];
@@ -106,6 +107,9 @@ const LONGEST_SUMMARY = 155;
 
 export const positionOf = (place: { latitude: number | null; longitude: number | null }): string | null =>
   place.latitude === null || place.longitude === null ? null : `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`;
+
+/** Ponor's typeface has Latin letters alone, so a name in others has no picture of its own (scripts/pictures/words.mjs has the last word). */
+const canBeDrawn = (name: string): boolean => /^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u.test(name) && !/\p{Extended_Pictographic}/u.test(name);
 
 /** An address a browser may be sent to. Research's documents are written by a script out of the web. */
 export function webAddress(url: string | null): string | null {
@@ -223,7 +227,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
     path,
     title: `${joined([name, orNull(area)], ', ')}: ${joined([kinds[0] === undefined ? text.diveSite : `${lower(kinds[0])} dive`, depthText(depth)], ', ')}`,
     summary,
-    picture: { path: picturePath(placeEnd(site.id)), shows: text.sharedSite(joined([name, orNull(area)], ', ')) },
+    picture: canBeDrawn(name) ? { path: picturePath(placeEnd(site.id)), shows: text.sharedSite(joined([name, orNull(area)], ', ')) } : null,
     structured: [
       breadcrumbs(crumbs, { text: name, address }),
       {

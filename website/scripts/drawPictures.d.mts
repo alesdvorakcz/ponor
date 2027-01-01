@@ -5,7 +5,10 @@ export interface PicturedPlace {
   end: string;
   name: string;
   depth: string | null;
+  /** What it is, in small letters, as the website lists it. */
   kind: string | null;
+  /** *unconfirmed* or *diving prohibited*. */
+  mark: string | null;
   where: string | null;
   country: string | null;
   latitude: number;
@@ -13,4 +16,4 @@ export interface PicturedPlace {
 }
 export function placesIn(file: PlacesFile): PicturedPlace[];
 export function fileOf(place: PicturedPlace): Promise<Buffer | null>;
-export function drawPictures(what: { file: PlacesFile; into: string; some?: boolean }): Promise<number>;
+export function drawPictures(what: { file: PlacesFile; into: string; some?: boolean }): Promise<{ asked: number; drawn: number }>;

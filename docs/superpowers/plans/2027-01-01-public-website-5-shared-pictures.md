@@ -29,9 +29,9 @@ One pull request, `issue-181-shared-pictures`, `Part of #181`. An independent re
 
 ## Tasks
 
-- [ ] **1. One picture.** `website/scripts/pictures/land.mjs` (the land around a place), `words.mjs` (a name that fits), `picture.mjs` (`pictureOf(place): string | null`, an SVG). Tests: the country's own land is told from the others'; a place at the 180th meridian has land on both sides; in the open sea the map goes out until there is some; a name of 153 letters keeps to its panel; letters nobody can draw give null; text is escaped.
+- [ ] **1. One picture.** `website/scripts/pictures/land.mjs` (the land around a place), `words.mjs` (a name that fits), `picture.mjs` (`pictureOf(place): string | null`, an SVG). Tests: the country's own land is told from the others'; a place at the 180th meridian has land on both sides; in the open sea the map goes out until there is some; a name of 153 letters keeps to its panel; letters nobody can draw give null; text is escaped; lakes are water, and Crimea and the north of Cyprus are one piece with their countries.
 - [ ] **2. All of them.** `website/scripts/drawPictures.mjs`: reads `/places.json`, draws on every core, writes `build/client/pictures/<end>.png`. Tests over the fake catalogue: the files are there, 1200 × 630, under 300 kB, the same twice; a catalogue that does not answer, or has too few sites, stops it.
 - [ ] **3. The page and the address.** `og:image` and its words on a site's page; `/pictures/…` without a file leads to the website's picture; `_headers`; the route in `wrangler.jsonc`.
-- [ ] **4. The deploy.** `website.yml`: the pictures before *Publish*, `schedule` and `workflow_dispatch`, both on `main` alone.
+- [ ] **4. The deploy.** `website.yml`: the pictures before *Publish*, and `workflow_dispatch`, which publishes `main` alone. `website-weekly.yml` starts it once a week: GitHub turns a workflow with a schedule off after sixty idle days.
 - [ ] **5. Beside it.** A page opened in the middle of a deploy: a module script that does not come loads the page anew once, after a moment. An icon for an iPhone's home screen.
 - [ ] **6.** DESIGN.md §4, §9, §10; the preview; the independent review; the pull request.

@@ -110,11 +110,19 @@ describe('the order of the deploy (#181)', () => {
   });
 
   // The folder is put up whole: one without the pictures takes those that are up away (#181).
-  it('draws the sites’ pictures before the website is put up, all of them for `main`, and once a week', () => {
+  it('draws the sites’ pictures before the website is put up, all of them for `main`', () => {
     const [draw, publish] = [at('scripts/drawPictures.mjs'), at('wrangler deploy')];
     expect([draw > at('run: npm run build'), draw < publish]).toEqual([true, true]);
     expect(line(steps[draw], 'if')).toBe("env.PUBLISH == 'true'");
     expect(line(steps[draw], 'run')).toBe("node scripts/drawPictures.mjs ${{ github.event_name == 'pull_request' && '--some' || '' }}");
-    expect(workflow).toMatch(/\n {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \d'\n/);
+  });
+
+  // GitHub turns a workflow with a schedule off when nothing has changed for sixty days, and with it in here a push might publish nothing.
+  it('is started once a week by another workflow', () => {
+    expect(workflow).not.toContain('schedule:');
+    expect(workflow).toMatch(/\n {2}workflow_dispatch:\n/);
+    const weekly = readFileSync(new URL('../../.github/workflows/website-weekly.yml', import.meta.url), 'utf8');
+    expect(weekly).toMatch(/\non:\n {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \d'\n/);
+    expect(weekly).toContain('gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main\n');
   });
 });

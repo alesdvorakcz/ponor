@@ -7,11 +7,12 @@ export interface Around {
   from?: number;
 }
 export interface Land {
-  name: string;
-  path: string;
-  islets: string;
+  countries: { name: string; path: string; islets: string }[];
+  lakes: string;
+  /** How long a line of coasts and borders shows in the picture. */
   seen: number;
 }
+export const ENOUGH: number;
 export function countryOnMap(country: string): string | null;
-export function landAround(place: Around & { kilometres: number }): Land[];
-export function landToKnowBy(place: Around): Land[];
+export function landAround(place: Around & { kilometres: number }): Land;
+export function landToKnowBy(place: Around): Land & { kilometres: number };

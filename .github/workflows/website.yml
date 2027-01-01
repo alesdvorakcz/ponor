@@ -9,7 +9,7 @@ name: Website
 # which is the browser app's (web.yml) and kept for it by two routes made here first (DESIGN.md §4, §9).
 #
 # **Every site's own picture for a shared link is drawn here** (website/scripts/drawPictures.mjs), from the
-# catalogue as it is that day. So `main` is published once a week too, for the places added or corrected
+# catalogue as it is that day. So `main` is published once a week too (website-weekly.yml), for the places added or corrected
 # since, and by hand from the Actions page when that is too long to wait, after an import say. A pull request
 # draws one picture in forty.
 #
@@ -32,8 +32,6 @@ on:
       - '.github/workflows/website.yml'
   pull_request:
     paths: *paths
-  schedule:
-    - cron: '23 4 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -47,6 +45,8 @@ concurrency:
 jobs:
   website:
     runs-on: ubuntu-latest
+    # One that hangs would keep the next from `main` waiting for six hours.
+    timeout-minutes: 30
     env:
       # By hand it can be run on any branch, and only `main` is published to ponor.app.
       PUBLISH: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN != '' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') }}

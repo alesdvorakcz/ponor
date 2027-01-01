@@ -88,6 +88,12 @@ describe('a site’s page, as it is sent (#181)', () => {
     expect([answer.status, answer.headers.get('location')]).toEqual([302, new URL(website).pathname]);
   });
 
+  // A day is as long as an old one may be shown after a place was corrected, and Cloudflare hands them out without us.
+  it('has its picture kept for a day', () => {
+    const rules = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+    expect(rules).toMatch(/^\/pictures\/\*\n {2}Cache-Control: public, max-age=86400$/m);
+  });
+
   it('is told to a browser and a search engine by its title, a few words and one address', async () => {
     const { html } = await pageAt(`${pathOf(ENDS.full)}?utm_source=x`);
     const view = viewOf(ENDS.full);

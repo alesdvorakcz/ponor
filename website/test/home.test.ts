@@ -1,5 +1,6 @@
 import { describe, expect, inject, it } from 'vitest';
 
+import { loadsAnew } from '../app/loadAnew';
 import { marksPath } from '../app/world/projection';
 import { PLACES } from './fakePlaces';
 import { readPage } from './readPage';
@@ -90,6 +91,22 @@ describe('the front page of ponor.app (#181)', () => {
     });
     const picture = await fetch(website + new URL(said['og:image'] ?? '').pathname);
     expect([picture.status, picture.headers.get('content-type')]).toEqual([200, 'image/png']);
+  });
+
+  it('has an icon for a tab, and one for an iPhone’s home screen', async () => {
+    const { html } = await readPage(website);
+    const icons = [...html.matchAll(/<link rel="(icon|apple-touch-icon)"[^>]* href="([^"]*)"/g)].map((match) => [match[1], match[2] ?? '']);
+    expect(icons.map(([rel]) => rel)).toEqual(['icon', 'apple-touch-icon']);
+    for (const [rel, path] of icons) {
+      const file = await fetch(website + path);
+      const png = Buffer.from(await file.arrayBuffer());
+      expect([file.headers.get('content-type'), png.readUInt32BE(16), png.readUInt32BE(20)], rel).toEqual(['image/png', ...(rel === 'icon' ? [192, 192] : [180, 180])]);
+    }
+  });
+
+  // By a script in its head: of the page's own files none has come then.
+  it('loads itself anew when its own first script does not come', async () => {
+    for (const path of ['/', '/map', '/about', '/nobody-has-this']) expect((await readPage(website + path)).html.split('</head>')[0], path).toContain(`<script>${loadsAnew}</script>`);
   });
 
   it('is where the name of every page leads', async () => {

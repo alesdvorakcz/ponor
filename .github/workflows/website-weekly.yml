@@ -1,0 +1,21 @@
+name: The website, once a week
+
+# Publishes ponor.app again every Monday (website.yml, by hand as it were), so that a place added or corrected
+# since has its own picture for a shared link (#181). It stands by itself because GitHub turns a workflow with a
+# schedule off after sixty days without a change in a public repository, and a push to `main` has to publish
+# the website after them too.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  # To start another workflow, and nothing else.
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
