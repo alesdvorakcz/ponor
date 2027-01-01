@@ -4,6 +4,7 @@ import { appLinks } from '../appLinks';
 import dive from '../pictures/app-dive.png?url';
 import dives from '../pictures/app-dives.png?url';
 import { text } from '../text';
+import { SignIn } from './SignIn';
 
 /**
  * The front page's closing band (board b181, 4 B): where the others show three dives, this one shows the
@@ -12,7 +13,7 @@ import { text } from '../text';
 export function AppBand() {
   const { title, text: about, start, screens } = text.band;
   return (
-    <section className="band band-app on-dark">
+    <section className="band band-app on-dark guest-only">
       <div className="band-words">
         <h2>{title}</h2>
         <p>{about}</p>
@@ -22,6 +23,10 @@ export function AppBand() {
           </a>
           <Link to="/about">{text.about}</Link>
         </div>
+        <p className="band-sign-in phone-only">
+          {text.band.already}
+          <SignIn />
+        </p>
       </div>
       <div className="band-screens">
         <img src={dives} width="524" height="904" alt={screens.dives} loading="lazy" />

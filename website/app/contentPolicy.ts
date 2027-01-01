@@ -13,8 +13,11 @@ async function fingerprint(script: string): Promise<string> {
  * fingerprint of its text, and the mark is taken out.
  *
  * A script without the mark is not ours. It gets no fingerprint, so the browser refuses it.
+ *
+ * `dives` is where a signed-in diver's own dives are: their browser asks for them itself, so that they pass
+ * through nothing of ours.
  */
-export async function policyFor(html: string, mark: string): Promise<{ html: string; policy: string }> {
+export async function policyFor(html: string, mark: string, dives: string): Promise<{ html: string; policy: string }> {
   const marked = ` nonce="${mark}"`;
   const inline = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)].flatMap(([, attributes = '', script = '']) =>
     attributes.includes(marked) && !/\ssrc=/.test(attributes) && script !== '' ? [script] : [],
@@ -28,7 +31,7 @@ export async function policyFor(html: string, mark: string): Promise<{ html: str
       `style-src 'self'`,
       `img-src 'self' data: blob: ${MAP}`,
       `font-src 'self'`,
-      `connect-src 'self' ${MAP}`,
+      `connect-src 'self' ${MAP} ${new URL(dives).origin}`,
       `worker-src 'self'`,
       `manifest-src 'self'`,
       `base-uri 'none'`,

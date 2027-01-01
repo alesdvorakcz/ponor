@@ -61,6 +61,19 @@ describe('a site’s page, as it is sent (#181)', () => {
     expect(links).toContain(`/app/site/${idOf(end)}`);
   });
 
+  it('leads to the app’s sign-in with the page to come back to, and speaks to both who is signed in and who is not', async () => {
+    const path = pathOf(ENDS.full);
+    const { links, words, body } = await pageAt(`${path}?n=1`);
+    const signIn = `/app/account?from=${encodeURIComponent(`${path}?n=1`)}`;
+    // Before *Open the app*, and for a phone at the end of the page.
+    expect(links.filter((link) => link === signIn)).toHaveLength(2);
+    expect(words).toContain('Sign in Open the app Your logbook');
+    expect(words).toContain('Already have a logbook? Sign in');
+    // Which of the two is shown is the style sheet's, by the class the head's script sets.
+    expect(body).toContain('<span class="guest-only">Open the app</span><span class="signed-in-only">Your logbook</span>');
+    expect(body).toMatch(/<section class="band on-dark guest-only"/);
+  });
+
   it('is told to a browser and a search engine by its title, a few words and one address', async () => {
     const { html } = await pageAt(`${pathOf(ENDS.full)}?utm_source=x`);
     const view = viewOf(ENDS.full);

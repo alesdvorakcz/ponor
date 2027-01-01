@@ -108,6 +108,16 @@ h1:focus-visible {
   display: none;
 }
 
+/* By the class the head's script puts on the page (session.ts). */
+.signed-in-only,
+.signed-in .guest-only {
+  display: none;
+}
+
+.signed-in .signed-in-only {
+  display: revert;
+}
+
 /* The header */
 
 .header {
@@ -144,7 +154,8 @@ h1:focus-visible {
 }
 
 .header-pages,
-.header .search {
+.header .search,
+.header-sign-in {
   display: none;
 }
 
@@ -1399,6 +1410,10 @@ a.list-link:hover span:first-child {
   margin-top: 6px;
 }
 
+.band .band-sign-in {
+  font-size: 15px;
+}
+
 .band-ways {
   display: flex;
   flex-wrap: wrap;
@@ -1693,6 +1708,18 @@ a.list-link:hover span:first-child {
   .header-search input::placeholder {
     color: var(--fg-muted);
     opacity: 1;
+  }
+
+  .header-sign-in {
+    display: revert;
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .header-sign-in:hover {
+    text-decoration: underline;
   }
 
   .header-app {
