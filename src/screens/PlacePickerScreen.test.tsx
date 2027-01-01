@@ -584,9 +584,6 @@ describe('before the whole catalogue has been here once (#106)', () => {
   });
 });
 
-// A new diver opened a page holding a title, a search and a pill and nothing else — no row, no
-// sentence, nothing saying that typing is the way in. One muted line says it, and only there. The
-// row that asks for the position is not a place, so it does not count as something listed (#161).
 // #260. A list handed fewer rows after a scroll stays scrolled, so it opened at its end; and in a browser the
 // jump that follows is a scroll, which dismisses the keyboard: the first letter landed and the rest went
 // nowhere. Jest cannot scroll, and sees the one thing that prevents it: a new word, a new list.
@@ -613,6 +610,9 @@ it.each([
   expect(list()).not.toBe(found);
 });
 
+// A new diver opened a page holding a title, a search and a pill and nothing else — no row, no
+// sentence, nothing saying that typing is the way in. One muted line says it, and only there. The
+// row that asks for the position is not a place, so it does not count as something listed (#161).
 describe('the prompt', () => {
   const SITE_PROMPT = 'Type a name to find a site or create one.';
   const CENTRE_PROMPT = 'Type a name to find a centre or create one.';
