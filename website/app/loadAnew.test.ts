@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { loadAnew } from './loadAnew';
+import { loadAnew, loadsAnew } from './loadAnew';
 
 describe('a page that loads itself anew (#181)', () => {
   const reload = vi.fn();
@@ -72,5 +72,73 @@ describe('a page that loads itself anew (#181)', () => {
     await anew();
     expect(denied).toHaveBeenCalled();
     expect([reload.mock.calls.length, failed.mock.calls.length]).toEqual([0, 1]);
+  });
+});
+
+/** In the middle of a deploy a new page can name a file that is not everywhere yet, and then nothing of ours starts. */
+describe('a page whose own script does not come (#181)', () => {
+  const reload = vi.fn();
+  const ask = vi.fn<typeof fetch>();
+  const heard: [string, EventListener, boolean | undefined][] = [];
+  /** As the page's head runs it. What it listens with is taken away again. */
+  const run = () => {
+    const listen = window.addEventListener.bind(window);
+    vi.stubGlobal('addEventListener', (type: string, hear: EventListener, early?: boolean) => {
+      heard.push([type, hear, early]);
+      listen(type, hear, early);
+    });
+    new Function(loadsAnew)();
+  };
+  const missing = (tag: string) => {
+    const element = document.head.appendChild(document.createElement(tag));
+    element.dispatchEvent(new Event('error'));
+    element.remove();
+  };
+  const refused = (message: string) => window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new TypeError(message) }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.sessionStorage.clear();
+    vi.stubGlobal('fetch', ask.mockReset().mockImplementation(async () => new Response('the page')));
+    vi.spyOn(window.location, 'reload').mockImplementation(reload.mockReset());
+    run();
+  });
+  afterEach(() => {
+    for (const [type, hear, early] of heard.splice(0)) window.removeEventListener(type, hear, early);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('is loaded anew after a moment, and once', async () => {
+    missing('script');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    missing('script');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['Failed to fetch dynamically imported module: /assets/entry.client-x.js', 'error loading dynamically imported module', 'Importing a module script failed.'])('is, when it is the one that starts the rest: %s', async (message) => {
+    refused(message);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not for a picture, a mistake in a script or a request of its own that failed', async () => {
+    missing('img');
+    window.dispatchEvent(new ErrorEvent('error', { message: 'x is undefined' }));
+    refused('Failed to fetch');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('is not while there is no page to load', async () => {
+    ask.mockRejectedValue(new TypeError('Failed to fetch'));
+    missing('script');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reload).not.toHaveBeenCalled();
   });
 });

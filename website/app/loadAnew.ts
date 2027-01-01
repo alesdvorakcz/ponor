@@ -37,3 +37,14 @@ export async function loadAnew({ signal, failed }: { signal: AbortSignal; failed
   if (firstTime()) window.location.reload();
   else failed();
 }
+
+/** A file that was just put up is everywhere some seconds later. */
+const MOMENT_MS = 3_000;
+
+/**
+ * The same for the page's own first scripts, in its head, because nothing of ours has started without them. While a
+ * deploy goes out, a new page can name a file that one of Cloudflare's places has not got yet (seen on 2027-01-01: a
+ * 404 for `ClosingBand-….js`, and the map never came). An import that fails is an `error` on the script that asks for
+ * it; the one that starts the rest is asked for from inside a script, and is a promise nobody holds.
+ */
+export const loadsAnew = `{const anew=()=>setTimeout(async()=>{try{if(Date.now()-Number(sessionStorage.getItem("${KEY}")??-Infinity)<${SAME_TROUBLE_MS}||!(await fetch(location.href,{cache:"no-store"})).ok)return;sessionStorage.setItem("${KEY}",String(Date.now()));location.reload()}catch{}},${MOMENT_MS});addEventListener("error",(event)=>{if(event.target instanceof HTMLScriptElement)anew()},true);addEventListener("unhandledrejection",(event)=>{if(/\\bmodule\\b/.test(event.reason?.message))anew()})}`;

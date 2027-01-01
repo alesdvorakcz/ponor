@@ -19,6 +19,7 @@ export default [
   route('cs/support', 'routes/contact.cs.tsx'),
   route('cs/privacy', 'routes/privacy.cs.tsx'),
   route('sitemap.xml', 'routes/sitemap[.]xml.ts'),
+  route('pictures/:picture', 'routes/picture.ts'),
   ...['app', 'mail/*', 'admin/*', 'favicon.ico'].map((path) => route(path, 'routes/toApp.ts', { id: `toApp ${path}` })),
   route('*', 'routes/unknown.tsx'),
 ] satisfies RouteConfig;

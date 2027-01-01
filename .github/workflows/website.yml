@@ -8,6 +8,11 @@ name: Website
 # `main` is published to ponor.app, as the Worker `ponor-website`. **That is all of ponor.app but /app**,
 # which is the browser app's (web.yml) and kept for it by two routes made here first (DESIGN.md §4, §9).
 #
+# **Every site's own picture for a shared link is drawn here** (website/scripts/drawPictures.mjs), from the
+# catalogue as it is that day. So `main` is published once a week too, for the places added or corrected
+# since, and by hand from the Actions page when that is too long to wait, after an import say. A pull request
+# draws one picture in forty.
+#
 # Both need the secrets web.yml has and one more, which only the owner can make: CLOUDFLARE_WORKERS_TOKEN.
 # It may edit the account's Workers scripts and, of the domain ponor.app alone, read the zone and edit its
 # Workers routes (web.yml's may edit Pages alone). Without it, and on a fork's pull request, nothing is
@@ -27,6 +32,9 @@ on:
       - '.github/workflows/website.yml'
   pull_request:
     paths: *paths
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -40,7 +48,9 @@ jobs:
   website:
     runs-on: ubuntu-latest
     env:
-      PUBLISH: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN != '' }}
+      # By hand it can be run on any branch, and only `main` is published to ponor.app.
+      PUBLISH: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN != '' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') }}
+      LIVE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -94,9 +104,19 @@ jobs:
         run: npm run typecheck
         working-directory: website
 
+      # A deploy is the whole folder: one without the pictures takes those that are up away. So when the
+      # catalogue does not answer, it stops here.
+      - name: Draw the sites' own pictures
+        if: env.PUBLISH == 'true'
+        run: node scripts/drawPictures.mjs ${{ github.event_name == 'pull_request' && '--some' || '' }}
+        working-directory: website
+        env:
+          SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+
       # Before the website has the root: the app's addresses are kept from it, or nothing is put up.
       - name: Keep ponor.app/app for the app
-        if: env.PUBLISH == 'true' && github.event_name == 'push'
+        if: env.PUBLISH == 'true' && env.LIVE == 'true'
         run: node scripts/keepApp.mjs
         working-directory: website
         env:
@@ -142,7 +162,7 @@ jobs:
       - name: Check that the app is still at ponor.app/app
         id: app
         # Also when putting it up failed, since the root may have been taken before that.
-        if: ${{ !cancelled() && steps.publish.outcome != 'skipped' && env.PUBLISH == 'true' && github.event_name == 'push' }}
+        if: ${{ !cancelled() && steps.publish.outcome != 'skipped' && env.PUBLISH == 'true' && env.LIVE == 'true' }}
         run: node scripts/checkPublished.mjs https://ponor.app --app || { code=$?; echo "code=$code" >> "$GITHUB_OUTPUT"; exit "$code"; }
         working-directory: website
 
@@ -155,6 +175,6 @@ jobs:
 
       # And that the domain's own settings leave the pages as they are.
       - name: Check that ponor.app has the pages
-        if: env.PUBLISH == 'true' && github.event_name == 'push'
+        if: env.PUBLISH == 'true' && env.LIVE == 'true'
         run: node scripts/checkPublished.mjs https://ponor.app
         working-directory: website

@@ -19,13 +19,19 @@ import { NewPageFocus } from './components/NewPageFocus';
 import { UnavailablePage } from './components/UnavailablePage';
 import { catalogueEnv } from './context';
 import { DiverWatch } from './diver/DiverWatch';
+import { loadsAnew } from './loadAnew';
+import homeScreen from './pictures/home-screen.png?url';
 import { ScriptMark } from './scriptMark';
 import { sessionCheck, sessionKey } from './session';
 import { text } from './text';
 import type { Route } from './+types/root';
 
 /** The browser app's own (app.config.ts). Named here, or every visitor's browser asks for `/favicon.ico`. */
-export const links = () => [{ rel: 'icon', type: 'image/png', href: favicon }];
+export const links = () => [
+  { rel: 'icon', type: 'image/png', href: favicon },
+  // The app's own icon, for an iPhone's home screen and its favourites. It takes no other.
+  { rel: 'apple-touch-icon', href: homeScreen },
+];
 
 /**
  * Where a signed-in diver's dives are, and the public key, for their browser to ask for them (`diver/`). The
@@ -48,6 +54,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script nonce={mark}>{loadsAnew}</script>
         {dives !== undefined && <script nonce={mark}>{sessionCheck(sessionKey(dives.url))}</script>}
         <Meta />
         <Links />

@@ -1,0 +1,53 @@
+// Words that fit, in Ponor's letters, for a site's picture (#181).
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import opentype from 'opentype.js';
+
+const file = (name) => fileURLToPath(import.meta.resolve(name));
+export const FONTS = {
+  name: { file: file('@expo-google-fonts/archivo/600SemiBold/Archivo_600SemiBold.ttf'), family: 'Archivo', weight: 600 },
+  text: { file: file('@expo-google-fonts/archivo/500Medium/Archivo_500Medium.ttf'), family: 'Archivo', weight: 500 },
+  figure: { file: file('@expo-google-fonts/ibm-plex-mono/500Medium/IBMPlexMono_500Medium.ttf'), family: 'IBM Plex Mono', weight: 500 },
+};
+const faces = Object.fromEntries(
+  Object.entries(FONTS).map(([font, { file: path }]) => {
+    const { buffer, byteOffset, byteLength } = readFileSync(path);
+    return [font, opentype.parse(buffer.slice(byteOffset, byteOffset + byteLength))];
+  }),
+);
+
+/** Whether every letter of a name can be drawn. */
+export const canDraw = (words) => [...words].every((letter) => faces.name.charToGlyphIndex(letter) > 0);
+
+/** `tight` is the space between letters, in parts of their size. */
+export const widthOf = (words, { font, size, tight = 0 }) => faces[font].getAdvanceWidth(words, size) + tight * size * words.length;
+
+/** Put on lines no wider than `most`. A word that is wider stands on one of its own. */
+export function linesOf(words, look, most) {
+  const lines = [];
+  for (const word of words.trim().split(/\s+/)) {
+    const longer = lines.length === 0 ? word : `${lines.at(-1)} ${word}`;
+    if (lines.length > 0 && widthOf(longer, look) <= most) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+/** The largest of `sizes` at which the words have room on so many lines. With none, the smallest, cut with an ellipsis. */
+export function fitted(words, { sizes, rows, most, ...look }) {
+  for (const size of sizes) {
+    const lines = linesOf(words, { ...look, size }, most);
+    if (lines.length <= rows && lines.every((line) => widthOf(line, { ...look, size }) <= most)) return { size, lines };
+  }
+  const size = sizes.at(-1);
+  const all = linesOf(words, { ...look, size }, most);
+  const cut = (line, more) => {
+    if (!more && widthOf(line, { ...look, size }) <= most) return line;
+    let short = [...line];
+    while (widthOf(`${short.join('').trimEnd()}…`, { ...look, size }) > most) short = short.slice(0, -1);
+    return `${short.join('').trimEnd()}…`;
+  };
+  const lines = all.slice(0, rows);
+  return { size, lines: lines.map((line, at) => cut(line, at === rows - 1 && all.length > rows)) };
+}

@@ -81,10 +81,11 @@ describe('the front page of ponor.app (#181)', () => {
     const { html } = await readPage(website + path);
     const said = Object.fromEntries([...html.matchAll(/<meta (?:property|name)="((?:og:image|twitter)[^"]*)" content="([^"]*)"\/>/g)].map((match) => [match[1], match[2]]));
     expect(said).toEqual({
-      'og:image': expect.stringMatching(/^https:\/\/ponor\.app\/assets\/share-[\w-]+\.png$/),
+      // A site's own is not drawn for this build, and its address leads to the website's (page.test.ts).
+      'og:image': expect.stringMatching(path.startsWith('/site/') ? /^https:\/\/ponor\.app\/pictures\/aa0000000001\.png$/ : /^https:\/\/ponor\.app\/assets\/share-[\w-]+\.png$/),
       'og:image:width': '1200',
       'og:image:height': '630',
-      'og:image:alt': 'Ponor: a map of dive sites, a logbook for your dives',
+      'og:image:alt': path.startsWith('/site/') ? 'Kelp Stone 001, Long Bay, Egypt, on a map' : 'Ponor: a map of dive sites, a logbook for your dives',
       'twitter:card': 'summary_large_image',
     });
     const picture = await fetch(website + new URL(said['og:image'] ?? '').pathname);

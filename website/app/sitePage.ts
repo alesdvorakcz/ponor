@@ -38,7 +38,7 @@ import {
   METADATA_SEPARATOR,
 } from '@app/format/display';
 
-import { countryPath, placeEnd, regionPath, sitePath } from './address';
+import { countryPath, picturePath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
 import { centreLine } from './centreWords';
 import { breadcrumbs } from './head';
@@ -68,6 +68,8 @@ export interface SitePageView {
   /** The browser's title, and the few words under it in a search. */
   title: string;
   summary: string;
+  /** What a shared link shows, and its words for whoever does not see it. */
+  picture: { path: string; shows: string };
   structured: object[];
 
   crumbs: { text: string; path: string | null }[];
@@ -221,6 +223,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
     path,
     title: `${joined([name, orNull(area)], ', ')}: ${joined([kinds[0] === undefined ? text.diveSite : `${lower(kinds[0])} dive`, depthText(depth)], ', ')}`,
     summary,
+    picture: { path: picturePath(placeEnd(site.id)), shows: text.sharedSite(joined([name, orNull(area)], ', ')) },
     structured: [
       breadcrumbs(crumbs, { text: name, address }),
       {

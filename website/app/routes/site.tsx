@@ -56,9 +56,9 @@ export async function loader({ params, url, context }: Route.LoaderArgs) {
 export function meta({ loaderData }: Route.MetaArgs): Route.MetaDescriptors {
   switch (loaderData?.kind) {
     case 'site': {
-      const { title, summary, address, structured } = loaderData.view;
+      const { title, summary, address, picture, structured } = loaderData.view;
       return [
-        ...headTags({ title, summary, address }),
+        ...headTags({ title, summary, address, picture }),
         ...structured.map((one) => ({ 'script:ld+json': one as Record<string, string> })),
       ];
     }
