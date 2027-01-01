@@ -572,7 +572,9 @@ export function AccountDataPage({ authSession, onDeleting, onBack }: AccountData
   }
 
   return (
-    <SettingsPage title={t('settings.accountData')} scheme={scheme} onBack={onBack}>
+    // The website is another page, and the app would be gone with whatever it is doing: an export that waits for
+    // the rest of the logbook says that one may go on using Ponor meanwhile, so *‹ Back* stays in it.
+    <SettingsPage title={t('settings.accountData')} scheme={scheme} onBack={running === null ? onBack : undefined}>
       {/* **A guest's page opens with the account offer** (issue #24, the owner's call) — the
           first-run screen's card, at the top. Whether it shows is `offersAccount`'s answer, the
           same one the empty logbook and Settings read. Nothing to dismiss: signing in is what

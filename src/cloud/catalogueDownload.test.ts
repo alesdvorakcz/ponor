@@ -98,12 +98,13 @@ describe('an account’s logbook', () => {
     expect(result.current).toBe('done');
   });
 
-  it('has failed when it is somebody’s, not all here, and the server cannot be asked who is signed in', async () => {
+  /** Nothing is asked for then, so nothing will come by itself. */
+  it.each([['part of it here', false], ['the whole of it here', true]])('waits for its diver to sign in when nobody is, %s', async (_what, downloaded) => {
     mockSession.mockReturnValue({ session: null, resolved: true });
     mockOwner.mockReturnValue({ id: 'u1', email: null });
-    expect((await said()).current).toBe('failed');
-    mockLogbook.mockReturnValue(true);
-    expect((await said()).current).toBe('done');
+    mockLogbook.mockReturnValue(downloaded);
+    await act(async () => noteDownload(true));
+    expect((await said()).current).toBe('signedOut');
   });
 
   it('is here for a guest, whose is nowhere else', async () => {

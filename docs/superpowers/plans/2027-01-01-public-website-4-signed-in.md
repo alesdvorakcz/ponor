@@ -51,7 +51,7 @@ One pull request, `issue-181-signed-in`, `Part of #181`. An independent review o
 
 **Produces:** `pageOfWebsite(): string | null` (null on a phone; in a browser what `?from=` says, when it is a path of this origin outside `webBase()`, else null) · `openWebsitePage(path: string): void` (`location.replace`) · `useLogbookDownload(): CatalogueDownload`.
 
-- [ ] Tests of `pageOfWebsite`: `/site/ss-thistlegorm-42d4ef96207f`, `/map#8.35/27.6/34.05` and `/search?q=blue` come back as they are; `//x.test/a`, `/\\x.test`, `https://x.test/`, `javascript:alert(1)`, `/app`, `/app/account?from=/map`, `/site/../app/account`, `''`, `undefined` and an array give null; with no base path, null.
+- [ ] Tests of `pageOfWebsite`: `/site/ss-thistlegorm-42d4ef96207f`, `/map#8.35/27.6/34.05` and `/search?q=blue` come back as they are; `//x.test/a`, `/\\x.test`, `https://x.test/`, `javascript:alert(1)`, `/app`, `/app/account?from=/map`, `/site/../app/account`, `''` and no `from` at all give null; with no base path, null.
 - [ ] Tests of the account page with `from`: a sign-in that has nothing to say opens the page and goes nowhere in the app; one that adopted dives goes to `/` and leaves the notice; a session already there opens the page; a new password still owed does not; *‹ Back* opens the page; without `from` all is as it was.
 - [ ] Tests of the dive's page: no dive, signed in and no download ended: the sentence of the download, or of its failure; ended: *Dive not found.*
 - [ ] Code, tests green, commit.

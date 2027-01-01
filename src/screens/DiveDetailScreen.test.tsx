@@ -1994,7 +1994,8 @@ describe('before the dives read has answered', () => {
   /** #181: a row of the website's leads to a browser whose logbook is only coming. */
   it.each([
     ['running', 'Downloading your logbook…'],
-    ['failed', 'Couldn’t download your logbook just now. Ponor will try again on its own.'],
+    ['failed', 'This dive isn’t here, and your account couldn’t be reached just now. Ponor will try again on its own.'],
+    ['signedOut', 'This dive isn’t here. Sign in to look for it in your account.'],
   ] as const)('says that the logbook is on its way, or why it is not: %s', async (download, sentence) => {
     jest.mocked(useLogbookDownload).mockReturnValue(download);
     stubDives({ dives: [], numbers: new Map(), error: undefined, resolved: true });

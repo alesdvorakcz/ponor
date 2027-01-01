@@ -86,7 +86,7 @@ import {
   type Working,
 } from '../format/working';
 import { fitsTwoColumns, useWindowLayout } from '../hooks/useWideLayout';
-import { t, useT } from '../i18n';
+import { t, useT, type TranslationKey } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { notify } from '../platform/notify';
 import { pickImportFile } from '../platform/pickImportFiles';
@@ -457,14 +457,20 @@ function Cluster({
   );
 }
 
+const NOT_HERE: Record<'running' | 'failed' | 'signedOut', TranslationKey> = {
+  running: 'detail.downloading',
+  failed: 'detail.notReached',
+  signedOut: 'detail.signedOut',
+};
+
 /** What the page says where the dive would be, once the logbook was read and has none by this id: it may only be
  * on its way (#181, as a site's page says of a site). Nothing until it is known which. */
 function WhyNoDive({ styles, id }: { styles: Styles; id: string }) {
   const download = useLogbookDownload();
   const missing = useMissing('dive', id, download === 'done');
   if (missing) return <Text style={styles.messageText}>{t('detail.notFound')}</Text>;
-  if (download !== 'running' && download !== 'failed') return null;
-  return <Text style={styles.messageText}>{t(download === 'failed' ? 'detail.downloadFailed' : 'detail.downloading')}</Text>;
+  if (download === 'unread' || download === 'done') return null;
+  return <Text style={styles.messageText}>{t(NOT_HERE[download])}</Text>;
 }
 
 /**

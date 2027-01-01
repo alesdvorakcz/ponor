@@ -73,10 +73,10 @@ export function useCatalogueDownload(): CatalogueDownload {
  * week. *Dive not found* would be said of a dive that is only on its way. So `done` takes a cycle that went all
  * the way since the app opened, and not only a download that ended once.
  *
- * `done` for a guest, whose logbook is here and nowhere else. A logbook that is somebody's and not all here,
- * with nobody signed in, is one whose session could not be renewed: `failed`, for the same sentence.
+ * `done` for a guest, whose logbook is here and nowhere else. `signedOut` for a logbook that is somebody's while
+ * nobody is signed in: the session ended by itself, and nothing is asked for until its diver is back.
  */
-export function useLogbookDownload(): CatalogueDownload {
+export function useLogbookDownload(): CatalogueDownload | 'signedOut' {
   const didFail = useSyncExternalStore(subscribe, lastFailed, lastFailed);
   const didSync = useSyncExternalStore(subscribe, sinceOpened, sinceOpened);
   const { session, resolved } = useAuthSession();
@@ -84,7 +84,7 @@ export function useLogbookDownload(): CatalogueDownload {
   const finished = useLogbookDownloaded();
   if (!cloud.configured) return 'done';
   if (finished === undefined || !resolved) return 'unread';
-  if (session === null) return finished || owner === null ? 'done' : 'failed';
+  if (session === null) return owner === null ? 'done' : 'signedOut';
   if (finished && didSync) return 'done';
   return didFail ? 'failed' : 'running';
 }

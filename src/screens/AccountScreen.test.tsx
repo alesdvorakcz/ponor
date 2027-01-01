@@ -37,7 +37,7 @@ import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePendingChanges } from '../cloud/usePendingChanges';
-import { forgetLogbookAct } from '../db/logbookAct';
+import { beginLogbookAct, forgetLogbookAct } from '../db/logbookAct';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { setActiveLanguage, t as t0 } from '../i18n';
@@ -808,6 +808,17 @@ describe('signed in', () => {
       await pressControl(t, 'Go back');
       expect(openWebsitePage).toHaveBeenCalledWith(PAGE);
       nowhereInTheApp();
+    });
+
+    /** An export that waits for the rest of the logbook says that one may go on using Ponor: the website would end it. */
+    it('keeps Back in the app while an act on the logbook runs', async () => {
+      const t = await render(<AccountScreen />);
+      stubSession({ session: SESSION });
+      await act(async () => void beginLogbookAct('exportJson'));
+      await t.rerender(<AccountScreen />);
+      await pressControl(t, 'Go back');
+      expect(openWebsitePage).not.toHaveBeenCalled();
+      expect(router.back).toHaveBeenCalledTimes(1);
     });
 
     it('waits for the answer whether anybody is', async () => {

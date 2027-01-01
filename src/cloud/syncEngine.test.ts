@@ -419,7 +419,8 @@ describe('a push in parts gives way between two parts (#114)', () => {
       }),
       auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
     } as unknown as SupabaseClient;
-    const engine = engineOver(backend);
+    const onSynced = jest.fn();
+    const engine = createSyncEngine({ db, client: () => backend, onSynced });
     const sync = engine.request();
     await firstAsked;
 
@@ -435,6 +436,8 @@ describe('a push in parts gives way between two parts (#114)', () => {
     expect(calls()).toEqual([PUSH_RPC]);
     expect(await sync).toEqual({ kind: 'stopped' });
     expect(await countUnsyncedRows(db)).toBe(70);
+    // #181: the server has not been asked for everything yet.
+    expect(onSynced).not.toHaveBeenCalled();
 
     expect((await engine.request()).kind).toBe('synced');
     expect(await countUnsyncedRows(db)).toBe(0);
@@ -1255,7 +1258,7 @@ describe('word of how a download is going', () => {
   });
 
   /** #181: whether the server has been asked for everything since the app opened. */
-  it('says that an account’s cycle ended well, and not one that failed, stopped or was a guest’s', async () => {
+  it('says that an account’s cycle ended well, and not one that failed or was a guest’s', async () => {
     const onSynced = jest.fn();
     let down = true;
     const signedIn = {
