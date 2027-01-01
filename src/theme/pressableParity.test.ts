@@ -332,6 +332,7 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/screens/PlacePickerMapScreen.tsx': 'the picker’s map page (#161): a mark’s card’s *See its page ›* is `MapPickCard`’s row and marked there, and a pin’s *Create a site here* is the card’s primary button',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
       'src/components/place/PlaceStateSection.tsx': 'a sheet row: the confirm sheet’s Make an account',
+      'src/components/place/ShareAll.tsx': 'a sheet row: the confirm sheet’s Make an account (#126)',
       'src/screens/SettingsScreen.tsx': 'the hub (#163): its rows are `SettingsHubRow`s, which draw the › themselves (pinned in its own suite); the account card’s button is a control on the card',
       'src/screens/AdminScreen.tsx': 'the gate’s buttons, Sign in and Back to your logbook: controls on a page of their own, not rows',
       'src/screens/AddProfileScreen.tsx': 'an alert’s Show dive #n replaces the page: the platform’s button, not a row',

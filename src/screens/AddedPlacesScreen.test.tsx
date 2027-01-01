@@ -10,6 +10,7 @@ import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogu
 import { syncEngine } from '../cloud/syncEngine';
 import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { sharePlaces } from '../db/catalogue';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
@@ -32,6 +33,9 @@ jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] 
 jest.mock('../cloud/useLogbookOwner', () => ({ useLogbookOwner: jest.fn() }));
 jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
 jest.mock('../db/client', () => ({ db: {} }));
+jest.mock('../db/catalogue', () => ({ sharePlaces: jest.fn(async () => {}) }));
+jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn(() => false) }));
+jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
@@ -105,7 +109,7 @@ describe('the page', () => {
     expect(said(await show())).toEqual([
       'Added by you',
       '5 sites · 1 centre',
-      'Only yours · 3',
+      'Only yours · 3', 'Share all',
       'Dive Komorač', 'centre · HR · 1 dive',
       'Kamena vrata', 'site · HR · Boat · 24.0 m · 2 dives',
       'Lom Hlubina', 'site · no position · CZ · Shore · 18.0 m',
@@ -209,6 +213,50 @@ describe('a typed word', () => {
     expect(await dock()).toEqual([46]);
     (useKeyboardShown as jest.Mock).mockReturnValue(true);
     expect(await dock()).toEqual([12]);
+  });
+});
+
+// The button and its question have a suite of their own (`ShareAll`); here, when the page offers it and for what.
+describe('sharing all of them', () => {
+  it('shares what only the diver sees and could be found, and nothing that was turned down', async () => {
+    const t = await show();
+    expect(said(t).filter((s) => s === 'Share all')).toHaveLength(1);
+    await fireEvent.press(labelled(t, 'Share all'));
+    await fireEvent.press(labelled(t, 'Share 2 places'));
+    expect((sharePlaces as jest.Mock).mock.calls).toEqual([[{}, [{ kind: 'center', id: 'kom' }, { kind: 'site', id: 'kamena' }]]]);
+  });
+
+  it('is offered beside no other heading, however many stand under it', async () => {
+    const two = (id: string, over: Partial<DiveSite>) => [site(`${id}1`, `${id} one`, over), site(`${id}2`, `${id} two`, over)];
+    places([...two('review', { status: 'pending' }), ...two('declined', { status: 'private', rejectedAt: when }), ...two('public', {})], []);
+    const t = await show();
+    expect(said(t)).toEqual(expect.arrayContaining(['In review · 2', 'Not added to the community · 2', 'Public · 2']));
+    expect(said(t)).not.toContain('Share all');
+  });
+
+  it('is not offered under a typed word, when all would not be what is seen', async () => {
+    const t = await show();
+    await fireEvent.changeText(field(t), 'm');
+    expect(said(t)).toEqual(expect.arrayContaining(['Dive Komorač', 'Kamena vrata', 'Lom Hlubina']));
+    expect(said(t)).not.toContain('Share all');
+  });
+
+  it.each(['running', 'failed'])('is not offered while the places are not all here: %s', async (state) => {
+    download.mockReturnValue(state);
+    expect(said(await show())).not.toContain('Share all');
+  });
+
+  it('is not offered when one kind could not be read', async () => {
+    places(SITES, CENTRES, {}, { error: new Error('disk') });
+    expect(said(await show())).not.toContain('Share all');
+  });
+
+  it('asks who is signed in, and not whose logbook the phone keeps', async () => {
+    guest();
+    (useLogbookOwner as jest.Mock).mockReturnValue({ id: 'me', email: null });
+    const t = await show();
+    await fireEvent.press(labelled(t, 'Share all'));
+    expect(said(t)).toContain('Places are shared by signed-in divers.');
   });
 });
 

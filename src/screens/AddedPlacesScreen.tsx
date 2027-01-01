@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
+import { ShareAll } from '../components/place/ShareAll';
 import { SearchCapsule } from '../components/SearchCapsule';
 import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
 import { useLogbookViewer } from '../cloud/useLogbookViewer';
@@ -42,7 +43,7 @@ import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type 
  * Android half against a real Material name, as it does theirs. */
 export const CLOSE_ADDED_GLYPH = { ios: 'xmark', android: 'close' } as const;
 
-type Line = { type: 'title'; key: string; state: PlaceState; count: number } | { type: 'place'; key: string; added: AddedPlace };
+type Line = { type: 'title'; key: string; state: PlaceState; places: readonly AddedPlace[] } | { type: 'place'; key: string; added: AddedPlace };
 
 /**
  * **Added by you** (`/added`, #150): the sites and the centres the diver added, on one page, by where each
@@ -54,7 +55,9 @@ type Line = { type: 'title'; key: string; state: PlaceState; count: number } | {
  *
  * **What is listed, in which order and under which heading is `domain/addedPlaces.ts`'**, and the words are
  * `format/display.ts`'. The heading says where a place stands, so its row does not. A row opens the place's
- * page, which is where anything is done about it.
+ * page, which is where anything is done about it, but for one act: ***Share all*** beside what only the diver
+ * sees (#126, `ShareAll`). It is offered while the page holds all of them, so neither under a typed word nor
+ * before the places are here.
  *
  * **The places of an account come down with its logbook** and not with the catalogue a guest already has, so
  * what is said before they are here follows `useFirstLogbookDownload`: that they are on their way, or that they
@@ -93,13 +96,16 @@ export default function AddedPlacesScreen() {
   const atCentre = useMemo(() => centerDiveLookup(dives), [dives]);
 
   const lines = groups.flatMap((group): Line[] => [
-    { type: 'title', key: group.state, state: group.state, count: group.places.length },
+    { type: 'title', key: group.state, state: group.state, places: group.places },
     ...group.places.map((one): Line => ({ type: 'place', key: `${one.kind}:${one.place.id}`, added: one })),
   ]);
 
   const unreadable = sites.error !== undefined || centres.error !== undefined;
   /** Whether what is on screen is the phone's whole answer: both tables read. */
   const answered = sites.resolved && centres.resolved && !unreadable;
+
+  /** Whether the page holds every place the diver added, and so whether *all* of them can be said. */
+  const whole = answered && download === 'done' && query.trim() === '';
 
   /** The logbook alone did not come, which the search page says in the same words. The card about the catalogue
    * would be untrue over a whole one, and has nothing to ask for once the session ended by itself: no cycle
@@ -154,7 +160,12 @@ export default function AddedPlacesScreen() {
         }
         renderItem={({ item }) =>
           item.type === 'title' ? (
-            <Text style={styles.searchGroupTitle}>{formatAddedGroupTitle(item.state, item.count)}</Text>
+            <ShareAll
+              scheme={scheme}
+              title={formatAddedGroupTitle(item.state, item.places.length)}
+              places={item.state === 'onlyYours' && whole ? item.places : []}
+              signedIn={!nobodyIsSignedIn}
+            />
           ) : (
             <AddedRow
               added={item.added}

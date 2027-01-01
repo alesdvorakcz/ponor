@@ -18,10 +18,12 @@ import {
   type PulledCenter,
   type PulledSite,
   setPlaceSharing,
+  sharePlaces,
   updateDiveCenter,
   updateDiveSite,
 } from './catalogue';
 import { saveOwnChanges } from './placeVersions';
+import { onLocalWrite } from './dirty';
 import { diveCenters, diveSites } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -323,6 +325,61 @@ describe('a place’s sharing and the diver’s own edits (#54)', () => {
     // Nothing was demoted, revived or flagged.
     expect(await storedSite('live-active')).toMatchObject({ status: 'active', dirty: false });
     expect(await storedSite('gone')).toMatchObject({ status: 'private', dirty: false });
+  });
+
+  // *Share all* (#126). A sync can settle a place while its question is open, and what was turned down goes
+  // back to review only through its own Edit, so the write looks at each row and not at who named it.
+  it('sharePlaces shares the ones still kept, sites and centres, and moves nothing else', async () => {
+    const before = '2026-08-16T00:00:00.000Z';
+    await applyPulledDiveSites(db, [
+      site({ id: 'kept', status: 'private', updatedAt: before }),
+      site({ id: 'also', status: 'private', updatedAt: before }),
+      site({ id: 'unnamed', status: 'private', updatedAt: before }),
+      site({ id: 'public', updatedAt: before }),
+      site({ id: 'declined', status: 'private', rejectedAt: before, updatedAt: before }),
+      site({ id: 'gone', status: 'private', deletedAt: before, updatedAt: before }),
+    ]);
+    await applyPulledDiveCenters(db, [centre({ id: 'c-kept', status: 'private' }), centre({ id: 'c-review', status: 'pending' }), centre({ id: 'kept', status: 'private' })]);
+
+    await sharePlaces(db, [
+      ...['kept', 'also', 'public', 'declined', 'gone', 'missing'].map((id) => ({ kind: 'site' as const, id })),
+      ...['c-kept', 'c-review'].map((id) => ({ kind: 'center' as const, id })),
+    ]);
+
+    const sites = await db.select().from(diveSites);
+    const centres = await db.select().from(diveCenters);
+    const moved = (rows: { id: string; status: string; dirty: boolean }[]) => rows.filter((row) => row.dirty).map((row) => [row.id, row.status]).sort();
+    expect(moved(sites)).toEqual([['also', 'pending'], ['kept', 'pending']]);
+    // A centre is asked for as a centre: one with a site's id is not it.
+    expect(moved(centres)).toEqual([['c-kept', 'pending']]);
+    expect(sites.find((row) => row.id === 'kept')?.updatedAt).not.toBe(before);
+    expect(await storedSite('declined')).toMatchObject({ status: 'private', dirty: false, updatedAt: before });
+  });
+
+  it('sharePlaces is one act: one instant for both tables, announced once, and nothing for nothing', async () => {
+    const before = '2026-08-16T00:00:00.000Z';
+    await applyPulledDiveSites(db, [site({ id: 'kept', status: 'private', updatedAt: before })]);
+    await applyPulledDiveCenters(db, [centre({ id: 'c-kept', status: 'private', updatedAt: before })]);
+    const heard: number[] = [];
+    const stop = onLocalWrite(() => heard.push(1));
+    try {
+      await sharePlaces(db, []);
+      expect(heard).toEqual([]);
+      // The clock moves on between two readings, so two stamps would differ.
+      const clock = jest.spyOn(Date.prototype, 'toISOString');
+      clock.mockReturnValueOnce('2027-01-01T00:00:01.000Z').mockReturnValue('2027-01-01T00:00:02.000Z');
+      try {
+        await sharePlaces(db, [{ kind: 'site', id: 'kept' }, { kind: 'center', id: 'c-kept' }]);
+      } finally {
+        clock.mockRestore();
+      }
+      expect(heard).toEqual([1]);
+    } finally {
+      stop();
+    }
+    const [stored] = await db.select().from(diveCenters).where(eq(diveCenters.id, 'c-kept'));
+    expect(stored?.updatedAt).not.toBe(before);
+    expect((await storedSite('kept'))?.updatedAt).toBe(stored?.updatedAt);
   });
 
   it('refuses to edit a tombstoned place, site or centre', async () => {

@@ -3326,6 +3326,19 @@ function build(scheme: ColorScheme) {
       fontVariant: ['tabular-nums'],
       color: theme.fgMuted,
     },
+    // **A group's heading with an act beside it**: *Only yours · 5* and *Share all* on the page of what the
+    // diver added (#126). The pill stands at the row's end and goes under the heading when a large text size
+    // leaves no room for both; its 48 pt box sits on the rows' hairline as the heading's own 8 does. A sentence
+    // about the act, why it is quiet, stands between the heading and the first row.
+    searchGroupHead: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingTop: 6,
+    },
+    searchGroupAct: { paddingHorizontal: CONTENT_INSET },
+    searchGroupWhy: { ...captionText, color: theme.fg, paddingHorizontal: CONTENT_INSET, paddingBottom: 10 },
     // The sentence under the rows: what the page searches, or what is missing from it meanwhile. The
     // picker's own (`pickerNote`, `pickerNoteText`).
     searchNote: captionBlock,
