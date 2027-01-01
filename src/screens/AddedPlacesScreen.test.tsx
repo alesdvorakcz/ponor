@@ -226,6 +226,14 @@ describe('sharing all of them', () => {
     expect((sharePlaces as jest.Mock).mock.calls).toEqual([[{}, [{ kind: 'center', id: 'kom' }, { kind: 'site', id: 'kamena' }]]]);
   });
 
+  it('is offered beside no other heading, however many stand under it', async () => {
+    const two = (id: string, over: Partial<DiveSite>) => [site(`${id}1`, `${id} one`, over), site(`${id}2`, `${id} two`, over)];
+    places([...two('review', { status: 'pending' }), ...two('declined', { status: 'private', rejectedAt: when }), ...two('public', {})], []);
+    const t = await show();
+    expect(said(t)).toEqual(expect.arrayContaining(['In review · 2', 'Not added to the community · 2', 'Public · 2']));
+    expect(said(t)).not.toContain('Share all');
+  });
+
   it('is not offered under a typed word, when all would not be what is seen', async () => {
     const t = await show();
     await fireEvent.changeText(field(t), 'm');
