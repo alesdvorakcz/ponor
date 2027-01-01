@@ -6,10 +6,10 @@ import { type Styles } from '../../theme/styles';
 
 /**
  * **The credit at the foot of a place's page** (#93): muted mono lines on a hairline, in the order
- * `creditLines` (domain/sitePage.ts) gives them — research's, OpenStreetMap's (the ODbL asks for
- * it), and the phone's own copy when the page could not ask for a fresh one. Nothing about a site
- * in particular: the centre page draws its OpenStreetMap line with it too. Absent with no line, so
- * a place a diver added carries none.
+ * `creditLines` (domain/sitePage.ts) gives them — research's, where a centre's list of sites is from
+ * (#196), OpenStreetMap's (the ODbL asks for it), and the phone's own copy when the page could not ask
+ * for a fresh one. Nothing about a site in particular: the centre page draws its lines with it too.
+ * Absent with no line, as at most places a diver added.
  */
 export function CreditLines({ lines, styles }: { lines: readonly CreditLine[]; styles: Styles }) {
   if (lines.length === 0) return null;

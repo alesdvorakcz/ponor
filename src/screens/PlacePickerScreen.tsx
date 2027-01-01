@@ -20,6 +20,7 @@ import { ClearFieldControl } from '../components/ClearFieldControl';
 import { OutlinePill } from '../components/OutlinePill';
 import { PickerNearRow } from '../components/picker/PickerNearRow';
 import { PlaceCardOverlay } from '../components/picker/PlaceCardOverlay';
+import { PlaceRow } from '../components/place/PlaceRow';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
@@ -581,11 +582,10 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
       case 'place':
         return (
           <PlaceRow
-            row={item.row}
             name={item.row.name ?? unnamed()}
             meta={formatPickerMeta(item.row, item.group, kind, wording)}
-            figure={formatPickerFigure(item.row, item.group, kind, units)}
-            distance={item.group === 'near' || item.group === 'nearSite'}
+            end={rowEnd(item.row, formatPickerFigure(item.row, item.group, kind, units), item.group === 'near' || item.group === 'nearSite', styles)}
+            selected={item.row.selected}
             styles={styles}
             onPress={() => openCard(item.row, item.group)}
           />
@@ -680,45 +680,12 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
 }
 
 /**
- * One place: its name (never truncated), what the diver has done there or where it came from, and
- * trailing either its figure — the deepest dive in ink, a distance muted — or, for the place the
- * field already holds, a check instead.
+ * What a place's row ends in: its figure — the deepest dive in ink, a distance muted — or, for the
+ * place the field already holds, a check instead.
  */
-function PlaceRow({
-  row,
-  name,
-  meta,
-  figure,
-  distance,
-  styles,
-  onPress,
-}: {
-  row: PickerRow;
-  name: string;
-  meta: string | null;
-  figure: string | null;
-  distance: boolean;
-  styles: Styles;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      style={pressedStyle(styles, 'row', styles.pickerRow)}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: row.selected }}
-    >
-      <View style={styles.pickerRowBody}>
-        <Text style={styles.pickerRowName}>{name}</Text>
-        {meta !== null && <Text style={styles.pickerRowMeta}>{meta}</Text>}
-      </View>
-      {row.selected ? (
-        <Glyph symbol={PICKED_PLACE_GLYPH} size={16} tint={styles.pickerGlyphInk.color} />
-      ) : (
-        figure !== null && <Text style={distance ? styles.pickerRowDistance : styles.pickerRowFigure}>{figure}</Text>
-      )}
-    </Pressable>
-  );
+function rowEnd(row: PickerRow, figure: string | null, distance: boolean, styles: Styles) {
+  if (row.selected) return <Glyph symbol={PICKED_PLACE_GLYPH} size={16} tint={styles.pickerGlyphInk.color} />;
+  return figure === null ? null : <Text style={distance ? styles.pickerRowDistance : styles.pickerRowFigure}>{figure}</Text>;
 }
 
 /** A monochrome glyph, through `symbolName` so Android and the browser draw it too. */

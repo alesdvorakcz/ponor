@@ -376,9 +376,9 @@ function prefillNote(site: DiveSite): string | null {
  * reached from the sites directory, from a mark on the Map's community layer, and from a dive's
  * own *Site* row, and `leaveTo` pops the stack — so on two of those three entrances the label was
  * naming somewhere the diver had not been. The navigation was right the whole time. **A way out
- * names a destination only when the screen has exactly one way in**, and this one has three; the
- * directory in `backToSites` is a fallback for a cold deep link, not a promise the control may
- * make. M3c recorded the same thing about the centre page and read it as a precedent rather than
+ * names a destination only when the screen has exactly one way in**, and this one has several (a
+ * centre's list of where it goes since #196); the directory in `backToSites` is a fallback for a
+ * cold deep link, not a promise the control may make. M3c recorded the same thing about the centre page and read it as a precedent rather than
  * as a defect (*"consistent rather than new"*), which is how it reached a second page.
  */
 function BackButton({ styles, onPress = backToSites }: { styles: Styles; onPress?: () => void }) {

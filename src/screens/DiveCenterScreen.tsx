@@ -7,6 +7,7 @@ import { ActionButton } from '../components/ActionButton';
 import { MapCard } from '../components/MapCard';
 import { CreditLines } from '../components/site/CreditLines';
 import { OwnVersionLine, publicPositionLine, publicValueLine } from '../components/place/OwnVersionLine';
+import { CenterSitesSection } from '../components/place/CenterSitesSection';
 import { PlaceDivesSection } from '../components/place/PlaceDivesSection';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
@@ -18,11 +19,13 @@ import { db } from '../db/client';
 import { dropOwnField } from '../db/placeVersions';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
+import { useDiveSites } from '../db/useDiveSites';
 import { usePlaceMissing } from '../db/usePlaceMissing';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { usePlaceVersion } from '../db/usePlaceVersion';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { divesWithCenter } from '../domain/centerDives';
+import { centerSiteRows } from '../domain/centerSites';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { logbookStats } from '../domain/logbookStats';
 import { pointOf, waterTempRange } from '../domain/mapSites';
@@ -68,9 +71,10 @@ import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type 
  * dives with them**. That is a question nothing else in the app answers — the logbook groups by
  * trip (`tripKeyOf`, which reads the centre but never lists by it), the Map groups by site, and
  * Stats counts the logbook — so a centre with nothing but a name still opens on `3 dives ·
- * deepest 18.2 m · 18–24 °C` over the three rows themselves. The catalogue's own facts are a
- * cluster that is simply absent when the row carries none, exactly as an unrecorded field is
- * absent on a dive's detail (§1: a sparse row is normal, not broken).
+ * deepest 18.2 m · 18–24 °C` over the dives themselves. The catalogue's own facts, and since #196
+ * the sites the centre goes to (`CenterSitesSection`), are clusters that are simply absent when the
+ * row carries none, exactly as an unrecorded field is absent on a dive's detail (§1: a sparse row is
+ * normal, not broken).
  *
  * ── Which dives count ─────────────────────────────────────────────────────────────────────
  *
@@ -263,6 +267,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // own `resolved`/`error` consulted: a failed sample-series read must not blank this screen
   // the way a failed DIVES read does.
   const { shapes } = useDiveSampleShapes();
+  const sites = useDiveSites();
 
   const center = catalogue.centers.find((row) => row.id === id);
   const missing = usePlaceMissing('center', id ?? '', center === undefined && catalogue.resolved && download === 'done');
@@ -398,6 +403,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           is the logbook underneath it that could not be opened — `logbookUnreadable()`
           (domain/logbook.ts), the same sentence four other screens say about the same event. */}
       {logbookError !== undefined && <Text style={styles.centerSummary}>{logbookUnreadable()}</Text>}
+      {/* The same of the sites (#196), at a centre that has a list: without the sentence the page would
+          read as that of a centre whose sites nobody knows. */}
+      {sites.error !== undefined && center.siteIds.length > 0 && <Text style={styles.centerSummary}>{catalogueUnreadable()}</Text>}
       {/* The description (#31) comes first, under the page's own lines; newlines kept, no cut. */}
       {description !== null ? (
         <>
@@ -519,6 +527,11 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
     </View>
   );
 
+  // **Where it goes** (#196), once both the sites and the logbook have answered: the diver's own sites
+  // lead, so a list drawn before its dives would change its order under the finger. A logbook that
+  // could not be read has answered too, and the list stands without the counts.
+  const goesTo = sites.resolved && logbookResolved ? centerSiteRows(center, sites.sites, dives) : [];
+
   const pickThisCenter = () =>
     once(() => {
       if (pickToken !== undefined) completePlacePick(pickToken, { id: center.id, name: center.name ?? '' }, depthParam(params.depth, 2));
@@ -546,6 +559,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
         contentContainerStyle={[styles.centerContent, { paddingBottom: footed ? 24 : screenBottomInset(insets.bottom) }]}
       >
         {header}
+        <CenterSitesSection rows={goesTo} units={units} styles={styles} />
         {/* **Your dives with them** (#166, the owner's call of 2026-12-15): as a site's page ends —
             the two latest and, from the third, a row to the page of them all. */}
         <PlaceDivesSection
@@ -562,8 +576,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
         {/* **The credit at the page's foot** (#93, the owner's call: in this PR): OpenStreetMap's line
             for a centre imported from it — the site page's component and rule (`creditLines`), told by
             the server-authored `source`, never by a missing creator. A centre has no research and no
-            saved copy, so that is the only line it can earn; a diver's own centre draws none. */}
-        <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null })} styles={styles} />
+            saved copy; a diver's own centre has no such line. Where the list of sites is from comes
+            before it (#196), at any centre that has a list. */}
+        <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null, listsSites: goesTo.length > 0 })} styles={styles} />
       </ScrollView>
       {/* **The one thing to do with the place** (#157), as at the foot of a site's page. */}
       {footed && (
