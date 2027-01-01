@@ -1395,6 +1395,7 @@ export const cs = {
       sites: 'Lokality',
       centres: 'Centra',
       noMatches: 'Hledání nic neodpovídá.',
+      logbookPartly: 'Váš deník tu ještě není celý.',
       prompt: 'Napište název a najdete ponor, lokalitu nebo centrum. Ponory najdete i podle buddyho, průvodce a poznámek.',
     },
 

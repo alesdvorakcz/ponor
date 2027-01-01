@@ -597,20 +597,28 @@ export function formatSearchGroupTitle(group: SearchGroupKey, count: number): st
 /**
  * **The muted line of a place the search found** (#165). Where the diver has dived it is the picker's
  * *Dived here* line, how often and when; anywhere else it is the line the place has in its own list, since
- * a diver who finds *Blue Hole* three times over tells them apart by the country and the depth.
+ * a diver who finds *Blue Hole* three times over tells them apart by the country and the depth. `dives` is
+ * the list's own count, which a dive written ahead is in and *Dived here* is not.
  */
-export function formatFoundSite({ row, dived }: FoundPlace, site: SiteFactsSource, system: UnitSystem, viewer: PlaceViewer): string | null {
-  return dived ? formatDivedPlace(row, 'site', system) : withAlsoCalled(row.alsoCalled, formatSiteRow(site, 0, system, viewer));
+export function formatFoundSite(
+  { row, dived }: FoundPlace,
+  site: SiteFactsSource,
+  dives: number,
+  system: UnitSystem,
+  viewer: PlaceViewer,
+): string | null {
+  return dived ? formatDivedPlace(row, 'site', system) : withAlsoCalled(row.alsoCalled, formatSiteRow(site, dives, system, viewer));
 }
 
 /** `formatFoundSite` for a centre. */
 export function formatFoundCenter(
   { row, dived }: FoundPlace,
   center: Parameters<typeof formatCenterRow>[0],
+  dives: number,
   system: UnitSystem,
   viewer: PlaceViewer,
 ): string | null {
-  return dived ? formatDivedPlace(row, 'center', system) : formatCenterRow(center, 0, viewer);
+  return dived ? formatDivedPlace(row, 'center', system) : formatCenterRow(center, dives, viewer);
 }
 
 /** The picker's own line for a place under *Dived here*, whose wording needs neither a site nor a radius. */

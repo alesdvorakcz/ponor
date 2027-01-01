@@ -67,7 +67,28 @@ export function useCatalogueDownload(): CatalogueDownload {
 }
 
 /**
- * The same of an account's own logbook, for the page of a dive that is not here (#181). The website shows a
+ * **Whether the diver's own logbook has ever been here whole**, for a search that would otherwise call half
+ * of it all of it (#165). Somebody who used Ponor as a guest has the catalogue already when they sign in, so
+ * `useCatalogueDownload` is `done` while their dives are still on their way.
+ *
+ * `done` for a guest, whose logbook is here and nowhere else, and for good once a download has ended: a
+ * logbook a week old is whole enough to search, where `useLogbookDownload` below, asked about one dive that is
+ * known to exist, waits for a cycle since the app opened. `failed` also where the account was signed out
+ * before its logbook was in: nothing is asked for then either.
+ */
+export function useFirstLogbookDownload(): CatalogueDownload {
+  const didFail = useSyncExternalStore(subscribe, lastFailed, lastFailed);
+  const { session, resolved } = useAuthSession();
+  const owner = useLogbookOwner();
+  const finished = useLogbookDownloaded();
+  if (!cloud.configured) return 'done';
+  if (finished === undefined || !resolved) return 'unread';
+  if (finished || (session === null && owner === null)) return 'done';
+  return didFail || session === null ? 'failed' : 'running';
+}
+
+/**
+ * How an account's logbook stands, for the page of a dive that is not here (#181). The website shows a
  * signed-in diver their dives and asks the server for them itself, so it can know of one that this device does
  * not: a press on it opens the app, perhaps for the first time in this browser, or with a logbook from last
  * week. *Dive not found* would be said of a dive that is only on its way. So `done` takes a cycle that went all

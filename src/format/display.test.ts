@@ -2194,15 +2194,16 @@ describe('the place picker', () => {
   it('says of a dived place what the picker says, and of any other what its own list does', () => {
     const dived = { row: row({ dived: visited }), dived: true };
     const other = { row: row(), dived: false };
-    expect(formatFoundSite(dived, reef, 'metric', guest)).toBe('4 dives · last 18 May 2026');
-    expect(formatFoundSite(other, reef, 'metric', guest)).toBe('EG · Shore · Ocean · 30.0 m');
-    expect(formatFoundCenter(dived, reef, 'metric', guest)).toBe('4 dives · 2 sites · last 18 May 2026');
-    expect(formatFoundCenter(other, reef, 'metric', guest)).toBe('EG');
+    expect(formatFoundSite(dived, reef, 4, 'metric', guest)).toBe('4 dives · last 18 May 2026');
+    expect(formatFoundSite(other, reef, 0, 'metric', guest)).toBe('EG · Shore · Ocean · 30.0 m');
+    expect(formatFoundSite(other, reef, 1, 'metric', guest)).toBe('EG · Shore · Ocean · 30.0 m · 1 dive');
+    expect(formatFoundCenter(dived, reef, 4, 'metric', guest)).toBe('4 dives · 2 sites · last 18 May 2026');
+    expect(formatFoundCenter(other, reef, 0, 'metric', guest)).toBe('EG');
   });
 
   it('says which other name found a place, dived or not', () => {
-    expect(formatFoundSite({ row: row({ alsoCalled: 'Stone Gate' }), dived: false }, reef, 'metric', guest)).toBe('also called Stone Gate · EG · Shore · Ocean · 30.0 m');
-    expect(formatFoundSite({ row: row({ alsoCalled: 'Stone Gate', dived: visited }), dived: true }, reef, 'metric', guest)).toBe(
+    expect(formatFoundSite({ row: row({ alsoCalled: 'Stone Gate' }), dived: false }, reef, 0, 'metric', guest)).toBe('also called Stone Gate · EG · Shore · Ocean · 30.0 m');
+    expect(formatFoundSite({ row: row({ alsoCalled: 'Stone Gate', dived: visited }), dived: true }, reef, 0, 'metric', guest)).toBe(
       'also called Stone Gate · 4 dives · last 18 May 2026',
     );
   });

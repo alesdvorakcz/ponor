@@ -8,10 +8,9 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { FlatList } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -35,7 +34,7 @@ jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // #160: the two lists the page offers while nothing is typed, and how far the first download is.
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
-jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn() }));
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(), useFirstLogbookDownload: jest.fn() }));
 // #165: what the page reads to find places as well.
 jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn(() => ({ regions: [], byId: new Map(), resolved: true, error: undefined })) }));
 jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn(() => ({ signedIn: false, userId: null })) }));
@@ -64,6 +63,7 @@ const mockUseDiveSampleShapes = useDiveSampleShapes as jest.Mock;
 const mockUseDiveSites = useDiveSites as jest.Mock;
 const mockUseDiveCenters = useDiveCenters as jest.Mock;
 const mockDownload = useCatalogueDownload as jest.Mock;
+const mockLogbook = useFirstLogbookDownload as jest.Mock;
 const mockKeyboardShown = useKeyboardShown as jest.Mock;
 const mockRouterPush = router.push as jest.Mock;
 const mockRouterBack = router.back as jest.Mock;
@@ -104,6 +104,7 @@ function stubCatalogue(sites: number, centres: number, over: { resolved?: boolea
 beforeEach(() => {
   stubCatalogue(3, 2);
   mockDownload.mockReturnValue('done');
+  mockLogbook.mockReturnValue('done');
   mockCanGoBack.mockImplementation(() => true);
   // Explicit rather than left to the factory's own default, for the reason this repo's other
   // suites give: `clearAllMocks` clears calls but not return values, so one test raising a
@@ -456,16 +457,43 @@ describe('one search for everything', () => {
     // Another word is another question, and its group begins at three again.
     await fireEvent.changeText(findField(t), 'ra');
     expect(textIn(t)).toContain('Show all 5');
+    // And coming back to the first is asking it again.
+    await fireEvent.changeText(findField(t), 'ras');
+    expect(textIn(t)).toContain('Show all 5');
   });
 
-  // A list scrolled to its end keeps its offset when it is handed a shorter one: the next word would open
-  // on its last group.
-  it('starts every word at the top of what it found', async () => {
+  // The server's answer to the same word can bring a place the phone did not have.
+  it('keeps a group that stood alone whole when another joins it', async () => {
+    const buddy = { dives: Array.from({ length: 6 }, (_, i) => dive({ id: `d${i}`, date: '2026-05-18', siteName: 'Ras Umm Sid' })), numbers: new Map(), error: undefined };
+    stubPlaces([], []);
+    stubDives(buddy);
     const t = await typed('ras');
-    const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    expect(textIn(t).filter((text) => text === 'Ras Umm Sid')).toHaveLength(6);
+    stubPlaces([row('new', 'Ras New')], []);
+    await t.rerender(<SearchScreen />);
+    expect(heads(t)).toEqual(['Sites · 1', 'Dives · 6']);
+    expect(textIn(t).filter((text) => text === 'Ras Umm Sid')).toHaveLength(6);
+  });
+
+  // A dive written ahead (#40) is not *dived here*, and the site's own list counts it all the same.
+  it('says of a place with a dive written ahead what its list says', async () => {
+    stubDives({ dives: [dive({ id: 'ahead', date: '2999-01-01', siteId: 'galum', siteName: 'Ras Abu Galum' })], numbers: new Map(), error: undefined });
+    expect(textIn(await typed('galum'))).toContain('EG · Shore · Ocean · 30.0 m · 1 dive');
+  });
+
+  // Found by the independent review of PR #257. A list scrolled far down keeps its offset when it is handed
+  // a shorter one, so a word would open on its last group; and scrolling it up by hand takes the focus out
+  // of the field in a browser, where any scroll dismisses the keyboard. A list of its own for every word
+  // does neither, and this is the one thing Jest can see of it: a new word, a new list.
+  it('draws every word a list of its own, and keeps it while the word is the same', async () => {
+    const t = await typed('ras');
+    const list = () => (t.root ? t.root.queryAll((n) => n.props?.keyboardDismissMode !== undefined) : [])[0];
+    const first = list();
+    expect(first).toBeDefined();
+    await fireEvent.changeText(findField(t), 'ras ');
+    expect(list()).toBe(first);
     await fireEvent.changeText(findField(t), 'ras u');
-    expect(scroll).toHaveBeenCalledWith({ offset: 0, animated: false });
-    scroll.mockRestore();
+    expect(list()).not.toBe(first);
   });
 
   it('draws only the groups that hold something', async () => {
@@ -513,6 +541,24 @@ describe('one search for everything', () => {
       await cleanup();
       stubPlaces([], []);
       mockDownload.mockReturnValue('unread');
+      expect(textIn(await typed('nowhere'))).toEqual([]);
+    });
+
+    // A guest who signs in has the catalogue already, and their account's dives are still to come.
+    it.each([
+      ['running', 'Downloading your logbook…'],
+      ['failed', 'Your logbook isn’t all here yet.'],
+    ] as const)('never says that no dive matches while the logbook is %s', async (logbook, sentence) => {
+      mockLogbook.mockReturnValue(logbook);
+      expect(textIn(await typed('nowhere'))).toEqual([sentence]);
+      await cleanup();
+      const found = await typed('thistle');
+      expect(heads(found)).toEqual(['Sites · 1']);
+      expect(textIn(found).at(-1)).toBe(sentence);
+    });
+
+    it('says nothing before it is known whether the logbook is whole', async () => {
+      mockLogbook.mockReturnValue('unread');
       expect(textIn(await typed('nowhere'))).toEqual([]);
     });
 

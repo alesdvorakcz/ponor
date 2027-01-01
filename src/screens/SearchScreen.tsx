@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { DiveRow } from '../components/DiveRow';
 import { PlaceRow } from '../components/place/PlaceRow';
 import { RowMark } from '../components/RowMark';
 import { SearchCapsule } from '../components/SearchCapsule';
-import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
 import { searchCenters } from '../cloud/searchCenters';
 import { searchSites } from '../cloud/searchSites';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
@@ -23,10 +23,13 @@ import { useUnitSystem } from '../db/useUnitSystem';
 // dock below still has a home indicator to clear (`liftedBottomInset`).
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
+import { divesOfRow } from '../domain/catalogueDives';
+import { centerDiveLookup } from '../domain/centerDives';
 import { todayCalendarDate } from '../domain/datetime';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { foldedRegionNames } from '../domain/regions';
-import { searchGroups, type FoundPlace, type SearchGroupKey } from '../domain/searchGroups';
+import { searchGroups, shownOf, type FoundPlace, type SearchGroupKey } from '../domain/searchGroups';
+import { siteDiveLookup } from '../domain/siteDives';
 import { type Dive } from '../domain/types';
 import {
   formatCenterCount,
@@ -123,6 +126,7 @@ export default function SearchScreen() {
   const centres = useDiveCenters();
   const { regions } = useDiveRegions();
   const download = useCatalogueDownload();
+  const logbook = useFirstLogbookDownload();
   const viewer = usePlaceViewer();
   const insets = useSafeAreaInsets();
   // M3m — read here rather than inside the dock's style, so the one screen that knows about
@@ -137,25 +141,31 @@ export default function SearchScreen() {
   // query MEANS (domain/search.ts), and is handed the diver's text unchanged.
   const word = query.trim();
   const asked = word !== '';
-  // *Show all N* is about the word it was pressed under: another word is another question.
-  const [opened, setOpened] = useState<{ word: string; groups: ReadonlySet<SearchGroupKey> }>({ word: '', groups: NOTHING_OPENED });
-  const openedNow = opened.word === word ? opened.groups : NOTHING_OPENED;
-  const showAll = (group: SearchGroupKey) => setOpened({ word, groups: new Set([...openedNow, group]) });
+  // The groups listed whole: the ones whose *Show all N* was pressed, and one that stood alone (below).
+  const [opened, setOpened] = useState(NOTHING_OPENED);
+  // Another word is another question, and its groups begin at three again.
+  const type = (text: string) => {
+    setQuery(text);
+    if (text.trim() !== word) setOpened(NOTHING_OPENED);
+  };
+  const openWhole = (group: SearchGroupKey) => setOpened(new Set([...opened, group]));
 
   /**
-   * **What is not among the groups and could be**: a logbook or a catalogue that cannot be read, and, in
-   * the Map's own words, a first download still running or not come at all (#158). Said under whatever
+   * **What is not among the groups and could be**: a catalogue or a logbook that cannot be read, and a
+   * first download of either still running or not come at all, the places' in the Map's words (#158). Said under whatever
    * was found, so a word that finds two dives while the places are on their way never reads as a word
    * that finds two dives.
    */
   const missing: string[] = [];
-  // `logbookUnreadable` (domain/logbook.ts), not a literal: four screens say this about
-  // this hook's own `error`, and three spellings of it had already appeared.
-  if (error) missing.push(logbookUnreadable());
   if (sites.error !== undefined || centres.error !== undefined) missing.push(catalogueUnreadable());
   if (download === 'running') missing.push(t('map.downloading'));
   if (download === 'failed') missing.push(t('map.downloadFailed'));
-
+  // `logbookUnreadable` (domain/logbook.ts), not a literal: four screens say this about
+  // this hook's own `error`, and three spellings of it had already appeared.
+  if (error) missing.push(logbookUnreadable());
+  // An account's dives come down after its sign-in, over a catalogue a guest already had.
+  else if (logbook === 'running') missing.push(t('detail.downloading'));
+  else if (logbook === 'failed') missing.push(t('search.logbookPartly'));
   const complete = missing.length === 0;
 
   const regionNames = useMemo(() => foldedRegionNames(regions), [regions]);
@@ -173,11 +183,20 @@ export default function SearchScreen() {
         viewer: { signedIn, userId },
         today,
         foldedRegionNames: regionNames,
-        opened: openedNow,
+        opened,
         complete,
       }),
-    [query, dives, sites.sites, centres.centers, signedIn, userId, today, regionNames, openedNow, complete],
+    [query, dives, sites.sites, centres.centers, signedIn, userId, today, regionNames, opened, complete],
   );
+
+  // **A group that stood alone stays whole when another joins it**: the server's answer can bring a place
+  // the phone did not have, and twelve dives being read would fold to three under the finger.
+  const [alone, ...others] = groups;
+  if (alone !== undefined && others.length === 0 && alone.rows.length > shownOf(alone.count, false) && !opened.has(alone.key)) openWhole(alone.key);
+
+  // What a place's own list counts at it, every paired dive and not only those that have happened.
+  const atSite = useMemo(() => siteDiveLookup(dives), [dives]);
+  const atCentre = useMemo(() => centerDiveLookup(dives), [dives]);
 
   const close: readonly CapsuleAction[] = [
     { key: 'close-search', symbol: CLOSE_SEARCH_GLYPH, label: t('search.close'), onPress: backToDives },
@@ -186,12 +205,13 @@ export default function SearchScreen() {
   /**
    * **What is said when a word finds nothing, and only what is known** (§10, and #106's rule for every
    * search over the catalogue). *Nothing matches your search* takes all three tables whole. With the
-   * places missing it is the dives alone that do not match; before the tables have answered, nothing is
-   * said at all.
+   * places missing it is the dives alone that do not match, and not even they while the logbook is not
+   * all here; before the tables have answered, nothing is said at all.
    */
   const nothingFound = (): string[] => {
-    if (missing.length > 0) return resolved && !error ? [t('dives.noMatches'), ...missing] : missing;
-    return resolved && sites.resolved && centres.resolved && download === 'done' ? [t('search.noMatches')] : [];
+    const divesWhole = resolved && !error && logbook === 'done';
+    if (missing.length > 0) return divesWhole ? [t('dives.noMatches'), ...missing] : missing;
+    return divesWhole && sites.resolved && centres.resolved && download === 'done' ? [t('search.noMatches')] : [];
   };
 
   const lines: Line[] = groups.flatMap((group): Line[] => [
@@ -202,14 +222,6 @@ export default function SearchScreen() {
     ...(group.rows.length < group.count ? [{ type: 'showAll', key: `${group.key}:all`, group: group.key, count: group.count } as const] : []),
   ]);
   lines.push(...missing.map((text): Line => ({ type: 'note', key: text, text })));
-
-  // A list scrolled far down keeps its offset when it is handed a shorter one, and a new word would then
-  // open on its last group.
-  const list = useRef<FlatList<Line>>(null);
-  const type = (text: string) => {
-    setQuery(text);
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  };
 
   /**
    * **How many a list holds, or nothing until that is known** (§10): while the first download runs, or
@@ -225,9 +237,9 @@ export default function SearchScreen() {
   const placeLine = (kind: 'site' | 'center', found: FoundPlace): string | null => {
     const id = found.row.id;
     const site = kind === 'site' ? siteOf.get(id) : undefined;
-    if (site !== undefined) return formatFoundSite(found, site, units, viewer);
+    if (site !== undefined) return formatFoundSite(found, site, divesOfRow(atSite, site).length, units, viewer);
     const centre = kind === 'center' ? centreOf.get(id) : undefined;
-    return centre === undefined ? null : formatFoundCenter(found, centre, units, viewer);
+    return centre === undefined ? null : formatFoundCenter(found, centre, divesOfRow(atCentre, centre).length, units, viewer);
   };
 
   const renderLine = (line: Line) => {
@@ -269,7 +281,7 @@ export default function SearchScreen() {
         return (
           <Pressable
             style={pressedStyle(styles, 'row', styles.pickerActionRowShort)}
-            onPress={() => showAll(line.group)}
+            onPress={() => openWhole(line.group)}
             accessibilityRole="button"
             // Two groups can offer the same words, so the announcement says whose they are.
             accessibilityLabel={t('field.labelValue', { label: formatSearchGroupTitle(line.group, line.count), value: words })}
@@ -333,7 +345,11 @@ export default function SearchScreen() {
         </View>
       ) : (
         <FlatList
-          ref={list}
+          // **A list of its own for every word**, so each starts at its top: one scrolled far down keeps its
+          // offset when it is handed a shorter list, and would open on the last group. Scrolling it up
+          // instead costs the browser the keyboard: react-native-web dismisses it at any scroll, not only
+          // a finger's, and the letters typed next went nowhere (the independent review of PR #257).
+          key={word}
           data={lines}
           keyExtractor={(line) => line.key}
           renderItem={({ item }) => renderLine(item)}

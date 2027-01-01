@@ -89,7 +89,7 @@ it('puts the places the diver has dived first, then the names that begin with th
   expect(group?.key === 'sites' && group.rows.map((found) => found.dived)).toEqual([true, false, false]);
 });
 
-it('finds a site by another name and by its region, a centre by neither', () => {
+it('finds a site by another name and by its region, and no centre by a region', () => {
   const names = new Map([['red', 'red sea']]);
   const sites = [place('a', 'Kamena vrata', { altNames: ['Stone Gate'] }), place('b', 'Elphinstone', { regionId: 'red' })];
   expect(drawn(find({ query: 'stone gate', sites })[0])).toEqual(['Kamena vrata']);

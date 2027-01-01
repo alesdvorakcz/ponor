@@ -1670,6 +1670,9 @@ export const en = {
       sites: 'Sites',
       centres: 'Centres',
       noMatches: 'Nothing matches your search.',
+      /** Under what was found, for an account whose logbook has not all come down yet; while it is on its way
+       * the words are `detail.downloading`. */
+      logbookPartly: 'Your logbook isn’t all here yet.',
       prompt: 'Type a name to find a dive, a site or a centre. Your dives are found by buddy, guide and notes too.',
     },
 
