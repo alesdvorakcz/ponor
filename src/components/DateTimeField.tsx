@@ -12,8 +12,8 @@ import {
 import { formatDiveDate } from '../format/display';
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { FieldLabel } from './FieldLabel';
 import { useFocusChainStep } from './FocusChain';
 import { useKeepInView } from './FormReveal';
@@ -132,7 +132,7 @@ export interface DateTimeFieldProps {
  * planning a dive impossible; there is no range to enforce here.
  */
 export function DateTimeField({ name, label, info, value, onChange, mode, scheme, placeholder, onClear, day, stated }: DateTimeFieldProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const { at, open: raise, close, forget, show } = usePagePicker();
   const open = at === name;
   const onPage = Platform.OS === 'ios';
@@ -310,54 +310,56 @@ export function DateTimeField({ name, label, info, value, onChange, mode, scheme
         onTouchEnd={open ? (event) => event.stopPropagation() : undefined}
       >
         <FieldLabel label={label} scheme={scheme} info={info} />
-        <Pressable
-          // pressable-parity: held
-          style={styles.formFieldPicker}
-          onPressIn={() => setHeld(true)}
-          onPressOut={() => setHeld(false)}
-          onPress={toggle}
-          accessibilityRole="button"
-          // Same `label: value` shape `OptionChips` already uses on this form, so a screen
-          // reader announces what the field currently holds rather than only what it is for.
-          accessibilityLabel={t('field.labelValue', { label, value: displayText })}
-          accessibilityState={{ expanded: open }}
-        >
-          {/* A value in mono figures; a value in words in ink (#144); nothing yet in the one look every empty row has (#5). */}
-          <Text style={recorded ? styles.formFieldPickerText : said ? styles.formFieldPickerWords : styles.formFieldNotSet}>
-            {displayText}
-          </Text>
-        </Pressable>
-        {onClear !== undefined && (recorded || said) && (
-          <ClearFieldControl
-            // `''`, never a value derived from what this field currently holds (`onClear`'s own
-            // docblock).
-            //
-            // It puts the picker away as well: left up, it would show a time over a row that says
-            // *Not set*. And for good: a wheel still turning must not fill the row again.
-            onPress={() => {
-              onClear('');
-              close(name);
-              forget(name);
-            }}
-            // No "carried" here, and the difference is real rather than a wording choice:
-            // `timeIn` is fresh every dive (§2.1), so nothing on this row was ever inherited
-            // — this control unsets an optional field, where a carried chip group's throws away
-            // a value the previous dive supplied. Same control, two true sentences.
-            //
-            // **One ring, two appearance rules and two outcomes, and the second half is the
-            // one a diver sees.** Here it is drawn whenever the field HOLDS something and
-            // leaves nothing behind; on a carried group it is drawn only while the value is
-            // still the previous dive's, and leaves *Not set · cleared*. Both follow from the same
-            // sentence rather than from two policies: the tag says *you threw away something
-            // you inherited*, and there is nothing on this row to inherit — a `timeIn` a
-            // diver never entered and one they unset are the same absence, where a carried
-            // salinity discarded and a salinity never carried are not. The control is shared
-            // because emptying a row is one gesture; the treatment around it belongs to
-            // carry-over, and this row has none.
-            accessibilityLabel={t('field.clear', { label })}
-            scheme={scheme}
-          />
-        )}
+        <View style={styles.formFieldEnd}>
+          <Pressable
+            // pressable-parity: held
+            style={styles.formFieldPicker}
+            onPressIn={() => setHeld(true)}
+            onPressOut={() => setHeld(false)}
+            onPress={toggle}
+            accessibilityRole="button"
+            // Same `label: value` shape `OptionChips` already uses on this form, so a screen
+            // reader announces what the field currently holds rather than only what it is for.
+            accessibilityLabel={t('field.labelValue', { label, value: displayText })}
+            accessibilityState={{ expanded: open }}
+          >
+            {/* A value in mono figures; a value in words in ink (#144); nothing yet in the one look every empty row has (#5). */}
+            <Text style={recorded ? styles.formFieldPickerText : said ? styles.formFieldPickerWords : styles.formFieldNotSet}>
+              {displayText}
+            </Text>
+          </Pressable>
+          {onClear !== undefined && (recorded || said) && (
+            <ClearFieldControl
+              // `''`, never a value derived from what this field currently holds (`onClear`'s own
+              // docblock).
+              //
+              // It puts the picker away as well: left up, it would show a time over a row that says
+              // *Not set*. And for good: a wheel still turning must not fill the row again.
+              onPress={() => {
+                onClear('');
+                close(name);
+                forget(name);
+              }}
+              // No "carried" here, and the difference is real rather than a wording choice:
+              // `timeIn` is fresh every dive (§2.1), so nothing on this row was ever inherited
+              // — this control unsets an optional field, where a carried chip group's throws away
+              // a value the previous dive supplied. Same control, two true sentences.
+              //
+              // **One ring, two appearance rules and two outcomes, and the second half is the
+              // one a diver sees.** Here it is drawn whenever the field HOLDS something and
+              // leaves nothing behind; on a carried group it is drawn only while the value is
+              // still the previous dive's, and leaves *Not set · cleared*. Both follow from the same
+              // sentence rather than from two policies: the tag says *you threw away something
+              // you inherited*, and there is nothing on this row to inherit — a `timeIn` a
+              // diver never entered and one they unset are the same absence, where a carried
+              // salinity discarded and a salinity never carried are not. The control is shared
+              // because emptying a row is one gesture; the treatment around it belongs to
+              // carry-over, and this row has none.
+              accessibilityLabel={t('field.clear', { label })}
+              scheme={scheme}
+            />
+          )}
+        </View>
       </Pressable>
       {open && !onPage && picker}
     </View>

@@ -2,6 +2,7 @@ import { fireEvent, render, type RenderResult } from '@testing-library/react-nat
 import { Text } from 'react-native';
 
 import { heldStyleOf } from '../testing/pressableStyleOf';
+import { setTextSize } from '../testing/textSize';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { OptionChips } from './OptionChips';
@@ -416,4 +417,17 @@ describe('quietOptions (#57)', () => {
     await fireEvent.press(open);
     expect(onChange).toHaveBeenCalledWith('salt');
   });
+});
+
+// #200: at a large text size a row's value goes under its label. A carried group has no value there, only
+// its mark and its ring, and they stay at the end of the label's line.
+it('keeps a carried group’s mark and ring on the label’s line at a large text size', async () => {
+  setTextSize(3.571);
+  const large = makeStyles('dark', true);
+  const headOf = async (props: Parameters<typeof renderChips>[0]) => {
+    const t = await renderChips(props);
+    return t.root!.queryAll((n) => [n.props?.style].flat().some((style) => style === large.formFieldLine || style === large.formFieldRow))[0]?.props.style;
+  };
+  expect(await headOf({ value: 'salt', carried: true, onClear: () => {} })).toBe(large.formFieldLine);
+  expect(await headOf({ value: 'salt' })).toBe(large.formFieldRow);
 });

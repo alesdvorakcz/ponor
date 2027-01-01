@@ -2,8 +2,8 @@ import { Text, View, type ColorValue } from 'react-native';
 import { type ReactNode } from 'react';
 
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
 import { ChoiceGrid, type ChoiceBehaviour } from './ChoiceGrid';
 import { ClearFieldControl } from './ClearFieldControl';
@@ -170,7 +170,7 @@ export interface OptionChipsProps<T extends string | number> {
  * exactly the "never block a save" (§1) failure that screen exists to avoid.
  */
 export function OptionChips<T extends string | number>({ label, value, options, displayLabel, onChange, scheme, icon, layout = 'chips', columns = 3, carried, cleared, onClear, caption, disabled, quietOptions, assumed, info }: OptionChipsProps<T>) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // The tag against the row's own value: `cleared` is a claim about a gesture, the tag is a claim about what the row
   // holds, and a tag standing beside a chip the diver has since chosen would say the row is
   // empty while an inverted chip says otherwise. `''` is what this component's own
@@ -205,7 +205,7 @@ export function OptionChips<T extends string | number>({ label, value, options, 
     // 'flex-end'` that keeps them in the value column; it never did, and the style's own
     // comment one file over says the opposite.)
     <View style={styles.formField}>
-      <View style={styles.formFieldRow}>
+      <View style={carried === true ? styles.formFieldLine : styles.formFieldRow}>
         <FieldLabel label={label} scheme={scheme} info={info} chosen={pickedIndex(options, value)} />
         {/* The tag trails the label's line, in `formFieldValue`: this row's options live on the
             line below, so the slot is free. (A place row says it in its value's own place, before its

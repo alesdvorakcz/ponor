@@ -78,8 +78,9 @@ import { openPositionPicker } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /** *Set position*'s glyph (#162): the map page's pin, which is where a press goes — monochrome,
  * through `symbolName` like every other in the app. Exported so `symbolName.test.tsx` can pin its
@@ -283,7 +284,7 @@ const EDITABLE: readonly PlaceState[] = ['inReview', 'onlyYours', 'notAdded'];
  */
 function PlaceGate({ kind, mode, id }: { kind: PlaceKind; mode: 'edit' | 'suggest'; id: string | null }) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const insets = useSafeAreaInsets();
   const viewer = usePlaceViewer();
   const { resolved: authResolved } = useAuthSession();
@@ -345,7 +346,7 @@ function PlaceForm({
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const { session, resolved } = useAuthSession();
   const units = useUnitSystem();
   const params = useLocalSearchParams<{
@@ -1537,7 +1538,7 @@ function PositionField({
       <View style={styles.formFieldRow}>
         <Text style={styles.formFieldLabel}>{label}</Text>
         <View style={styles.newPlacePositionValue}>
-          {/* Giving way to the › at a large text size, wrapped rather than cut (`newPlacePositionCoords`). */}
+          {/* Giving way to the › in a narrow row, wrapped rather than cut (`newPlacePositionCoords`). */}
           <Text style={styles.newPlacePositionCoords}>{coordinates}</Text>
           {/* 10 after the figures, not 22: the group's own gap taken back (#5). */}
           <View style={styles.rowMarkAfterGap}>

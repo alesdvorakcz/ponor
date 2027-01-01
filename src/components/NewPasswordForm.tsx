@@ -5,8 +5,8 @@ import { View } from 'react-native';
 import { setNewPassword } from '../cloud/auth';
 import { t } from '../i18n';
 import { holdNewPassword, newPasswordSaved } from '../platform/newPasswordOwed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { AccountHead, ReadRow } from './AccountParts';
 import { ActionButton } from './ActionButton';
 import { FieldNote } from './FieldNote';
@@ -35,7 +35,7 @@ interface NewPasswordFormProps {
  * the logbook (#173), so the diver meets one form wherever the link lands.
  */
 export function NewPasswordForm({ scheme, client, userId, email, back, onSaved, onHolding }: NewPasswordFormProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // Cleared the moment it is saved, for the sign-in form's own reason (`password`, AccountScreen.tsx).
   const [password, setPassword] = useState('');
   const [note, setNote] = useState<string | null>(null);

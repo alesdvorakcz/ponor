@@ -36,6 +36,7 @@ import { outsideLink } from '../platform/outsideLink';
 import { outsideLink as webOutsideLink } from '../platform/outsideLink.web';
 import { openContactUrl } from '../platform/openContact';
 import { openWebsite } from '../platform/openWebsite';
+import { setTextSize } from '../testing/textSize';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL, screenBottomInset } from '../theme/styles';
@@ -1591,4 +1592,20 @@ describe('where the centre goes (#196)', () => {
       setActiveLanguage('en');
     }
   });
+});
+
+// #200: at a large text size a row is a column, so a third child would be a third line: the ↗ stood alone
+// under the address. It goes under the label with the value it follows.
+it('keeps a link’s ↗ with its value at a large text size', async () => {
+  setTextSize(3.571);
+  const large = makeStyles('light', true);
+  mockUseDiveCenters.mockReturnValue(catalogueState([nautica()]));
+  const t = await show();
+  const rows = allNodes(t).filter((n) => n.props?.style === large.centerLinkRow);
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(row.children).toHaveLength(2);
+    const end = allNodes(t).find((n) => n.parent === row && n.props?.style === large.formFieldEnd);
+    expect(end?.queryAll((n) => n.props?.testID === 'row-mark-out')).toHaveLength(1);
+  }
 });

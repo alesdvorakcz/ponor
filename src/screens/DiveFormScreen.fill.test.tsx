@@ -5,7 +5,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import { useFocusEffect, usePreventRemove } from 'expo-router';
 
 import { getDiveSite } from '../db/catalogue';
@@ -21,6 +21,7 @@ import { type Dive, type DiveSite, type Tank } from '../domain/types';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { openPlacePicker, type PlacePick, type PlacePickRequest } from '../navigation/placePick';
 import { makeStyles } from '../theme/styles';
+import { setTextSize } from '../testing/textSize';
 import { drawnFields, walkedFields } from '../testing/walkFields';
 import DiveFormScreen from './DiveFormScreen';
 
@@ -324,6 +325,18 @@ const startedOnly = () =>
 
 // (b) — the measurements a dive at a site is missing, and a row that stays while it is filled.
 describe('a dive at a site with a start pressure and nothing else', () => {
+  // #200: the boxes were 62 by 36 at every text size, and at the largest `200` was read as 2.
+  it('grows the pressure boxes with a large text, and leaves them at an ordinary one', async () => {
+    const boxOf = (t: RenderResult) => StyleSheet.flatten(findTextInput(t, 'Start pressure')?.props?.style as never) as { width: number; height: number };
+    const plain = await renderFill(startedOnly(), recordsEverything());
+    expect(boxOf(plain)).toMatchObject({ width: 62, height: 36 });
+    await plain.unmount();
+    setTextSize(3.571);
+    const large = boxOf(await renderFill(startedOnly(), recordsEverything()));
+    expect(large.width).toBeGreaterThan(3 * 0.6 * 15 * 3.571);
+    expect(large.height).toBeGreaterThan(15 * 1.3 * 3.571);
+  });
+
   it('asks for max depth, duration and the pressure row, keeping the 200 already there', async () => {
     const t = await renderFill(startedOnly(), recordsEverything());
 

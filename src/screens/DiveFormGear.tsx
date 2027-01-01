@@ -7,8 +7,8 @@ import { gearLabel, offeredGear, resolveGear } from '../domain/gear';
 import { type GearItem } from '../domain/types';
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import type { FormControl } from './DiveFormScreen';
 
 /*
@@ -73,7 +73,7 @@ export function GearSection({
   onGearTouched,
   onAddItem,
 }: GearSectionProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const label = t('field.gear');
   if (resolved && error !== undefined) {
     return (

@@ -42,7 +42,8 @@ import {
 import { type UnitSystem } from '../format/units';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /* **Why this screen draws an em dash where the rest of the app omits.**
  *
@@ -466,7 +467,7 @@ export default function StatsScreen() {
   // root layout, so nothing above this re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // The diver's units (§3), read once here and passed into the formatters — depths follow the
   // diver, hours do not (`format/units.ts` is §4.1's owner of which quantities have a system at
   // all, and time is not one of them).

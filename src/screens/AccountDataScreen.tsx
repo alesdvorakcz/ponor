@@ -36,7 +36,8 @@ import { confirmDestructive } from '../platform/confirmDestructive';
 import { pickImportFiles } from '../platform/pickImportFiles';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles } from '../theme/styles';
+import { type Styles } from '../theme/styles';
+import { useLargeText, useStyles } from '../theme/useStyles';
 
 /**
  * What the diver reads before the one destructive action in v1 (§7.4), and it is written to be
@@ -198,7 +199,8 @@ export function AccountDataPage({ authSession, onDeleting, onBack }: AccountData
   // Re-renders the page when the language changes; the words themselves come from `t`.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
+  const largeText = useLargeText();
   const units = useUnitSystem();
   const names = useProfileNames();
   /**
@@ -612,7 +614,7 @@ export function AccountDataPage({ authSession, onDeleting, onBack }: AccountData
             <View style={styles.formField}>
               <View style={[styles.formFieldRow, styles.settingsValueRow]}>
                 <Text style={styles.formFieldLabel}>{t('account.signedInAs')}</Text>
-                <Text numberOfLines={1} style={[styles.settingsHelpAddress, styles.settingsValueText]}>
+                <Text numberOfLines={largeText ? undefined : 1} style={[styles.settingsHelpAddress, styles.settingsValueText]}>
                   {address}
                 </Text>
               </View>
@@ -819,9 +821,10 @@ function NameRow({
   mono: boolean;
   announce: string;
   onPress: () => void;
-  styles: ReturnType<typeof makeStyles>;
+  styles: Styles;
   scheme: ReturnType<typeof resolveScheme>;
 }) {
+  const largeText = useLargeText();
   return (
     <Pressable
       style={pressedStyle(styles, 'row', styles.formField)}
@@ -834,7 +837,7 @@ function NameRow({
         <Text style={styles.formFieldLabel}>{label}</Text>
         <View style={[styles.settingsValueEnd, styles.settingsValueEndWrap]}>
           <Text
-            numberOfLines={1}
+            numberOfLines={largeText ? undefined : 1}
             style={[
               value === null ? styles.settingsLocationStatusUnread : mono ? styles.settingsHelpAddress : styles.settingsLocationStatus,
               styles.settingsValueText,

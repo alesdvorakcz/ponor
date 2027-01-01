@@ -114,8 +114,9 @@ import type { PressedPlace } from '../navigation/logDiveLink';
 import { openPlacePicker, type DiveContext, type PlacePick } from '../navigation/placePick';
 import { resolveScheme } from '../theme/resolve';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import {
   BackGasCylinderRow,
   BackGasPressureRows,
@@ -1468,7 +1469,7 @@ function PlaceField({
   id,
   place,
 }: ControlledPlaceFieldProps & { kind: PlaceKind; id: string | null; place: CaptionedPlace | null }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // Nothing for a name without an id — a carried value from old data names no row.
   const caption = id !== null ? formatHeldPlace(place, signedIn) : coming === null ? null : comingNote(kind, coming);
   // A finger on the value slot, which the card never sees: the card fills for it all the same (#5).
@@ -1532,34 +1533,36 @@ function PlaceField({
               tabIndex={-1}
             >
               <Text style={styles.formFieldLabel}>{label}</Text>
-              <Pressable
-                // pressable-parity: held
-                style={styles.formFieldPlace}
-                onPress={open}
-                onPressIn={() => setHeld(true)}
-                onPressOut={() => setHeld(false)}
-                accessibilityRole="button"
-                accessibilityLabel={t(marked ? 'field.labelValueCarried' : 'field.labelValue', { label, value: spoken })}
-                // The label hides what is drawn inside the press, so the caption is said here —
-                // a screen reader hears where the row lives as a sighted diver reads it.
-                accessibilityHint={waiting ? undefined : (caption ?? undefined)}
-              >
-                {placeName !== null ? (
-                  <CarriedValue carried={marked} scheme={scheme} style={styles.formFieldPlaceName}>
-                    {placeName}
-                  </CarriedValue>
-                ) : cleared ? (
-                  <Text style={styles.formFieldCleared}>{clearedTag()}</Text>
-                ) : (
-                  <Text style={styles.formFieldNotSet}>{shown}</Text>
+              <View style={styles.formFieldEnd}>
+                <Pressable
+                  // pressable-parity: held
+                  style={styles.formFieldPlace}
+                  onPress={open}
+                  onPressIn={() => setHeld(true)}
+                  onPressOut={() => setHeld(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(marked ? 'field.labelValueCarried' : 'field.labelValue', { label, value: spoken })}
+                  // The label hides what is drawn inside the press, so the caption is said here —
+                  // a screen reader hears where the row lives as a sighted diver reads it.
+                  accessibilityHint={waiting ? undefined : (caption ?? undefined)}
+                >
+                  {placeName !== null ? (
+                    <CarriedValue carried={marked} scheme={scheme} style={styles.formFieldPlaceName}>
+                      {placeName}
+                    </CarriedValue>
+                  ) : cleared ? (
+                    <Text style={styles.formFieldCleared}>{clearedTag()}</Text>
+                  ) : (
+                    <Text style={styles.formFieldNotSet}>{shown}</Text>
+                  )}
+                  {caption !== null && <Text style={styles.formFieldPlaceCaption}>{caption}</Text>}
+                </Pressable>
+                {placeName === null && (
+                  <View style={styles.rowMarkAfterGap}>
+                    <RowMark kind="page" scheme={scheme} />
+                  </View>
                 )}
-                {caption !== null && <Text style={styles.formFieldPlaceCaption}>{caption}</Text>}
-              </Pressable>
-              {placeName === null && (
-                <View style={styles.rowMarkAfterGap}>
-                  <RowMark kind="page" scheme={scheme} />
-                </View>
-              )}
+              </View>
             </Pressable>
           </View>
         );
@@ -1799,7 +1802,7 @@ interface RatingFieldProps {
  * would say the diver had picked three ratings.
  */
 function RatingField({ label, value, onChange, scheme }: RatingFieldProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const rating = toFormNumber(value);
   // Clamped for the DRAWING only — `filledDotCount` never touches what is stored, and a
   // stored 9 keeps being 9 (§10 keeps these columns unclamped). What tells the diver about
@@ -2240,7 +2243,7 @@ function DiveFormScreenBody({ mode: page, diveId, from = null }: DiveFormScreenP
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
 
   // The one read this screen needs for carry-over (useDives.ts's own "the one read every
