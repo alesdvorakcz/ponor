@@ -27,6 +27,7 @@ export const text = {
 
   /** What the picture of a shared link shows, for whoever does not see it. */
   shared: 'Ponor: a map of dive sites, a logbook for your dives',
+  sharedSite: (name: string): string => `${name}, on a map`,
 
   allSites: 'Dive sites',
   /** The part of the world of a region nobody has put in one yet (`regionParts.ts`). */

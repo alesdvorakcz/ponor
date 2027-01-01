@@ -86,10 +86,10 @@ describe('the order of the deploy (#181)', () => {
     const order = [at('run: node scripts/keepApp.mjs\n'), at('wrangler deploy'), at('checkPublished.mjs https://ponor.app --app'), at('keepApp.mjs --back'), at('checkPublished.mjs https://ponor.app\n')];
     expect(order).toEqual([...order].sort((a, b) => a - b));
     const [keep, publish, check, back] = order.map((one) => steps[one]);
-    expect(line(keep, 'if')).toBe("env.PUBLISH == 'true' && github.event_name == 'push'");
+    expect(line(keep, 'if')).toBe("env.PUBLISH == 'true' && env.LIVE == 'true'");
     expect([line(publish, 'id'), line(check, 'id')]).toEqual(['publish', 'app']);
     // Asked also when putting it up failed: the root may have been taken before that.
-    expect(line(check, 'if')).toBe("${{ !cancelled() && steps.publish.outcome != 'skipped' && env.PUBLISH == 'true' && github.event_name == 'push' }}");
+    expect(line(check, 'if')).toBe("${{ !cancelled() && steps.publish.outcome != 'skipped' && env.PUBLISH == 'true' && env.LIVE == 'true' }}");
     // Not for an app that is broken for a reason of its own, which giving the root back would not mend.
     expect(line(back, 'if')).toBe("failure() && steps.app.outputs.code == '3'");
     for (const step of [keep, back]) expect(step).toMatch(/^ {10}CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_WORKERS_TOKEN \}\}$/m);
@@ -102,7 +102,29 @@ describe('the order of the deploy (#181)', () => {
 
   it('touches the routes of ponor.app from `main` alone', () => {
     for (const step of steps.filter((one) => one.includes('scripts/keepApp.mjs') || one.includes('checkPublished.mjs'))) {
-      expect(step).toMatch(/github\.event_name == 'push'|steps\.app\.outputs/);
+      expect(step).toMatch(/env\.LIVE == 'true'|steps\.app\.outputs/);
     }
+    // By hand the run can be of any branch, and then nothing of it goes anywhere.
+    expect(workflow).toContain("\n      LIVE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}\n");
+    expect(workflow).toContain("\n      PUBLISH: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN != '' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') }}\n");
+  });
+
+  // The folder is put up whole: one without the pictures takes those that are up away (#181).
+  it('draws the sites’ pictures before the website is put up, all of them for `main`', () => {
+    const [draw, publish] = [at('scripts/drawPictures.mjs'), at('wrangler deploy')];
+    expect([draw > at('run: npm run build'), draw < publish]).toEqual([true, true]);
+    expect(line(steps[draw], 'if')).toBe("env.PUBLISH == 'true'");
+    expect(line(steps[draw], 'run')).toBe("node scripts/drawPictures.mjs ${{ github.event_name == 'pull_request' && '--some' || '' }}");
+  });
+
+  // GitHub turns a workflow with a schedule off when nothing has changed for sixty days, and with it in here a push might publish nothing.
+  it('is started once a week by another workflow', () => {
+    expect(workflow).not.toContain('schedule:');
+    expect(workflow).toMatch(/\n {2}workflow_dispatch:\n/);
+    const weekly = readFileSync(new URL('../../.github/workflows/website-weekly.yml', import.meta.url), 'utf8');
+    expect(weekly).toMatch(/\non:\n {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \d'\n/);
+    // Less, and it could not start the other one.
+    expect(weekly).toMatch(/\npermissions:\n(?: {2}#.*\n)* {2}actions: write\n/);
+    expect(weekly).toContain('gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main\n');
   });
 });

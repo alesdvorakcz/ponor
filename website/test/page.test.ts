@@ -22,7 +22,7 @@ const saidIn = (value: unknown): string[] =>
   typeof value === 'string' ? [value]
   : Array.isArray(value) ? value.flatMap(saidIn)
   : typeof value === 'object' && value !== null
-    ? Object.entries(value).flatMap(([key, member]) => (['address', 'path', 'url', 'logDive', 'inApp', 'title', 'summary', 'structured', 'headings'].includes(key) && !(key === 'title' && !('address' in value)) ? [] : saidIn(member)))
+    ? Object.entries(value).flatMap(([key, member]) => (['address', 'path', 'url', 'logDive', 'inApp', 'title', 'summary', 'picture', 'structured', 'headings'].includes(key) && !(key === 'title' && !('address' in value)) ? [] : saidIn(member)))
     : [];
 
 const SITES = [ENDS.full, ENDS.rich, ENDS.prohibited, ENDS.unconfirmed, ENDS.bare, ENDS.nameless, ENDS.onlyKind, ENDS.onlyBan, ENDS.onlyUnclear, ENDS.nothing, ENDS.hostile, ENDS.damaged, ENDS.long];
@@ -74,6 +74,24 @@ describe('a site’s page, as it is sent (#181)', () => {
     expect(body).toMatch(/<section class="band on-dark guest-only"/);
     // The room of the line about their own dives, which comes later.
     expect(body).toContain('<p class="panel-dived signed-in-only"></p>');
+  });
+
+  it('shows its own picture when somebody shares its link, and the website’s where it has none', async () => {
+    const { html } = await pageAt(pathOf(ENDS.full));
+    const told = (property: string, of: string) => new RegExp(`<meta property="${property}" content="([^"]*)"`).exec(of)?.[1];
+    expect(told('og:image', html)).toBe(`https://ponor.app/pictures/${ENDS.full}.png`);
+    expect(told('og:image:alt', html)).toMatch(/^SS Kelpstone, .*, on a map$/);
+    const website = told('og:image', (await pageAt('/regions')).html)!;
+    expect(website).toMatch(/^https:\/\/ponor\.app\/assets\/share-/);
+    // None is drawn for this build. Messages follow a redirect to a picture.
+    const answer = await fetch(`${inject('website')}/pictures/${ENDS.full}.png`, { redirect: 'manual' });
+    expect([answer.status, answer.headers.get('location')]).toEqual([302, new URL(website).pathname]);
+  });
+
+  // A day is as long as an old one may be shown after a place was corrected, and Cloudflare hands them out without us.
+  it('has its picture kept for a day', () => {
+    const rules = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+    expect(rules).toMatch(/^\/pictures\/\*\n {2}Cache-Control: public, max-age=86400$/m);
   });
 
   it('is told to a browser and a search engine by its title, a few words and one address', async () => {

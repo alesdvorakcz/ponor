@@ -219,3 +219,20 @@ describe('what a site’s page says outside itself (#181, strip 7)', () => {
     expect(viewOf(ENDS.long).address).toBe(`https://ponor.app/site/${LONG_NAME.toLowerCase().slice(0, 80)}-${ENDS.long}`);
   });
 });
+
+describe('a site’s picture for a shared link (#181)', () => {
+  const pictureOf = (name: string) => {
+    const answer = readSiteAnswer(answers[ENDS.full]);
+    if (answer.kind !== 'site') throw new Error(answer.kind);
+    return sitePageView({ ...answer, site: { ...answer.site, name } }).picture;
+  };
+
+  it('is its own, and says what is on it', () => {
+    expect(viewOf(ENDS.full).picture).toEqual({ path: `/pictures/${ENDS.full}.png`, shows: 'SS Kelpstone, Long Bay, Egypt, on a map' });
+    expect(pictureOf('Šumná – “Ørn” № 1')).not.toBeNull();
+  });
+
+  it('is the website’s for a name in letters that Ponor’s typeface does not have', () => {
+    for (const name of ['イナンビシ', 'Вагон', 'Long beach ⛱️']) expect(pictureOf(name), name).toBeNull();
+  });
+});
