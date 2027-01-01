@@ -20,7 +20,7 @@ import { dropOwnField } from '../db/placeVersions';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { useDiveSites } from '../db/useDiveSites';
-import { usePlaceMissing } from '../db/usePlaceMissing';
+import { useMissing } from '../db/useMissing';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { usePlaceVersion } from '../db/usePlaceVersion';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -270,7 +270,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   const sites = useDiveSites();
 
   const center = catalogue.centers.find((row) => row.id === id);
-  const missing = usePlaceMissing('center', id ?? '', center === undefined && catalogue.resolved && download === 'done');
+  const missing = useMissing('center', id ?? '', center === undefined && catalogue.resolved && download === 'done');
 
   if (center === undefined) {
     return (

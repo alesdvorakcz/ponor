@@ -9,7 +9,7 @@ import { Platform, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
-import { usePlaceMissing } from '../db/usePlaceMissing';
+import { useMissing } from '../db/useMissing';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -66,8 +66,8 @@ jest.mock('../db/placeVersions', () => ({
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(() => 'done') }));
-// Whether the place was looked for by itself and not found; `usePlaceMissing.test.ts` owns the rule.
-jest.mock('../db/usePlaceMissing', () => ({ usePlaceMissing: jest.fn((_kind: string, _id: string, asks: boolean) => asks) }));
+// Whether the place was looked for by itself and not found; `useMissing.test.ts` owns the rule.
+jest.mock('../db/useMissing', () => ({ useMissing: jest.fn((_kind: string, _id: string, asks: boolean) => asks) }));
 // Task 6's row sparkline map — its own hook, mocked on its own for the same reason `useDives`
 // above is: a live database read this screen must be renderable without.
 jest.mock('../db/useDiveSampleShapes', () => ({ useDiveSampleShapes: jest.fn() }));
@@ -458,10 +458,10 @@ it.each([
 
 // The list is read again a moment after the last page of the download, and until then lacks what that brought.
 it('does not say so before the centre itself was looked for', async () => {
-  jest.mocked(usePlaceMissing).mockReturnValueOnce(false);
+  jest.mocked(useMissing).mockReturnValueOnce(false);
   mockUseDiveCenters.mockReturnValue(catalogueState([]));
   expect(textIn(await show())).toEqual(['‹ Back']);
-  expect(usePlaceMissing).toHaveBeenLastCalledWith('center', expect.any(String), true);
+  expect(useMissing).toHaveBeenLastCalledWith('center', expect.any(String), true);
 });
 
 // A failed read must never read as "not found": one is a broken device, the other is a centre

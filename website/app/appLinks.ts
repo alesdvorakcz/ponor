@@ -8,4 +8,7 @@ export const appLinks = {
   centre: (id: string): string => `/app/center/${id}`,
   /** A new dive with the site filled in (#157). */
   logDive: (id: string): string => `/app/dive/new?site=${id}`,
+  dive: (id: string): string => `/app/dive/${id}`,
+  /** The sign-in form, and the page of ours it comes back to (`src/platform/websitePage.web.ts`). */
+  signIn: (from: string): string => `/app/account?from=${encodeURIComponent(from)}`,
 };

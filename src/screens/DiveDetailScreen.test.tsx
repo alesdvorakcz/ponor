@@ -22,6 +22,7 @@ import {
   formatWaves,
   N2_LABEL,
 } from '../format/display';
+import { useLogbookDownload } from '../cloud/catalogueDownload';
 import { checkIdentity } from '../db/attachProfile';
 import { db } from '../db/client';
 import { softDeleteDive } from '../db/dives';
@@ -30,6 +31,7 @@ import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
 import { useDiveSite } from '../db/useDiveSite';
 import { useGearItems } from '../db/useGearItems';
+import { useMissing } from '../db/useMissing';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { readImportFile } from '../domain/import/registry';
 import { suuntoJsonImporter } from '../domain/import/suunto';
@@ -107,6 +109,9 @@ jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
 // The diver's own gear (#58), which the dive's gear ids resolve against: a live read, mocked per
 // module for the reason `useDives` is. Its default is a diver who owns nothing, read and answered
 // (the factory returns a fresh object per call, as `useDiveSamples`' does); `stubGear` says more.
+// #181: how far an account's first download is, and whether the dive was looked for by itself and not found.
+jest.mock('../cloud/catalogueDownload', () => ({ useLogbookDownload: jest.fn(() => 'done') }));
+jest.mock('../db/useMissing', () => ({ useMissing: jest.fn((_kind: string, _id: string, asks: boolean) => asks) }));
 jest.mock('../db/useGearItems', () => ({
   useGearItems: jest.fn(() => ({ items: [], resolved: true, error: undefined })),
 }));
@@ -1984,6 +1989,31 @@ describe('before the dives read has answered', () => {
     const t = await render(<DiveDetailScreen />);
     // Throws if there is none, so this asserts on the query rather than on `undefined`.
     expect(findBackButton(t)).toBeDefined();
+  });
+
+  /** #181: a row of the website's leads to a browser whose logbook is only coming. */
+  it.each([
+    ['running', 'Downloading your logbook…'],
+    ['failed', 'This dive isn’t here, and your account couldn’t be reached just now. Ponor will try again on its own.'],
+    ['signedOut', 'This dive isn’t here. Sign in to look for it in your account.'],
+  ] as const)('says that the logbook is on its way, or why it is not: %s', async (download, sentence) => {
+    jest.mocked(useLogbookDownload).mockReturnValue(download);
+    stubDives({ dives: [], numbers: new Map(), error: undefined, resolved: true });
+    mockUseLocalSearchParams.mockReturnValue({ id: 'target' });
+    const t = await render(<DiveDetailScreen />);
+    expect(textIn(t)).toContain(sentence);
+    expect(textIn(t).join(' ')).not.toContain('Dive not found');
+    expect(findBackButton(t)).toBeDefined();
+    jest.mocked(useLogbookDownload).mockReturnValue('done');
+  });
+
+  it('says nothing between the last of the download and the dive', async () => {
+    jest.mocked(useMissing).mockReturnValueOnce(false);
+    stubDives({ dives: [], numbers: new Map(), error: undefined, resolved: true });
+    mockUseLocalSearchParams.mockReturnValue({ id: 'target' });
+    const t = await render(<DiveDetailScreen />);
+    expect(useMissing).toHaveBeenLastCalledWith('dive', 'target', true);
+    expect(textIn(t).join(' ')).not.toMatch(/Dive not found|Downloading/);
   });
 
   it('says it the moment the read answers and the dive really is not there', async () => {

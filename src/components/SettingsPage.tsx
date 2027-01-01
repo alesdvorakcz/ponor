@@ -12,6 +12,8 @@ export interface SettingsPageProps {
   scheme: ColorScheme;
   /** The page's sections, each a `View` holding its own heading and rows, under the title. */
   children?: ReactNode;
+  /** Where *‹ Back* leads, when it is not the hub. */
+  onBack?: () => void;
 }
 
 /**
@@ -30,12 +32,12 @@ export interface SettingsPageProps {
  * Drawn whole from the first frame, the title included, so a page that waits for a read (*Account
  * & data* waits for the session's) is this with nothing under the title, and fills in under it.
  */
-export function SettingsPage({ title, scheme, children }: SettingsPageProps) {
+export function SettingsPage({ title, scheme, onBack, children }: SettingsPageProps) {
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <BackControl styles={styles} />
+      <BackControl styles={styles} onPress={onBack} />
       <ScrollView
         style={styles.settingsScroll}
         contentContainerStyle={[styles.settingsContent, { paddingBottom: screenBottomInset(insets.bottom) }]}

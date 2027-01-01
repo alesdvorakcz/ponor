@@ -4,6 +4,7 @@ import { appLinks } from '../appLinks';
 import { text } from '../text';
 import { Lens } from './Lens';
 import { SearchField } from './SearchField';
+import { SignIn } from './SignIn';
 
 const Mark = () => (
   <svg className="mark" aria-hidden="true" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
@@ -32,8 +33,11 @@ export function Header({ search = true }: { search?: boolean }) {
         <Link to="/about">{text.about}</Link>
       </nav>
       {search && <SearchField />}
+      {/* A phone has no room for it here: it is in the band at the end of the page. */}
+      <SignIn className="header-sign-in guest-only" />
       <a className="header-app" href={appLinks.home}>
-        {text.openApp}
+        <span className="guest-only">{text.openApp}</span>
+        <span className="signed-in-only">{text.yourLogbook}</span>
       </a>
       {search && (
         <Link className="header-lens" to="/search" aria-label={text.find}>

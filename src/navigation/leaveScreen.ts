@@ -59,6 +59,12 @@ export function backToDives(): void {
   leaveTo('/');
 }
 
+/** The dives list in place of a page with nothing under it: the sign-in form a page of the website opened
+ * (#181), when the list has something to say about what the sign-in did. */
+export function openDives(): void {
+  router.replace('/');
+}
+
 /**
  * The way out of a screen stacked on Settings: the hub's pages — *Account & data*, *Preferences*,
  * *Certifications*, *My gear* and *About* (#163) — and the account screen, which every mail link

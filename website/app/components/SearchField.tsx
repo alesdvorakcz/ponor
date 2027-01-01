@@ -6,6 +6,7 @@ import { askable } from '../matching';
 import { loadPlaces } from '../placesInBrowser';
 import { suggest } from '../suggest';
 import { text } from '../text';
+import { DiveCountAt } from './DiveCount';
 import { Lens } from './Lens';
 
 const words = text.searchPage;
@@ -121,7 +122,10 @@ export function SearchField({ large = false, wanted = '' }: { large?: boolean; w
             ) : (
               <>
                 <span className="place-name">
-                  <strong>{line.name}</strong>
+                  <strong>
+                    {line.name}
+                    <DiveCountAt place={line} />
+                  </strong>
                   {line.about !== null && <span>{line.about}</span>}
                 </span>
                 {line.depth !== null && <span className="place-depth">{line.depth}</span>}

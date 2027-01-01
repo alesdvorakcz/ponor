@@ -126,7 +126,15 @@ export function WorldMap() {
       )}
       <div className="world-list" ref={list}>
         <div className="world-head">
-          <h1>{seen === null ? words.title : words.inView(seen.sites.length, seen.centres?.length ?? null)}</h1>
+          <div>
+            <h1>{seen === null ? words.title : words.inView(seen.sites.length, seen.centres?.length ?? null)}</h1>
+            {/* There from the press on, for a screen reader to hear what comes into it. */}
+            {withCentres && seen !== null && (
+              <p className="world-missing" role="status">
+                {centres === null && noCentres && words.noCentres}
+              </p>
+            )}
+          </div>
           {seen !== null && (
             <button type="button" className="button-outline phone-only" onClick={() => list.current?.scrollIntoView({ behavior: 'smooth' })}>
               {words.showList}
@@ -142,12 +150,6 @@ export function WorldMap() {
           </p>
         ) : (
           <>
-            {/* There from the press on, for a screen reader to hear what comes into it. Over the row: under it a phone has no room. */}
-            {withCentres && (
-              <p className="world-missing" role="status">
-                {centres === null && noCentres && words.noCentres}
-              </p>
-            )}
             <ul className="kinds" aria-label={words.shows}>
               {kindChip(null, text.lists.all)}
               {/* A phone's row is moved with a finger, and at its end nobody would find them. */}

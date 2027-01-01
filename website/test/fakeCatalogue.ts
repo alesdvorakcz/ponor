@@ -4,8 +4,8 @@ import type { AddressInfo } from 'node:net';
 import { centreAnswers, centreOfList, GO_THERE } from './fakeCentres';
 import { CENTRES, functions, siteOfList } from './fakePlaces';
 
-/** The key the fake wants, so that a test can look for it in what the website sends out. */
-export const FAKE_KEY = 'sb_test_never-to-be-seen';
+/** The public key the fake wants. */
+export const FAKE_KEY = 'sb_test_public';
 
 /** Every place here is made up. */
 export const ENDS = {

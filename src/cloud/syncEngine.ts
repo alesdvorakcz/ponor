@@ -9,7 +9,7 @@ import { accountClient, couldNotRenew, guestClient, type AccountClient } from '.
 import { authLinkState, setAuthLinkState } from './authLinkState';
 import { claimLogbook, sessionAccount } from './claim';
 import { pullCatalogue, syncNow, type SyncReport } from './sync';
-import { noteDownload } from './catalogueDownload';
+import { noteDownload, noteSynced } from './catalogueDownload';
 import { cloud } from './supabase';
 
 /**
@@ -159,6 +159,8 @@ export interface SyncEngineDeps {
    * session; `false` as soon as a page has landed, and for a cycle that finished. The Map says it while a device holds no catalogue yet. Optional, so a test's engine tells nobody.
    */
   readonly onDownload?: (failed: boolean) => void;
+  /** Told that an account's cycle has gone all the way: the server has nothing it knows that is not here (#181). */
+  readonly onSynced?: () => void;
   readonly db: Db;
   /**
    * The backend, asked for at the moment a cycle is about to run, or `null` when this build
@@ -317,7 +319,9 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
         ? { kind: 'synced', report: await syncNow(deps.db, held, stop, landed) }
         : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, held, stop, landed) };
       deps.onDownload?.(false);
-      return stopped ? { kind: 'stopped' } : outcome;
+      if (stopped) return { kind: 'stopped' };
+      if (signedIn) deps.onSynced?.();
+      return outcome;
     } catch {
       // The session is another account's now, or nobody's, or somebody's in a guest's download (#186).
       // Nothing went wrong, so nothing is said and no retry is armed: the change of session asks for a
@@ -440,4 +444,5 @@ export const syncEngine: SyncEngine = createSyncEngine({
   onRefused: sayRefused,
   onReplaced: sayReplaced,
   onDownload: noteDownload,
+  onSynced: noteSynced,
 });

@@ -203,10 +203,12 @@ in `website/`, in place of the plain files in the app's `public/` agreed on #15 
 still to stay at the root. They can go live on routes of their own before the switch (*Going live*). If the
 switch comes first, a link to a page that has no words yet is left out (*my call*).
 
-**All of these but the centres are drawn and picked** (2026-12-31): the front page with the drawn world and two
+**All of these are drawn and picked** (2026-12-31 and 2027-01-01): the front page with the drawn world and two
 real screens of the app (3 C, 4 B), the regions by part of the world (5 B), the search with the drawn world beside it
 (6 B). A centre's page is a site's page with other facts (10 A), and a country's centres have a page beside its sites
-(11 A). Still to be drawn, and approved before its code: everything in *Signed in*. The text pages take the look of a site's text and are not drawn, as the issue's *Decisions* say.
+(11 A). Somebody signed in has a line in a site's panel, with the dives further down (12 A), and the number of their
+dives beside every place they have dived at (13 A). The text pages take the look of a site's text and are not drawn,
+as the issue's *Decisions* say.
 
 ## What the server answers
 
@@ -258,7 +260,8 @@ Each part is loaded after the text, and only where it is used:
    for its data.
 2. **The session's one line**, before the first paint: whether this browser holds a Ponor session. It looks for
    the key's name and never reads the value. If there is one, the button at the top says *Your logbook* and the
-   closing band is hidden. An expired session still says *Your logbook*; the app then asks to sign in.
+   closing band is hidden. An expired session still says *Your logbook*. It is renewed where the dives are asked for;
+   when the server refuses, the next page says *Sign in*.
 3. **Suggestions**, loaded when the search field is used: places, regions and countries, folded and matched by
    the app's own `foldForMatching`. Enter goes to `/search` with or without them.
 4. **The map**: MapLibre with OpenFreeMap's two styles, as in the app (442 KB compressed), and `/places.json`,
@@ -283,10 +286,10 @@ them (`dives_select_own`). Nothing new is needed in the SQL.
 - **Signing in** happens in the app, which has the only form: *Sign in* on the website opens it with the page to
   come back to, and the app returns there. It takes only a path of our own address, so a link made up by somebody
   else cannot send a diver elsewhere. This small change in the app is part of this step (*my call*). Signing out
-  is the app's too; the website then forgets the diver on its next page.
-- **One session, two readers.** The website uses the same sign-in library with the same settings and the same key
+  is the app's too; the website then forgets the diver at once, in every tab.
+- **One session, two readers.** The website uses the sign-in half of the same library with the same key
   in the browser's store, so an expired session is renewed as between two tabs of the app. It loads only for
-  someone who has a session (29 KB compressed).
+  someone who has a session, and only where a page shows their dives (25 KB compressed).
 - **Rules from the app, again:** which dives belong to a site (`domain/siteDives`: by its id, else by the folded
   name) and a dive's number (`domain/diveNumber`, over the whole logbook and the count of dives before Ponor,
   since numbers are computed). So the browser reads the few columns those need for all of the diver's dives,

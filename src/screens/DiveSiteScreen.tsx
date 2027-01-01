@@ -26,7 +26,7 @@ import { db } from '../db/client';
 import { dropOwnField } from '../db/placeVersions';
 import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
-import { usePlaceMissing } from '../db/usePlaceMissing';
+import { useMissing } from '../db/useMissing';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useDiveSites } from '../db/useDiveSites';
 import { usePlaceVersion } from '../db/usePlaceVersion';
@@ -438,7 +438,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   // the way a failed DIVES read does.
   const { shapes } = useDiveSampleShapes();
   const site = catalogue.sites.find((row) => row.id === id);
-  const missing = usePlaceMissing('site', id ?? '', site === undefined && catalogue.resolved && download === 'done');
+  const missing = useMissing('site', id ?? '', site === undefined && catalogue.resolved && download === 'done');
   // #93: the researched document (the phone's copy, then a fresh one) and the region list, each its
   // own read — asked here, above the not-found branch, so the hooks run in one order every render.
   // Only for a place this phone holds: a stale link to a merged place asks the server nothing.

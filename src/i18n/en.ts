@@ -1341,6 +1341,10 @@ export const en = {
     detail: {
       edit: 'Edit',
       notFound: 'Dive not found.',
+      /** #181: the website can name a dive this device has not got. Said instead of *not found* until the account was asked. */
+      downloading: 'Downloading your logbook…',
+      notReached: 'This dive isn’t here, and your account couldn’t be reached just now. Ponor will try again on its own.',
+      signedOut: 'This dive isn’t here. Sign in to look for it in your account.',
       deleteLabel: 'Delete dive',
       deleteTitle: 'Delete this dive?',
       deleteBody: "It will be removed from your logbook. This can't be undone.",

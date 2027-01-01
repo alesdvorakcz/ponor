@@ -419,7 +419,8 @@ describe('a push in parts gives way between two parts (#114)', () => {
       }),
       auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
     } as unknown as SupabaseClient;
-    const engine = engineOver(backend);
+    const onSynced = jest.fn();
+    const engine = createSyncEngine({ db, client: () => backend, onSynced });
     const sync = engine.request();
     await firstAsked;
 
@@ -435,6 +436,8 @@ describe('a push in parts gives way between two parts (#114)', () => {
     expect(calls()).toEqual([PUSH_RPC]);
     expect(await sync).toEqual({ kind: 'stopped' });
     expect(await countUnsyncedRows(db)).toBe(70);
+    // #181: the server has not been asked for everything yet.
+    expect(onSynced).not.toHaveBeenCalled();
 
     expect((await engine.request()).kind).toBe('synced');
     expect(await countUnsyncedRows(db)).toBe(0);
@@ -1252,6 +1255,24 @@ describe('word of how a download is going', () => {
     down = false;
     await advance(RETRY_FIRST_MS * 2);
     expect(onDownload).toHaveBeenLastCalledWith(false);
+  });
+
+  /** #181: whether the server has been asked for everything since the app opened. */
+  it('says that an account’s cycle ended well, and not one that failed or was a guest’s', async () => {
+    const onSynced = jest.fn();
+    let down = true;
+    const signedIn = {
+      rpc: (rpc: string, args: Record<string, unknown>) =>
+        fakeRequest(async () => (down ? { data: null, error: { message: 'offline', code: 'PGRST000' } } : server.call(rpc, args))),
+      auth: { getSession: async () => ({ data: { session: fakeSession(server) } }) },
+    } as unknown as SupabaseClient;
+    await createSyncEngine({ db, client: () => guestOf(), onSynced }).request();
+    const engine = createSyncEngine({ db, client: () => signedIn, onSynced });
+    await engine.request();
+    expect(onSynced).not.toHaveBeenCalled();
+    down = false;
+    expect((await engine.request()).kind).toBe('synced');
+    expect(onSynced).toHaveBeenCalledTimes(1);
   });
 
   it('counts a keychain that will not answer as a download that did not happen', async () => {

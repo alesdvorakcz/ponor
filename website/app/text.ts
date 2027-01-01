@@ -13,6 +13,9 @@ export const text = {
   countries: 'Countries',
   search: 'Search',
   openApp: 'Open the app',
+  /** The same button for somebody who is signed in. */
+  yourLogbook: 'Your logbook',
+  signIn: 'Sign in',
   about: 'What is Ponor',
   contact: 'Contact',
   privacy: 'Privacy',
@@ -42,6 +45,16 @@ export const text = {
   addInApp: 'add what you know in the app',
   logDive: 'Log a dive here',
   near: 'Near here',
+
+  /** What is only for whoever is signed in. */
+  dives: {
+    here: 'Your dives here',
+    times: (n: number): string => `you dived here ${n === 1 ? 'once' : n === 2 ? 'twice' : `${count(n)} times`}`,
+    /** *You dived here 3 times, last on 12 May 2026*. */
+    line: (n: number, last: string): string => `You dived here ${n === 1 ? 'once, on' : `${n === 2 ? 'twice' : `${count(n)} times`}, last on`} ${last}`,
+    all: (n: number): string => `All ${count(n)} dives here`,
+    missing: 'Your dives could not be loaded.',
+  },
 
   /** A dive centre's page, and where else centres stand. */
   centre: {
@@ -186,6 +199,7 @@ export const text = {
     title: 'Been there? Keep it in Ponor.',
     text: 'A free dive log for your browser. It works without a signal, and after the first dive of a trip you only change what was different.',
     start: 'Start a logbook',
+    already: 'Already have a logbook? ',
     /** The app's two screens on the front page. */
     screens: { dives: 'The list of dives in Ponor, each with its depth in the depth’s own colour', dive: 'One dive in Ponor: its depth, the map, the conditions' },
     /** Three dives nobody made. `band` is the depth's step of the app's own scale. */
