@@ -31,8 +31,10 @@ interface Reading {
   /** Since when the request that is out now has been; null while none is. */
   since: number | null;
 }
-/** The one under way, or the last one. */
+/** The one under way, or the last one; null when the next part that wants the dives is to begin one. */
 let reading: Reading | null = null;
+/** Whose session this browser held when it was last looked. What is on the page is theirs. */
+let whose: string | null = null;
 /** Whether another one may do what this one did not. */
 const hopeless = ({ failed, since }: Reading): boolean => failed && (since === null || Date.now() - since > LONGEST_ANSWER_MS);
 const listeners = new Set<() => void>();
@@ -95,15 +97,15 @@ function look(why: 'part' | 'page' | 'back' = 'part'): void {
   if (where === null) return;
   const user = sessionUser(sessionKey(where.url));
   document.documentElement.classList.toggle(SIGNED_IN, user !== null);
-  if (reading !== null && reading.user !== user) {
-    reading.leave.abort(new Error('Somebody else, or nobody'));
+  const another = reading !== null && ((why !== 'part' && hopeless(reading)) || (why === 'back' && reading.over));
+  if (whose !== user || another) {
+    reading?.leave.abort(new Error(another ? 'Another try' : 'Somebody else, or nobody'));
     reading = null;
-    set(NONE);
   }
-  if (user === null || listeners.size === 0) return;
-  if (reading !== null && !(why !== 'part' && hopeless(reading)) && !(why === 'back' && reading.over)) return;
-  reading?.leave.abort(new Error('Another try'));
-  read(where, user);
+  if (whose !== user) set(NONE);
+  whose = user;
+  // A page can open before any part of it that wants the dives: the map's list waits for its file.
+  if (user !== null && reading === null && listeners.size > 0) read(where, user);
 }
 
 /** On a new page. A session can go without a word: the library takes away one that the server will not renew. */
@@ -124,6 +126,7 @@ export function watchDiver(from: DivesAt): () => void {
     window.removeEventListener('pageshow', back);
     reading?.leave.abort(new Error('The page is gone'));
     reading = null;
+    whose = null;
     where = null;
     set(NONE);
   };

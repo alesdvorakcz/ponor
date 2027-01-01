@@ -74,7 +74,9 @@ export function useCatalogueDownload(): CatalogueDownload {
  * the way since the app opened, and not only a download that ended once.
  *
  * `done` for a guest, whose logbook is here and nowhere else. `signedOut` for a logbook that is somebody's while
- * nobody is signed in: the session ended by itself, and nothing is asked for until its diver is back.
+ * nobody is signed in: the session ended by itself, and nothing is asked for until its diver is back. The library
+ * says that there is nobody also when a session that has run out could not be renewed for want of a connection. It
+ * is kept then and tried again, and the engine tells the two apart: its cycle has failed.
  */
 export function useLogbookDownload(): CatalogueDownload | 'signedOut' {
   const didFail = useSyncExternalStore(subscribe, lastFailed, lastFailed);
@@ -84,7 +86,7 @@ export function useLogbookDownload(): CatalogueDownload | 'signedOut' {
   const finished = useLogbookDownloaded();
   if (!cloud.configured) return 'done';
   if (finished === undefined || !resolved) return 'unread';
-  if (session === null) return owner === null ? 'done' : 'signedOut';
+  if (session === null) return owner === null ? 'done' : didFail ? 'failed' : 'signedOut';
   if (finished && didSync) return 'done';
   return didFail ? 'failed' : 'running';
 }

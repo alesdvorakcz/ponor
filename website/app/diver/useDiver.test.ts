@@ -266,6 +266,55 @@ describe('who is signed in, for every part of a page (#181)', () => {
     });
   });
 
+  /** The map page has no list before the file of all sites is here, and a page of words has none at all. */
+  describe('on a page whose parts come after it', () => {
+    const noPart = () => act(async () => root.render(createElement('div')));
+    const part = () => act(async () => root.render(createElement(Page)));
+    const back = () => act(async () => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+
+    it('is asked for again by the first of them, after it did not come on the page before', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      signIn('anna');
+      vi.mocked(readDives).mockRejectedValue(new Error('down'));
+      await open();
+      await act(() => vi.advanceTimersByTimeAsync(4_100));
+      expect(said()).toBe('failed');
+      const asked = vi.mocked(readDives).mock.calls.length;
+      await noPart();
+      await act(async () => lookForDiver());
+      vi.mocked(readDives).mockResolvedValue(diver('anna'));
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(readDives).toHaveBeenCalledTimes(asked);
+      await part();
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(said()).toBe('here anna');
+      vi.useRealTimers();
+    });
+
+    it('is asked for again after a page without one was brought back, and never stays for somebody else', async () => {
+      signIn('anna');
+      vi.mocked(readDives).mockResolvedValueOnce(diver('anna'));
+      await open();
+      await vi.waitFor(() => expect(said()).toBe('here anna'));
+      await noPart();
+      await back();
+      expect(readDives).toHaveBeenCalledTimes(1);
+      const again = later();
+      await part();
+      expect(readDives).toHaveBeenCalledTimes(2);
+      expect(said()).toBe('here anna');
+      await again.come(diver('anna'));
+
+      await noPart();
+      await back();
+      later();
+      signIn('ben');
+      await part();
+      expect(said()).toBe('reading');
+    });
+  });
+
   it('is not asked for again by a part that comes onto a page which says they did not come', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => {});

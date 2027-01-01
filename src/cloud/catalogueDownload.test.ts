@@ -103,8 +103,18 @@ describe('an account’s logbook', () => {
     mockSession.mockReturnValue({ session: null, resolved: true });
     mockOwner.mockReturnValue({ id: 'u1', email: null });
     mockLogbook.mockReturnValue(downloaded);
-    await act(async () => noteDownload(true));
     expect((await said()).current).toBe('signedOut');
+  });
+
+  /** The library answers *nobody* then too, and keeps the session: telling its diver to sign in would be wrong. */
+  it('has failed when the session could not be renewed because nothing was reached', async () => {
+    mockSession.mockReturnValue({ session: null, resolved: true });
+    mockOwner.mockReturnValue({ id: 'u1', email: null });
+    const result = await said();
+    await act(async () => noteDownload(true));
+    expect(result.current).toBe('failed');
+    await act(async () => noteDownload(false));
+    expect(result.current).toBe('signedOut');
   });
 
   it('is here for a guest, whose is nowhere else', async () => {
