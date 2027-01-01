@@ -1,4 +1,4 @@
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { type SitePicture } from '../../domain/sitePictures';
 import { pictureAuthor, pictureKind, pictureLicence } from '../../format/pictureCredit';
@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import { openWebsite } from '../../platform/openWebsite';
 import { outsideLink } from '../../platform/outsideLink';
 import { pressedStyle } from '../../theme/pressed';
+import { INFO_SHEET_MAX_SHARE } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
 import { useStyles } from '../../theme/useStyles';
 import { RowMark } from '../RowMark';
@@ -40,6 +41,7 @@ function Line({ fact, what, address, scheme }: { fact: string; what: string; add
 export function PictureSheet({ scheme, picture, visible, onClose }: { scheme: ColorScheme; picture: SitePicture; visible: boolean; onClose: () => void }) {
   const styles = useStyles(scheme);
   const card = useSheetCard(styles);
+  const { height } = useWindowDimensions();
   const kind = pictureKind(picture);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -54,11 +56,14 @@ export function PictureSheet({ scheme, picture, visible, onClose }: { scheme: Co
         <View style={styles.recordSheetHeader}>
           <Text style={styles.recordSheetTitle}>{t('picture.sheet')}</Text>
         </View>
-        {kind !== null && <Line fact={kind} what={t('picture.shows')} address={null} scheme={scheme} />}
-        <Line fact={pictureAuthor(picture)} what={picture.year === null ? t('picture.author') : `${t('picture.author')} · ${picture.year}`} address={null} scheme={scheme} />
-        <Line fact={pictureLicence(picture)} what={t('picture.licence')} address={picture.licenceUrl} scheme={scheme} />
-        {picture.source !== null && <Line fact="Wikimedia Commons" what={t('picture.original')} address={picture.source} scheme={scheme} />}
-        <Text style={styles.pictureSheetNote}>{t('picture.changed')}</Text>
+        {/* A large text size makes it longer than the screen, as an explanation is (`InfoSheet`). */}
+        <ScrollView style={[styles.infoSheetBody, { maxHeight: height * INFO_SHEET_MAX_SHARE }]}>
+          {kind !== null && <Line fact={kind} what={t('picture.shows')} address={null} scheme={scheme} />}
+          <Line fact={pictureAuthor(picture)} what={picture.year === null ? t('picture.author') : `${t('picture.author')} · ${picture.year}`} address={null} scheme={scheme} />
+          <Line fact={pictureLicence(picture)} what={t('picture.licence')} address={picture.licenceUrl} scheme={scheme} />
+          {picture.source !== null && <Line fact="Wikimedia Commons" what={t('picture.original')} address={picture.source} scheme={scheme} />}
+          <Text style={styles.pictureSheetNote}>{t('picture.changed')}</Text>
+        </ScrollView>
         <Pressable style={pressedStyle(styles, 'card', styles.recordSheetCancel)} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('info.close')}>
           <Text style={styles.recordSheetCancelLabel}>{t('info.close')}</Text>
         </Pressable>

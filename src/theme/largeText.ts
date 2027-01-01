@@ -137,7 +137,8 @@ export const CHANGES: { readonly [K in keyof Styles]?: ViewStyle | TextStyle } =
   diveSite: { flex: 0 },
   diveRowBottom: { flexWrap: 'wrap', columnGap: 12, rowGap: 6 },
   depthValue: leading,
-  detailHero: { flexDirection: 'column', gap: 8 },
+  // At the leading edge, like every line over it: the row stands the depth on its last line (#267).
+  detailHero: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
   detailHeroMain: { flex: 0 },
   tripHeader: { flexDirection: 'column', alignItems: 'flex-start', flexWrap: 'nowrap', rowGap: LINE_GAP },
   tripTitle: { flexGrow: 0, flexBasis: 'auto' },

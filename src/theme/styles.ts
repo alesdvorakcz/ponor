@@ -6811,7 +6811,7 @@ function build(scheme: ColorScheme) {
       paddingBottom: 20,
       paddingHorizontal: CONTENT_INSET,
     },
-    placeFigure: { flexGrow: 1, minWidth: '28%', gap: 3 },
+    placeFigure: { flexGrow: 1, minWidth: '24%', gap: 3 },
     placeFigureLabel: clusterLabel,
     placeFigureValue: {
       fontFamily: fonts['mono-medium'],

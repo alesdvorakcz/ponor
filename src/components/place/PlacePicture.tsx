@@ -10,7 +10,7 @@ import { useStyles } from '../../theme/useStyles';
 import { PictureSheet } from './PictureSheet';
 
 /** The preview is 24 points wide, drawn over a whole screen: this takes the steps between them out. */
-const PREVIEW_BLUR = 2;
+const PREVIEW_BLUR = 1;
 
 /**
  * **A place's own picture with its credit under it** (#267). The whole picture, as tall as it is: the file carries its
