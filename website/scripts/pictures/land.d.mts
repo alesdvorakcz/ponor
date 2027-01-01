@@ -9,8 +9,9 @@ export interface Around {
 export interface Land {
   countries: { name: string; path: string; islets: string }[];
   lakes: string;
-  /** How long a line of coasts and borders shows in the picture. */
+  /** How long a line of coasts and borders shows in the picture, of shapes somebody could know. `specks` is of everything. */
   seen: number;
+  specks: number;
 }
 export const ENOUGH: number;
 export function countryOnMap(country: string): string | null;

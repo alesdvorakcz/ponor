@@ -1,8 +1,8 @@
 import { anotherChance } from './untilItComes';
 
 const KEY = 'ponor-loaded-anew';
-/** Trouble within this long of the last time is the same trouble, and the page would load itself for ever. */
-const SAME_TROUBLE_MS = 60_000;
+/** Trouble within this long of the last time is the same trouble, and the page would load itself for ever. Longer than a browser waits for a file that hangs. */
+const SAME_TROUBLE_MS = 600_000;
 
 /** Remembers that the page is loaded anew now. Not when it has just been, nor where nothing can be remembered. */
 function firstTime(): boolean {
@@ -40,7 +40,7 @@ export async function loadAnew({ signal, failed }: { signal: AbortSignal; failed
 
 /** A file that was just put up is everywhere some seconds later. */
 const MOMENT_MS = 3_000;
-/** So long after the page was opened its first scripts are heard. Shorter than `SAME_TROUBLE_MS` with the moment added, or a script that fails late would have the page load itself for ever. */
+/** So long after the page was opened its first scripts are heard. Later on somebody reads it, or writes in it. */
 const FIRST_MS = 20_000;
 
 /**

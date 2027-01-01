@@ -13,6 +13,8 @@ const OTHER_LAND = '#F4F5F2';
 
 export const SIZE = { width: 1200, height: 630 };
 const PANEL = { left: 48, width: 560, inside: 42 };
+/** The least there is above the panel and below it. */
+const EDGE = 16;
 const ROOM = PANEL.width - 2 * PANEL.inside - 4;
 /** In the middle of what the panel leaves free. */
 const AT = { x: (PANEL.left + PANEL.width + SIZE.width) / 2, y: SIZE.height / 2 };
@@ -34,9 +36,10 @@ function kindLines(kind, mark) {
   return isCut && mark !== null ? [...small(capital(kind), 1).lines, capital(mark)] : lines;
 }
 
-/** The panel's words from its top down, and how tall it is with them. */
-function panelOf({ name, depth, kind, mark, where }) {
-  const title = fitted(name, { font: 'name', tight: -0.03, sizes: [84, 76, 68, 60, 52, 46], rows: 3, most: ROOM });
+const SIZES = [84, 76, 68, 60, 52, 46];
+/** The panel's words from its top down, and how tall it is with them: the name as large as leaves the picture an edge. */
+function panelOf({ name, depth, kind, mark, where }, sizes = SIZES) {
+  const title = fitted(name, { font: 'name', tight: -0.03, sizes, rows: 3, most: ROOM });
   const parts = [WORDMARK];
   let y = 102;
   for (const line of title.lines) {
@@ -52,7 +55,9 @@ function panelOf({ name, depth, kind, mark, where }) {
     parts.push(text(line, { font: 'text', size: 28 }, y, light.fgMuted));
     y += 38;
   }
-  return { parts: parts.join(''), height: Math.max(y - 2, 372) };
+  const height = Math.max(y - 2, 372);
+  if (height > SIZE.height - 2 * EDGE && sizes.length > 1) return panelOf({ name, depth, kind, mark, where }, sizes.slice(1));
+  return { parts: parts.join(''), height };
 }
 
 function mapOf({ latitude, longitude, country }) {

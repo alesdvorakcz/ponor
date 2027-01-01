@@ -13,7 +13,7 @@ One pull request, `issue-181-shared-pictures`, `Part of #181`. An independent re
 ## Checked on 2027-01-01
 
 - Workers' free plan takes [20,000 files in a version](https://developers.cloudflare.com/workers/platform/limits/), 25 MiB each; there are 4,148 public sites. A request for a file does not run the Worker. Wrangler sends only files that are not there yet, and the same site gives the same file.
-- One picture takes 32 ms to draw and 17 ms to make small (64 colours): 22 kB. All of them take about four minutes on one core and 90 MB.
+- One picture takes 32 ms to draw and 17 ms to make small (64 colours): some 24 kB. All of them take about four minutes on one core and 100 MB.
 - WhatsApp asks for [less than 600 kB](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/), and many report 300 kB as the limit that holds.
 - 15 public sites have a name in letters that Archivo does not have.
 

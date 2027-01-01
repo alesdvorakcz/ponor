@@ -22,7 +22,7 @@ import { pictureOf } from './pictures/picture.mjs';
 import { FONTS } from './pictures/words.mjs';
 
 const ONE_IN = 40;
-/** The list has every site the counts of the countries speak of, but for a few. */
+/** The list has every site the counts of the countries speak of, but for a few, and all but a few of them have a picture. */
 const ENOUGH = 0.9;
 /** So many places may fail for something in their words, and have no picture of their own. More than that is a fault of the drawing. */
 const MAY_FAIL = 5;
@@ -100,7 +100,10 @@ export async function drawPictures({ file, into, some = false }) {
   const failed = told.flatMap((one) => one.failed);
   for (const one of failed) console.log(`Not drawn, ${one}`);
   if (failed.length > MAY_FAIL) throw new Error(`${failed.length} pictures could not be drawn`);
-  return { asked: places.length, drawn: told.reduce((all, one) => all + one.drawn, 0) };
+  const drawn = told.reduce((all, one) => all + one.drawn, 0);
+  // Put up with these, it would take those that are up away.
+  if (drawn < places.length * ENOUGH) throw new Error(`Only ${drawn} pictures of ${places.length} were drawn`);
+  return { asked: places.length, drawn };
 }
 
 async function main() {

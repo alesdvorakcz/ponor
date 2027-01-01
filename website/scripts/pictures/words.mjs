@@ -17,8 +17,8 @@ const faces = Object.fromEntries(
   }),
 );
 
-/** As somebody wrote it, without what has no shape: control characters, which an SVG may not have at all, and marks of direction. */
-export const plain = (words) => words.toWellFormed().replace(/\p{Cf}/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
+/** As somebody wrote it, without what has no shape: control characters, which an SVG may not have at all, and marks of direction. The Hawaiian ʻokina is the quotation mark it looks like: the typeface does not have it. */
+export const plain = (words) => words.toWellFormed().replace(/ʻ/g, '‘').replace(/\p{Cf}/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
 
 /** Whether every letter can be drawn. */
 export const canDraw = (words) => [...words].every((letter) => faces.name.charToGlyphIndex(letter) > 0);
@@ -30,7 +30,7 @@ export const widthOf = (words, { font, size, tight = 0 }) => faces[font].getAdva
 export function linesOf(words, look, most, inside = false) {
   const lines = [];
   for (const word of words.trim().split(/\s+/)) {
-    for (const [at, part] of (inside ? word.split(/(?<=[\p{L}\p{N}][-–/;])(?=[\p{L}\p{N}])/u) : [word]).entries()) {
+    for (const [at, part] of (inside ? word.split(/(?<=[\p{L}\p{N})][-–/;])(?=[\p{L}\p{N}])/u) : [word]).entries()) {
       const longer = lines.length === 0 ? part : `${lines.at(-1)}${at === 0 ? ' ' : ''}${part}`;
       if (lines.length > 0 && widthOf(longer, look) <= most) lines[lines.length - 1] = longer;
       else lines.push(part);

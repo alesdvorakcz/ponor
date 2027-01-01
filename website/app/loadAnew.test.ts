@@ -36,9 +36,18 @@ describe('a page that loads itself anew (#181)', () => {
     expect([reload.mock.calls.length, failed.mock.calls.length]).toEqual([1, 1]);
   });
 
+  // A file that hangs fails after a minute or five, and that is no other trouble.
+  it('does not do so again for one that takes minutes to fail', async () => {
+    for (let times = 0; times < 4; times += 1) {
+      await anew();
+      vi.advanceTimersByTime(62_000);
+    }
+    expect([reload.mock.calls.length, failed.mock.calls.length]).toEqual([1, 3]);
+  });
+
   it('may do so another time, for another trouble', async () => {
     await anew();
-    vi.advanceTimersByTime(60_001);
+    vi.advanceTimersByTime(600_001);
     await anew();
     expect(reload).toHaveBeenCalledTimes(2);
   });
@@ -169,12 +178,16 @@ describe('a page whose own script does not come (#181)', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
-  // One that hangs for a minute would be another trouble each time, and the page would load itself for ever.
+  // Somebody reads it by then, or writes in it.
   it('is not when it fails long after the page was opened', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(62_000);
+    const opened = vi.spyOn(performance, 'now').mockReturnValue(21_000);
     script();
     await vi.advanceTimersByTimeAsync(5_000);
     expect(ask).not.toHaveBeenCalled();
+    opened.mockReturnValue(19_000);
+    script();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('is not while there is no page to load', async () => {

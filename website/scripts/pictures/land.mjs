@@ -7,7 +7,7 @@ import { feature, mergeArcs } from 'topojson-client';
 
 const require = createRequire(import.meta.url);
 const world = require('world-atlas/countries-10m.json');
-const waters = require('sane-topojson/dist/world_50m.json');
+const waters = ['50m', '110m'].map((scale) => require(`sane-topojson/dist/world_${scale}.json`));
 
 /** Our names of countries that are not Natural Earth's, which are short for the edge of a map. A part of a country that has a name of its own with us is that country's there. */
 const CALLED = {
@@ -89,12 +89,13 @@ const boxOf = (ring) => {
 };
 
 /**
- * Natural Earth draws who holds a piece of land. By the law of nations Crimea is Ukraine's, and the north of Cyprus
- * with the strip that parts it is Cyprus's. They are drawn so here, in one piece with the rest of the country.
+ * Natural Earth draws who holds a piece of land. By the law of nations Crimea is Ukraine's, the north of Cyprus with
+ * the strip that parts it is Cyprus's, and Somaliland is Somalia's. They are drawn so here, in one piece with the rest
+ * of the country.
  */
 const isCrimea = ({ west, east, south, north }) => west > 32 && east < 37 && south > 44 && north < 47;
-const OWNERS = { 'N. Cyprus': 'Cyprus', 'Cyprus U.N. Buffer Zone': 'Cyprus' };
-const JOINED = new Set(['Ukraine', 'Cyprus']);
+const OWNERS = { 'N. Cyprus': 'Cyprus', 'Cyprus U.N. Buffer Zone': 'Cyprus', Somaliland: 'Somalia' };
+const JOINED = new Set(['Ukraine', ...Object.values(OWNERS)]);
 
 const drawnBy = new Map();
 for (const { type, arcs, properties } of world.objects.countries.geometries) {
@@ -111,7 +112,10 @@ const pieces = [...drawnBy].flatMap(([name, polygons]) => {
   const shape = JOINED.has(name) ? mergeArcs(world, [{ type: 'MultiPolygon', arcs: polygons }]) : { type: 'MultiPolygon', arcs: polygons };
   return piecesOf(name, feature(world, shape).geometry.coordinates);
 });
-const lakes = feature(waters, waters.objects.lakes).features.flatMap(({ geometry }) => piecesOf('', geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates));
+const [lakes, coarse] = waters.map((one) => feature(one, one.objects.lakes).features.flatMap(({ geometry }) => piecesOf('', geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates)));
+// The finer list has no Tanganyika and no Balkhash, and the coarser one has.
+const holds = (box, { west, east, south, north }) => box.west < (west + east) / 2 && box.east > (west + east) / 2 && box.south < (south + north) / 2 && box.north > (south + north) / 2;
+lakes.push(...coarse.filter((lake) => !lakes.some((one) => holds(one, lake))));
 const known = new Set(pieces.map(({ name }) => name));
 
 /** The country as the map has it; null for one it does not know, and then no land is told from the rest. */
@@ -131,7 +135,8 @@ const beyond = (x, y, { width, height }) => (x < -BESIDE ? 1 : x > width + BESID
 /**
  * The land around a place in a picture so many kilometres wide, with the place at `at`, by an equal-area projection
  * with its middle in the place: a path for each country, and one for all the lakes. `seen` is how long a line of
- * coasts and borders shows in the picture right of `from`, but for what the place's own dot covers.
+ * coasts and borders shows in the picture right of `from`, but for what the place's own dot covers: of shapes that
+ * somebody could know, and `specks` of everything.
  *
  * Every piece is projected whole and cut only by the picture's edge. A library's clipping takes an islet whose
  * points go round the other way for all the world but the islet, and paints the sea over (d3-geo did).
@@ -143,6 +148,7 @@ export function landAround({ latitude, longitude, kilometres, at, size, from = 0
   const [sin, cos] = [Math.sin(latitude * RADIANS), Math.cos(latitude * RADIANS)];
   const isSeen = ([x, y]) => x > from && x < size.width && y > 0 && y < size.height && Math.hypot(x - at.x, y - at.y) > DOT;
   let seen = 0;
+  let specks = 0;
 
   const pathOf = (piece) => {
     if (piece.south > latitude + reach || piece.north < latitude - reach) return '';
@@ -155,12 +161,17 @@ export function landAround({ latitude, longitude, kilometres, at, size, from = 0
       let side = -1;
       let left = '';
       let drawn = 0;
+      let line = 0;
+      const shown = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
       for (const [east, north] of ring) {
         const [l, p] = [(east - longitude) * RADIANS, north * RADIANS];
         const k = Math.sqrt(2 / Math.max(0.02, 1 + sin * Math.sin(p) + cos * Math.cos(p) * Math.cos(l))) * scale;
         const x = at.x + k * Math.cos(p) * Math.sin(l);
         const y = at.y - k * (cos * Math.sin(p) - sin * Math.cos(p) * Math.cos(l));
-        if (before !== null && isSeen([x, y]) && isSeen(before)) seen += Math.hypot(x - before[0], y - before[1]);
+        if (before !== null && isSeen([x, y]) && isSeen(before)) {
+          line += Math.hypot(x - before[0], y - before[1]);
+          [shown.left, shown.right, shown.top, shown.bottom] = [Math.min(shown.left, x), Math.max(shown.right, x), Math.min(shown.top, y), Math.max(shown.bottom, y)];
+        }
         before = [x, y];
         const point = `${Math.round(x * 2) / 2} ${Math.round(y * 2) / 2}`;
         const now = beyond(x, y, size);
@@ -176,6 +187,8 @@ export function landAround({ latitude, longitude, kilometres, at, size, from = 0
         side = now;
       }
       if (drawn > 0) path += 'Z';
+      specks += line;
+      if (Math.max(shown.right - shown.left, shown.bottom - shown.top) >= SHAPE) seen += line;
     }
     return path;
   };
@@ -190,20 +203,24 @@ export function landAround({ latitude, longitude, kilometres, at, size, from = 0
     if (path.length < 260) country.islets += path;
     countries.set(piece.name, country);
   }
-  return { countries: [...countries.values()], lakes: lakes.map(pathOf).join(''), seen };
+  return { countries: [...countries.values()], lakes: lakes.map(pathOf).join(''), seen, specks };
 }
 
 /** What the dot of the place covers, with a little room round it. */
 const DOT = 34;
+/** Smaller than this in the picture, an island is a speck: a hundred of them are an atoll, and could be anywhere. */
+const SHAPE = 30;
 /** A thousand kilometres show where in the world it is. In the open sea, and deep in a large country, it goes out until there is enough of a coast or a border to know it by. */
 const WIDE_KM = [1_000, 1_600, 2_500, 4_000, 6_000, 9_000];
 export const ENOUGH = 400;
 
 export function landToKnowBy(place) {
-  let land;
+  let most = null;
   for (const kilometres of WIDE_KM) {
-    land = { ...landAround({ ...place, kilometres }), kilometres };
-    if (land.seen >= ENOUGH) break;
+    const land = { ...landAround({ ...place, kilometres }), kilometres };
+    if (land.seen >= ENOUGH) return land;
+    if (most === null || land.seen + land.specks > most.seen + most.specks) most = land;
   }
-  return land;
+  // In the middle of the Pacific there is no such width, and the islands around are what there is to show.
+  return most;
 }

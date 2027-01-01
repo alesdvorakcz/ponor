@@ -123,6 +123,8 @@ describe('the order of the deploy (#181)', () => {
     expect(workflow).toMatch(/\n {2}workflow_dispatch:\n/);
     const weekly = readFileSync(new URL('../../.github/workflows/website-weekly.yml', import.meta.url), 'utf8');
     expect(weekly).toMatch(/\non:\n {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \d'\n/);
+    // Less, and it could not start the other one.
+    expect(weekly).toMatch(/\npermissions:\n(?: {2}#.*\n)* {2}actions: write\n/);
     expect(weekly).toContain('gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main\n');
   });
 });
