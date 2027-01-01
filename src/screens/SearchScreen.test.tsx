@@ -475,6 +475,18 @@ describe('one search for everything', () => {
     expect(textIn(t).filter((text) => text === 'Ras Umm Sid')).toHaveLength(6);
   });
 
+  // Found by the second look of the same review: a table that has not answered is not an empty one.
+  it('takes no group for a lone one before every table has answered', async () => {
+    const nine = { dives: Array.from({ length: 9 }, (_, i) => dive({ id: `d${i}`, date: '2026-05-18', siteName: 'Ras Umm Sid' })), numbers: new Map(), error: undefined };
+    stubPlaces([], [], { resolved: false });
+    stubDives(nine);
+    const t = await typed('ras');
+    expect(textIn(t)).toContain('Show all 9');
+    stubPlaces(RAS, CENTRES);
+    await t.rerender(<SearchScreen />);
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Sites · 5', 'Show all 9']));
+  });
+
   // A dive written ahead (#40) is not *dived here*, and the site's own list counts it all the same.
   it('says of a place with a dive written ahead what its list says', async () => {
     stubDives({ dives: [dive({ id: 'ahead', date: '2999-01-01', siteId: 'galum', siteName: 'Ras Abu Galum' })], numbers: new Map(), error: undefined });

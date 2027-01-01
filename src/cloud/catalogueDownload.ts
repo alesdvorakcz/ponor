@@ -71,7 +71,8 @@ export function useCatalogueDownload(): CatalogueDownload {
  * of it all of it (#165). Somebody who used Ponor as a guest has the catalogue already when they sign in, so
  * `useCatalogueDownload` is `done` while their dives are still on their way.
  *
- * `done` for a guest, whose logbook is here and nowhere else, and for good once a download has ended: a
+ * `done` for a guest, whose logbook is here and nowhere else, and once a download has ended, until the server
+ * asks for a whole one again (`forgetPull`): a
  * logbook a week old is whole enough to search, where `useLogbookDownload` below, asked about one dive that is
  * known to exist, waits for a cycle since the app opened. `failed` also where the account was signed out
  * before its logbook was in: nothing is asked for then either.

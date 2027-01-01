@@ -166,7 +166,10 @@ export default function SearchScreen() {
   // An account's dives come down after its sign-in, over a catalogue a guest already had.
   else if (logbook === 'running') missing.push(t('detail.downloading'));
   else if (logbook === 'failed') missing.push(t('search.logbookPartly'));
-  const complete = missing.length === 0;
+  /** Whether all three tables are here whole, and every one of them has said so: a table that has not
+   * answered yet is not an empty one, and a group beside it does not stand alone. */
+  const complete =
+    missing.length === 0 && resolved && sites.resolved && centres.resolved && download === 'done' && logbook === 'done';
 
   const regionNames = useMemo(() => foldedRegionNames(regions), [regions]);
   const siteOf = useMemo(() => new Map(sites.sites.map((site) => [site.id, site])), [sites.sites]);
@@ -211,7 +214,7 @@ export default function SearchScreen() {
   const nothingFound = (): string[] => {
     const divesWhole = resolved && !error && logbook === 'done';
     if (missing.length > 0) return divesWhole ? [t('dives.noMatches'), ...missing] : missing;
-    return divesWhole && sites.resolved && centres.resolved && download === 'done' ? [t('search.noMatches')] : [];
+    return complete ? [t('search.noMatches')] : [];
   };
 
   const lines: Line[] = groups.flatMap((group): Line[] => [

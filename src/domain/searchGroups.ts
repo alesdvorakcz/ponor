@@ -45,9 +45,10 @@ export interface SearchInput {
   /** The groups whose *Show all N* was pressed. */
   opened: ReadonlySet<SearchGroupKey>;
   /**
-   * Whether the three tables are whole. When something is missing from them — a first download still
+   * Whether the three tables are here whole. When something is missing from them — a first download still
    * running, a read that failed — a sentence under the groups says so, and a group that stands alone keeps
-   * to its three, or the sentence would stand under a whole logbook.
+   * to its three, or the sentence would stand under a whole logbook. So it does before a table has answered,
+   * which may yet put a group beside it.
    */
   complete: boolean;
 }
