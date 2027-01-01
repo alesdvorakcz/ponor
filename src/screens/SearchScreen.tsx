@@ -1,24 +1,43 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import { DiveRow } from '../components/DiveRow';
+import { PlaceRow } from '../components/place/PlaceRow';
 import { RowMark } from '../components/RowMark';
 import { SearchCapsule } from '../components/SearchCapsule';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { searchCenters } from '../cloud/searchCenters';
+import { searchSites } from '../cloud/searchSites';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { applyPulledDiveCenters, applyPulledDiveSites } from '../db/catalogue';
 import { useDiveCenters } from '../db/useDiveCenters';
+import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
 import { useDiveSites } from '../db/useDiveSites';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
+import { useUnitSystem } from '../db/useUnitSystem';
 // M3m: whether the keyboard is covering the bottom edge, which is what decides whether the
 // dock below still has a home indicator to clear (`liftedBottomInset`).
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
-import { logbookUnreadable } from '../domain/logbook';
-import { useUnitSystem } from '../db/useUnitSystem';
-import { searchDives } from '../domain/search';
-import { formatCenterCount, formatSiteCount } from '../format/display';
+import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
+import { todayCalendarDate } from '../domain/datetime';
+import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
+import { foldedRegionNames } from '../domain/regions';
+import { searchGroups, type FoundPlace, type SearchGroupKey } from '../domain/searchGroups';
+import { type Dive } from '../domain/types';
+import {
+  formatCenterCount,
+  formatFoundCenter,
+  formatFoundFigure,
+  formatFoundSite,
+  formatSearchGroupTitle,
+  formatSiteCount,
+  unnamedCenter,
+  unnamedSite,
+} from '../format/display';
 import { figureText } from '../format/units';
 import { t, useT } from '../i18n';
 import { backToDives } from '../navigation/leaveScreen';
@@ -34,8 +53,23 @@ import { type ColorScheme } from '../theme/tokens';
  * name — see `DivesScreen`'s two for why no suite that renders this screen can. */
 export const CLOSE_SEARCH_GLYPH = { ios: 'xmark', android: 'close' } as const;
 
+/** One line of what was found: a group's heading, a place, a dive, a group's *Show all N*, or a sentence. */
+type Line =
+  | { type: 'title'; key: string; group: SearchGroupKey; count: number }
+  | { type: 'place'; key: string; kind: 'site' | 'center'; found: FoundPlace }
+  | { type: 'dive'; key: string; dive: Dive }
+  | { type: 'showAll'; key: string; group: SearchGroupKey; count: number }
+  | { type: 'note'; key: string; text: string };
+
+const NOTHING_OPENED: ReadonlySet<SearchGroupKey> = new Set();
+
 /**
- * Searching the logbook (DESIGN.md §3), as a screen rather than a mode on the list.
+ * **Search** (DESIGN.md §3, §0.6): one typed word over the sites, the diver's own dives and the centres
+ * (#165; the dives alone until then), as a screen rather than a mode on the list. It is the main way to a
+ * place by its name, as the Map is by where it is, and it opens from both tabs.
+ *
+ * **What is found, in which order and how much of it is `domain/searchGroups.ts`'.** This page owns the
+ * words (`format/display.ts`), the ways off it, and what is said when there is less than all to search.
  *
  * **Measured off iOS 26 Messages by the owner, not recalled.** Tapping the magnifier there
  * does not slide a field under the header: the list clears, the screen becomes a search
@@ -65,7 +99,10 @@ export const CLOSE_SEARCH_GLYPH = { ios: 'xmark', android: 'close' } as const;
  * while the map's filter showed that kind. This page is where a diver looks for a place, it opens from
  * Dives and from the Map, and it has the room while nothing is typed.
  *
- * Results are a **flat list, not trips.** `groupIntoTrips` answers "which dives belong
+ * **Both catalogues ask the server as well**, as their own lists do (`useCatalogueSupplement`): a place
+ * added since this phone's last sync lands in the table and so among the rows.
+ *
+ * The dives found are a **flat list, not trips.** `groupIntoTrips` answers "which dives belong
  * together", which is the right question for a logbook read in order and the wrong one for
  * matches gathered from across it — a search for "Blue Hole" spanning four years would draw
  * a header per trip and bury the rows that were asked for.
@@ -77,47 +114,102 @@ export default function SearchScreen() {
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
   const units = useUnitSystem();
-  const { dives, numbers, error } = useDives();
+  const { dives, numbers, resolved, error } = useDives();
   // Task 6's row sparkline map — its own hook, read alongside `useDives()` with neither of its
   // own `resolved`/`error` consulted: a failed sample-series read must not blank this screen
   // the way a failed DIVES read does.
   const { shapes } = useDiveSampleShapes();
   const sites = useDiveSites();
   const centres = useDiveCenters();
+  const { regions } = useDiveRegions();
   const download = useCatalogueDownload();
+  const viewer = usePlaceViewer();
   const insets = useSafeAreaInsets();
   // M3m — read here rather than inside the dock's style, so the one screen that knows about
   // the keyboard is the one that owns the layout it changes.
   const keyboardShown = useKeyboardShown();
   const [query, setQuery] = useState('');
 
-  // Trimmed only to decide whether anything was actually typed — `searchDives` owns what a
+  useCatalogueSupplement(query, searchSites, applyPulledDiveSites);
+  useCatalogueSupplement(query, searchCenters, applyPulledDiveCenters);
+
+  // Trimmed only to decide whether anything was actually typed — `searchGroups` owns what a
   // query MEANS (domain/search.ts), and is handed the diver's text unchanged.
-  const asked = query.trim() !== '';
-  const matching = asked ? searchDives(dives, query) : [];
+  const word = query.trim();
+  const asked = word !== '';
+  // *Show all N* is about the word it was pressed under: another word is another question.
+  const [opened, setOpened] = useState<{ word: string; groups: ReadonlySet<SearchGroupKey> }>({ word: '', groups: NOTHING_OPENED });
+  const openedNow = opened.word === word ? opened.groups : NOTHING_OPENED;
+  const showAll = (group: SearchGroupKey) => setOpened({ word, groups: new Set([...openedNow, group]) });
+
+  /**
+   * **What is not among the groups and could be**: a logbook or a catalogue that cannot be read, and, in
+   * the Map's own words, a first download still running or not come at all (#158). Said under whatever
+   * was found, so a word that finds two dives while the places are on their way never reads as a word
+   * that finds two dives.
+   */
+  const missing: string[] = [];
+  // `logbookUnreadable` (domain/logbook.ts), not a literal: four screens say this about
+  // this hook's own `error`, and three spellings of it had already appeared.
+  if (error) missing.push(logbookUnreadable());
+  if (sites.error !== undefined || centres.error !== undefined) missing.push(catalogueUnreadable());
+  if (download === 'running') missing.push(t('map.downloading'));
+  if (download === 'failed') missing.push(t('map.downloadFailed'));
+
+  const complete = missing.length === 0;
+
+  const regionNames = useMemo(() => foldedRegionNames(regions), [regions]);
+  const siteOf = useMemo(() => new Map(sites.sites.map((site) => [site.id, site])), [sites.sites]);
+  const centreOf = useMemo(() => new Map(centres.centers.map((centre) => [centre.id, centre])), [centres.centers]);
+  const today = todayCalendarDate();
+  const { signedIn, userId } = viewer;
+  const groups = useMemo(
+    () =>
+      searchGroups({
+        query,
+        dives,
+        sites: sites.sites,
+        centres: centres.centers,
+        viewer: { signedIn, userId },
+        today,
+        foldedRegionNames: regionNames,
+        opened: openedNow,
+        complete,
+      }),
+    [query, dives, sites.sites, centres.centers, signedIn, userId, today, regionNames, openedNow, complete],
+  );
 
   const close: readonly CapsuleAction[] = [
     { key: 'close-search', symbol: CLOSE_SEARCH_GLYPH, label: t('search.close'), onPress: backToDives },
   ];
 
-  // The three states a diver can be in here, kept visibly distinct for the same reason
-  // DivesScreen keeps its own three apart: a failed read must never read as "no matches",
-  // and "nothing typed yet" must never read as "nothing found".
-  // (Nothing typed is the browse rows' own state, below, and not one of these sentences.)
-  const body = () => {
-    if (!asked) return null;
-    if (error) {
-      // `logbookUnreadable` (db/useDives.ts), not a literal: four screens say this about
-      // this hook's own `error`, and three spellings of it had already appeared.
-      return <Text style={styles.messageText}>{logbookUnreadable()}</Text>;
-    }
-    if (matching.length === 0) {
-      return <Text style={styles.messageText}>{t('dives.noMatches')}</Text>;
-    }
-    return null;
+  /**
+   * **What is said when a word finds nothing, and only what is known** (§10, and #106's rule for every
+   * search over the catalogue). *Nothing matches your search* takes all three tables whole. With the
+   * places missing it is the dives alone that do not match; before the tables have answered, nothing is
+   * said at all.
+   */
+  const nothingFound = (): string[] => {
+    if (missing.length > 0) return resolved && !error ? [t('dives.noMatches'), ...missing] : missing;
+    return resolved && sites.resolved && centres.resolved && download === 'done' ? [t('search.noMatches')] : [];
   };
 
-  const message = body();
+  const lines: Line[] = groups.flatMap((group): Line[] => [
+    { type: 'title', key: group.key, group: group.key, count: group.count },
+    ...(group.key === 'dives'
+      ? group.rows.map((dive): Line => ({ type: 'dive', key: `dive:${dive.id}`, dive }))
+      : group.rows.map((found): Line => ({ type: 'place', key: `${group.key}:${found.row.id}`, kind: group.key === 'sites' ? 'site' : 'center', found }))),
+    ...(group.rows.length < group.count ? [{ type: 'showAll', key: `${group.key}:all`, group: group.key, count: group.count } as const] : []),
+  ]);
+  lines.push(...missing.map((text): Line => ({ type: 'note', key: text, text })));
+
+  // A list scrolled far down keeps its offset when it is handed a shorter one, and a new word would then
+  // open on its last group.
+  const list = useRef<FlatList<Line>>(null);
+  const type = (text: string) => {
+    setQuery(text);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
 
   /**
    * **How many a list holds, or nothing until that is known** (§10): while the first download runs, or
@@ -127,18 +219,67 @@ export default function SearchScreen() {
   const known = (read: { resolved: boolean; error: Error | undefined }, count: number): number | null =>
     download === 'done' && read.resolved && read.error === undefined ? count : null;
 
-  /**
-   * The line under the two lists: what a typed word searches, unless there is something the diver has to
-   * know first — a logbook that cannot be read, or, in the Map's own words, a catalogue still on its way
-   * or not come at all (#158). The lists can be opened meanwhile.
-   */
-  const note = error
-    ? logbookUnreadable()
-    : download === 'running'
-      ? t('map.downloading')
-      : download === 'failed'
-        ? t('map.downloadFailed')
-        : t('search.prompt');
+  /** The line under the two lists: what a typed word searches, unless something is missing from it. */
+  const note = missing[0] ?? t('search.prompt');
+
+  const placeLine = (kind: 'site' | 'center', found: FoundPlace): string | null => {
+    const id = found.row.id;
+    const site = kind === 'site' ? siteOf.get(id) : undefined;
+    if (site !== undefined) return formatFoundSite(found, site, units, viewer);
+    const centre = kind === 'center' ? centreOf.get(id) : undefined;
+    return centre === undefined ? null : formatFoundCenter(found, centre, units, viewer);
+  };
+
+  const renderLine = (line: Line) => {
+    switch (line.type) {
+      case 'title':
+        return <Text style={styles.searchGroupTitle}>{formatSearchGroupTitle(line.group, line.count)}</Text>;
+      case 'note':
+        return (
+          <View style={styles.searchNote}>
+            <Text style={styles.searchNoteText}>{line.text}</Text>
+          </View>
+        );
+      case 'dive':
+        return (
+          <DiveRow
+            dive={line.dive}
+            number={numbers.get(line.dive.id)}
+            points={shapes.get(line.dive.id)}
+            scheme={scheme}
+            units={units}
+            onPress={(id) => router.push(`/dive/${id}`)}
+          />
+        );
+      case 'place': {
+        const figure = formatFoundFigure(line.found, line.kind, units);
+        const { id, name } = line.found.row;
+        return (
+          <PlaceRow
+            name={name ?? (line.kind === 'site' ? unnamedSite() : unnamedCenter())}
+            meta={placeLine(line.kind, line.found)}
+            end={figure === null ? null : <Text style={styles.pickerRowFigure}>{figure}</Text>}
+            styles={styles}
+            onPress={() => router.push(line.kind === 'site' ? `/site/${id}` : `/center/${id}`)}
+          />
+        );
+      }
+      case 'showAll': {
+        const words = t('picker.showAll', { count: line.count });
+        return (
+          <Pressable
+            style={pressedStyle(styles, 'row', styles.pickerActionRowShort)}
+            onPress={() => showAll(line.group)}
+            accessibilityRole="button"
+            // Two groups can offer the same words, so the announcement says whose they are.
+            accessibilityLabel={t('field.labelValue', { label: formatSearchGroupTitle(line.group, line.count), value: words })}
+          >
+            <Text style={styles.pickerRowMeta}>{words}</Text>
+          </Pressable>
+        );
+      }
+    }
+  };
 
   return (
     // `padding` on iOS is the behaviour that actually moves a bottom-anchored element clear
@@ -161,7 +302,7 @@ export default function SearchScreen() {
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.searchBrowseTitle}>{t('search.browse')}</Text>
+          <Text style={styles.searchGroupTitle}>{t('search.browse')}</Text>
           <BrowseRow
             name={t('site.heading')}
             count={known(sites, sites.sites.length)}
@@ -178,32 +319,30 @@ export default function SearchScreen() {
             scheme={scheme}
             styles={styles}
           />
-          <View style={styles.searchBrowseNote}>
-            <Text style={styles.searchBrowseNoteText}>{note}</Text>
+          <View style={styles.searchNote}>
+            <Text style={styles.searchNoteText}>{note}</Text>
           </View>
         </ScrollView>
-      ) : message !== null ? (
-        <View style={styles.centerFill}>{message}</View>
+      ) : groups.length === 0 ? (
+        <View style={styles.centerFill}>
+          {nothingFound().map((sentence) => (
+            <Text key={sentence} style={styles.messageText}>
+              {sentence}
+            </Text>
+          ))}
+        </View>
       ) : (
         <FlatList
-          data={matching}
-          keyExtractor={(dive) => dive.id}
-          renderItem={({ item }) => (
-            <DiveRow
-              dive={item}
-              number={numbers.get(item.id)}
-              points={shapes.get(item.id)}
-              scheme={scheme}
-              units={units}
-              onPress={(id) => router.push(`/dive/${id}`)}
-            />
-          )}
+          ref={list}
+          data={lines}
+          keyExtractor={(line) => line.key}
+          renderItem={({ item }) => renderLine(item)}
           contentContainerStyle={styles.searchResults}
           // The keyboard is up for the whole life of this screen, and a diver scrolling a
           // list of results is reading rather than typing — RN's default here is 'none',
           // which leaves the keyboard covering half the results it just produced.
           keyboardDismissMode="on-drag"
-          // ...but a TAP on a result must still open that dive rather than being spent
+          // ...but a TAP on a result must still open it rather than being spent
           // dismissing the keyboard, which is what the default 'never' would do.
           keyboardShouldPersistTaps="handled"
         />
@@ -217,7 +356,7 @@ export default function SearchScreen() {
           indicator the keys were already covering, and the dock rode that much higher than it
           belonged. `liftedBottomInset` (theme/styles.ts) is the one owner of that rule. */}
       <View style={[styles.searchDock, { paddingBottom: liftedBottomInset(insets.bottom, 12, keyboardShown) }]}>
-        <SearchCapsule scheme={scheme} value={query} onChangeText={setQuery} autoFocus />
+        <SearchCapsule scheme={scheme} value={query} onChangeText={type} placeholder={t('search.field')} autoFocus />
         <ActionCapsule scheme={scheme} actions={close} />
       </View>
     </KeyboardAvoidingView>

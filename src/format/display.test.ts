@@ -16,7 +16,11 @@ import {
   formatCreatePlaceMeta,
   formatDistance,
   formatPickerFigure,
+  formatFoundCenter,
+  formatFoundFigure,
+  formatFoundSite,
   formatPickerGroupTitle,
+  formatSearchGroupTitle,
   formatPickerMeta,
   certificationLabel,
   formatCertificationSummary,
@@ -2176,6 +2180,37 @@ describe('the place picker', () => {
       'Near you · within 31 mi',
     );
     expect(formatPickerGroupTitle('nearSite', 'center', null, wording)).toBe('Near Vrak Teti');
+  });
+
+  // --- What the search page says of a place it found (#165) ---
+
+  it('heads a search group with how many were found', () => {
+    expect((['sites', 'dives', 'centres'] as const).map((group) => formatSearchGroupTitle(group, 38))).toEqual(['Sites · 38', 'Dives · 38', 'Centres · 38']);
+  });
+
+  const guest = { signedIn: false, userId: null };
+  const reef = { country: 'EG', entry: ['shore'], salinity: null, waterBody: 'ocean', maxDepthM: 30, research: null, notice: null, status: 'active', rejectedAt: null, createdBy: null, dirty: false } as never;
+
+  it('says of a dived place what the picker says, and of any other what its own list does', () => {
+    const dived = { row: row({ dived: visited }), dived: true };
+    const other = { row: row(), dived: false };
+    expect(formatFoundSite(dived, reef, 'metric', guest)).toBe('4 dives · last 18 May 2026');
+    expect(formatFoundSite(other, reef, 'metric', guest)).toBe('EG · Shore · Ocean · 30.0 m');
+    expect(formatFoundCenter(dived, reef, 'metric', guest)).toBe('4 dives · 2 sites · last 18 May 2026');
+    expect(formatFoundCenter(other, reef, 'metric', guest)).toBe('EG');
+  });
+
+  it('says which other name found a place, dived or not', () => {
+    expect(formatFoundSite({ row: row({ alsoCalled: 'Stone Gate' }), dived: false }, reef, 'metric', guest)).toBe('also called Stone Gate · EG · Shore · Ocean · 30.0 m');
+    expect(formatFoundSite({ row: row({ alsoCalled: 'Stone Gate', dived: visited }), dived: true }, reef, 'metric', guest)).toBe(
+      'also called Stone Gate · 4 dives · last 18 May 2026',
+    );
+  });
+
+  it('trails a dived site with its deepest dive, and nothing else with anything', () => {
+    expect(formatFoundFigure({ row: row({ dived: visited }), dived: true }, 'site', 'metric')).toBe('34.6 m');
+    expect(formatFoundFigure({ row: row({ dived: visited }), dived: true }, 'center', 'metric')).toBeNull();
+    expect(formatFoundFigure({ row: row(), dived: false }, 'site', 'metric')).toBeNull();
   });
 
   it('says what the diver has done at a dived row, the logbook’s way', () => {
