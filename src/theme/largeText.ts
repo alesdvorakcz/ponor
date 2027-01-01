@@ -1,5 +1,6 @@
 import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
+import { fonts } from './fonts';
 import { type Styles } from './styles';
 
 /**
@@ -10,6 +11,9 @@ import { type Styles } from './styles';
  * gets here: react-native-web says 1 whatever the page's zoom.
  */
 export const LARGE_TEXT = 1.4;
+
+/** The page's own column (`styles.ts` keeps it inside its builder). A test holds the two equal. */
+export const CONTENT_INSET = 16;
 
 /** The air a stacked row keeps over its label and under its value, so large letters stay off the rules. */
 const ROW_AIR = 10;
@@ -103,19 +107,147 @@ export const CHANGES: { readonly [K in keyof Styles]?: ViewStyle | TextStyle } =
   newPlacePositionCoords: value,
   newPlaceCountry: value,
   newPlaceCountryNone: value,
+  // --- tiles (#261) ------------------------------------------------------------------------------
+  // One that is pressed becomes a chip with its drawing before the word, as wide as the word: `ChoiceGrid`
+  // lays them out in the chips' own wrapping row. Three to a line broke every word.
+  formTile: {
+    flex: 0,
+    maxWidth: '100%',
+    minHeight: 48,
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  formTileShort: { minHeight: 48 },
+  formTileText: { ...leading, flexShrink: 1 },
+  formTileWords: { alignItems: 'flex-start', gap: LINE_GAP, flexShrink: 1 },
+  formTileNote: leading,
+  // One that is read takes the line: the drawing, then the value over its name.
+  conditionTileRow: { flexDirection: 'column' },
+  conditionTile: { flex: 0, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  conditionTileWords: { flexShrink: 1 },
+  conditionTileSpacer: { display: 'none' },
+  statsTileRow: { flexDirection: 'column' },
+  statsTile: { flex: 0 },
+  // --- a dive, in a list and on its page (#261) --------------------------------------------------
+  diveRowTop: { flexDirection: 'column', alignItems: 'flex-start', gap: LINE_GAP },
+  diveRowMain: { flex: 0 },
+  diveSite: { flex: 0 },
+  diveRowBottom: { flexWrap: 'wrap', columnGap: 12, rowGap: 6 },
+  depthValue: leading,
+  detailHero: { flexDirection: 'column', gap: 8 },
+  detailHeroMain: { flex: 0 },
+  tripHeader: { flexDirection: 'column', alignItems: 'flex-start', flexWrap: 'nowrap', rowGap: LINE_GAP },
+  tripTitle: { flexGrow: 0, flexBasis: 'auto' },
+  tripDateRange: { ...leading, marginLeft: 0 },
+  // The line under *Dives* and under *Map* keeps clear of the buttons beside the title, and at these sizes
+  // it stands below them.
+  divesSummary: { paddingRight: CONTENT_INSET },
+  mapSummary: { paddingRight: CONTENT_INSET },
+  mapHeaderFocused: { paddingRight: CONTENT_INSET },
+  // --- the rest that stood side by side (#261) ---------------------------------------------------
+  formGroupHeader: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: LINE_GAP, paddingVertical: 8, paddingRight: CONTENT_INSET + 24 },
+  formGroupTitle: { flex: 0 },
+  formGroupHintBlock: { maxWidth: '100%', alignItems: 'flex-start' },
+  formGroupHint: leading,
+  formGroupHintCaption: leading,
+  formGroupMark: { position: 'absolute', top: 0, right: CONTENT_INSET, bottom: 0, justifyContent: 'center' },
+  centerFill: { paddingHorizontal: CONTENT_INSET },
+  // A button's words may take two lines here, and each is in the middle as the one was.
+  actionLabel: { textAlign: 'center' },
+  secondaryActionLabel: { textAlign: 'center' },
+  placeStateCardButtonLabel: { textAlign: 'center' },
+  ownVersionUseLabel: { textAlign: 'center' },
+  accountOfferButtonLabel: { textAlign: 'center' },
+  confirmSheetActionLabel: { textAlign: 'center' },
+  confirmSheetCancelLabel: { textAlign: 'center' },
+  // ...and the filtered one's ground stands 6 in from the box: a name in the page's own ink has to stay on it.
+  regionPillName: { paddingVertical: 12 },
+  // The Map's pills wrap inside the sheet and keep their › on it; the picker's hint is a card once it has lines.
+  mapPillBox: { maxWidth: '100%' },
+  mapPill: { maxWidth: '100%' },
+  mapPillLabel: { flexShrink: 1 },
+  pickerMapHint: { borderRadius: 18 },
+  // A day that can be put in order: what it is, then *Reorder*.
+  dayStrip: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
+  dayStripText: { flex: 0 },
+  regionPill: { flexDirection: 'column', alignItems: 'flex-start', gap: 0, paddingVertical: 8 },
 };
 
-/** The sheet at a large text size: the ordinary one with `CHANGES` laid over it. */
-export function atLargeText(sheet: Styles): Styles {
-  const changed = Object.entries(CHANGES).map(([key, change]) => [key, StyleSheet.flatten([sheet[key as keyof Styles], change])]);
-  return { ...sheet, ...Object.fromEntries(changed) };
+/**
+ * **Letters that stop growing** (#261), in points on the screen. A title is large already: at the largest
+ * size it broke *certification* and *Potápěčské*, and iOS slows its own large titles down as well. What
+ * stands over a page or beside it and never scrolls away stops earliest, as the bars of iOS do.
+ */
+const TITLE_MOST = 52;
+const DEPTH_MOST = 82;
+const BUTTON_MOST = 46;
+const KEYS_BAR_MOST = 32;
+const HEADER_MOST = 28;
+/** A place's name on the Map's sheet and on the picker's card, which share their line with *Close*. */
+const MAP_NAME_MOST = 40;
+const MOST: { readonly [K in keyof Styles]?: number } = {
+  depthValueHero: DEPTH_MOST,
+  // A page with nothing on it says so in one sentence, which is its title: *Zaznamenejte* broke in it.
+  messageText: TITLE_MOST,
+  actionLabel: BUTTON_MOST,
+  secondaryActionLabel: BUTTON_MOST,
+  placeStateCardButtonLabel: BUTTON_MOST,
+  ownVersionUseLabel: BUTTON_MOST,
+  accountOfferButtonLabel: BUTTON_MOST,
+  confirmSheetActionLabel: BUTTON_MOST,
+  confirmSheetCancelLabel: BUTTON_MOST,
+  mapSheetTitle: MAP_NAME_MOST,
+  mapPickCardName: MAP_NAME_MOST,
+  railRowLabel: HEADER_MOST,
+  railRowLabelSelected: HEADER_MOST,
+  keyboardBarDoneLabel: KEYS_BAR_MOST,
+  detailActionLabel: HEADER_MOST,
+  detailBackLabel: HEADER_MOST,
+  formBackLabel: HEADER_MOST,
+  newPlaceBackLabel: HEADER_MOST,
+  pickerBackLabel: HEADER_MOST,
+  regionsBackLabel: HEADER_MOST,
+  mapSheetCloseLabel: HEADER_MOST,
+  mapPickCardCloseLabel: HEADER_MOST,
+};
+
+/** A title, by what it looks like: 20 and up in the heavy Archivo. None has to be named to be held. */
+function isTitle(style: TextStyle): boolean {
+  return (style.fontSize ?? 0) >= 20 && (style.fontFamily === fonts['sans-semibold'] || style.fontFamily === fonts['sans-bold']);
+}
+
+/** `style` with its letters no larger than `most` on the screen, and its line closing up with them. */
+function heldTo(most: number, style: TextStyle, textSize: number): TextStyle | null {
+  const { fontSize, lineHeight } = style;
+  if (fontSize === undefined || fontSize * textSize <= most) return null;
+  const held = most / textSize;
+  return lineHeight === undefined ? { fontSize: held } : { fontSize: held, lineHeight: (lineHeight * held) / fontSize };
 }
 
 /**
- * A pressure's box at a large text size. At the ordinary ones it is 62 by 36 and its figure never grows
- * past it; at these it cut `200` down to `2`. Four figures wide (a pressure in psi), and the letters' own
- * line with the ordinary box's air round it.
+ * The sheet at `textSize`, a large one: the ordinary sheet with `CHANGES` laid over it, and the letters that
+ * stop growing stopped.
+ *
+ * **A pressure's box** grows with the text, as the picker's search field does. At the ordinary sizes it is 62 by 36
+ * and its figure never grows past it; at these it cut `200` down to `2`. Four figures wide (a pressure in
+ * psi), and the letters' own line with the ordinary box's air round it.
  */
-export function pressureSlotAt(fontScale: number): ViewStyle {
-  return { width: 44 * fontScale, height: 20 * fontScale + 12 };
+export function atLargeText(sheet: Styles, textSize: number): Styles {
+  const large: Record<string, unknown> = { ...sheet };
+  const lay = (key: string, change: ViewStyle | TextStyle) => {
+    large[key] = StyleSheet.flatten([large[key] as TextStyle, change]);
+  };
+  for (const [key, change] of Object.entries(CHANGES)) lay(key, change);
+  lay('pressureSlot', { width: 44 * textSize, height: 20 * textSize + 12 });
+  lay('pickerSearch', { height: Math.max(48, 20 * textSize + 6) });
+  for (const key of Object.keys(sheet)) {
+    const style = StyleSheet.flatten(sheet[key as keyof Styles]) as TextStyle;
+    const most = MOST[key as keyof Styles] ?? (isTitle(style) ? TITLE_MOST : undefined);
+    const held = most === undefined ? null : heldTo(most, style, textSize);
+    if (held !== null) lay(key, held);
+  }
+  return large as Styles;
 }

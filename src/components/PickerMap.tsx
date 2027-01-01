@@ -17,7 +17,7 @@ import {
 } from '../format/display';
 import { useDismiss } from '../hooks/useDismiss';
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 import { type ColorScheme } from '../theme/tokens';
 import { DiveMap, type DiveMapHandle, type MapMark, type MapMarkKind } from './DiveMap';
 import { MapPickCard } from './MapPickCard';
@@ -145,7 +145,7 @@ export function PickerMap({
   /** A mark or the water pressed: the diver has gone on to something on this map. */
   onTouched: () => void;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const map = useRef<DiveMapHandle | null>(null);
   // Where the map opens, and on whose card: `region`, moved clear of the card when one is up from the
   // start. Read once, as `region` is, so a place that lands later opens no card.

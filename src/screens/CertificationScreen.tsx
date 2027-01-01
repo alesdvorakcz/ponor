@@ -27,7 +27,8 @@ import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { screenTopInset, type Styles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * Shown when the id names nothing live — deleted on another device, or a stale deep link.
@@ -159,7 +160,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // The device's own top clearance, from the app's one owner of that rule (`screenTopInset`,
   // theme/styles.ts) — never a constant, which is inside the safe area on an island phone.
   const insets = useSafeAreaInsets();

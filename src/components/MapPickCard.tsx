@@ -2,8 +2,9 @@ import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles, sheetBottomInset } from '../theme/styles';
+import { sheetBottomInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { ActionButton } from './ActionButton';
 import { RowMark } from './RowMark';
 
@@ -55,7 +56,7 @@ export function MapPickCard({
   onPage?: () => void;
   onMap?: () => void;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const hasBody = (description != null && description !== '') || onPage !== undefined || onMap !== undefined;
   return (
     <View style={[styles.mapPickCard, { paddingBottom: sheetBottomInset(bottomInset, FOOT) }]}>

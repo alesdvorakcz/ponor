@@ -32,8 +32,9 @@ import { backToSearch } from '../navigation/leaveScreen';
 import { firstParam } from '../navigation/placePick';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useLargeText, useStyles } from '../theme/useStyles';
 
 /** The way out, in the same slot the Map's own capsule glyphs occupy — one glyph, monochrome, in
  * a capsule. Exported so `symbolName.test.tsx` can check the Android half against a real Material
@@ -104,7 +105,7 @@ export default function DiveSitesScreen() {
   // a screen root, so nothing above it re-renders on its own.
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const units = useUnitSystem();
   const viewer = usePlaceViewer();
@@ -243,7 +244,7 @@ export default function DiveSitesScreen() {
  * **The *Region* pill** (#93, strip 8): `Region  All` on the surface while nothing is filtered, and
  * pressed, it opens **Regions**. Filtered, it inverts to the region's name — which opens the list
  * again — and its own × (a 48 pt box) that clears the route's `region` param. A long name gives way
- * to the × on one line (it truncates; the × keeps its 48 pt target).
+ * to the × on one line (it truncates; the × keeps its 48 pt target); at a large text size it wraps (#261).
  *
  * **The plain pill says it opens a page** (#5): the line-size › 6 after *All*. The chosen pill
  * carries only its × — the › already says where it goes. Held, the plain pill — `surface` already —
@@ -259,6 +260,7 @@ function RegionPill({
   scheme: ColorScheme;
   styles: Styles;
 }) {
+  const largeText = useLargeText();
   const open = () => router.push('/regions');
   if (regionName === null) {
     return (
@@ -272,9 +274,11 @@ function RegionPill({
           {(state) => (
             <View style={pressedStyle(styles, 'card', styles.regionPill)(state)}>
               <Text style={styles.regionPillLabel}>{t('site.region')}</Text>
-              <Text style={styles.regionPillValue}>{t('site.regionAll')}</Text>
-              <View style={styles.regionPillMark}>
-                <RowMark kind="page" size="line" scheme={scheme} />
+              <View style={styles.regionPillEnd}>
+                <Text style={styles.regionPillValue}>{t('site.regionAll')}</Text>
+                <View style={styles.regionPillMark}>
+                  <RowMark kind="page" size="line" scheme={scheme} />
+                </View>
               </View>
             </View>
           )}
@@ -292,7 +296,7 @@ function RegionPill({
           accessibilityRole="button"
           accessibilityLabel={t('field.labelValue', { label: t('site.region'), value: regionName })}
         >
-          <Text style={styles.regionPillNameText} numberOfLines={1}>
+          <Text style={styles.regionPillNameText} numberOfLines={largeText ? undefined : 1}>
             {regionName}
           </Text>
         </Pressable>

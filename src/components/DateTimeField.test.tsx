@@ -620,7 +620,7 @@ it('fills its whole row while the value is held', async () => {
 it('keeps a value and its ring together at every text size', async () => {
   for (const fontScale of [1, 3.571]) {
     setTextSize(fontScale);
-    const sheet = makeStyles('light', fontScale > 1);
+    const sheet = makeStyles('light', fontScale);
     const t = await render(<Field label="Time in" value="09:40" mode="time" onChange={noop} onClear={noop} scheme="light" />);
     const end = t.root!.queryAll((n) => n.props?.style === sheet.formFieldEnd)[0];
     expect(end?.queryAll((n) => n.props?.accessibilityLabel === 'Time in: 09:40').length).toBeGreaterThan(0);

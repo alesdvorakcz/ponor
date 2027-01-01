@@ -6,8 +6,8 @@ import { type PlaceKind } from '../../domain/placePicker';
 import { type PlaceState } from '../../domain/placeState';
 import { t } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
-import { makeStyles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
+import { useStyles } from '../../theme/useStyles';
 import { ActionsSheet, useActionsSheet } from '../ActionsSheet';
 import { ConfirmSheet } from '../ConfirmSheet';
 import { MoreButton } from '../MoreButton';
@@ -61,7 +61,7 @@ export function PlaceTopWord({
   region: string | null;
   signedIn: boolean;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const sheet = useActionsSheet();
   const [asking, setAsking] = useState(false);
 

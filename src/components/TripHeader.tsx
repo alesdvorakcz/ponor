@@ -1,7 +1,7 @@
 import { Text, useWindowDimensions, View } from 'react-native';
 
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useLargeText, useStyles } from '../theme/useStyles';
 
 interface TripHeaderProps {
   /** The trip's place (`Trip.title` from domain/trips.ts). */
@@ -32,14 +32,16 @@ interface TripHeaderProps {
  * site name wraps to a second line rather than truncating. The date range moves under it when it would
  * leave the title too little of the row, which is mostly at a large text size (`tripHeader`, #98). What
  * is too little grows with the text: a width that stayed put would hold fewer and fewer letters, and the
- * name would break inside a word.
+ * name would break inside a word. **At a large text size they are always under it, at the leading edge**
+ * (#261), as every row's value is (#200).
  */
 export function TripHeader({ title, trailing, scheme }: TripHeaderProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const { fontScale } = useWindowDimensions();
+  const largeText = useLargeText();
   return (
     <View style={styles.tripHeader}>
-      <Text style={[styles.tripTitle, { flexBasis: styles.tripTitle.flexBasis * fontScale }]}>{title}</Text>
+      <Text style={[styles.tripTitle, !largeText && { flexBasis: styles.tripTitle.flexBasis * fontScale }]}>{title}</Text>
       {trailing !== '' && <Text style={styles.tripDateRange}>{trailing}</Text>}
     </View>
   );

@@ -3,8 +3,8 @@ import { Text } from 'react-native';
 import { formatDepthParts } from '../format/display';
 import { type UnitSystem } from '../format/units';
 import { depthColorOrNull } from '../theme/depth';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 interface DepthValueProps {
   /** **The stored metre value, always** — never a converted one. It is what the colour is
@@ -56,11 +56,11 @@ interface DepthValueProps {
  * than about 12 m into band 6, since 40 *feet* is past the last limit in the table.
  */
 export function DepthValue({ metres, scheme, units, variant = 'row' }: DepthValueProps) {
+  const styles = useStyles(scheme);
   const colour = depthColorOrNull(metres, scheme);
   const parts = formatDepthParts(metres, units);
   if (colour === null || parts === null) return null;
 
-  const styles = makeStyles(scheme);
   return (
     <Text style={[variant === 'hero' ? styles.depthValueHero : styles.depthValue, { color: colour }]}>
       {parts.value}

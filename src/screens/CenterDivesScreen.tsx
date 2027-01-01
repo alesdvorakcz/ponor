@@ -13,7 +13,8 @@ import { unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { leaveTo } from '../navigation/leaveScreen';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset } from '../theme/styles';
+import { screenTopInset } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **Every dive with one centre** (`/center/[id]/dives`, #166, the owner's call of 2026-12-15) — what
@@ -30,7 +31,7 @@ export default function CenterDivesScreen({ id: idProp }: { id?: string } = {}) 
   // A screen root: nothing above it re-renders on a change of language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const units = useUnitSystem();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string | string[] }>();

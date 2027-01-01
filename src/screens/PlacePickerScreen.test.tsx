@@ -39,7 +39,7 @@ jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 // Jest's own window, which a test may make smaller (`windowIs`).
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
-  default: jest.fn(() => ({ width: 750, height: 1334, scale: 2, fontScale: 2 })),
+  default: jest.fn(() => ({ width: 750, height: 1334, scale: 2, fontScale: 1 })),
 }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn() }));
@@ -726,7 +726,7 @@ it('Clear on the card empties the field and closes the picker, without a pick', 
 describe('the card on a screen with little room', () => {
   const windowIs = (height: number, fontScale: number) =>
     (useWindowDimensions as jest.Mock).mockReturnValue({ width: 375, height, scale: 2, fontScale });
-  const roomy = { width: 750, height: 1334, scale: 2, fontScale: 2 };
+  const roomy = { width: 750, height: 1334, scale: 2, fontScale: 1 };
   afterEach(() => (useWindowDimensions as jest.Mock).mockReturnValue(roomy));
 
   /** *card* and *search* in the order the page draws them. */

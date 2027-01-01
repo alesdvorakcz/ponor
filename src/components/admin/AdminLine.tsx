@@ -3,7 +3,7 @@ import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { t, useT } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
-import { makeStyles } from '../../theme/styles';
+import { useStyles } from '../../theme/useStyles';
 import type { AdminRefusal } from '../../cloud/admin';
 
 /**
@@ -15,7 +15,7 @@ import type { AdminRefusal } from '../../cloud/admin';
  */
 export function AdminLine({ text, onRetry }: { text: string; onRetry?: () => void }) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   return (
     <View style={styles.adminLineBox} accessibilityRole="alert">
       <Text style={styles.adminLine}>{text}</Text>

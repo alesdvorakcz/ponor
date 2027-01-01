@@ -74,8 +74,9 @@ import {
 } from '../navigation/placePick';
 import { pressedStyle } from '../theme/pressed';
 import { themeFor, resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 
 /** The page's four glyphs, monochrome, through `symbolName` like every other in the app. Exported
  * so `symbolName.test.tsx` can pin their Android and web names. (The row that asks draws its own,
@@ -313,7 +314,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, siteR
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
   const cardInList = Platform.OS !== 'web' && height / fontScale < CARD_OVER_SEARCH_HEIGHT;
@@ -736,7 +737,7 @@ function SearchField({
   onChangeText: (text: string) => void;
   placeholder: string;
 }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const theme = themeFor(scheme);
   return (
     <View style={styles.pickerSearch}>

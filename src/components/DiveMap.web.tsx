@@ -9,8 +9,9 @@ import { markAtPress, markMeant, type MapSize } from '../domain/mapLabels';
 import { t } from '../i18n';
 import { nearestLongitude, normaliseLongitude, settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
 import { webBase } from '../platform/webBase';
-import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
+import { MAP_LABEL_METRICS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { DroppedPinDrawing } from './DroppedPin';
 import {
   DOT_Z,
@@ -121,7 +122,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   { scheme, region, onRegionSettled, onMoveStart, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
   handle,
 ) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const container = useRef<HTMLDivElement | null>(null);
   // State rather than a ref, so the marks render once there is a map to put them on.
   const [map, setMap] = useState<MapLibreMap | null>(null);

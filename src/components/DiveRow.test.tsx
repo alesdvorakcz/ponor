@@ -5,6 +5,7 @@ import { dive } from '../domain/diveFixture';
 import { sparklinePoints, SPARK_BUCKETS } from '../domain/profile';
 import { formatDuration, formatTimeRange } from '../format/display';
 import { setActiveLanguage } from '../i18n';
+import { setTextSize } from '../testing/textSize';
 import { depthColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
@@ -735,4 +736,18 @@ describe('the missing tag (issue #40)', () => {
     const t = await render(<DiveRow dive={dive({ siteName: 'Shore entry' })} number={undefined} scheme="dark" units="metric" onPress={() => {}} />);
     expect(textIn(t).join(' ')).not.toMatch(/#\d|planned/);
   });
+});
+
+// #261: at a large text size the depth goes under the name and the line under it is whole. It ended in dots
+// (`1. 10. 20…`), and the name was cut beside the depth.
+it('reads whole at a large text size, with the dots on a line of their own', async () => {
+  setTextSize(3.571);
+  const t = await render(
+    <DiveRow dive={dive({ siteName: 'Kamena vrata', maxDepthM: 30.2, timeIn: '09:40', durationMin: 48, rating: 4 })} number={5} units="metric" scheme="dark" onPress={() => {}} />,
+  );
+  for (const node of textNodesOf(t)) expect(node.props.numberOfLines).toBeUndefined();
+  // The middot only parts what shares a line.
+  expect(textIn(t)).not.toContain(' · ');
+  const styles = makeStyles('dark', 3.571);
+  expect(t.root!.queryAll((n) => n.props?.style === styles.diveRowTop)[0]?.children).toHaveLength(2);
 });

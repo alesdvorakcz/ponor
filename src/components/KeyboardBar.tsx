@@ -4,15 +4,15 @@ import Svg, { Path } from 'react-native-svg';
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { useWalk } from './FocusChain';
 
 const UP = 'M4 11.5 L9 6.5 L14 11.5';
 const DOWN = 'M4 6.5 L9 11.5 L14 6.5';
 
 function Step({ way, onPress, possible, scheme }: { way: 'back' | 'on'; onPress: () => void; possible: boolean; scheme: ColorScheme }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   return (
     <Pressable
       style={pressedStyle(styles, 'dim', [styles.keyboardBarStep, !possible && styles.keyboardBarStepShut])}
@@ -42,7 +42,7 @@ function Step({ way, onPress, possible, scheme }: { way: 'back' | 'on'; onPress:
  * a picker floats in on a tablet (#155, `PagePicker`), so there is one way to finish with any of them.
  */
 export function WalkBar({ scheme, onDone, style }: { scheme: ColorScheme; onDone: () => void; style?: StyleProp<ViewStyle> }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const walk = useWalk();
   return (
     // A layer of its own (`collapsable`): without one its controls are laid out against the page, and an

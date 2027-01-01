@@ -39,7 +39,8 @@ import { freshRoughPosition, grantedPosition } from '../platform/location';
 import { locationPermission } from '../platform/locationPermission';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset } from '../theme/styles';
+import { screenTopInset } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * How many screens a pick from this page closes when its opener said nothing (#161's `depth`): itself
@@ -193,7 +194,7 @@ function MapPage({ kind, token, request, chosen, depth, places, catalogue, ancho
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const units = useUnitSystem();
   const { dives, resolved: divesResolved } = useDives();

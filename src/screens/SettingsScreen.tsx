@@ -16,7 +16,8 @@ import { offeredGear } from '../domain/gear';
 import { formatUnitSystem } from '../format/display';
 import { languageLabel, resolveLanguage, t, useT } from '../i18n';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
+import { screenBottomInset, screenTopInset } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * The Settings screen (DESIGN.md §3), at route `/settings` via a thin re-export in
@@ -46,7 +47,7 @@ import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
  */
 export default function SettingsScreen() {
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   // §3's language, read as a subscription (src/i18n): the Preferences row says the language in
   // force, and the page that changes it is another one, so this one must repaint when it changes.
   useT();

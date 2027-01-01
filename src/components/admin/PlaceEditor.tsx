@@ -31,7 +31,7 @@ import { parseAltitudeMetres, unitLabel } from '../../format/units';
 import { t, useT, type TranslationKey } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
-import { makeStyles } from '../../theme/styles';
+import { useStyles } from '../../theme/useStyles';
 import { drawnIcon } from '../ConditionIcon';
 import { FormField } from '../FormField';
 import { OptionChips } from '../OptionChips';
@@ -142,7 +142,7 @@ export function PlaceEditor({
 }) {
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const wires = useMemo(
     () =>
       SUGGESTIBLE_WIRE_NAMES[kind].filter(

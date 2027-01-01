@@ -4,7 +4,7 @@ import { Text, TextInput, View, useColorScheme } from 'react-native';
 import { t, useT } from '../../i18n';
 import type { CompareCell, FieldRow } from '../../format/adminFormat';
 import { resolveScheme } from '../../theme/resolve';
-import { makeStyles } from '../../theme/styles';
+import { useStyles } from '../../theme/useStyles';
 import { DepthValue } from '../DepthValue';
 
 /**
@@ -15,7 +15,7 @@ import { DepthValue } from '../DepthValue';
 
 /** A quiet outlined mark on a row (*Listed word*, *Not added before*…). */
 export function AdminPill({ text }: { text: string }) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   return (
     <View style={styles.adminPill}>
       <Text style={styles.adminPillText}>{text}</Text>
@@ -25,7 +25,7 @@ export function AdminPill({ text }: { text: string }) {
 
 /** The mono, tracked label that starts a cluster (*Within 2 km*, *The place*). */
 export function ClusterLabel({ text }: { text: string }) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   return <Text style={styles.adminCluster}>{text}</Text>;
 }
 
@@ -41,7 +41,7 @@ export function PaneHead({
   lines: readonly string[];
   pills?: readonly string[];
 }) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   return (
     <View style={{ gap: 4 }}>
       <Text style={styles.adminHeadKicker}>{kicker}</Text>
@@ -67,7 +67,7 @@ export function PaneHead({
 /** A place's fields (`fieldRows`) as label-and-value rows between hairlines. */
 export function FieldRows({ rows }: { rows: readonly FieldRow[] }) {
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   return (
     <View>
       {rows.map((row) => (
@@ -104,7 +104,7 @@ export function AdminNoteField({
   children?: ReactNode;
 }) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const [text, setText] = useState('');
   return (
     <View style={{ gap: 6 }}>
@@ -130,7 +130,7 @@ export function AdminNoteField({
 /** One side of a *Field · Now · Suggested* row: a depth in its band, words, or a dash. */
 export function CompareCellView({ cell, muted }: { cell: CompareCell; muted?: boolean }) {
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   if (cell.depth !== undefined) {
     return (
       <View style={{ flex: 1, alignItems: 'flex-start' }}>

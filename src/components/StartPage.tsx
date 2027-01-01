@@ -1,8 +1,8 @@
 import { Text, View } from 'react-native';
 
 import { t } from '../i18n';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { BusyRing } from './BusyRing';
 
 /**
@@ -17,7 +17,7 @@ import { BusyRing } from './BusyRing';
  * as `OpenElsewhere`'s are, because the language setting lives in the database that is opening.
  */
 export function StartPage({ scheme }: { scheme: ColorScheme }) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   return (
     <View style={styles.startPage}>
       <Text style={styles.startMark}>{t('start.mark')}</Text>

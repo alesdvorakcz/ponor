@@ -26,6 +26,7 @@ import {
 } from '../format/display';
 import { useWindowLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
+import { setTextSize } from '../testing/textSize';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor, depthBandRanges } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
@@ -901,6 +902,17 @@ it('joins a tile figure’s value and unit with non-breaking spaces', async () =
   const text = deepText(figure as Node);
   expect(text).toMatch(/\d\u00A0h\u00A0\d+\u00A0min/u);
   expect(text).not.toMatch(/ /u);
+});
+
+// #261: at a large text size a tile has the whole line, and the hours may still not leave room for the
+// minutes. The two part there; a value and its unit never do.
+it('lets the hours and the minutes part at a large text size', async () => {
+  setTextSize(3.571);
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  const t = await show();
+  const styles = makeStyles('light', 3.571);
+  const figure = allNodes(t).find((n) => n.type === 'Text' && hasStyle(n, styles.statsTileFigure) && /h/.test(deepText(n)));
+  expect(deepText(figure as Node)).toMatch(/^\d+\u00A0h \d+\u00A0min$/u);
 });
 
 // Jest cannot measure layout, so the guarantee that a country's name keeps room is asserted on

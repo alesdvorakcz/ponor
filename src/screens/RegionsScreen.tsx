@@ -13,7 +13,8 @@ import { t, useT } from '../i18n';
 import { backToSites } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * **Regions** (`/regions`, #93 strip 8's pick A) — the page the Sites directory's *Region* pill opens:
@@ -34,7 +35,7 @@ export default function RegionsScreen() {
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   const catalogue = useDiveSites();
   const regions = useDiveRegions();

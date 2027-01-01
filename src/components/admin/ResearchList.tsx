@@ -10,7 +10,7 @@ import { t, useT } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
-import { makeStyles } from '../../theme/styles';
+import { useStyles } from '../../theme/useStyles';
 import { AdminLine, refusalText } from './AdminLine';
 import { ActionButton } from '../ActionButton';
 import { AdminWaiting } from './AdminWaiting';
@@ -84,7 +84,7 @@ const selectedNote = (item: AdminItemRef | null, id: string): boolean => item !=
  */
 export function ResearchListView({ ctx }: { ctx: AdminSlotContext }) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const [kind, setKind] = useState<ResearchNoteKind | null>(null);
   const [country, setCountry] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);

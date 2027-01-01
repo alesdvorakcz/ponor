@@ -11,7 +11,7 @@ import { t, useT } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
-import { makeStyles } from '../../theme/styles';
+import { useStyles } from '../../theme/useStyles';
 import { AdminLine, refusalText } from './AdminLine';
 import { ActionButton } from '../ActionButton';
 import { AdminWaiting } from './AdminWaiting';
@@ -117,7 +117,7 @@ export function diverMark(diver: Diver): string | null {
  */
 export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const act = useAdminAct();
   const [filter, setFilter] = useState<DiverFilter>('all');
   const [text, setText] = useState('');

@@ -3,8 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useLargeText, useStyles } from '../theme/useStyles';
 import { RowMark } from './RowMark';
 
 export interface FormGroupProps {
@@ -75,7 +75,8 @@ export interface FormGroupProps {
  * be seen but never heard. While closed they are given as `accessibilityHint`, after the label.
  */
 export function FormGroup({ title, scheme, children, expanded, onToggle, hint, hintCaption }: FormGroupProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
+  const largeText = useLargeText();
 
   return (
     <View style={styles.formGroup}>
@@ -92,11 +93,11 @@ export function FormGroup({ title, scheme, children, expanded, onToggle, hint, h
         <Text style={styles.formGroupTitle}>{title}</Text>
         {!expanded && hint !== undefined && (
           <View style={styles.formGroupHintBlock}>
-            <Text style={styles.formGroupHint} numberOfLines={1}>
+            <Text style={styles.formGroupHint} numberOfLines={largeText ? undefined : 1}>
               {hint}
             </Text>
             {hintCaption !== undefined && (
-              <Text style={styles.formGroupHintCaption} numberOfLines={1}>
+              <Text style={styles.formGroupHintCaption} numberOfLines={largeText ? undefined : 1}>
                 {hintCaption}
               </Text>
             )}
@@ -105,7 +106,9 @@ export function FormGroup({ title, scheme, children, expanded, onToggle, hint, h
         {/* No `accessibilityLabel` and no role of its own: the whole 48 dp row is the
             control and already announces itself, and a mark that announced "chevron" beside
             it would have a screen reader read one button twice. */}
-        <RowMark kind="fold" open={expanded} scheme={scheme} />
+        <View style={styles.formGroupMark}>
+          <RowMark kind="fold" open={expanded} scheme={scheme} />
+        </View>
       </Pressable>
       {expanded ? <View style={styles.formGroupBody}>{children}</View> : null}
     </View>

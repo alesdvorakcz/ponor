@@ -17,7 +17,8 @@ import { useWideLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
 import { goToLogbook } from '../navigation/rail';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenTopInset } from '../theme/styles';
+import { screenTopInset } from '../theme/styles';
+import { useStyles } from '../theme/useStyles';
 
 /**
  * What the screen hands the list and the item pane it mounts: where the URL says the area is,
@@ -72,7 +73,7 @@ export interface AdminSlots {
 export default function AdminScreen({ renderList, renderItem }: AdminSlots = {}) {
   useT();
   const wide = useWideLayout();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const insets = useSafeAreaInsets();
   const { session, resolved } = useAuthSession();
   const root = [styles.screen, { paddingTop: screenTopInset(insets.top) }];
@@ -127,7 +128,7 @@ export function forgetKnownAdmins(): void {
 }
 
 function Checked({ userId, token, renderList, renderItem }: AdminSlots & { userId: string; token: string }) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const insets = useSafeAreaInsets();
   const [dropped, setDropped] = useState<AdminRefusal | null>(null);
   const query = useAdminQuery((client) => isAdmin(client), [userId]);
@@ -221,7 +222,7 @@ function makePushGuard() {
 }
 
 function Area({ renderList, renderItem }: AdminSlots) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ view?: string; item?: string }>();
   const rawView = Array.isArray(params.view) ? params.view[0] : params.view;
@@ -292,7 +293,7 @@ function Area({ renderList, renderItem }: AdminSlots) {
 }
 
 function GatePage({ title, children }: { title: string; children?: ReactNode }) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   return (
     <View style={styles.adminGate}>
       <Text style={styles.adminGateTitle}>{title}</Text>
@@ -313,7 +314,7 @@ function SignInPage({ onTryAgain }: { onTryAgain?: () => void }) {
 }
 
 function NotAdminPage() {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const styles = useStyles(resolveScheme(useColorScheme()));
   return (
     <GatePage title={t('admin.gate.notAdmin')}>
       <Text style={styles.messageText}>{t('admin.gate.notAdminText')}</Text>
