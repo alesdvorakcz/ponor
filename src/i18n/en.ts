@@ -1341,6 +1341,9 @@ export const en = {
     detail: {
       edit: 'Edit',
       notFound: 'Dive not found.',
+      /** #181: a link of the website opens a dive in a browser whose logbook is only coming down. */
+      downloading: 'Downloading your logbook…',
+      downloadFailed: 'Couldn’t download your logbook just now. Ponor will try again on its own.',
       deleteLabel: 'Delete dive',
       deleteTitle: 'Delete this dive?',
       deleteBody: "It will be removed from your logbook. This can't be undone.",

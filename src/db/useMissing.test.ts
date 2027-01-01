@@ -3,10 +3,11 @@ import { renderHook, waitFor } from '@testing-library/react-native';
 import type { PlaceKind } from '../domain/placePicker';
 import { openLiveDb, publicCentre, publicSite, readsLanded } from '../testing/livePlaces';
 import { applyPulledDiveCenters, applyPulledDiveSites } from './catalogue';
+import { createDive, softDeleteDive } from './dives';
 import type { TestDb } from './testDb';
-import { usePlaceMissing } from './usePlaceMissing';
+import { useMissing } from './useMissing';
 
-/** **Whether a place is not here** (#181), asked of the place itself — over a real database. */
+/** **Whether a place or a dive is not here** (#181), asked of the one row itself — over a real database. */
 
 type LivePlaces = typeof import('../testing/livePlaces');
 
@@ -21,11 +22,11 @@ beforeEach(async () => {
 });
 
 interface Given {
-  kind: PlaceKind;
+  kind: PlaceKind | 'dive';
   id: string;
   asks: boolean;
 }
-const show = (initialProps: Given) => renderHook(({ kind, id, asks }: Given) => usePlaceMissing(kind, id, asks), { initialProps });
+const show = (initialProps: Given) => renderHook(({ kind, id, asks }: Given) => useMissing(kind, id, asks), { initialProps });
 
 it.each([
   ['site', 'gone'],
@@ -56,4 +57,17 @@ it('says nothing until it is asked, and then of that place alone', async () => {
   expect(result.current).toBe(false);
   await readsLanded();
   expect(result.current).toBe(false);
+});
+
+it('says so of a dive that is not here or was deleted, and nothing of one that is', async () => {
+  const [here, deleted] = [await createDive(db, { date: '2026-05-12' }), await createDive(db, { date: '2026-05-13' })];
+  await softDeleteDive(db, deleted.id);
+
+  const { result, rerender } = await show({ kind: 'dive', id: here.id, asks: true });
+  await readsLanded();
+  expect(result.current).toBe(false);
+  await rerender({ kind: 'dive', id: deleted.id, asks: true });
+  await waitFor(() => expect(result.current).toBe(true));
+  await rerender({ kind: 'dive', id: 'gone', asks: true });
+  await waitFor(() => expect(result.current).toBe(true));
 });

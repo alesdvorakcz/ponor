@@ -1123,6 +1123,8 @@ export const cs = {
     detail: {
       edit: 'Upravit',
       notFound: 'Ponor nenalezen.',
+      downloading: 'Stahuji deník…',
+      downloadFailed: 'Deník se nepodařilo stáhnout. Ponor to za chvíli zkusí znovu.',
       deleteLabel: 'Smazat ponor',
       deleteTitle: 'Smazat tento ponor?',
       deleteBody: 'Zmizí z vašeho deníku. Tohle nejde vzít zpět.',

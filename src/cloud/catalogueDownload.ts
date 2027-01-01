@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 import { useCatalogueDownloaded } from '../db/useCatalogueDownloaded';
+import { useLogbookDownloaded } from '../db/useLogbookDownloaded';
 import { cloud } from './supabase';
+import { useAuthSession } from './useAuthSession';
 
 /**
  * **How the first download of the catalogue is going, for a screen that would otherwise call an empty
@@ -46,5 +48,20 @@ export function useCatalogueDownload(): CatalogueDownload {
   const finished = useCatalogueDownloaded();
   if (!cloud.configured || finished === true) return 'done';
   if (finished === undefined) return 'unread';
+  return didFail ? 'failed' : 'running';
+}
+
+/**
+ * The same of an account's own logbook, for the page of a dive that is not here (#181). The website shows a
+ * signed-in diver their dives, and a press on one opens the app, perhaps for the first time in this browser:
+ * *Dive not found* would be said of a dive that is only on its way. `done` for a guest, whose logbook is here
+ * and nowhere else.
+ */
+export function useLogbookDownload(): CatalogueDownload {
+  const didFail = useSyncExternalStore(subscribe, lastFailed, lastFailed);
+  const { session, resolved } = useAuthSession();
+  const finished = useLogbookDownloaded();
+  if (!cloud.configured || finished === true || (resolved && session === null)) return 'done';
+  if (finished === undefined || !resolved) return 'unread';
   return didFail ? 'failed' : 'running';
 }

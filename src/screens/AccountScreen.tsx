@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -33,7 +34,7 @@ import {
 } from '../cloud/auth';
 import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { localLogbook } from '../cloud/localLogbook';
-import { leaveSignInNotice } from '../cloud/signInNotice';
+import { leaveSignInNotice, signInNotice } from '../cloud/signInNotice';
 import { cloud } from '../cloud/supabase';
 import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -46,12 +47,13 @@ import { confirmDestructive } from '../platform/confirmDestructive';
 import { useLinkFailedSince } from '../platform/linkTab';
 import { openWebsite } from '../platform/openWebsite';
 import { outsideLink } from '../platform/outsideLink';
+import { openWebsitePage, pageOfWebsite } from '../platform/websitePage';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
 import { useBackPress } from '../hooks/useDismiss';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
-import { backToSettings } from '../navigation/leaveScreen';
+import { backToSettings, openDives } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { AccountDataPage, noBackendMessage } from './AccountDataScreen';
@@ -236,6 +238,10 @@ export default function AccountScreen() {
   // and the way out read them. Before every early return below, because hooks cannot follow one.
   const owner = useLogbookOwner();
   const pending = usePendingChanges();
+  // The page of the website whose *Sign in* opened this one (#181), for a sign-in and *‹ Back* to go to.
+  const { from } = useLocalSearchParams<{ from?: string | string[] }>();
+  const page = pageOfWebsite(from);
+  const back = page === null ? undefined : () => openWebsitePage(page);
 
   const [mode, setMode] = useState<AuthMode>('signIn');
   const [email, setEmail] = useState('');
@@ -356,11 +362,20 @@ export default function AccountScreen() {
     setNote(null);
   };
   useBackPress(resetPage, closeReset);
+  // Signed in before they came: the website was open since before that, and there is nothing to do here.
+  // Not when the session comes while this page is open, which is a mail's link in another tab: this one
+  // then takes the logbook into the account, and has to say what it did.
+  const [cameAsGuest, setCameAsGuest] = useState(false);
+  if (resolved && session === null && !cameAsGuest) setCameAsGuest(true);
+  const returning = session !== null && !cameAsGuest && newPassword !== 'ask' ? page : null;
+  useEffect(() => {
+    if (returning !== null) openWebsitePage(returning);
+  }, [returning]);
 
   if (!cloud.configured) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-        <BackControl styles={styles} />
+        <BackControl styles={styles} onPress={back} />
         <View style={styles.settingsContent}>
           <AccountHead styles={styles} scheme={scheme} title={t('account.heading')} />
           {/* The caption's own 4 pt is its offset inside the body's column, never instead of it. */}
@@ -419,7 +434,11 @@ export default function AccountScreen() {
       return false;
     }
     leaveSignInNotice({ adopted: outcome.adopted, replaced: outcome.replaced ?? removed });
-    backToSettings();
+    // Back to the website (#181), unless the sign-in did something to the logbook in this browser. Only
+    // Dives can say what, and the dives that went into the account are sent from here: the app stays.
+    if (page === null) backToSettings();
+    else if (signInNotice() === null) openWebsitePage(page);
+    else openDives();
     return true;
   };
 
@@ -578,10 +597,10 @@ export default function AccountScreen() {
     setResetPage(true);
   };
 
-  if (!resolved) {
+  if (!resolved || returning !== null) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-        <BackControl styles={styles} />
+        <BackControl styles={styles} onPress={back} />
         {/* Heading and way out and nothing else: M1f's rule, which `DiveDetailScreen` and
             `CertificationScreen` both apply to their own not-found branches — a screen must not
             say "you are not signed in" before anything has looked. The heading stays put
@@ -599,7 +618,7 @@ export default function AccountScreen() {
   if (link.kind === 'working') {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-        <BackControl styles={styles} />
+        <BackControl styles={styles} onPress={back} />
         <View style={styles.settingsContent}>
           <AccountHead styles={styles} scheme={scheme} title={t('account.heading')} sub={t('account.signingIn')} />
         </View>
@@ -734,7 +753,7 @@ export default function AccountScreen() {
   return (
     <FormPage
       scheme={scheme}
-      top={<BackControl styles={styles} />}
+      top={<BackControl styles={styles} onPress={back} />}
       walk={{ order: SIGN_IN_FIELDS }}
       scrollStyle={styles.settingsScroll}
       contentStyle={styles.formScrollContent}

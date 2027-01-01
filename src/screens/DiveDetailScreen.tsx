@@ -16,6 +16,7 @@ import { InfoSheetProvider, useInfoSheet, type InfoContent } from '../components
 import { MapCard } from '../components/MapCard';
 import { MoreButton } from '../components/MoreButton';
 import { type PlatformSymbol } from '../components/symbolName';
+import { useLogbookDownload } from '../cloud/catalogueDownload';
 import { checkIdentity } from '../db/attachProfile';
 import { db } from '../db/client';
 import { softDeleteDive } from '../db/dives';
@@ -23,6 +24,7 @@ import { useDives } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
 import { useDiveSite } from '../db/useDiveSite';
 import { useGearItems } from '../db/useGearItems';
+import { useMissing } from '../db/useMissing';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { gasKind, isBackGas, usesAssumedSize } from '../domain/cylinders';
 import { gasUsedLitres, mod, nitrogenPct, rmv, surfaceIntervalMin, timeOut } from '../domain/derived';
@@ -453,6 +455,16 @@ function Cluster({
       {children}
     </View>
   );
+}
+
+/** What the page says where the dive would be, once the logbook was read and has none by this id: it may only be
+ * on its way (#181, as a site's page says of a site). Nothing until it is known which. */
+function WhyNoDive({ styles, id }: { styles: Styles; id: string }) {
+  const download = useLogbookDownload();
+  const missing = useMissing('dive', id, download === 'done');
+  if (missing) return <Text style={styles.messageText}>{t('detail.notFound')}</Text>;
+  if (download !== 'running' && download !== 'failed') return null;
+  return <Text style={styles.messageText}>{t(download === 'failed' ? 'detail.downloadFailed' : 'detail.downloading')}</Text>;
 }
 
 /**
@@ -1064,7 +1076,7 @@ function DiveDetailScreenBody({
               BOTH branches and in both states (§0.6 — "a form with no visible way out was
               shipped once and only found by using the app"), and nothing moves when the sentence
               or the dive arrives under it. */}
-          {resolved && <Text style={styles.messageText}>{t('detail.notFound')}</Text>}
+          {resolved && <WhyNoDive styles={styles} id={id ?? ''} />}
         </View>
       </View>
     );

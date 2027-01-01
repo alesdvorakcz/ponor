@@ -8,7 +8,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, BackHandler, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -43,6 +43,7 @@ import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { setActiveLanguage, t as t0 } from '../i18n';
 import { useLinkFailedSince } from '../platform/linkTab';
 import { openWebsite } from '../platform/openWebsite';
+import { openWebsitePage } from '../platform/websitePage';
 import { outsideLink } from '../platform/outsideLink';
 import { outsideLink as webOutsideLink } from '../platform/outsideLink.web';
 import { doubleTap } from '../testing/doubleTap';
@@ -100,9 +101,15 @@ jest.mock('../hooks/useNewAccountsClosed', () => ({ useNewAccountsClosed: jest.f
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
 // #147: who the diver is to others, a live read *Account & data* makes; none known here.
 jest.mock('../db/useProfileNames', () => ({ useProfileNames: jest.fn(() => ({ username: null, name: null, namePending: false })) }));
+// #181: the page of the website the form was opened from; `websitePage.web.test.ts` owns which are taken.
+jest.mock('../platform/websitePage', () => ({
+  pageOfWebsite: jest.fn((from: unknown) => (typeof from === 'string' ? from : null)),
+  openWebsitePage: jest.fn(),
+}));
 // The way out. Nothing else on this screen navigates.
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
+  useLocalSearchParams: jest.fn(() => ({})),
   // *Account & data*, drawn here once signed in, asks whether it is in front (#216).
   useIsFocused: jest.fn(() => true),
 }));
@@ -120,6 +127,7 @@ jest.mock('../cloud/supabase', () => ({
   },
 }));
 
+const mockParams = useLocalSearchParams as unknown as jest.Mock;
 const mockAuthenticate = authenticate as unknown as jest.Mock;
 const mockRequestReset = requestPasswordReset as unknown as jest.Mock;
 const mockSetNewPassword = setNewPassword as unknown as jest.Mock;
@@ -178,6 +186,7 @@ afterEach(() => {
   forgetLogbookAct();
   (router.back as jest.Mock).mockClear();
   (router.replace as jest.Mock).mockClear();
+  (openWebsitePage as jest.Mock).mockClear();
 });
 
 function textIn(t: RenderResult): string[] {
@@ -731,6 +740,91 @@ describe('signed in', () => {
     expect(signInNoticeLines(signInNotice()!)).toEqual(['4 dives from this phone were added to your logbook.']);
     // A statement, not a dialog (§7.4).
     expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  /** #181: the website's *Sign in* opens this form with the page somebody was on. */
+  describe('opened from a page of the website', () => {
+    const PAGE = '/site/ss-thistlegorm-42d4ef96207f';
+    beforeEach(() => mockParams.mockImplementation(() => ({ from: PAGE })));
+    afterEach(() => mockParams.mockImplementation(() => ({})));
+    const nowhereInTheApp = () => {
+      expect(router.back).not.toHaveBeenCalled();
+      expect(router.replace).not.toHaveBeenCalled();
+    };
+
+    it('goes back to it once a sign-in works, the form staying as it goes', async () => {
+      const t = await render(<AccountScreen />);
+      await typeCredentials(t, 'ales@example.com', 'hunter2');
+      await pressControl(t, 'Sign in');
+      stubSession({ session: SESSION });
+      await t.rerender(<AccountScreen />);
+
+      expect(openWebsitePage).toHaveBeenCalledTimes(1);
+      expect(openWebsitePage).toHaveBeenCalledWith(PAGE);
+      nowhereInTheApp();
+      expect(screenText(t)).not.toContain('Signed in as');
+    });
+
+    it.each([
+      ['brought this browser’s dives into the account', { adopted: 4, replaced: null }],
+      ['removed somebody else’s logbook', { adopted: 0, replaced: { userId: 'u0', email: 'eva@example.com' } }],
+    ])('stays in the app when it %s: the Dives list says so, and nothing is sent yet', async (_what, did) => {
+      mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', ...did }));
+      const t = await render(<AccountScreen />);
+      await typeCredentials(t, 'ales@example.com', 'hunter2');
+      await pressControl(t, 'Sign in');
+      stubSession({ session: SESSION });
+      await t.rerender(<AccountScreen />);
+
+      expect(openWebsitePage).not.toHaveBeenCalled();
+      expect(router.replace).toHaveBeenCalledWith('/');
+      expect(signInNotice()).toEqual(did);
+    });
+
+    it('goes back at once when somebody is signed in already', async () => {
+      stubSession({ session: SESSION });
+      const t = await render(<AccountScreen />);
+      expect(openWebsitePage).toHaveBeenCalledWith(PAGE);
+      expect(screenText(t)).not.toContain('Signed in as');
+      nowhereInTheApp();
+    });
+
+    it('stays when the session comes by a mail’s link in another tab: this one takes the logbook in and says so', async () => {
+      const t = await render(<AccountScreen />);
+      stubSession({ session: SESSION });
+      await t.rerender(<AccountScreen />);
+      expect(openWebsitePage).not.toHaveBeenCalled();
+      expect(screenText(t)).toContain('Signed in as');
+    });
+
+    it('waits for the answer whether anybody is', async () => {
+      stubSession({ resolved: false });
+      await render(<AccountScreen />);
+      expect(openWebsitePage).not.toHaveBeenCalled();
+    });
+
+    it('asks for the new password first when one is owed', async () => {
+      setAuthLinkState({ kind: 'recovery', adopted: 0, replaced: null });
+      stubSession({ session: SESSION });
+      await render(<AccountScreen />);
+      expect(openWebsitePage).not.toHaveBeenCalled();
+    });
+
+    it('goes back there by Back too', async () => {
+      const t = await render(<AccountScreen />);
+      await pressControl(t, 'Go back');
+      expect(openWebsitePage).toHaveBeenCalledWith(PAGE);
+      nowhereInTheApp();
+    });
+
+    it('stays when the sign-in did not work', async () => {
+      mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'failed', message: credentialsRejected() }));
+      const t = await render(<AccountScreen />);
+      await typeCredentials(t, 'ales@example.com', 'hunter2');
+      await pressControl(t, 'Sign in');
+      expect(openWebsitePage).not.toHaveBeenCalled();
+      expect(textIn(t)).toContain(credentialsRejected());
+    });
   });
 
   it('leaves nothing when there was nothing to adopt', async () => {
