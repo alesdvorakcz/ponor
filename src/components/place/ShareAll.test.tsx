@@ -8,10 +8,13 @@ import { useSuspended } from '../../db/useSuspended';
 import { useTrusted } from '../../db/useTrusted';
 import { type AddedPlace } from '../../domain/addedPlaces';
 import { setActiveLanguage } from '../../i18n';
+import { ConfirmSheet } from '../ConfirmSheet';
 import { ShareAll } from './ShareAll';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+// The real sheet, watched: what it is handed while it fades is not in the tree Jest renders.
+jest.mock('../ConfirmSheet', () => ({ ConfirmSheet: jest.fn(jest.requireActual('../ConfirmSheet').ConfirmSheet) }));
 jest.mock('../../db/client', () => ({ db: 'the db' }));
 jest.mock('../../db/catalogue', () => ({ sharePlaces: jest.fn() }));
 jest.mock('../../db/useTrusted', () => ({ useTrusted: jest.fn() }));
@@ -120,6 +123,24 @@ describe('the confirmation', () => {
     await press(t, 'Share all');
     await press(t, 'Share 2 places');
     expect(said(t)).toEqual(['Only yours · 3', 'Share all']);
+  });
+
+  const sheet = () => {
+    const [props] = (ConfirmSheet as jest.Mock).mock.lastCall as [{ visible: boolean; line: string; actions: { label: string }[] }];
+    return [props.visible, props.actions[0]?.label, props.line.replace(/^.*anything\. /, '')];
+  };
+
+  // Found by the independent review: the write empties the list while the sheet is still fading out.
+  it('counts live while it is open, and keeps the words it was answered with while it closes', async () => {
+    const [a, b] = [one('c', false), one('d', false)];
+    const t = await render(head([...KEPT, b]));
+    await press(t, 'Share all');
+    expect(sheet()).toEqual([true, 'Share 2 places', '2 places without a position stay only yours.']);
+    await t.rerender(head([one('a'), a, b]));
+    expect(sheet()).toEqual([true, 'Share 1 place', '2 places without a position stay only yours.']);
+    await press(t, 'Share 1 place');
+    await t.rerender(head([a, b]));
+    expect(sheet()).toEqual([false, 'Share 1 place', '2 places without a position stay only yours.']);
   });
 
   // A sync can settle the places while the question is open.

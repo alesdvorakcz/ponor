@@ -23,6 +23,7 @@ import {
   updateDiveSite,
 } from './catalogue';
 import { saveOwnChanges } from './placeVersions';
+import { onLocalWrite } from './dirty';
 import { diveCenters, diveSites } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -355,10 +356,30 @@ describe('a place’s sharing and the diver’s own edits (#54)', () => {
     expect(await storedSite('declined')).toMatchObject({ status: 'private', dirty: false, updatedAt: before });
   });
 
-  it('sharePlaces writes nothing when it is given nothing', async () => {
-    await applyPulledDiveSites(db, [site({ id: 'kept', status: 'private' })]);
-    await sharePlaces(db, []);
-    expect(await storedSite('kept')).toMatchObject({ status: 'private', dirty: false });
+  it('sharePlaces is one act: one instant for both tables, announced once, and nothing for nothing', async () => {
+    const before = '2026-08-16T00:00:00.000Z';
+    await applyPulledDiveSites(db, [site({ id: 'kept', status: 'private', updatedAt: before })]);
+    await applyPulledDiveCenters(db, [centre({ id: 'c-kept', status: 'private', updatedAt: before })]);
+    const heard: number[] = [];
+    const stop = onLocalWrite(() => heard.push(1));
+    try {
+      await sharePlaces(db, []);
+      expect(heard).toEqual([]);
+      // The clock moves on between two readings, so two stamps would differ.
+      const clock = jest.spyOn(Date.prototype, 'toISOString');
+      clock.mockReturnValueOnce('2027-01-01T00:00:01.000Z').mockReturnValue('2027-01-01T00:00:02.000Z');
+      try {
+        await sharePlaces(db, [{ kind: 'site', id: 'kept' }, { kind: 'center', id: 'c-kept' }]);
+      } finally {
+        clock.mockRestore();
+      }
+      expect(heard).toEqual([1]);
+    } finally {
+      stop();
+    }
+    const [stored] = await db.select().from(diveCenters).where(eq(diveCenters.id, 'c-kept'));
+    expect(stored?.updatedAt).not.toBe(before);
+    expect((await storedSite('kept'))?.updatedAt).toBe(stored?.updatedAt);
   });
 
   it('refuses to edit a tombstoned place, site or centre', async () => {

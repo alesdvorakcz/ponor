@@ -56,9 +56,17 @@ export function ShareAll({
   // when there is something to share again.
   if (asking && (!offered || why !== null)) setAsking(false);
 
+  const line = signedIn
+    ? [t(trusted ? 'added.shareTrusted' : 'added.shareChecked'), ...(staying === 0 ? [] : [t('added.shareStays', { count: staying })])].join(' ')
+    : t('placeState.guestShare');
+  const act = signedIn ? t('added.shareAct', { count: shared.length }) : t('accountOffer.action');
+  // **The sheet keeps the words it was answered with while it fades.** Sharing empties the list under it at
+  // once, and for a moment it read *Share 0 places* (found by the independent review). Open, it counts live.
+  const [asked, setAsked] = useState({ line, act });
+  if (asking && (asked.line !== line || asked.act !== act)) setAsked({ line, act });
+
   const heading = <Text style={styles.searchGroupTitle}>{title}</Text>;
   if (!offered) return heading;
-  const line = [t(trusted ? 'added.shareTrusted' : 'added.shareChecked'), ...(staying === 0 ? [] : [t('added.shareStays', { count: staying })])].join(' ');
 
   return (
     <View>
@@ -72,11 +80,11 @@ export function ShareAll({
       <ConfirmSheet
         scheme={scheme}
         visible={asking}
-        line={signedIn ? line : t('placeState.guestShare')}
+        line={asked.line}
         actions={[
           {
             key: 'share',
-            label: signedIn ? t('added.shareAct', { count: shared.length }) : t('accountOffer.action'),
+            label: asked.act,
             onAction: () => {
               if (!signedIn) {
                 router.push('/account');

@@ -66,8 +66,9 @@ const DIRTY_KEY = 'dirty' satisfies keyof PushableTable;
  * **It promises *a* moment, not *the* moment, and the difference is the caller's to close.**
  * Each call reads the clock afresh, so an act that writes more than one row through more than
  * one call gets more than one instant — which is right for two separate saves and wrong for
- * one act. An act spanning several tables would take the stamp *once, at the act*, and hand it down.
- * §7.4's start over was the only one, until the server took its sweep over (#194).
+ * one act. An act spanning several tables takes the stamp *once, at the act*, and hands it down:
+ * *Share all* over the sites and the centres (`sharePlaces`, #126), as §7.4's start over did until the
+ * server took its sweep over (#194).
  *
  * **A write that changes nothing must not call this.** §6 states that rule for `updated_at`
  * ("a device that did nothing must not win against one that did") and the flag inherits it
