@@ -2,8 +2,9 @@ import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '../i18n';
-import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
+import { liftedBottomInset, screenTopInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { useStyles } from '../theme/useStyles';
 import { AccountHead, ReadRow } from './AccountParts';
 import { ActionButton } from './ActionButton';
 
@@ -28,7 +29,7 @@ interface MailLinkPageProps {
  * in keeps its room, so the head is where the account screen has it.
  */
 export function MailLinkPage({ scheme, title, sub, email, elsewhere = false, onAgain }: MailLinkPageProps) {
-  const styles = makeStyles(scheme);
+  const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>

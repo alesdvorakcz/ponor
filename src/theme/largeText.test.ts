@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react-native';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
 import { setTextSize } from '../testing/textSize';
@@ -62,6 +62,11 @@ describe('a row at a large text size', () => {
     expect(sheet.formFieldLine?.flexDirection).toBe('row');
   });
 
+  // A label that shares its line with a mark has to wrap before it pushes the mark off the screen.
+  it('lets every label give way to the mark on its line', () => {
+    for (const key of ['formFieldLabel', 'detailLabel', 'factLabel']) expect([key, sheet[key]?.flexShrink]).toEqual([key, 1]);
+  });
+
   /** What ends at the right edge at every size, and why it is no row's value. */
   const STAYS_RIGHT = new Set([
     'adminNearDistance', 'adminNoteCount', // the admin area, a table in a browser
@@ -91,12 +96,33 @@ describe('a row at a large text size', () => {
 });
 
 // A component that took the ordinary sheet would draw its row on one line at every size, and nothing else
-// would say so: its own tests run at the ordinary one.
-it('reaches every component that draws a row', () => {
+// would say so: its own tests run at the ordinary one. A component handed its styles is only as right as
+// whoever hands them, so the question goes up to every file that draws it.
+describe('every component that draws a row', () => {
   const root = join(__dirname, '..');
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && !f.includes('.test.'));
-  const draws = (source: string) => Object.keys(CHANGES).filter((key) => new RegExp(`\\bstyles\\.${key}\\b`).test(source));
-  const rows = files.map((file) => ({ file, source: readFileSync(join(root, file), 'utf8') })).filter(({ source }) => draws(source).length > 0);
-  expect(rows.length).toBeGreaterThan(20);
-  expect(rows.filter(({ source }) => /\bmakeStyles\(/.test(source)).map(({ file, source }) => [file, draws(source)])).toEqual([]);
+  const sources = new Map(files.map((file) => [file, readFileSync(join(root, file), 'utf8')]));
+  const draws = (source: string) => Object.keys(CHANGES).some((key) => new RegExp(`\\bstyles\\.${key}\\b`).test(source));
+  /** The files with the ordinary sheet that end up drawing one of `file`'s rows. */
+  const ordinary = (file: string, seen = new Set<string>()): string[] => {
+    if (seen.has(file)) return [];
+    seen.add(file);
+    const source = sources.get(file)!;
+    if (/\bmakeStyles\(/.test(source)) return [file];
+    if (/\buseStyles\(/.test(source)) return [];
+    const from = new RegExp(`from '[./\\w-]*/${basename(file, '.tsx')}'`);
+    return files.filter((other) => from.test(sources.get(other)!) && /\bstyles=\{/.test(sources.get(other)!)).flatMap((other) => ordinary(other, seen));
+  };
+
+  it('gets the sheet for the diver’s text size, its own or the one it is handed', () => {
+    const rows = files.filter((file) => draws(sources.get(file)!));
+    expect(rows.length).toBeGreaterThan(20);
+    expect(rows.flatMap((file) => ordinary(file).map((at) => `${file} in ${at}`))).toEqual([]);
+  });
+
+  // Some take their styles from outside, or the climb above would check nothing.
+  it('asks the callers of the ones that are handed theirs', () => {
+    const handed = files.filter((file) => draws(sources.get(file)!) && !/\b(use|make)Styles\(/.test(sources.get(file)!));
+    expect(handed).toEqual(expect.arrayContaining(['components/AccountParts.tsx', 'components/site/FactRow.tsx', 'screens/AddProfileGas.tsx']));
+  });
 });

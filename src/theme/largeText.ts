@@ -65,6 +65,8 @@ export const CHANGES: { readonly [K in keyof Styles]?: ViewStyle | TextStyle } =
   // --- a dive's page ----------------------------------------------------------------------------
   // Each value as wide as it is: a depth is right-aligned in its own text, on this row and every list's.
   detailRow: { ...stacked, alignItems: 'flex-start' },
+  // Gives way to the ⓘ after it or the drawing before it: beside a value it never had to.
+  detailLabel: { flexShrink: 1 },
   detailValue: value,
   detailValueText: value,
   detailValueStack: { alignItems: 'flex-start' },
@@ -77,6 +79,8 @@ export const CHANGES: { readonly [K in keyof Styles]?: ViewStyle | TextStyle } =
   changeValue: { alignItems: 'flex-start' },
   changeValueYours: leading,
   pairingRow: stacked,
+  // A computed figure's sheet: its name, then the figure.
+  infoHead: { flexDirection: 'column', alignItems: 'flex-start', gap: LINE_GAP },
   // A sheet's working: the figure's column is 82 wide, and a figure at these sizes is not.
   infoLine: { flexDirection: 'column', alignItems: 'flex-start', gap: LINE_GAP },
   infoLineFigure: { ...leading, width: 'auto' },

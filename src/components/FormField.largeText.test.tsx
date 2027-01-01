@@ -1,5 +1,6 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { StyleSheet, type TextStyle } from 'react-native';
+import { createRef } from 'react';
+import { StyleSheet, type TextInputInstance, type TextStyle } from 'react-native';
 
 import { setActiveLanguage } from '../i18n';
 import { setTextSize } from '../testing/textSize';
@@ -102,4 +103,26 @@ it('draws no copy at an ordinary size', async () => {
   const t = await field({ value: 'Advanced Open Water Diver' });
   expect(copyOf(t, 'Advanced Open Water Diver')).toBeUndefined();
   expect(styleOf(inputOf(t)).color).toBe(ink);
+});
+
+it('keeps a carried value where it stands as its first letter changes', async () => {
+  // The form drops `carried` with the first letter typed, which takes the mark away.
+  const t = await field({ label: 'Buddy', value: 'Jana', carried: true });
+  await act(async () => void (await fireEvent(inputOf(t), 'focus')));
+  await t.rerender(<FormField label="Buddy" value="Jan" onChange={() => {}} scheme="light" carried={false} />);
+  expect(t.root!.queryAll((n) => n.props?.name === 'return')).toHaveLength(0);
+  expect(styleOf(inputOf(t)).paddingLeft).toBe(24);
+  await act(async () => void (await fireEvent(inputOf(t), 'blur')));
+  expect(styleOf(inputOf(t)).paddingLeft).toBeUndefined();
+});
+
+it('leaves the caret where a press put it: the empty part is after the value here', async () => {
+  const ref = createRef<TextInputInstance>();
+  const t = await render(<FormField ref={ref} label="Course" value="Advanced" onChange={() => {}} scheme="light" />);
+  const setSelection = jest.fn();
+  ref.current!.setSelection = setSelection;
+  const input = inputOf(t);
+  await act(async () => void (await fireEvent(input, 'focus')));
+  await act(async () => void (await fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start: 0, end: 0 } } })));
+  expect(setSelection).not.toHaveBeenCalled();
 });

@@ -314,6 +314,8 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
 ) {
   const styles = useStyles(scheme);
   const [focused, setFocused] = useState(false);
+  // Whether the value carried its mark when the diver came in (`indented`).
+  const [ledIn, setLedIn] = useState(false);
   const keepInView = useKeepInView();
 
   // The input, held here as well as handed to the caller: the row focuses it when the diver
@@ -397,6 +399,10 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // over it and keeps its ink to itself until the diver is in it. A block already wraps.
   const copiedLine = largeText && !stacked;
   const quiet = copiedLine && !focused;
+  // A carried value's mark goes with the first letter typed. At the trailing edge nothing else moved; at
+  // the leading one the text would slide into the mark's place under the caret, so the place is kept
+  // until the diver leaves the field.
+  const indented = showCarried || (copiedLine && focused && ledIn);
 
   const input = (
     <TextInput
@@ -404,7 +410,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       style={[
         styles.formFieldInput,
         mono === true && styles.formFieldInputMono,
-        stacked ? styles.formFieldInputMultiline : showCarried && styles.formFieldInputCarried,
+        stacked ? styles.formFieldInputMultiline : indented && styles.formFieldInputCarried,
         copiedLine && styles.formFieldInputLaid,
         quiet && !secret && styles.formFieldInputQuiet,
       ]}
@@ -412,7 +418,10 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       onChangeText={(text) => onChange(typedOn(keyboardType, text, signed))}
       onFocus={() => {
         setFocused(true);
-        if (!stacked) atEnd.onFocus();
+        setLedIn(showCarried);
+        // Under its label a value starts the line, so the empty part a press may land in is after it, and
+        // the platform puts the caret there by itself.
+        if (!stacked && !copiedLine) atEnd.onFocus();
         onFocus?.();
         hold(true);
       }}
@@ -550,7 +559,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   const read = secret ? ' ' : value !== '' ? value : focused ? ' ' : showWord ? word : hint;
   const copyNode = copiedLine ? (
     <View
-      style={styles.formFieldCopy}
+      style={[styles.formFieldCopy, indented && !showCarried && styles.formFieldInputCarried]}
       pointerEvents="none"
       aria-hidden
       accessibilityElementsHidden
