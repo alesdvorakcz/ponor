@@ -14,6 +14,7 @@ export const TALLEST = 1 / 1.24;
 /** Over how much of the width the picture comes out of its blurred top. */
 const FADE = 40 / 393;
 const PREVIEW = 24;
+const QUICK = { compressionLevel: 1 };
 
 const svg = (width, height, stops) =>
   Buffer.from(
@@ -28,14 +29,15 @@ const svg = (width, height, stops) =>
  */
 export async function makeFile(original, { slug, focus = 0.35 }) {
   const turned = sharp(original).rotate().flatten({ background: '#ffffff' }).toColourspace('srgb');
-  const seen = await turned.clone().toBuffer({ resolveWithObject: true });
+  // Every step between is lossless: a JPEG made of a JPEG twice over would show it.
+  const seen = await turned.png(QUICK).toBuffer({ resolveWithObject: true });
   const width = Math.min(seen.info.width, WIDEST);
-  const whole = await sharp(seen.data).resize(width).toBuffer({ resolveWithObject: true });
+  const whole = await sharp(seen.data).resize(width).png(QUICK).toBuffer({ resolveWithObject: true });
   const kept = Math.min(whole.info.height, Math.round(width * TALLEST));
   const picture =
     kept === whole.info.height
       ? whole.data
-      : await sharp(whole.data).extract({ left: 0, top: Math.round((whole.info.height - kept) * focus), width, height: kept }).toBuffer();
+      : await sharp(whole.data).extract({ left: 0, top: Math.round((whole.info.height - kept) * focus), width, height: kept }).png(QUICK).toBuffer();
 
   const top = Math.round(width * TOP);
   const fade = Math.min(Math.round(width * FADE), kept);

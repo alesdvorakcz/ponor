@@ -15,7 +15,7 @@
 - The picture is shown whole. Above it the file holds its own blurred, darkened top, 28 % of its width. Taller than 1.24 to 1 is cut to that, at a focus chosen per picture.
 - A file is WebP, at most 1,320 px wide, never enlarged. The preview is a WebP 24 px wide, as base64 text.
 - One element of the column: `{ file, width, height, top, preview, kind, year, author, licence, licence_url, source }`. `height` and `top` are the file's pixels; `top` is how many of them are the blurred part.
-- `kind`: `photo` · `painting` · `drawing` · `print` · `model` · `replica` · `part` · `area`. Stored, never checked (§10).
+- `kind`: `photo` · `painting` · `drawing` · `print` · `model` · `replica` · `bell` · `lake` · `area`. Stored, never checked (§10).
 - `licence`: `public_domain` is translated, any other word is shown as it is (`CC BY-SA 4.0`, `CC0`). `year` only when it is the year the picture was made. `author` null is *Unknown author*.
 - At most five pictures a place; the pages show the first.
 - No new native module. Public repository: no artifact links, keys or account ids.
@@ -49,7 +49,7 @@
 
 ### Task 3: the list and the files
 
-**Files:** `scripts/pictures/pictures.json` (the 189, each with the keys of its places), `scripts/pictures/list.mjs` (reads and checks it), `make.mjs` (Commons to `website/public/photos/`, sizes and previews to `made.json`), `load.mjs` (dry run, `--write`), tests, `README.md`; `website/public/_headers` (a year, immutable), `website/wrangler.jsonc` (`ponor.app/photos/*`).
+**Files:** `scripts/pictures/pictures.json` (the 189, each with the keys of its places), `scripts/pictures/list.mjs` (reads and checks it), `make.mjs` (Commons to `website/public/photos/`, sizes and previews back into the list, as `made`), `load.mjs` (dry run, `--write`), tests, `README.md`; `website/public/_headers` (a year, immutable), `website/wrangler.jsonc` (`ponor.app/photos/*`).
 
 - [ ] Every author, year and licence read again from Commons and by eye where it is not plain.
 - [ ] Tests: every entry has a licence this project may use, a link when it is a CC one, and a file that exists with the size the list says; no file without an entry; the loader writes, renews and deletes its own rows only.

@@ -5,8 +5,7 @@
   X-Content-Type-Options: nosniff
 
 # A place's own picture (#267, scripts/pictures). Its name changes with what is in it, and the phone keeps it. The
-# browser app stands on other addresses too, a preview's say, and its pages take a file from elsewhere only when the
-# file says so (Cross-Origin-Embedder-Policy).
+# last two lines let the browser app have it from another address than ponor.app, a preview's or a developer's.
 /photos/*
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff

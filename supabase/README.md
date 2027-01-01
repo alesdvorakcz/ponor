@@ -2295,10 +2295,18 @@ select (select column_default from information_schema.columns
 
 A `false`, or nothing under `list`, means the block did not go up whole: paste it again.
 
-**To take a picture off a place** until the admin area can, at its author's request say, run
-`select public.set_site_picture('<site id>', '<file>.webp', false);` in the SQL editor. `true` puts it back, and no
-later run of the loader changes either. The file itself stays at ponor.app/photos until it is deleted from
-`website/public/photos/`.
+**To take a picture down** until the admin area can, at its author's request say, run this in the SQL editor. One
+picture can stand at several places, a whole lake's at every site of the lake, and this takes it off them all:
+
+```text
+select s.name, public.set_site_picture(p.site_id, p.file, false)
+  from public.site_pictures as p join public.dive_sites as s on s.id = p.site_id
+ where p.file = '<file>.webp';
+```
+
+No later run of the loader brings it back. `true` in place of `false` does, for as long as the picture is on the
+loader's list. The file itself stays at ponor.app/photos until it is deleted from `website/public/photos/`, which
+comes last (`scripts/pictures/README.md`).
 
 ### Marking a project as a test project
 

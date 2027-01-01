@@ -5,7 +5,7 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
 - **`pictures.json`** is the list: which file on Wikimedia Commons, of which places (`places`, the catalogue's source
   keys: names repeat, *SMS Dresden* is two ships), what it shows (`kind`), when it was made, whose it is and under
   which licence. It is written by hand, all but `made`.
-- **`make.mjs`** makes the files in `website/public/photos` from the originals, and writes `made`.
+- **`make.mjs`** makes the files in `website/public/photos` from the originals, and writes `made` and `was`.
 - **`load.mjs`** gives the catalogue's places their pictures.
 
 ## Adding a picture
@@ -31,7 +31,14 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
    node --env-file=$HOME/.config/ponor/catalogue.env scripts/pictures/load.mjs --write
    ```
 
+## Another picture, or the file made anew
+
+Change `commons` and what belongs to it, or run `make.mjs --again <slug>`. The new file has a new name, and the phones
+know the old one until the loader has run and they have synced. So the old file stays, named in `was`: merge, load, and
+take the name out of `was` and the file out of `website/public/photos` in a later change.
+
 ## Taking one down
 
-At its author's request: `set_site_picture` (`supabase/README.md`, *Applying #267*), which no later run undoes. Then its
-entry leaves the list and its file `website/public/photos`.
+1. In the SQL editor, off every place that has it (`supabase/README.md`, *Applying #267*). It is gone from the phones with
+   their next sync, and no later run brings it back.
+2. Its entry leaves the list, and its file `website/public/photos`.

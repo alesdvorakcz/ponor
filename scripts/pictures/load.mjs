@@ -13,7 +13,8 @@ import { pathToFileURL } from 'node:url';
 
 import pg from 'pg';
 
-import { connectionConfig, inTransaction } from '../catalogue/db.mjs';
+import { connectionConfig, inTransaction, readState } from '../catalogue/db.mjs';
+import { catalogueAfter } from '../catalogue/links.mjs';
 import { FILES, faultsOf, licenceUrl, readList, sourceOf } from './list.mjs';
 
 const TYPES = {
@@ -23,24 +24,24 @@ const TYPES = {
 const COLUMNS = Object.keys(TYPES);
 const KEPT = COLUMNS.filter((column) => column !== 'site_id' && column !== 'file');
 
-/** What the list's places are in the catalogue, and the pictures it has. */
+const NO_PLAN = { inserts: [], updates: [], provenance: [], forgets: [] };
+
+/**
+ * What the list's places are in the catalogue, and the pictures it has. A key is found as the import finds it
+ * (`catalogueAfter`): an element drawn anew and a place from another source have theirs in the import's memory.
+ * `own` is whether the place was filed under the key, and not merged with the one that was.
+ */
 export async function readCatalogue(client, list) {
-  const keys = list.flatMap(({ places }) => places);
-  const { rows: places } = await client.query(
-    `with recursive held as (
-       select p.source || ':' || p.source_id as key, s.id, s.merged_into, 0 as hops
-         from public.catalogue_provenance as p join public.dive_sites as s on s.id = p.place_id
-        where p.place_table = 'dive_sites' and p.source || ':' || p.source_id = any ($1::text[])
-       union all
-       select h.key, s.id, s.merged_into, h.hops + 1 from held as h join public.dive_sites as s on s.id = h.merged_into where h.hops < 10
-     )
-     select h.key, h.id, h.hops, s.name, s.approved_at is not null and s.status = 'active' and s.deleted_at is null as shown
-       from held as h join public.dive_sites as s on s.id = h.id where h.merged_into is null`,
-    [keys],
+  const state = await readState(client);
+  const { placeOf, idOf, isActive } = catalogueAfter(state, NO_PLAN);
+  const places = list.flatMap(({ places: keys }) =>
+    keys.flatMap((key) => {
+      const id = idOf(key, 'dive_sites') ?? placeOf(key, 'dive_sites');
+      const held = state.places.get(id);
+      return held === undefined ? [] : [{ key, id, own: placeOf(key, 'dive_sites') === id, name: held.values.name, shown: held.approved && held.deleted_at === null && isActive(id) }];
+    }),
   );
-  const { rows: pictures } = await client.query(
-    `select p.*, s.name from public.site_pictures as p join public.dive_sites as s on s.id = p.site_id`,
-  );
+  const { rows: pictures } = await client.query('select * from public.site_pictures');
   return { places, pictures };
 }
 
@@ -64,9 +65,10 @@ export function planPictures(list, { places, pictures }) {
   const upserts = [];
   const stays = new Set();
   for (const [siteId, its] of wanted) {
-    // The place's own picture first, then the ones of places merged into it; each file once.
-    const ordered = [...its].sort((a, b) => a.place.hops - b.place.hops || a.one.slug.localeCompare(b.one.slug));
-    let position = 0;
+    // What a person put there comes first. Then the place's own picture, then the ones of places merged into it;
+    // each file once.
+    const ordered = [...its].sort((a, b) => Number(b.place.own) - Number(a.place.own) || a.one.slug.localeCompare(b.one.slug));
+    let position = Math.max(0, ...pictures.filter((row) => row.site_id === siteId && row.origin !== 'import').map((row) => row.position));
     for (const { one, place } of ordered) {
       const source = sourceOf(one.commons);
       const key = `${siteId} ${one.made.file}`;
@@ -154,6 +156,9 @@ async function main(argv, env) {
   let client;
   try {
     client = new pg.Client(connectionConfig(env));
+    // A connection that ends by itself is told here as well as by the query that waits, whose words are the ones to
+    // print. With nobody listening Node would stop on it, before they are.
+    client.on('error', () => {});
     await client.connect();
   } catch (error) {
     // Never the connection string, nor the host a driver puts into its words.

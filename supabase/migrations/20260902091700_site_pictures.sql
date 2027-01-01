@@ -11,7 +11,7 @@
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- THE FILES ARE NOT HERE. `file` is a name, and the picture stands at ponor.app/photos/<file>
--- (DESIGN.md §5). `width` and `height` are the file's own pixels, and `top` is how many of the height are
+-- (DESIGN.md §4). `width` and `height` are the file's own pixels, and `top` is how many of the height are
 -- the picture's blurred continuation under the page's bar. `preview` is the whole file 24 pixels wide, as
 -- base64, which a page draws before the picture is there.
 --
@@ -90,8 +90,8 @@ begin
 end;
 $$;
 
--- The admin's word on one picture: off the place, or back on it. What takes a picture down at its author's
--- request. A picture the place does not have is P0002.
+-- The admin's word on one picture of one place: off it, or back on it. What takes a picture down at its
+-- author's request, asked for each place that has it. A picture the place does not have is P0002.
 create or replace function public.set_site_picture(p_site uuid, p_file text, p_on boolean)
   returns void
   language plpgsql

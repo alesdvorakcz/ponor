@@ -1,5 +1,5 @@
 // The list of places' own pictures (#267), and what may be in it. `pictures.json` is written by hand: which
-// picture, of which places, whose it is. Only `made` in it is `make.mjs`'s.
+// picture, of which places, whose it is. Only `made` and `was` in it are `make.mjs`'s.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -54,6 +54,8 @@ export function faultsOf(list, isFile) {
     if (url === null) say(`its licence, ${one.licence}, is not one we may use`);
     else if (one.licence !== 'public_domain' && one.licence !== 'CC0' && !one.author) say('its licence asks for the author, and none is named');
     if (one.made === undefined) say('no file was made of it (make.mjs)');
+    // Or the picture before it would stand under this one's author and licence.
+    else if (one.made.of !== one.commons) say('its file was made of another picture (make.mjs)');
     else if (!isFile(one.made.file)) say(`${one.made.file} is not in website/public/photos`);
   }
   return faults;

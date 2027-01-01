@@ -21,7 +21,7 @@ const entry = (over = {}) => ({
   kind: 'photo',
   author: 'Allan C. Green',
   licence: 'public_domain',
-  made: { file: 'yongala-aaaaaaaa.webp', width: 1320, height: 1152, top: 370, preview: 'UklGRg==' },
+  made: { of: 'Yongala (ship, 1903).jpg', file: 'yongala-aaaaaaaa.webp', width: 1320, height: 1152, top: 370, preview: 'UklGRg==' },
   ...over,
 });
 
@@ -32,7 +32,7 @@ test('the list has no fault, and every file on it is there', () => {
 });
 
 test('no file stands at ponor.app/photos without its author and licence on the list', () => {
-  const listed = new Set(readList().map(({ made }) => made?.file));
+  const listed = new Set(readList().flatMap(({ made, was = [] }) => [made?.file, ...was]));
   assert.deepEqual(readdirSync(FILES).filter((file) => !listed.has(file)), []);
 });
 
@@ -59,6 +59,7 @@ test('a fault of the list is said by name', () => {
   assert.match(said({ kind: 'satellite' })[0], /is no kind/);
   assert.match(said({ year: '1911' })[0], /is no year/);
   assert.match(said({ made: undefined })[0], /no file was made/);
+  assert.match(said({ commons: 'Another.jpg' })[0], /its file was made of another picture/);
   assert.match(faultsOf([entry()], () => false)[0], /is not in website/);
   assert.match(said({}, [entry(), entry({ places: ['osm:node/2'] })])[0], /same slug/);
   assert.match(said({}, [entry(), entry({ slug: 'other' })])[0], /osm:node\/1 has yongala already/);
@@ -128,7 +129,7 @@ test('the name is another for another picture, and the same for the same', async
 
 // ---- what a run decides --------------------------------------------------------------------------
 
-const site = (key, id, over = {}) => ({ key, id, hops: 0, name: `Site ${id}`, shown: true, ...over });
+const site = (key, id, over = {}) => ({ key, id, own: true, name: `Site ${id}`, shown: true, ...over });
 const rowOf = (over = {}) => ({
   site_id: 's1', file: 'yongala-aaaaaaaa.webp', position: 1, width: 1320, height: 1152, top: 370, preview: 'UklGRg==', kind: 'photo', year: null,
   author: 'Allan C. Green', licence: 'public_domain', licence_url: null, source: sourceOf('Yongala (ship, 1903).jpg'), origin: 'import', removed_at: null, name: 'Site s1', ...over,
@@ -160,9 +161,16 @@ test('what an admin took off stays off, made anew under another name too', () =>
 test('a merged place’s picture comes after the survivor’s own, and one both have comes once', () => {
   const own = entry({ slug: 'zulu', places: ['osm:node/2'], commons: 'Zulu.jpg', made: { ...entry().made, file: 'zulu-aaaaaaaa.webp' } });
   const both = entry({ places: ['osm:node/1', 'osm:node/3'] });
-  const places = [site('osm:node/1', 's2', { hops: 1 }), site('osm:node/2', 's2'), site('osm:node/3', 's2', { hops: 1 })];
+  const places = [site('osm:node/1', 's2', { own: false }), site('osm:node/2', 's2'), site('osm:node/3', 's2', { own: false })];
   const { upserts } = planPictures([both, own], { places, pictures: [] });
   assert.deepEqual(upserts.map(({ file, position }) => [file, position]), [['zulu-aaaaaaaa.webp', 1], ['yongala-aaaaaaaa.webp', 2]]);
+});
+
+test('a picture a person put there stays before the list’s', () => {
+  const pictures = [rowOf({ file: 'theirs.webp', origin: 'person', source: 'https://example.com', position: 3 })];
+  const plan = planPictures([entry()], { places: [site('osm:node/1', 's1')], pictures });
+  assert.deepEqual(plan.upserts.map(({ position }) => position), [4]);
+  assert.deepEqual(plan.deletes, []);
 });
 
 test('a place nobody knows or is shown is said, and gets nothing', () => {
@@ -173,6 +181,8 @@ test('a place nobody knows or is shown is said, and gets nothing', () => {
 
 // ---- over a database -----------------------------------------------------------------------------
 
+/** A place's id on our own list of other sources, which is not its id in the catalogue. */
+const OURS = '26700000-0000-4000-a000-000000000003';
 const S = (n) => `26700000-0000-4000-9000-${String(n).padStart(12, '0')}`;
 
 test('a run writes the lists the phones pull, and the next one nothing', integration, async () => {
@@ -183,10 +193,17 @@ test('a run writes the lists the phones pull, and the next one nothing', integra
        values ($2, 'Survivor', 'active', now(), 'import', '2026-01-01', null), ($1, 'Merged', 'merged', now(), 'import', '2026-01-01', $2), ($3, 'Alone', 'active', now(), 'import', '2026-01-01', null)`,
       [S(1), S(2), S(3)],
     );
-    await client.query(`insert into public.catalogue_provenance (source, source_id, place_table, place_id) values ('osm', 'node/1', 'dive_sites', $1), ('osm', 'node/2', 'dive_sites', $2), ('site', $4, 'dive_sites', $3)`, [S(1), S(2), S(3), S(3)]);
+    // As the import leaves them: an element drawn anew remembers the one before it, and a place of another source is
+    // filed under that source's id, with ours beside it.
+    await client.query(
+      `insert into public.catalogue_provenance (source, source_id, place_table, place_id, last_values) values
+         ('osm', 'node/11', 'dive_sites', $1, '{"drawn_from": ["node/1"]}'), ('osm', 'node/2', 'dive_sites', $2, '{}'),
+         ('wikidata', 'Q1', 'dive_sites', $3, jsonb_build_object('our_id', $4::text))`,
+      [S(1), S(2), S(3), OURS],
+    );
     const list = [
       entry(),
-      entry({ slug: 'zulu', places: ['osm:node/2', `site:${S(3)}`], commons: 'Zulu.jpg', licence: 'CC BY 4.0', year: 1899, made: { ...entry().made, file: 'zulu-aaaaaaaa.webp' } }),
+      entry({ slug: 'zulu', places: ['osm:node/2', `site:${OURS}`], commons: 'Zulu.jpg', licence: 'CC BY 4.0', year: 1899, made: { ...entry().made, file: 'zulu-aaaaaaaa.webp' } }),
     ];
     const filesOf = async (id) => (await client.query(`select jsonb_path_query_array(pictures, '$[*].file') as files from public.dive_sites where id = $1`, [id])).rows[0].files;
 

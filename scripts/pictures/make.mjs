@@ -3,10 +3,11 @@
 //   node scripts/pictures/make.mjs --originals DIR [--again slug,…|all] [--only-fetch]
 //
 // An original is downloaded from Wikimedia Commons once into DIR, which stays outside the repository, and every
-// picture without a file gets one in website/public/photos. `--again` makes the named ones anew. What a page has to
-// know of a file goes into the list as `made`. Commons allows a request every few seconds and then makes one wait ten
+// picture without a file of its own gets one in website/public/photos: a new one, and one whose `commons` was changed.
+// `--again` makes the named ones anew. What a page has to know of a file goes into the list as `made`, and the name it
+// had before into `was`: the old file stays until the catalogue names the new one (README.md). Commons allows a request every few seconds and then makes one wait ten
 // minutes, so all of them take a quarter of an hour; a run cut short goes on where it ended.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { makeFile } from './file.mjs';
@@ -27,7 +28,8 @@ mkdirSync(FILES, { recursive: true });
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function originalOf(one) {
-  const kept = join(originals, one.slug);
+  // By its own name: an entry can be given another picture.
+  const kept = join(originals, encodeURIComponent(one.commons));
   if (existsSync(kept)) return readFileSync(kept);
   const address = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(one.commons)}`;
   for (let tries = 1; ; tries += 1) {
@@ -53,11 +55,12 @@ for (const one of list) {
     await originalOf(one);
     continue;
   }
-  if (one.made !== undefined && existsSync(join(FILES, one.made.file)) && !again.includes(one.slug) && !again.includes('all')) continue;
+  const isMade = one.made?.of === one.commons && existsSync(join(FILES, one.made.file));
+  if (isMade && !again.includes(one.slug) && !again.includes('all')) continue;
   const { bytes, made: facts } = await makeFile(await originalOf(one), one);
-  if (one.made !== undefined && one.made.file !== facts.file) rmSync(join(FILES, one.made.file), { force: true });
+  if (one.made !== undefined && one.made.file !== facts.file) one.was = [...(one.was ?? []), one.made.file];
   writeFileSync(join(FILES, facts.file), bytes);
-  one.made = facts;
+  one.made = { of: one.commons, ...facts };
   made += 1;
 }
 if (!onlyFetch) {
