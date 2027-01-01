@@ -2743,7 +2743,7 @@ describe('the first look', () => {
         expect(request).not.toHaveBeenCalled();
         await press(t, 'Try again');
         expect(request).toHaveBeenCalledTimes(1);
-        expect(textIn(t)).toContain('Still couldn’t download the dive sites and centres. Try again later. Ponor keeps trying on its own, too.');
+        await waitFor(() => expect(textIn(t)).toContain('Still couldn’t download the dive sites and centres. Try again later. Ponor keeps trying on its own, too.'));
       } finally {
         request.mockRestore();
       }
@@ -2756,6 +2756,7 @@ describe('the first look', () => {
       const t = await show();
       expect(hasMap(t)).toBe(false);
       expect(textIn(t)).toContain('No dives logged yet. A dive joins the map at its site’s position.');
+      expect(textIn(t)).not.toContain('Try again');
     });
 
     it('says nothing about an empty map before it knows whether one is under way', async () => {

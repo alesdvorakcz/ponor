@@ -527,6 +527,8 @@ describe('before the whole catalogue has been here once (#106)', () => {
     const t = await open();
     expect(textIn(t)).toContain(FAILED);
     expect(before(t, FAILED, MAP_ROW)).toBe(true);
+    // Nothing between the search field and the card brings a gap of its own.
+    expect(hosts(t, styles.downloadNoticeLeading)).toHaveLength(1);
     expect(notes(t)).toEqual([]);
     expect(syncEngine.request).not.toHaveBeenCalled();
     await fireEvent.press(labelled(t, 'Try again'));

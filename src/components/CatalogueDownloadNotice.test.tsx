@@ -8,7 +8,7 @@ import { createTestDb } from '../db/testDb';
 import { setActiveLanguage } from '../i18n';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { makeStyles } from '../theme/styles';
-import { CatalogueDownloadNotice } from './CatalogueDownloadNotice';
+import { CatalogueDownloadNotice, RING_AT_LEAST_MS } from './CatalogueDownloadNotice';
 
 jest.mock('../db/client', () => ({ db: {} }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
@@ -24,6 +24,13 @@ const FAILED = 'Couldn’t download the dive sites and centres just now. Ponor w
 const AGAIN = 'Still couldn’t download the dive sites and centres. Try again later. Ponor keeps trying on its own, too.';
 const pill = () => screen.getByRole('button', { name: 'Try again' });
 const show = () => render(<CatalogueDownloadNotice scheme="light" />);
+const ring = () => screen.queryByTestId('busy-ring');
+const pass = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+/** A press, and the time its ring stands at the least. */
+async function pressed(button = pill()) {
+  await fireEvent.press(button);
+  await pass(RING_AT_LEAST_MS);
+}
 
 /** A cycle that is still on its way, and the way to end it. */
 function held() {
@@ -33,7 +40,12 @@ function held() {
 }
 
 beforeEach(() => {
+  jest.useFakeTimers();
   request.mockReset();
+});
+afterEach(async () => {
+  await cleanup();
+  jest.useRealTimers();
 });
 
 it('says that the download failed, in the Map’s words, and asks for nothing by itself', async () => {
@@ -49,11 +61,14 @@ it('turns the ring in the pill while Ponor tries, and a second press asks nothin
   await fireEvent.press(pill());
   expect(request).toHaveBeenCalledTimes(1);
   expect(pill().props.accessibilityState).toEqual({ disabled: true, busy: true });
-  expect(screen.getByTestId('busy-ring')).toBeTruthy();
+  expect(ring()).not.toBeNull();
   // The words do not change under the finger, only once there is an answer.
   expect(screen.getByText(FAILED)).toBeTruthy();
+  // A try that takes longer than the ring's least time is not cut short by it.
+  await pass(RING_AT_LEAST_MS * 5);
+  expect(ring()).not.toBeNull();
   await cycle.end({ kind: 'downloaded', pulled: 3 });
-  expect(screen.queryByTestId('busy-ring')).toBeNull();
+  expect(ring()).toBeNull();
   expect(screen.queryByText(AGAIN)).toBeNull();
 });
 
@@ -73,19 +88,38 @@ it('takes two presses of one moment as one', async () => {
 it.each<SyncOutcome>([{ kind: 'failed' }, { kind: 'skipped' }])('says it in new words when the try fails too ($kind), and can be pressed again', async (outcome) => {
   request.mockResolvedValue(outcome);
   await show();
-  await fireEvent.press(pill());
+  await pressed();
   expect(screen.getByText(AGAIN)).toBeTruthy();
   expect(screen.queryByText(FAILED)).toBeNull();
-  await fireEvent.press(pill());
+  await pressed();
   expect(request).toHaveBeenCalledTimes(2);
   expect(screen.getByText(AGAIN)).toBeTruthy();
+});
+
+// Review of PR #258: with no signal a try fails at once. From the second press on the words are the same
+// before and after it, so the ring is the whole of the answer, and it was gone before it could be seen.
+it('keeps the ring long enough to be seen when a try fails at once', async () => {
+  request.mockResolvedValue({ kind: 'failed' });
+  await show();
+  await pressed();
+  await fireEvent.press(pill());
+  await pass(RING_AT_LEAST_MS - 1);
+  expect(ring()).not.toBeNull();
+  await pass(1);
+  expect(ring()).toBeNull();
+});
+
+// A screen reader is told when the words change, where the platform has such a thing (Android, a browser).
+it('says its words again to a screen reader when they change', async () => {
+  await show();
+  expect(screen.getByText(FAILED).props.accessibilityLiveRegion).toBe('polite');
 });
 
 // It gave way to a sign-in or an erase (#76): nothing went wrong, and the next cycle is coming.
 it('says nothing new about a try that gave way', async () => {
   request.mockResolvedValue({ kind: 'stopped' });
   await show();
-  await fireEvent.press(pill());
+  await pressed();
   expect(screen.getByText(FAILED)).toBeTruthy();
 });
 
@@ -93,7 +127,7 @@ it('says nothing new about a try that gave way', async () => {
 it('says whose logbook the phone keeps when the try ended the session', async () => {
   request.mockResolvedValue({ kind: 'refused', previous: { id: 'u1', email: 'ana@example.com' }, pending: 2 });
   await show();
-  await fireEvent.press(pill());
+  await pressed();
   expect(screen.getByText(/ana@example\.com/)).toBeTruthy();
   expect(screen.queryByText(FAILED)).toBeNull();
 });
@@ -104,7 +138,7 @@ it('speaks Czech', async () => {
     request.mockResolvedValue({ kind: 'failed' });
     await show();
     expect(screen.getByText('Lokality a centra se nepodařilo stáhnout. Ponor to za chvíli zkusí znovu.')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Zkusit znovu' }));
+    await pressed(screen.getByRole('button', { name: 'Zkusit znovu' }));
     expect(screen.getByText('Lokality a centra se pořád nepodařilo stáhnout. Zkuste to později, Ponor to zkouší i sám.')).toBeTruthy();
   } finally {
     await cleanup();
@@ -124,7 +158,7 @@ it('keeps off the line above it only where it is told that nothing else does', a
 
 /** What one press asks the server for, over the app's own engine, a real database and the fake server. */
 describe('what a press asks for', () => {
-  const pressed = async (session: 'guest' | 'member') => {
+  const asksFor = async (session: 'guest' | 'member') => {
     const db = createTestDb();
     const server = new FakeSyncServer();
     server.seed('dive_sites', { id: 's-1', name: 'Blue Hole', updated_at: '2026-09-01T00:00:00.000Z' });
@@ -140,13 +174,13 @@ describe('what a press asks for', () => {
   };
 
   it('is the catalogue alone for a guest, whose dives stay on the phone', async () => {
-    const { asked, outcome } = await pressed('guest');
+    const { asked, outcome } = await asksFor('guest');
     expect(asked).toEqual(['pull_catalogue']);
     expect(outcome).toMatchObject({ kind: 'downloaded' });
   });
 
   it('is the whole sync for a member', async () => {
-    const { asked, outcome } = await pressed('member');
+    const { asked, outcome } = await asksFor('member');
     expect(asked).not.toContain('pull_catalogue');
     expect(asked).toContain('pull_changes');
     expect(asked.indexOf('push_changes')).toBeLessThan(asked.indexOf('pull_changes'));

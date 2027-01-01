@@ -773,6 +773,31 @@ describe('before the whole catalogue has been here once (#106)', () => {
     expect(rowNames(t)).toEqual(['Vis']);
   });
 
+  // The card brings no gap of its own: under a title with no count it is told to (review of PR #258).
+  it('keeps the card off the title, and under a count leaves the gap to the count', async () => {
+    const card = (t: RenderResult) => allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').downloadNotice));
+    const gap = (t: RenderResult) => StyleSheet.flatten(card(t)?.props.style)?.marginTop;
+    mockDownload.mockReturnValue('failed');
+    const bare = await show();
+    expect(card(bare)).toBeDefined();
+    expect(gap(bare)).toBe(makeStyles('light').downloadNoticeLeading.marginTop);
+    await cleanup();
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ name: 'Vis' })]));
+    const counted = await show();
+    expect(card(counted)).toBeDefined();
+    expect(gap(counted)).toBeUndefined();
+  });
+
+  it.each(['running', 'failed'] as const)('says nothing of a region’s list before the region has a name (%s)', async (state) => {
+    mockDownload.mockReturnValue(state);
+    mockParams.mockReturnValue({ region: 'r-red' });
+    mockUseDiveRegions.mockReturnValue(regionsState([], { resolved: false }));
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ name: 'Vis', regionId: 'r-red' })]));
+    const t = await show();
+    expect(line(t)).toEqual([]);
+    expect(textIn(t)).not.toContain(FAILED);
+  });
+
   // §10: no answer, no statement. The one about the download may come after the one about the list.
   it('says nothing of an empty list before it knows whether one is under way', async () => {
     mockDownload.mockReturnValue('unread');
