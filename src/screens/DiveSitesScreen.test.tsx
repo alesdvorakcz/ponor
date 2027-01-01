@@ -289,14 +289,14 @@ it('opens a site from its row', async () => {
   expect(String((router.push as jest.Mock).mock.calls[0]?.[0])).toBe('/site/s-kot');
 });
 
-/** The way out lands on the Map, which is where the pill that opens this screen lives. Asserted
+/** The way out lands on Search, which is the page that opens this one (#160). Asserted
  * through the cold-deep-link branch: with history to pop, every exit in the app pops the same way,
  * so `router.back()` alone would be satisfied by a control wired to any of them. */
-it('offers a way out, and it goes back to the map', async () => {
+it('offers a way out, and a cold link lands on Search', async () => {
   (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
   const t = await show();
   await fireEvent.press(labelled(t, 'Close sites'));
-  expect(router.replace).toHaveBeenCalledWith('/map');
+  expect(router.replace).toHaveBeenCalledWith('/search');
 });
 
 // --- Searching ----------------------------------------------------------------------------------

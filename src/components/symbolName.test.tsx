@@ -12,13 +12,14 @@ import { SUGGESTION_SENT_GLYPH } from './place/SuggestionSentLine';
 import { PAIRING_CHOSEN_GLYPH } from '../screens/AddProfileGas';
 import { PROFILE_NOTICE_GLYPH } from '../screens/AddProfileScreen';
 import { ADD_PROFILE_GLYPH, DELETE_DIVE_GLYPH } from '../screens/DiveDetailScreen';
-import { LOG_DIVE_GLYPH, SEARCH_GLYPH } from '../screens/DivesScreen';
+import { LOG_DIVE_GLYPH } from '../screens/DivesScreen';
 import { CLOSE_CENTERS_GLYPH } from '../screens/DiveCentersScreen';
 import { CLEAR_REGION_GLYPH, CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
 import { MAP_FILTER_GLYPH } from '../screens/MapScreen';
 import { SET_POSITION_GLYPH } from '../screens/NewPlaceScreen';
 import { CREATE_PLACE_GLYPH, MAP_ROW_GLYPH, PICKED_PLACE_GLYPH, PICKER_SEARCH_GLYPH } from '../screens/PlacePickerScreen';
 import { LOCATE_GLYPH } from './locateAction';
+import { SEARCH_GLYPH } from './searchAction';
 import { CLOSE_SEARCH_GLYPH } from '../screens/SearchScreen';
 import { makeStyles } from '../theme/styles';
 import { ACCOUNT_PERK_GLYPHS } from './AccountPerks';
@@ -208,7 +209,7 @@ it.each(RENDERED_GLYPHS)(
 // plain `View` branch; the glyphs are identical either way (`ActionCapsule.test.tsx` is what
 // pins that, shape for shape) and this suite has no opinion about the material.
 const CAPSULE_GLYPHS = [
-  ['dive list’s magnifier', SEARCH_GLYPH, 'search'],
+  ['magnifier on Dives and the Map', SEARCH_GLYPH, 'search'],
   ['dive list’s plus', LOG_DIVE_GLYPH, 'add'],
   ['search screen’s close', CLOSE_SEARCH_GLYPH, 'close'],
   // The Map tab's one button since #113, which opens the sheet of what the map shows — three

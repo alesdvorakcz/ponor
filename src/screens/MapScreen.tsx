@@ -25,6 +25,7 @@ import { DiveRow } from '../components/DiveRow';
 import { locateAction } from '../components/locateAction';
 import { PlaceSheet } from '../components/PlaceSheet';
 import { RowMark } from '../components/RowMark';
+import { searchAction } from '../components/searchAction';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { useDives } from '../db/useDives';
@@ -310,9 +311,9 @@ function drawnFor(
 }
 
 /**
- * **A pill on this screen that leaves it** — the two directory links under the summary line, a
- * place's page and a new dive there (#157) from an open sheet, and since issue #21 a focused map's
- * *Directions*, which leaves for the device's maps app rather than for a screen of Ponor's.
+ * **A pill on this screen that leaves it** — a place's page and a new dive there (#157) from an open
+ * sheet, and since issue #21 a focused map's *Directions*, which leaves for the device's maps app
+ * rather than for a screen of Ponor's. (The two directories had one each until #160.)
  * `onPress` rather than an `href` for that reason: one of them does not navigate inside the app.
  *
  * §0.6's day-strip action: *"a bordered pill in tracked uppercase, not plain text, so it reads as
@@ -323,9 +324,9 @@ function drawnFor(
  * The 48 dp box (§0.5) is the Pressable and the pill inside it is smaller — `dayStripAction`'s own
  * "small visible control, generous hidden target" split.
  *
- * `announce` is for a label that does not name what it is about: *All sites* and *All centres*
- * say what they do, and *Site page* and *+ Log a dive* are about the sheet's place, so there it is
- * announced by name. That is Settings' rule for every row that opens something.
+ * `announce` is for a label that does not name what it is about: *Site page* and *+ Log a dive* are
+ * about the sheet's place, so there it is announced by name. That is Settings' rule for every row
+ * that opens something.
  *
  * **Each says where it goes** (#5): `mark` puts the line-size › (a page in Ponor) or ↗ (the
  * device's maps) after the words, and a form has neither. Held, the pill fills by what it stands on — `surface` over the
@@ -350,14 +351,14 @@ function MapPill({
 }) {
   return (
     <Pressable
-      style={styles.mapDirectoryAction}
+      style={styles.mapPillBox}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={announce ?? label}
     >
       {(state) => (
-        <View style={pressedStyle(styles, ground, styles.mapDirectoryActionPill)(state)}>
-          <Text style={styles.mapDirectoryActionLabel}>{label}</Text>
+        <View style={pressedStyle(styles, ground, styles.mapPill)(state)}>
+          <Text style={styles.mapPillLabel}>{label}</Text>
           {mark !== undefined && <RowMark kind={mark} size="line" scheme={scheme} />}
         </View>
       )}
@@ -411,7 +412,7 @@ function MapPill({
  * page (`navigation/mapFocusLink.ts`, which says why it is pushed rather than the tab switched
  * to). It is this same screen rather than a second one, because everything the Map tab does — the
  * filter, the sheet, the refit, the empty and failing states — is what a map pointed at a place
- * should do too; a second map screen would be every rule above written twice. **Four things
+ * should do too; a second map screen would be every rule above written twice. **Five things
  * differ, and nothing else:**
  *
  *  1. it opens on the place (`focusRegion`) rather than where the tab does, and not until the reads
@@ -421,7 +422,8 @@ function MapPill({
  *     so the place opens with its sheet already up; what is switched here is not remembered (#158);
  *  3. a `‹ Back` above the title, because this screen is pushed and the Map tab is not;
  *  4. a *Directions* pill, which hands the place to the device's maps app (`platform/mapsLink.ts`)
- *     — what #3's card did before it, kept one tap away rather than given up.
+ *     — what #3's card did before it, kept one tap away rather than given up;
+ *  5. no magnifier in the capsule (#160): this map is about one place, and the tab has the way to the rest.
  *
  * **Offline it behaves exactly as the Map tab does** (§1): the place, its mark and the sheet come
  * from the device's own tables, and only Apple's tiles need a network.
@@ -712,6 +714,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   };
 
   const root = [styles.screen, { paddingTop: screenTopInset(insets.top) }];
+  const focused = focus !== undefined;
 
   /**
    * **A focused map's way back** — the dive detail's own control (`detailBack`, §0.6's one
@@ -736,7 +739,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * same treatment and the same place whether it is showing a map, a message or nothing yet,
    * exactly as `DivesScreen`'s does across its four states.
    */
-  const title = <Text style={styles.mapTitle}>{t('map.title')}</Text>;
+  const title = <Text style={[styles.mapTitle, focused && styles.mapHeaderFocused]}>{t('map.title')}</Text>;
 
   /**
    * **How many of each kind the map holds, switched on or not** — the sheet's figures (issue #113).
@@ -775,8 +778,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
 
   /**
    * **The filter is drawn on every branch — including the failing ones** (issue #113: the owner's call,
-   * in place of M3e's three switches in this capsule), and *Show where I am* before it while there is a
-   * map (#159).
+   * in place of M3e's three switches in this capsule), *Show where I am* before it while there is a
+   * map (#159), and the magnifier first (#160).
    *
    * That is a deliberate difference from the Dives screen, which drops its capsule when the
    * logbook has not been read: there the glyphs act on the data (search it, add to it), so a
@@ -786,6 +789,10 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    */
   const [layersOpen, setLayersOpen] = useState(false);
   const capsuleActions: readonly CapsuleAction[] = [
+    // **The way to a place by its name, and to the lists of sites and centres** (#160, the owner's pick
+    // 2 A): the Dives tab's own glyph, first as it is there, and the same page behind it. Whatever the
+    // filter shows, since a list is no kind of mark. Not on a map pointed at one place, which is about it.
+    ...(focused ? [] : [searchAction()]),
     // Only over a map (#159): without one a press has nothing to bring anywhere. The filter stands after
     // it, so it keeps its place at the edge either way.
     ...(region === null ? [] : [locateAction({ on: granted && onDiver, locating, onPress: locate })]),
@@ -923,11 +930,13 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         // entered the water, so writing it to a centre files a dive site as the shop's address"*.
         // So a centre has a position only when someone gave it one — a catalogue that surveyed it,
         // or a diver setting one on the map page from the create page — and the honest answer is
-        // to send the diver to the list, where a centre with no position is still a row.
+        // to send the diver to the list, where a centre with no position is still a row. **Not on a map
+        // pointed at one place**, which has no magnifier to send them to (#160).
         // This one used to compose `formatCenterCount`'s phrase into the sentence, which is
         // the exact shape Czech breaks — so the sentence declines the noun itself, in both
         // languages, and the two forms are byte-identical to what that composition produced.
-        reasons.push(t('map.noCentrePositions', { count: centres.centers.length }));
+        const none = t('map.noCentrePositions', { count: centres.centers.length });
+        reasons.push(focused ? none : `${none} ${t('map.browseCentres')}`);
       }
     }
     // **Nothing switched on is a legitimate state and the sheet is what says so** — no row is
@@ -1088,9 +1097,6 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     );
   };
 
-  /** Whether the row of pills under the line is drawn: a focused map's *Directions*, the two directories. */
-  const hasWays = found !== null || shown.has('community') || shown.has('centers');
-
   return (
     <View style={root}>
       {back}
@@ -1100,61 +1106,30 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
           the rule rather than for that screen. */}
       <View style={styles.mapArea}>
         {title}
-        {summary !== null ? <Text style={styles.mapSummary}>{summary}</Text> : hasWays && <View style={styles.mapSummaryRoom} />}
-        {/* **The ways into the two directories, each while its own kind is switched on** (M3c for
-            centres, M3f for sites). §0.6's day-strip action — "a bordered pill in tracked
-            uppercase, not plain text, so it reads as a control rather than a label" — because that
-            is exactly what these are, and inventing a second treatment for one control is what
-            §0.6 exists to stop.
-
-            They are tied to the filter rather than living in the capsule for a measured reason:
-            the header's trailing reserve is derived from a glyph COUNT, so a glyph that appeared
-            in one state only would either under-reserve there or leave a column of empty header on
-            the others. And they are drawn on **every** branch, the failing one included, on the
-            same reasoning the capsule is: a directory reads the same table and says so for itself,
-            and a control that vanished when the data failed would strand a diver on the broken
-            half.
-
-            **One row for both.** A second row would push the map down by a row's height for a
-            diver who switched both kinds on, and the two pills are the same object about two
-            tables; the row is only drawn at all when at least one of them is in it.
-
-            **A focused map's *Directions* leads the row** (issue #21). Before #21 *Show on map*
-            opened the device's maps, which gave a diver directions to the site for free; the
+        {summary !== null ? (
+          <Text style={[styles.mapSummary, focused && styles.mapHeaderFocused]}>{summary}</Text>
+        ) : (
+          <View style={styles.mapSummaryRoom} />
+        )}
+        {/* **A focused map's *Directions*** (issue #21), a row of its own under the line. Before #21 *Show
+            on map* opened the device's maps, which gave a diver directions to the site for free; the
             focused map keeps that one tap away rather than giving it up. Here rather than in the
             place's sheet because it is the focused place's and stays when its sheet is closed or
-            another mark's is open. It is not the filter's, so it is drawn whatever is switched
-            on. */}
-        {hasWays && (
-          <View style={styles.mapDirectoryRow}>
-            {found !== null && (
-              <MapPill
-                label={t('map.directions')}
-                onPress={() => openInMaps(found.point, focusLabel(found))}
-                announce={t('map.directionsTo', { name: focusLabel(found) })}
-                mark="out"
-                scheme={scheme}
-                styles={styles}
-              />
-            )}
-            {shown.has('community') && (
-              <MapPill
-                label={t('map.allSites')}
-                onPress={() => router.push('/sites')}
-                mark="page"
-                scheme={scheme}
-                styles={styles}
-              />
-            )}
-            {shown.has('centers') && (
-              <MapPill
-                label={t('map.allCentres')}
-                onPress={() => router.push('/centers')}
-                mark="page"
-                scheme={scheme}
-                styles={styles}
-              />
-            )}
+            another mark's is open. It is not the filter's, so it is drawn whatever is switched on.
+
+            The ways into the two directories shared this row until #160, each while its own kind was
+            on, so a diver who had switched both off had no way to the lists and everybody else's map
+            was a row shorter. They stand on the search page now, which the magnifier opens. */}
+        {found !== null && (
+          <View style={styles.mapDirectionsRow}>
+            <MapPill
+              label={t('map.directions')}
+              onPress={() => openInMaps(found.point, focusLabel(found))}
+              announce={t('map.directionsTo', { name: focusLabel(found) })}
+              mark="out"
+              scheme={scheme}
+              styles={styles}
+            />
           </View>
         )}
         {filling && download === 'failed' && (

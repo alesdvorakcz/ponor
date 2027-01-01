@@ -10,8 +10,11 @@ import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-lib
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { useDives, type DiveListState } from '../db/useDives';
+import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
+import { useDiveSites } from '../db/useDiveSites';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { dive } from '../domain/diveFixture';
 import { type ProfilePoint } from '../domain/profile';
@@ -23,6 +26,10 @@ import SearchScreen from './SearchScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
+// #160: the two lists the page offers while nothing is typed, and how far the first download is.
+jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
+jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn() }));
 // Task 6's row sparkline map, mocked per module exactly as `useUnitSystem` below is: a live
 // database read this screen must be renderable without, with a default so every pre-existing
 // test — none of which has any opinion about samples — keeps getting back "nothing has a
@@ -41,6 +48,9 @@ jest.mock('expo-router', () => ({
 
 const mockUseDives = useDives as jest.Mock;
 const mockUseDiveSampleShapes = useDiveSampleShapes as jest.Mock;
+const mockUseDiveSites = useDiveSites as jest.Mock;
+const mockUseDiveCenters = useDiveCenters as jest.Mock;
+const mockDownload = useCatalogueDownload as jest.Mock;
 const mockKeyboardShown = useKeyboardShown as jest.Mock;
 const mockRouterPush = router.push as jest.Mock;
 const mockRouterBack = router.back as jest.Mock;
@@ -61,7 +71,16 @@ function stubDives(state: Partial<DiveListState>) {
   }));
 }
 
+/** The catalogue on the device, as far as this page reads it: two tables, and how many rows each has. */
+function stubCatalogue(sites: number, centres: number, over: { resolved?: boolean; error?: Error } = {}) {
+  const rows = (kind: string, count: number) => Array.from({ length: count }, (_, i) => ({ id: `${kind}-${i}`, name: `${kind} ${i}` }));
+  mockUseDiveSites.mockImplementation(() => ({ sites: rows('site', sites), resolved: true, error: undefined, ...over }));
+  mockUseDiveCenters.mockImplementation(() => ({ centers: rows('centre', centres), resolved: true, error: undefined, ...over }));
+}
+
 beforeEach(() => {
+  stubCatalogue(3, 2);
+  mockDownload.mockReturnValue('done');
   mockCanGoBack.mockImplementation(() => true);
   // Explicit rather than left to the factory's own default, for the reason this repo's other
   // suites give: `clearAllMocks` clears calls but not return values, so one test raising a
@@ -333,6 +352,110 @@ it('dismisses the keyboard on scroll but not on a tap that opens a dive', async 
   expect(list.props.keyboardShouldPersistTaps).toBe('handled');
 });
 
+
+// ---------------------------------------------------------------------------------------
+// The two lists, while nothing is typed (#160)
+// ---------------------------------------------------------------------------------------
+
+describe('the way to the two lists', () => {
+  const row = (t: RenderResult, label: string) => {
+    const [node] = t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === label) : [];
+    if (!node) throw new Error(`no row labelled ${label}`);
+    return node;
+  };
+  const labels = (t: RenderResult) =>
+    (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'button') : []).map((n) => String(n.props.accessibilityLabel));
+
+  it('offers each list with its count, and opens it', async () => {
+    stubDives(TWO_DIVES);
+    stubCatalogue(4148, 4237);
+    const t = await render(<SearchScreen />);
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Browse', 'Dive sites', '4148', 'Dive centres', '4237']));
+    await fireEvent.press(row(t, 'Dive sites: 4148 sites'));
+    await fireEvent.press(row(t, 'Dive centres: 4237 centres'));
+    expect(mockRouterPush.mock.calls).toEqual([['/sites'], ['/centers']]);
+  });
+
+  it('marks each as a row that opens a page', async () => {
+    stubDives(TWO_DIVES);
+    const t = await render(<SearchScreen />);
+    for (const label of ['Dive sites: 3 sites', 'Dive centres: 2 centres']) {
+      expect(row(t, label).queryAll((n) => n.props?.testID === 'row-mark-page')).toHaveLength(1);
+    }
+  });
+
+  it('makes room for what was found once something is typed, and comes back when it is cleared', async () => {
+    stubDives(TWO_DIVES);
+    const t = await render(<SearchScreen />);
+    await fireEvent.changeText(findField(t), 'Blue');
+    expect(textIn(t)).not.toContain('Browse');
+    await fireEvent.changeText(findField(t), '');
+    expect(textIn(t)).toContain('Browse');
+  });
+
+  // §10: no answer, no statement. What has landed of a first download is not the catalogue's size, and
+  // a table nobody has read, or could read, is not an empty one. The lists can be opened all the same.
+  it.each([
+    ['the first download is running', 'running', {}],
+    ['the first download failed', 'failed', {}],
+    ['the device has not been asked yet', 'unread', {}],
+    ['the tables have not answered', 'done', { resolved: false }],
+    ['the tables could not be read', 'done', { error: new Error('disk') }],
+  ] as const)('states no count while %s', async (_, download, over) => {
+    stubDives(TWO_DIVES);
+    stubCatalogue(1200, 40, over);
+    mockDownload.mockReturnValue(download);
+    const t = await render(<SearchScreen />);
+    expect(labels(t)).toEqual(expect.arrayContaining(['Dive sites', 'Dive centres']));
+    expect(textIn(t).join(' ')).not.toMatch(/1200|40/);
+    await fireEvent.press(row(t, 'Dive sites'));
+    expect(mockRouterPush).toHaveBeenCalledWith('/sites');
+  });
+
+  // #158's words, said where a diver looks for a place. They replace the line about what a typed word
+  // searches rather than joining it: it is the thing to know first.
+  it.each([
+    ['running', 'Downloading dive sites and centres…'],
+    ['failed', 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.'],
+  ] as const)('says how the first download is going: %s', async (download, sentence) => {
+    stubDives(TWO_DIVES);
+    mockDownload.mockReturnValue(download);
+    const t = await render(<SearchScreen />);
+    expect(textIn(t)).toContain(sentence);
+    expect(textIn(t).join(' ')).not.toContain('Search your dives by site');
+  });
+
+  // A logbook that cannot be read takes the dives away and not the lists, which are another table's.
+  it('keeps the lists when the logbook cannot be read, and says so', async () => {
+    stubDives({ dives: [], numbers: new Map(), error: new Error('disk') });
+    const t = await render(<SearchScreen />);
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Dive sites', 'Dive centres', logbookUnreadable()]));
+  });
+
+  // The keyboard is up from the moment the page opens. A first press that only put it away would be a
+  // row that does not answer. What the two props do is React Native's, and was seen on the simulator.
+  it('keeps a first press on a row for the row, and not for the keyboard', async () => {
+    stubDives(TWO_DIVES);
+    const t = await render(<SearchScreen />);
+    const [scroll] = t.root ? t.root.queryAll((n) => n.props?.keyboardDismissMode !== undefined) : [];
+    expect(scroll?.props.keyboardShouldPersistTaps).toBe('handled');
+    expect(scroll?.props.keyboardDismissMode).toBe('on-drag');
+  });
+
+  it('says it all in Czech', async () => {
+    setActiveLanguage('cs');
+    try {
+      stubDives(TWO_DIVES);
+      stubCatalogue(5, 2);
+      const t = await render(<SearchScreen />);
+      expect(textIn(t)).toEqual(expect.arrayContaining(['Procházet', 'Potápěčské lokality', 'Potápěčská centra']));
+      expect(labels(t)).toEqual(expect.arrayContaining(['Potápěčské lokality: 5 lokalit', 'Potápěčská centra: 2 centra']));
+      await cleanup();
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
 
 // ---------------------------------------------------------------------------------------
 // Czech (M3h)

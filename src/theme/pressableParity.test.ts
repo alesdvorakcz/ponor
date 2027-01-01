@@ -324,7 +324,6 @@ describe('every Pressable says what a press does (#5)', () => {
     const UNMARKED: Record<string, string> = {
       'src/components/AppRail.tsx': 'the rail (#143): the tabs themselves and New dive, controls as the bar’s tabs and the list’s + are',
       'src/screens/DivesScreen.tsx': 'a list (pick 2 B); the capsule’s search glyph, the + and the account offer’s button are controls',
-      'src/screens/SearchScreen.tsx': 'a list: what the search found (pick 2 B)',
       'src/components/place/PlaceDivesPage.tsx': 'a list: every dive at a place, a site’s or a centre’s (pick 2 B)',
       'src/components/place/CenterSitesSection.tsx': 'a list: the sites a centre goes to (#196, pick 2 B)',
       'src/screens/DiveCentersScreen.tsx': 'a list: the centres directory (pick 2 B)',
@@ -468,7 +467,9 @@ const MARK_HOSTS: readonly {
   // #147: *Name* and *Username* under *Signed in as*, one `NameRow` drawn twice, each opening its page.
   { file: 'src/screens/AccountDataScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
-  { file: 'src/screens/MapScreen.tsx', row: 'mapDirectoryActionPill', size: 'line', after: 6 },
+  { file: 'src/screens/MapScreen.tsx', row: 'mapPill', size: 'line', after: 6 },
+  // The search page's two lists (#160). What it finds is a list and carries none (pick 2 B).
+  { file: 'src/screens/SearchScreen.tsx', row: 'searchBrowseRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/MapCard.tsx', row: 'detailMapCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/FillInCard.tsx', row: 'detailFillCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/site/SourcesSection.tsx', row: 'sourceRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },

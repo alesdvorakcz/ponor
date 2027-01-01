@@ -28,10 +28,12 @@ const FAMILY: Readonly<Record<string, TabName>> = {
   search: 'index',
   pick: 'index',
   site: 'map',
-  sites: 'map',
   center: 'map',
-  centers: 'map',
-  regions: 'map',
+  // The two lists and the regions that narrow one of them belong to Search since #160, which is where
+  // their × leads when nothing is under them (`backToSearch`).
+  sites: 'index',
+  centers: 'index',
+  regions: 'index',
   about: 'settings',
   certifications: 'settings',
   account: 'settings',
