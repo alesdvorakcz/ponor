@@ -1,3 +1,4 @@
+import type { AddedPlace } from '../domain/addedPlaces';
 import type { ExpiryState } from '../domain/certifications';
 import { cylinderName, isBackGas, namedCylinder } from '../domain/cylinders';
 import { timeOut } from '../domain/derived';
@@ -770,27 +771,21 @@ export function formatSiteFacts(
   system: UnitSystem,
   viewer: PlaceViewer,
 ): string | null {
-  const parts: string[] = [];
-  const state = formatPlaceStateWord(placeStateOf(site, viewer));
-  if (state !== null) parts.push(state);
+  return metaLine([formatPlaceStateWord(placeStateOf(site, viewer)), ...siteFactParts(site, system)]);
+}
+
+/** A site's facts without its state, which a list headed by states says over its rows (#150). */
+function siteFactParts(site: Omit<SiteFactsSource, 'status' | 'rejectedAt' | 'createdBy' | 'dirty'>, system: UnitSystem): (string | null)[] {
   const mark = listMark(site);
-  if (mark !== null) parts.push(formatMarkWord(mark));
-  if (site.country !== null && site.country !== '') parts.push(site.country);
-
-  // Every way in the site offers (#31: a set), each in the word a dive logged there reads.
-  const entry = formatPlaceTokens('entry', site.entry);
-  if (entry !== null) parts.push(entry);
-
-  const salinity = formatSalinity(site.salinity);
-  if (salinity !== null) parts.push(salinity);
-
-  const waterBody = formatWaterBody(site.waterBody);
-  if (waterBody !== null) parts.push(waterBody);
-
-  const depth = formatDepth(site.maxDepthM, system);
-  if (depth !== null) parts.push(depth);
-
-  return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
+  return [
+    mark === null ? null : formatMarkWord(mark),
+    site.country,
+    // Every way in the site offers (#31: a set), each in the word a dive logged there reads.
+    formatPlaceTokens('entry', site.entry),
+    formatSalinity(site.salinity),
+    formatWaterBody(site.waterBody),
+    formatDepth(site.maxDepthM, system),
+  ];
 }
 
 type SiteGlanceSource = Pick<
@@ -2007,6 +2002,35 @@ export function formatSiteRow(
   const parts: string[] = facts === null ? [] : [facts];
   if (dives > 0) parts.push(formatDiveCount(dives));
   return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
+}
+
+/** **A group's heading on the page of what the diver added** (#150), with its count: *Only yours · 5*. The
+ * words are the state card's titles, so a place's page and this list never name one state two ways. */
+export function formatAddedGroupTitle(state: PlaceState, count: number): string {
+  const title = state === 'public' ? t('added.public') : t(`placeState.title.${state}`);
+  return `${title}${METADATA_SEPARATOR}${count}`;
+}
+
+/** How many places the diver added, each kind in its own words: *9 sites · 2 centres*; null for none. */
+export function formatAddedCount(places: readonly AddedPlace[]): string | null {
+  const sites = places.filter((place) => place.kind === 'site').length;
+  const centres = places.length - sites;
+  return metaLine([sites === 0 ? null : formatSiteCount(sites), centres === 0 ? null : formatCenterCount(centres)]);
+}
+
+/**
+ * **A row's line on that page**: *site · no position · HR · Boat · 24.0 m · 2 dives*. What the place's own
+ * list says of it, after its kind, because sites and centres stand together there, and without its state,
+ * which the heading has said. *No position* is said because nobody else can be shown a place without one
+ * (§5); a place that has one says nothing of it, as nowhere else does.
+ */
+export function formatAddedPlace(added: AddedPlace, dives: number, system: UnitSystem): string | null {
+  return metaLine([
+    t(`added.kind.${added.kind}`),
+    added.hasPosition ? null : t('added.noPosition'),
+    ...(added.kind === 'site' ? siteFactParts(added.place, system) : [added.place.country]),
+    dives > 0 ? formatDiveCount(dives) : null,
+  ]);
 }
 
 /**

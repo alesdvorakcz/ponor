@@ -29,8 +29,9 @@ const FAMILY: Readonly<Record<string, TabName>> = {
   pick: 'index',
   site: 'map',
   center: 'map',
-  // The two lists and the regions that narrow one of them belong to Search since #160, which is where
-  // their × leads when nothing is under them (`backToSearch`).
+  // The two lists, the regions that narrow one of them, and what the diver added (#150) belong to Search,
+  // which is where their × leads when nothing is under them (`backToSearch`).
+  added: 'index',
   sites: 'index',
   centers: 'index',
   regions: 'index',

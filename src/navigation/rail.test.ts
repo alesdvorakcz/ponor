@@ -44,6 +44,7 @@ describe('which tab the rail marks (#143)', () => {
   it.each([
     ['dive/[id]', 'index'],
     ['search', 'index'],
+    ['added', 'index'],
     ['pick/site', 'index'],
     ['site/[id]', 'map'],
     ['sites', 'index'],
@@ -81,6 +82,7 @@ describe('which tab the rail marks (#143)', () => {
 const KEEPS_NEW_DIVE = [
   'about',
   'account-data',
+  'added',
   'center/[id]/dives',
   'center/[id]/map',
   'centers',

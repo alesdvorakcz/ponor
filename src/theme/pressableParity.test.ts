@@ -327,6 +327,7 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/components/place/PlaceDivesPage.tsx': 'a list: every dive at a place, a site’s or a centre’s (pick 2 B)',
       'src/components/place/CenterSitesSection.tsx': 'a list: the sites a centre goes to (#196, pick 2 B)',
       'src/screens/DiveCentersScreen.tsx': 'a list: the centres directory (pick 2 B)',
+      'src/screens/AddedPlacesScreen.tsx': 'a list: what the diver added (#150), each row to its place’s page as in the two directories (pick 2 B)',
       'src/screens/PlacePickerScreen.tsx': 'a list: a place’s row opens its card (#161), whose rows to a page are `MapPickCard`’s and marked there; the map row and the + row are the list’s own acts (pick 2 B)',
       'src/screens/PlacePickerMapScreen.tsx': 'the picker’s map page (#161): a mark’s card’s *See its page ›* is `MapPickCard`’s row and marked there, and a pin’s *Create a site here* is the card’s primary button',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',

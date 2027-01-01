@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { forgetAsking } from '../cloud/askedDownload';
 import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
 import { syncEngine } from '../cloud/syncEngine';
+import { useLogbookViewer } from '../cloud/useLogbookViewer';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -43,6 +44,7 @@ jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] 
 jest.mock('../db/client', () => ({ db: {} }));
 // #165: what the page reads to find places as well.
 jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn(() => ({ regions: [], byId: new Map(), resolved: true, error: undefined })) }));
+jest.mock('../cloud/useLogbookViewer', () => ({ useLogbookViewer: jest.fn(() => ({ signedIn: false, userId: null })) }));
 jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn(() => ({ signedIn: false, userId: null })) }));
 jest.mock('../hooks/useCatalogueSupplement', () => ({ useCatalogueSupplement: jest.fn() }));
 jest.mock('../cloud/searchSites', () => ({ searchSites: jest.fn() }));
@@ -70,6 +72,7 @@ const mockUseDiveSites = useDiveSites as jest.Mock;
 const mockUseDiveCenters = useDiveCenters as jest.Mock;
 const mockDownload = useCatalogueDownload as jest.Mock;
 const mockLogbook = useFirstLogbookDownload as jest.Mock;
+const mockLogbookViewer = useLogbookViewer as jest.Mock;
 const mockKeyboardShown = useKeyboardShown as jest.Mock;
 const mockRouterPush = router.push as jest.Mock;
 const mockRouterBack = router.back as jest.Mock;
@@ -97,6 +100,8 @@ const row = (id: string, name: string, over: Record<string, unknown> = {}): Plac
   id, name, country: null, latitude: null, longitude: null, createdBy: null, dirty: false, status: 'active', rejectedAt: null,
   entry: [], salinity: null, waterBody: null, maxDepthM: null, siteTypes: [], altNames: [], research: null, notice: null, regionId: null, description: null, ...over,
 });
+/** The same, for the suites below where `row` is a row on the page. */
+const place = row;
 function stubPlaces(sites: Place[], centres: Place[], over: { resolved?: boolean; error?: Error } = {}) {
   mockUseDiveSites.mockImplementation(() => ({ sites, resolved: true, error: undefined, ...over }));
   mockUseDiveCenters.mockImplementation(() => ({ centers: centres, resolved: true, error: undefined, ...over }));
@@ -700,6 +705,47 @@ describe('the way to the two lists', () => {
     for (const label of ['Dive sites: 3 sites', 'Dive centres: 2 centres']) {
       expect(row(t, label).queryAll((n) => n.props?.testID === 'row-mark-page')).toHaveLength(1);
     }
+  });
+
+  // What the diver added (#150): a row under the two, for a diver who has added something.
+  describe('and to what the diver added', () => {
+    const own = { createdBy: 'me', status: 'private' };
+    beforeEach(() => {
+      stubDives(TWO_DIVES);
+      mockLogbookViewer.mockReturnValue({ signedIn: true, userId: 'me' });
+      stubPlaces([place('a', 'Kamena vrata', own), place('b', 'Blue Hole')], [place('c', 'Dive Komorač', own)]);
+    });
+    afterEach(() => mockLogbookViewer.mockReturnValue({ signedIn: false, userId: null }));
+
+    it('counts both kinds together, and opens the page', async () => {
+      const t = await render(<SearchScreen />);
+      expect(textIn(t).slice(0, 7)).toEqual(['Browse', 'Dive sites', '2', 'Dive centres', '1', 'Added by you', '2']);
+      await fireEvent.press(row(t, 'Added by you: 1 site · 1 centre'));
+      expect(mockRouterPush).toHaveBeenCalledWith('/added');
+    });
+
+    it('has no row for a diver who added nothing', async () => {
+      stubPlaces([place('b', 'Blue Hole')], []);
+      expect(textIn(await render(<SearchScreen />))).not.toContain('Added by you');
+    });
+
+    // The places of an account come down with its logbook, and the catalogue may be here long before.
+    it.each(['running', 'failed', 'unread'] as const)('counts nothing while the logbook is %s', async (logbook) => {
+      mockLogbook.mockReturnValue(logbook);
+      expect(labels(await render(<SearchScreen />))).toContain('Added by you');
+    });
+
+    it('counts a guest’s whatever became of the catalogue’s download', async () => {
+      mockLogbookViewer.mockReturnValue({ signedIn: false, userId: null });
+      stubPlaces([place('a', 'Kamena vrata', { createdBy: null, dirty: true, status: 'private' })], []);
+      mockDownload.mockReturnValue('failed');
+      expect(labels(await render(<SearchScreen />))).toContain('Added by you: 1 site');
+    });
+
+    it('counts nothing of a table that could not be read', async () => {
+      stubPlaces([place('a', 'Kamena vrata', own)], [], { error: new Error('disk') });
+      expect(labels(await render(<SearchScreen />))).toContain('Added by you');
+    });
   });
 
   it('makes room for what was found once something is typed, and comes back when it is cleared', async () => {
