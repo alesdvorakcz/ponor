@@ -14,6 +14,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const filesOf = (body, folder) => [...body.matchAll(/(?:src|href)="(\/[^"]*)"/g)].map((match) => match[1]).filter((file) => file.startsWith(folder));
+/** A site's own picture for a shared link (scripts/drawPictures.mjs). */
+const pictureOf = (body) => [...body.matchAll(/<meta property="og:image" content="https:\/\/ponor\.app(\/pictures\/[^"]*)"/g)].map((match) => match[1]);
 const isFile = ({ status, headers }) => status === 200 && !(headers['content-type'] ?? 'text/html').startsWith('text/html');
 
 /**
@@ -104,7 +106,7 @@ export async function problems({ pages, trails, files: loose, nothing, isBuilt, 
   const [trailed, told] = await Promise.all([Promise.all(trails.map(({ from, links }) => follow(from, links))), Promise.all(pages.map(page))]);
   const found = [...told, ...trailed.flat()];
   // A page that is not right has said so already.
-  const files = new Set([...loose, ...found.flatMap(({ answer, problem }) => (problem === null ? filesOf(answer.body, '/assets/') : []))]);
+  const files = new Set([...loose, ...found.flatMap(({ answer, problem }) => (problem === null ? [...filesOf(answer.body, '/assets/'), ...pictureOf(answer.body)] : []))]);
   const others = await Promise.all([nobody, robots, places, centres, sitemap, leadsTo(until, '/mail/icon.png', '/app/mail/icon.png'), ...[...files].map((one) => file(until, one))]);
   return said([...found, ...others]);
 }

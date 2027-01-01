@@ -31,6 +31,9 @@ export function sitePath(place: { end: string; name: string | null }): string {
   return `/site/${slug === '' ? '' : `${slug}-`}${place.end}`;
 }
 
+/** A site's own picture for a shared link: a file, which `scripts/drawPictures.mjs` draws. */
+export const picturePath = (end: string): string => `/pictures/${end}.png`;
+
 /** The one right address of a dive centre. */
 export function centrePath(place: { end: string; name: string | null }): string {
   return sitePath(place).replace('/site/', '/centre/');

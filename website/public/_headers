@@ -3,3 +3,8 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff
+
+# A site's own picture for a shared link. Its name is the site's, so it can change.
+/pictures/*
+  Cache-Control: public, max-age=86400
+  X-Content-Type-Options: nosniff
