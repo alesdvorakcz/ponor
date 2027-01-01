@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { drawSiteMap } from '../app/map/drawSiteMap.client';
 import { loadPlaces } from '../app/placesInBrowser';
-import Root from '../app/root';
+import Root, { shouldRevalidate } from '../app/root';
 import SitePage from '../app/routes/site';
 import { sessionKey } from '../app/session';
 import { readSiteAnswer } from '../app/siteAnswer';
@@ -29,6 +29,7 @@ const nearEnd = near.path.slice(-12);
 
 let ground: HTMLElement;
 let root: ReactRoot;
+let router: ReturnType<typeof createMemoryRouter>;
 const showDived = vi.fn<(timesAt: (place: { path: string; name: string }) => number) => void>();
 
 beforeEach(async () => {
@@ -49,7 +50,7 @@ beforeEach(async () => {
   ground = document.body.appendChild(document.createElement('div'));
   root = createRoot(ground);
   const page = createElement(SitePage as never, { loaderData: { kind: 'site', view } } as never);
-  const router = createMemoryRouter(
+  router = createMemoryRouter(
     [{ path: '/', element: createElement(Root as never, { loaderData: { dives: { url: FAKE_URL, key: 'public' } } } as never), children: [{ path: '*', element: page }] }],
     { initialEntries: [view.path] },
   );
@@ -79,4 +80,17 @@ it('shows a signed-in diver their dives on a site’s page, and where else they 
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await vi.waitFor(() => expect(ground.querySelector('.offers .dive-count')?.textContent).toBe('1, you dived here once'));
+});
+
+/** The library takes a session away that the server will not renew, and tells this tab nothing. */
+it('looks on every page whether somebody is still signed in', async () => {
+  await vi.waitFor(() => expect(ground.querySelector('.panel-dived a')).not.toBeNull());
+  localStorage.clear();
+  await act(async () => router.navigate('/privacy'));
+  expect(document.documentElement.classList.contains('signed-in')).toBe(false);
+  expect(ground.querySelector('.panel-dived a')).toBeNull();
+});
+
+it('asks nothing of the root at a click, or a page of words could not open without the server', () => {
+  expect(shouldRevalidate()).toBe(false);
 });

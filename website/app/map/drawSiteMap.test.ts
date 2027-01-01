@@ -20,10 +20,13 @@ const DATA: SiteMapData = { center: [33.9, 27.8], reach: [0, 0], marks: { type: 
 /** #181, pick 13 A. */
 it('marks the places near a site with how often somebody has dived there, and never the site’s own mark', async () => {
   const setData = vi.fn();
+  const pen = { scale() {}, beginPath() {}, arc() {}, closePath() {}, fill() {}, stroke() {}, fillText() {}, getImageData: () => ({}) };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as never);
+  const pictures: string[] = [];
   const layers: { id: string; before: string | undefined }[] = [];
   const map = {
     addSource() {}, addLayer: ({ id }: { id: string }, before?: string) => layers.push({ id, before }), on() {}, project: () => ({ x: 0, y: 0 }),
-    hasImage: () => true, getSource: () => ({ setData }), setPadding() {}, cameraForBounds: () => undefined, jumpTo() {},
+    hasImage: (name: string) => pictures.includes(name), addImage: (name: string) => pictures.push(name), getSource: () => ({ setData }), setPadding() {}, cameraForBounds: () => undefined, jumpTo() {},
   };
   vi.mocked(openMap).mockImplementation(async (_element, { dress }) => {
     dress(map as never, { ink: '#000', ground: '#fff', quiet: '#888' } as never);
@@ -36,6 +39,7 @@ it('marks the places near a site with how often somebody has dived there, and ne
   drawn.showDived(({ path }) => (path.endsWith('a2') ? 3 : 0));
   const dived = () => (setData.mock.lastCall![0] as { features: { properties: { name: string; dived?: number } }[] }).features.map(({ properties }) => [properties.name, properties.dived]);
   expect(dived()).toEqual([['Here', undefined], ['Near', 3], ['Other', undefined]]);
+  expect(pictures).toEqual(['dived-3']);
   drawn.showDived(() => 0);
   expect(dived()).toEqual([['Here', undefined], ['Near', undefined], ['Other', undefined]]);
 });

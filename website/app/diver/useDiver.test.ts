@@ -224,6 +224,63 @@ describe('who is signed in, for every part of a page (#181)', () => {
     vi.useRealTimers();
   });
 
+  /** Ten seconds without an answer are said, and the answer is taken when it comes. */
+  describe('on a slow connection', () => {
+    const SLOW = 11_500;
+    const slowly = () => vi.mocked(readDives).mockImplementation(() => new Promise((come) => setTimeout(() => come(diver('anna')), SLOW)));
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it('is not asked for again once it has come, however late', async () => {
+      signIn('anna');
+      slowly();
+      await open();
+      await act(() => vi.advanceTimersByTimeAsync(10_100));
+      expect(said()).toBe('failed');
+      await act(() => vi.advanceTimersByTimeAsync(SLOW));
+      expect(said()).toBe('here anna');
+      await act(async () => lookForDiver());
+      expect(readDives).toHaveBeenCalledTimes(1);
+    });
+
+    it('is waited for over the next page, and not begun anew there', async () => {
+      signIn('anna');
+      slowly();
+      await open();
+      await act(() => vi.advanceTimersByTimeAsync(10_500));
+      await act(async () => lookForDiver());
+      await act(() => vi.advanceTimersByTimeAsync(1_100));
+      expect(said()).toBe('here anna');
+      expect(readDives).toHaveBeenCalledTimes(1);
+    });
+
+    it('is begun anew on a page long after, when the answer never comes', async () => {
+      signIn('anna');
+      vi.mocked(readDives).mockReturnValue(new Promise(() => {}));
+      await open();
+      await act(() => vi.advanceTimersByTimeAsync(31_000));
+      vi.mocked(readDives).mockResolvedValue(diver('anna'));
+      await act(async () => lookForDiver());
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(said()).toBe('here anna');
+    });
+  });
+
+  it('is not asked for again by a part that comes onto a page which says they did not come', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    signIn('anna');
+    vi.mocked(readDives).mockRejectedValue(new Error('down'));
+    await open();
+    await act(() => vi.advanceTimersByTimeAsync(4_100));
+    const asked = vi.mocked(readDives).mock.calls.length;
+    await act(async () => root.render(createElement('div', null, createElement(Page), createElement(Page))));
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(said()).toBe('failedfailed');
+    expect(readDives).toHaveBeenCalledTimes(asked);
+    vi.useRealTimers();
+  });
+
   it('says that the dives did not come after three tries, and takes them when they do', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => {});
