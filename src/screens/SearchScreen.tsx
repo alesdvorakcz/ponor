@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import { DiveRow } from '../components/DiveRow';
+import { CatalogueDownloadNotice } from '../components/CatalogueDownloadNotice';
 import { RowMark } from '../components/RowMark';
 import { SearchCapsule } from '../components/SearchCapsule';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
@@ -130,15 +131,15 @@ export default function SearchScreen() {
   /**
    * The line under the two lists: what a typed word searches, unless there is something the diver has to
    * know first — a logbook that cannot be read, or, in the Map's own words, a catalogue still on its way
-   * or not come at all (#158). The lists can be opened meanwhile.
+   * or not come at all (#158). The lists can be opened meanwhile. **A download that failed is the card the
+   * lists and the Map draw**, with its *Try again* (#106), in the line's place.
    */
   const note = error
     ? logbookUnreadable()
     : download === 'running'
       ? t('map.downloading')
-      : download === 'failed'
-        ? t('map.downloadFailed')
-        : t('search.prompt');
+      : t('search.prompt');
+  const downloadFailed = !error && download === 'failed';
 
   return (
     // `padding` on iOS is the behaviour that actually moves a bottom-anchored element clear
@@ -178,9 +179,13 @@ export default function SearchScreen() {
             scheme={scheme}
             styles={styles}
           />
-          <View style={styles.searchBrowseNote}>
-            <Text style={styles.searchBrowseNoteText}>{note}</Text>
-          </View>
+          {downloadFailed ? (
+            <CatalogueDownloadNotice scheme={scheme} leading />
+          ) : (
+            <View style={styles.searchBrowseNote}>
+              <Text style={styles.searchBrowseNoteText}>{note}</Text>
+            </View>
+          )}
         </ScrollView>
       ) : message !== null ? (
         <View style={styles.centerFill}>{message}</View>

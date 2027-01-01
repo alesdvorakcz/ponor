@@ -11,6 +11,7 @@ import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { syncEngine } from '../cloud/syncEngine';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -30,6 +31,10 @@ jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn() }));
+// The engine the failed download's card asks (#106); the card has a suite of its own.
+jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
+jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
+jest.mock('../db/client', () => ({ db: {} }));
 // Task 6's row sparkline map, mocked per module exactly as `useUnitSystem` below is: a live
 // database read this screen must be renderable without, with a default so every pre-existing
 // test — none of which has any opinion about samples — keeps getting back "nothing has a
@@ -423,6 +428,33 @@ describe('the way to the two lists', () => {
     const t = await render(<SearchScreen />);
     expect(textIn(t)).toContain(sentence);
     expect(textIn(t).join(' ')).not.toContain('Search your dives by site');
+  });
+
+  // #106: one failure, one answer, wherever it is read. The lists are a page further, and the press is here.
+  it('asks for a failed download again from the page itself', async () => {
+    stubDives(TWO_DIVES);
+    mockDownload.mockReturnValue('failed');
+    (syncEngine.request as jest.Mock).mockReset().mockResolvedValue({ kind: 'failed' });
+    const t = await render(<SearchScreen />);
+    expect(syncEngine.request).not.toHaveBeenCalled();
+    await fireEvent.press(row(t, 'Try again'));
+    expect(syncEngine.request).toHaveBeenCalledTimes(1);
+    // The card is the sentence: it does not stand under it a second time.
+    expect(textIn(t).filter((said) => said.startsWith('Couldn’t download'))).toHaveLength(1);
+  });
+
+  it.each(['running', 'done', 'unread'] as const)('has nothing to press while the download is %s', async (state) => {
+    stubDives(TWO_DIVES);
+    mockDownload.mockReturnValue(state);
+    expect(textIn(await render(<SearchScreen />))).not.toContain('Try again');
+  });
+
+  it('says the logbook first when neither it nor the download came', async () => {
+    stubDives({ dives: [], numbers: new Map(), error: new Error('disk') });
+    mockDownload.mockReturnValue('failed');
+    const t = await render(<SearchScreen />);
+    expect(textIn(t)).toContain(logbookUnreadable());
+    expect(textIn(t)).not.toContain('Try again');
   });
 
   // A logbook that cannot be read takes the dives away and not the lists, which are another table's.
