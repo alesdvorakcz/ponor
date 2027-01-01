@@ -69,9 +69,8 @@ export function SearchCapsule({
   const styles = makeStyles(scheme);
   const theme = themeFor(scheme);
   // The default is read here rather than written as a parameter default, because a parameter
-  // default is still evaluated per render and this is the one that has to be: `dives.search` is
-  // the Dives capsule's own words, so the field a diver meets on that screen and the field on
-  // its own screen cannot say two things.
+  // default is still evaluated per render and this is the one that has to be: the words
+  // follow the language, which can change under a mounted field.
   const prompt = placeholder ?? t('dives.search');
 
   // An SF Symbol, not a drawn/imported approximation (expo-symbols, DESIGN.md §0.6) — real

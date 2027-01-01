@@ -10,6 +10,7 @@ import { DiveRow } from '../components/DiveRow';
 import { EmptyState } from '../components/EmptyState';
 import { OutlinePill } from '../components/OutlinePill';
 import { applyReorder, createReorderGate, ReorderControls, type ReorderGate } from '../components/ReorderControls';
+import { searchAction } from '../components/searchAction';
 import { TripHeader } from '../components/TripHeader';
 import { syncEngine } from '../cloud/syncEngine';
 import { offersAccount } from '../cloud/accountOffer';
@@ -173,15 +174,14 @@ function entryKey(entry: ListEntry): string {
  * up here). The `+` opens the form. Neither ever swaps for an × or a Done, so the `+`
  * cannot move out from under a thumb that was reaching for it.
  */
-// Exported for one reason, and it is not a screen concern: these are the app's own
-// per-platform glyph names, and `symbolName.test.tsx` is where the `android` half — which is
+// Exported for one reason, and it is not a screen concern: this is one of the app's own
+// per-platform glyph names (the magnifier's is `components/searchAction.ts`'), and `symbolName.test.tsx` is where the `android` half — which is
 // also the browser's half — is checked against a real Material name. Nothing under this
 // screen's own suite can see it: `ActionCapsule` renders a real `SymbolView`, and
 // `SymbolView.ios.tsx` overwrites `name` with `props.name.ios` before it reaches a host node,
 // so a wrong or swapped Material name is green here and everywhere else. Kept as data rather
 // than moved to a shared module: which glyph this screen shows is this screen's decision,
 // and only the naming of it is `components/symbolName.ts`'s.
-export const SEARCH_GLYPH = { ios: 'magnifyingglass', android: 'search' } as const;
 export const LOG_DIVE_GLYPH = { ios: 'plus', android: 'add' } as const;
 
 /**
@@ -365,10 +365,6 @@ export default function DivesScreen() {
   // door makes `/dive/<anything>` a valid href, so this catches a misspelt or moved SEGMENT
   // but not this file alone being renamed — that would silently resolve to the detail route.
   const logDive = () => router.push('/dive/new');
-  // `/search` (SearchScreen.tsx) is a thin route the same way `/dive/new` is, and absolute
-  // for the same reason `logDive` above records: expo-router's typed routes check an
-  // absolute path against the files that actually exist.
-  const openSearch = () => router.push('/search');
 
   /**
    * What the capsule carries, in order. §3 expects a third glyph eventually (Calendar's
@@ -378,7 +374,8 @@ export default function DivesScreen() {
    * one to report: this screen is never "in search", it only opens the screen that is.
    */
   const capsuleActions: readonly CapsuleAction[] = [
-    { key: 'search', symbol: SEARCH_GLYPH, label: t('dives.search'), onPress: openSearch },
+    // The Map's first glyph too since #160 (`components/searchAction.ts`).
+    searchAction(),
     // Unchanged label from the 60 dp circle this replaces: it is the same action, said the
     // same way, and DivesScreen.test.tsx finds it by exactly this string. **Not beside the rail**
     // (#143), whose *New dive* is always on screen: one way to a new dive at a time.

@@ -195,8 +195,8 @@ function words(line: string): string {
  * the glyph used to toggle between a magnifier and an × while the field lived on this
  * screen, and reports no state at all since the field moved to one of its own. */
 function findSearchToggle(t: RenderResult) {
-  const [node] = t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Search dives') : [];
-  if (!node) throw new Error('DivesScreen did not render a "Search dives" control');
+  const [node] = t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Search') : [];
+  if (!node) throw new Error('DivesScreen did not render a "Search" control');
   return node;
 }
 
@@ -648,7 +648,7 @@ it('seats both capsule glyphs in the floating overlay, and leaves the title out 
   const t = await render(<DivesScreen />);
   const capsule = findCapsule(t);
 
-  expect(capsule.queryAll((n) => n.props?.accessibilityLabel === 'Search dives')).toHaveLength(1);
+  expect(capsule.queryAll((n) => n.props?.accessibilityLabel === 'Search')).toHaveLength(1);
   expect(capsule.queryAll((n) => n.props?.accessibilityLabel === 'Log a dive')).toHaveLength(1);
   expect(capsule.queryAll((n) => n.type === 'Text' && n.children.includes('Dives'))).toHaveLength(0);
 });
@@ -1037,7 +1037,7 @@ it('names the screen on an empty logbook, with no capsule beside it', async () =
   expect(text.join(' ')).toContain('Ponor keeps every dive on this phone and works with the boat out of signal.');
   expect(text.join(' ')).toContain('Log your first dive');
   expect(t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Log a dive') : []).toHaveLength(0);
-  expect(t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Search dives') : []).toHaveLength(0);
+  expect(t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Search') : []).toHaveLength(0);
   // Nothing floats here, so nothing may be laid out to make room for it either: the title is
   // the root's first child, exactly as it is the list's first content on the branch next door.
   expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleColumn)) : []).toHaveLength(0);

@@ -1161,63 +1161,40 @@ it('sends a diver to the list when no centre has a position', async () => {
   mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka' }), centre({ name: 'Kotelna' })]));
   const t = await withCentres();
   expect(textIn(t).join(' ')).toContain('None of your 2 centres has a position yet');
-  expect(textIn(t).join(' ')).toContain('All centres');
+  expect(textIn(t).join(' ')).toContain('Tap the magnifier at the top right');
   expect(hasMap(t)).toBe(false);
 });
 
-// The way into the directory is drawn while centres are on and not otherwise — it is a control
-// about centres, and §0.6 objects to a control that is about something not on screen.
-it('offers the directory while centres are switched on and not otherwise', async () => {
+// #160: the ways into the two directories were a pill each over the map, drawn while its own kind was
+// switched on. They stand on the search page, and the map keeps the magnifier, whatever it shows.
+it('opens Search from the first glyph of its capsule, whatever the filter shows', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
-  const t = await show();
-  expect(textIn(t)).not.toContain('All centres');
-  await press(t, 'Show community sites');
-  expect(textIn(t)).not.toContain('All centres');
-  await press(t, 'Show dive centres');
-  expect(textIn(t)).toContain('All centres');
-  await press(t, 'All centres');
-  expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/centers');
-  await press(t, 'Hide dive centres');
-  expect(textIn(t)).not.toContain('All centres');
+  for (const stored of [['mine'], ['mine', 'community', 'centers'], []] as const) {
+    mockUseMapLayers.mockReturnValue({ stored: [...stored], resolved: true });
+    const t = await show();
+    expect(capsuleButtons(t)[0]?.props.accessibilityLabel).toBe('Search');
+    (router.push as jest.Mock).mockClear();
+    await press(t, 'Search');
+    expect((router.push as jest.Mock).mock.calls).toEqual([['/search']]);
+    await cleanup();
+  }
 });
 
-/**
- * **The sites directory has the same way in, tied to its own switch** (M3f) — and the pair is
- * asserted together, because the failure worth catching is not "the pill is missing" but "the pill
- * is there under the wrong switch, or opens the other directory".
- *
- * Both pills live in one row, so a diver with both kinds on sees both; each is drawn only while
- * its own kind is, for the reason the centres one is — §0.6 objects to a control about something
- * that is not on screen.
- */
-it('offers each directory under its own switch, and both together', async () => {
-  mockUseDives.mockReturnValue(divesState([pinned()]));
-  const t = await show();
-  expect(textIn(t)).not.toContain('All sites');
-
-  await press(t, 'Show community sites');
-  expect(textIn(t)).toContain('All sites');
-  expect(textIn(t)).not.toContain('All centres');
-  await press(t, 'All sites');
-  expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/sites');
-
-  await press(t, 'Show dive centres');
-  expect(textIn(t)).toContain('All sites');
-  expect(textIn(t)).toContain('All centres');
-
-  await press(t, 'Hide community sites');
-  expect(textIn(t)).not.toContain('All sites');
-  expect(textIn(t)).toContain('All centres');
-});
-
-// Drawn on every branch, the failing one included — the same reasoning the capsule is: the
-// directory reads the same table and reports for itself, and a control that vanished when the
-// data failed would strand a diver on the broken half.
-it('keeps the directory reachable when the centres read has failed', async () => {
+// Drawn on every branch, the failing one included — the same reasoning the filter is: the lists read
+// the same tables and report for themselves.
+it('keeps the way to Search when the centres read has failed', async () => {
   mockUseDiveCenters.mockReturnValue(centresState([], { error: new Error('nope') }));
   const t = await withCentres();
   expect(textIn(t)).toContain(catalogueUnreadable());
-  expect(textIn(t)).toContain('All centres');
+  expect(capsuleButtons(t)[0]?.props.accessibilityLabel).toBe('Search');
+});
+
+it('gives the map the room the two pills took', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned()]));
+  mockUseMapLayers.mockReturnValue({ stored: null, resolved: true });
+  const t = await show();
+  const row = makeStyles('light').mapDirectionsRow;
+  expect(allNodes(t).some((n) => [n.props?.style].flat(5).includes(row))).toBe(false);
 });
 
 it('states nothing about a centres catalogue it has not read yet', async () => {
@@ -1807,7 +1784,7 @@ it('reserves exactly the header width the capsule it renders actually needs', as
   const t = await show();
   const styles = makeStyles('light') as unknown as Record<string, Record<string, number>>;
   const glyphs = new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel))).size;
-  expect(glyphs).toBe(2);
+  expect(glyphs).toBe(3);
   const capsuleWidth =
     (styles.actionCapsulePlain?.paddingHorizontal ?? 0) * 2 +
     glyphs * (styles.capsuleGlyph?.width ?? 0) +
@@ -2080,9 +2057,9 @@ describe('pointed at one place', () => {
     expect(openURL).toHaveBeenCalledWith('https://maps.apple.com/?ll=43.0378,16.1489&q=Blue%20Hole');
   });
 
-  // #5: a pill that opens a page or leaves Ponor says so inside it, after its words — › for the two
-  // directories and the site's page, ↗ for the device's maps.
-  it('marks All sites, All centres and Site page with ›, and Directions with ↗', async () => {
+  // #5: a pill that opens a page or leaves Ponor says so inside it, after its words — › for the
+  // site's page, ↗ for the device's maps.
+  it('marks Site page with ›, and Directions with ↗', async () => {
     mockUseDives.mockReturnValue(divesState([blueDeep, split]));
     const marks = (t: RenderResult, label: string) =>
       ['row-mark-page', 'row-mark-out'].map(
@@ -2092,13 +2069,39 @@ describe('pointed at one place', () => {
     const focused = await showFocused({ kind: 'site', id: 'blue' });
     expect(marks(focused, 'Open Blue Hole')).toEqual([1, 0]);
     expect(marks(focused, 'Directions to Blue Hole')).toEqual([0, 1]);
-    await cleanup();
-    // The Map tab with both catalogue kinds on: the two directories.
-    const tab = await show();
-    await press(tab, 'Show community sites');
-    await press(tab, 'Show dive centres');
-    expect(marks(tab, 'All sites')).toEqual([1, 0]);
-    expect(marks(tab, 'All centres')).toEqual([1, 0]);
+  });
+
+  // Found by the independent review of PR #256: the sentence named a magnifier this map has not.
+  it('does not send the diver to a magnifier it has not', async () => {
+    mockUseDives.mockReturnValue(divesState([blueDeep, split]));
+    mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka' })]));
+    const t = await showFocused({ kind: 'site', id: 'blue' });
+    await press(t, 'Show dive centres');
+    await press(t, 'Hide your dives');
+    await press(t, 'Hide community sites');
+    expect(textIn(t)).toContain('None of your 1 centre has a position yet.');
+    expect(textIn(t).join(' ')).not.toContain('magnifier');
+  });
+
+  // #160: a map pointed at one place is about that place. Its capsule is a glyph narrower than the
+  // tab's, and its header takes the width back rather than folding its line for a glyph it has not.
+  it('has no magnifier, and a header as wide as its own capsule leaves it', async () => {
+    mockUseDives.mockReturnValue(divesState([blueDeep, split]));
+    const t = await showFocused({ kind: 'site', id: 'blue' });
+    const labels = capsuleButtons(t).map((n) => String(n.props.accessibilityLabel));
+    expect(new Set(labels)).toEqual(new Set(['Show where I am', 'Choose what the map shows']));
+    const styles = makeStyles('light') as unknown as Record<string, Record<string, number>>;
+    const reserve = (style: string) => {
+      const line = allNodes(t).find((n) => [n.props?.style].flat(5).includes((styles as never)[style]));
+      return Number(StyleSheet.flatten(line?.props.style)?.paddingRight);
+    };
+    const capsuleWidth =
+      (styles.actionCapsulePlain?.paddingHorizontal ?? 0) * 2 + 2 * (styles.capsuleGlyph?.width ?? 0) + (styles.capsuleDivider?.width ?? 0);
+    const leadingEdge = (styles.capsuleFloat?.right ?? 0) + capsuleWidth;
+    for (const line of ['mapTitle', 'mapSummary']) {
+      expect(reserve(line)).toBeGreaterThanOrEqual(leadingEdge);
+      expect(reserve(line)).toBeLessThan(styles[line]?.paddingRight ?? 0);
+    }
   });
 
   // Every pill answers the finger by the ground it stands on: `surface` over the map's own ground,
@@ -2112,7 +2115,7 @@ describe('pointed at one place', () => {
       allNodes(t).find((n) => typeof n.type === 'string' && n.props?.accessibilityLabel === label)!;
     const heldPill = async (label: string) => {
       await fireEvent(host(label), 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
-      const pill = host(label).queryAll((n) => [n.props?.style].flat(5).includes(sheet.mapDirectoryActionPill))[0]!;
+      const pill = host(label).queryAll((n) => [n.props?.style].flat(5).includes(sheet.mapPill))[0]!;
       return StyleSheet.flatten(pill.props.style as never).backgroundColor;
     };
     expect(await heldPill('Directions to Blue Hole')).toBe(theme.surface);
@@ -2506,7 +2509,7 @@ it('opens the sheet of what the map shows from its one button', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
   mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka', latitude: 43.5, longitude: 16.44 })]));
   const t = await show();
-  expect(new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel)))).toEqual(new Set(['Show where I am', 'Choose what the map shows']));
+  expect(new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel)))).toEqual(new Set(['Search', 'Show where I am', 'Choose what the map shows']));
   expect(textIn(t)).not.toContain('On the map');
   await press(t, 'Choose what the map shows');
   // The sites count every site with a position, the one you have dived included (review of PR
@@ -2728,7 +2731,7 @@ describe('the first look', () => {
       const t = await show();
       expect(hasMap(t)).toBe(true);
       expect(summaryLine(t)).toBeNull();
-      // Found in a browser: with no line the ways to the lists rose under the filter button.
+      // Found in a browser: with no line what stands under it rose into the capsule.
       expect(allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSummaryRoom))).toHaveLength(1);
       expect(textIn(t)).toContain('Couldn’t download the dive sites and centres just now. Ponor will try again on its own.');
     });
@@ -2817,11 +2820,12 @@ describe('Show where I am', () => {
   it('stands before the filter while there is a map, and not without one', async () => {
     const t = await show();
     const labels = () => [...new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel)))];
-    expect(labels()).toEqual([LABEL, 'Choose what the map shows']);
+    expect(labels()).toEqual(['Search', LABEL, 'Choose what the map shows']);
     await press(t, 'Hide your dives');
     expect(hasMap(t)).toBe(false);
-    // Nothing to bring anywhere, so a press would do nothing; the filter is how a map comes back.
-    expect(labels()).toEqual(['Choose what the map shows']);
+    // Nothing to bring anywhere, so a press would do nothing; the filter is how a map comes back,
+    // and Search needs none (#160).
+    expect(labels()).toEqual(['Search', 'Choose what the map shows']);
   });
 
   it('a press takes the map around the diver, as it opens there, and draws the dot', async () => {

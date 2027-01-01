@@ -21,7 +21,7 @@ import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
 import { type DiveCenter } from '../domain/types';
 import { formatCenterCount, formatCenterRow, formatDownloading, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
-import { backToMap } from '../navigation/leaveScreen';
+import { backToSearch } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
@@ -36,10 +36,9 @@ export const CLOSE_CENTERS_GLYPH = { ios: 'xmark', android: 'close' } as const;
  * your own history first, then the on-device copy of the community catalogue… live search adds
  * anything newer when online"*, as a screen.
  *
- * Reached from §3's Map tab, on the centres layer, which is where the catalogue's centres are
- * drawn and where a diver discovers that **most of them cannot be drawn at all**: §2.3 gives a
- * centre its name and nothing else, so a map of centres shows the handful that a pull brought a
- * position for and this list shows all of them. The map answers *where*, this answers *which*.
+ * Opened from the search page while nothing is typed (#160; from a pill on §3's Map tab, while centres
+ * were switched on, until then). The map shows the centres that have a position and this list shows
+ * all of them: the map answers *where*, this answers *which*.
  *
  * ── Device first, and the server fills the device rather than a second list ────────────────
  *
@@ -93,7 +92,7 @@ export default function DiveCentersScreen() {
   const diveLookup = useMemo(() => centerDiveLookup(dives), [dives]);
 
   const close: readonly CapsuleAction[] = [
-    { key: 'close-centers', symbol: CLOSE_CENTERS_GLYPH, label: t('centre.close'), onPress: backToMap },
+    { key: 'close-centers', symbol: CLOSE_CENTERS_GLYPH, label: t('centre.close'), onPress: backToSearch },
   ];
 
   /**
