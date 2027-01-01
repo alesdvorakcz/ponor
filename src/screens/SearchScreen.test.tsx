@@ -10,17 +10,22 @@ import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-lib
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { useCatalogueDownload, useFirstLogbookDownload } from '../cloud/catalogueDownload';
 import { syncEngine } from '../cloud/syncEngine';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
+import { useDiveRegions } from '../db/useDiveRegions';
 import { useDiveSites } from '../db/useDiveSites';
+import { applyPulledDiveCenters, applyPulledDiveSites } from '../db/catalogue';
+import { searchCenters } from '../cloud/searchCenters';
+import { searchSites } from '../cloud/searchSites';
+import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { dive } from '../domain/diveFixture';
 import { type ProfilePoint } from '../domain/profile';
 import { makeStyles } from '../theme/styles';
-import { logbookUnreadable } from '../domain/logbook';
+import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { setActiveLanguage } from '../i18n';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import SearchScreen from './SearchScreen';
@@ -30,11 +35,18 @@ jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // #160: the two lists the page offers while nothing is typed, and how far the first download is.
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
-jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn() }));
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn(), useFirstLogbookDownload: jest.fn() }));
 // The engine the failed download's card asks (#106); the card has a suite of its own.
 jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
 jest.mock('../db/client', () => ({ db: {} }));
+// #165: what the page reads to find places as well.
+jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn(() => ({ regions: [], byId: new Map(), resolved: true, error: undefined })) }));
+jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn(() => ({ signedIn: false, userId: null })) }));
+jest.mock('../hooks/useCatalogueSupplement', () => ({ useCatalogueSupplement: jest.fn() }));
+jest.mock('../cloud/searchSites', () => ({ searchSites: jest.fn() }));
+jest.mock('../cloud/searchCenters', () => ({ searchCenters: jest.fn() }));
+jest.mock('../db/catalogue', () => ({ applyPulledDiveSites: jest.fn(), applyPulledDiveCenters: jest.fn() }));
 // Task 6's row sparkline map, mocked per module exactly as `useUnitSystem` below is: a live
 // database read this screen must be renderable without, with a default so every pre-existing
 // test — none of which has any opinion about samples — keeps getting back "nothing has a
@@ -56,6 +68,7 @@ const mockUseDiveSampleShapes = useDiveSampleShapes as jest.Mock;
 const mockUseDiveSites = useDiveSites as jest.Mock;
 const mockUseDiveCenters = useDiveCenters as jest.Mock;
 const mockDownload = useCatalogueDownload as jest.Mock;
+const mockLogbook = useFirstLogbookDownload as jest.Mock;
 const mockKeyboardShown = useKeyboardShown as jest.Mock;
 const mockRouterPush = router.push as jest.Mock;
 const mockRouterBack = router.back as jest.Mock;
@@ -70,22 +83,33 @@ const mockCanGoBack = router.canGoBack as jest.Mock;
  */
 function stubDives(state: Partial<DiveListState>) {
   mockUseDives.mockImplementation(() => ({
+    resolved: true,
     ...state,
     dives: [...(state.dives ?? [])],
     numbers: new Map(state.numbers ?? []),
   }));
 }
 
-/** The catalogue on the device, as far as this page reads it: two tables, and how many rows each has. */
+/** The two tables the page reads beside the logbook. */
+type Place = Record<string, unknown> & { id: string; name: string };
+const row = (id: string, name: string, over: Record<string, unknown> = {}): Place => ({
+  id, name, country: null, latitude: null, longitude: null, createdBy: null, dirty: false, status: 'active', rejectedAt: null,
+  entry: [], salinity: null, waterBody: null, maxDepthM: null, siteTypes: [], altNames: [], research: null, notice: null, regionId: null, description: null, ...over,
+});
+function stubPlaces(sites: Place[], centres: Place[], over: { resolved?: boolean; error?: Error } = {}) {
+  mockUseDiveSites.mockImplementation(() => ({ sites, resolved: true, error: undefined, ...over }));
+  mockUseDiveCenters.mockImplementation(() => ({ centers: centres, resolved: true, error: undefined, ...over }));
+}
+/** The same by how many rows each has, for what is only counted. */
 function stubCatalogue(sites: number, centres: number, over: { resolved?: boolean; error?: Error } = {}) {
-  const rows = (kind: string, count: number) => Array.from({ length: count }, (_, i) => ({ id: `${kind}-${i}`, name: `${kind} ${i}` }));
-  mockUseDiveSites.mockImplementation(() => ({ sites: rows('site', sites), resolved: true, error: undefined, ...over }));
-  mockUseDiveCenters.mockImplementation(() => ({ centers: rows('centre', centres), resolved: true, error: undefined, ...over }));
+  const rows = (kind: string, count: number) => Array.from({ length: count }, (_, i) => row(`${kind}-${i}`, `${kind} ${i}`));
+  stubPlaces(rows('site', sites), rows('centre', centres), over);
 }
 
 beforeEach(() => {
   stubCatalogue(3, 2);
   mockDownload.mockReturnValue('done');
+  mockLogbook.mockReturnValue('done');
   mockCanGoBack.mockImplementation(() => true);
   // Explicit rather than left to the factory's own default, for the reason this repo's other
   // suites give: `clearAllMocks` clears calls but not return values, so one test raising a
@@ -219,7 +243,7 @@ it('shows a prompt rather than the whole logbook before anything is typed', asyn
   const text = textIn(t).join(' ');
   expect(text).not.toContain('Blue Hole');
   expect(text).not.toContain('Shark Reef');
-  expect(text.toLowerCase()).toContain('search your dives');
+  expect(text.toLowerCase()).toContain('type a name to find a dive, a site or a centre');
 });
 
 // The whole point of the screen: typing narrows. `searchDives` itself is unit-tested in
@@ -281,8 +305,8 @@ it('says when a search matched nothing, distinctly from the prompt', async () =>
   const t = await render(<SearchScreen />);
   await fireEvent.changeText(findField(t), 'no such site anywhere');
   const text = textIn(t).join(' ');
-  expect(text.toLowerCase()).toContain('no dives match');
-  expect(text.toLowerCase()).not.toContain('search your dives');
+  expect(text.toLowerCase()).toContain('nothing matches your search');
+  expect(text.toLowerCase()).not.toContain('type a name to find a dive, a site or a centre');
 });
 
 // ...and a failed read must never read as "nothing found" either. Asserted with a query
@@ -304,7 +328,7 @@ it('treats a whitespace-only query as nothing typed', async () => {
   await fireEvent.changeText(findField(t), '   ');
   const text = textIn(t).join(' ');
   expect(text).not.toContain('Blue Hole');
-  expect(text.toLowerCase()).toContain('search your dives');
+  expect(text.toLowerCase()).toContain('type a name to find a dive, a site or a centre');
 });
 
 // A result opens the dive it names. Pressing a Text inside the row works because
@@ -357,6 +381,253 @@ it('dismisses the keyboard on scroll but not on a tap that opens a dive', async 
   expect(list.props.keyboardShouldPersistTaps).toBe('handled');
 });
 
+
+// ---------------------------------------------------------------------------------------
+// One word over sites, dives and centres (#165)
+// ---------------------------------------------------------------------------------------
+
+describe('one search for everything', () => {
+  const RAS: Place[] = [
+    row('umm', 'Ras Umm Sid', { country: 'EG', maxDepthM: 40, entry: ['shore'], waterBody: 'ocean' }),
+    row('nasrani', 'Ras Nasrani', { country: 'EG' }),
+    row('galum', 'Ras Abu Galum', { country: 'EG', maxDepthM: 30, entry: ['shore'], waterBody: 'ocean' }),
+    row('ghozlani', 'Ras Ghozlani', { country: 'EG' }),
+    row('zaatar', "Ras Za'atar", { country: 'EG', research: 'unclear' }),
+    row('thistle', 'SS Thistlegorm', { country: 'EG' }),
+  ];
+  const CENTRES = [row('rasta', 'Rasta Divers', { country: 'IT' })];
+  const SHARM = {
+    dives: [
+      dive({ id: 'd1', date: '2026-05-18', siteId: 'umm', siteName: 'Ras Umm Sid', maxDepthM: 28.4 }),
+      dive({ id: 'd2', date: '2026-05-16', siteId: 'umm', siteName: 'Ras Umm Sid', maxDepthM: 24.8 }),
+    ],
+    numbers: new Map([['d1', 48], ['d2', 47]]),
+    error: undefined,
+  };
+  const typed = async (word: string) => {
+    const t = await render(<SearchScreen />);
+    await fireEvent.changeText(findField(t), word);
+    return t;
+  };
+  /** The page from top to bottom: the headings and what stands under each, by the names. */
+  const heads = (t: RenderResult) => textIn(t).filter((text) => /^(Sites|Dives|Centres) · \d+$/.test(text));
+  const pressText = async (t: RenderResult, text: string, at = 0) => {
+    const node = (t.root ? t.root.queryAll((n) => n.type === 'Text' && n.children.includes(text)) : [])[at];
+    if (!node) throw new Error(`nothing says ${text}`);
+    await fireEvent.press(node);
+  };
+  beforeEach(() => {
+    stubPlaces(RAS, CENTRES);
+    stubDives(SHARM);
+    (useDiveRegions as jest.Mock).mockReturnValue({ regions: [], byId: new Map(), resolved: true, error: undefined });
+  });
+
+  it('draws three counted groups, the sites first', async () => {
+    const t = await typed('ras');
+    expect(heads(t)).toEqual(['Sites · 5', 'Dives · 2', 'Centres · 1']);
+    const text = textIn(t);
+    expect(text.indexOf('Sites · 5')).toBeLessThan(text.indexOf('Dives · 2'));
+    expect(text.indexOf('Dives · 2')).toBeLessThan(text.indexOf('Centres · 1'));
+  });
+
+  // §0.1: the deepest of a set takes no band colour; it is the one figure on the row, in ink.
+  it('says of a dived site how often and when, and of any other what its list says', async () => {
+    const t = await typed('ras');
+    expect(textIn(t)).toContain('2 dives · last 18 May 2026');
+    expect(textIn(t)).toContain('EG · Shore · Ocean · 30.0 m');
+    const figure = (t.root ? t.root.queryAll((n) => n.type === 'Text' && [n.props.style].flat(5).includes(makeStyles('light').pickerRowFigure)) : [])[0];
+    expect(figure?.children.join('')).toBe('28.4 m');
+    expect(textIn(t)).toContain('IT');
+  });
+
+  it('opens a site, a dive and a centre, each on its own page', async () => {
+    const t = await typed('ras');
+    await pressText(t, 'Ras Abu Galum');
+    await pressText(t, 'Rasta Divers');
+    // The dived site leads its group, and its dives say its name as well.
+    await pressText(t, 'Ras Umm Sid', 0);
+    await pressText(t, 'Ras Umm Sid', 1);
+    expect(mockRouterPush.mock.calls.flat()).toEqual(['/site/galum', '/center/rasta', '/site/umm', '/dive/d1']);
+  });
+
+  it('opens the rest of a group in place, under the word it was asked for', async () => {
+    const t = await typed('ras');
+    expect(textIn(t)).not.toContain("Ras Za'atar");
+    const all = (t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === 'Sites · 5: Show all 5') : [])[0];
+    if (!all) throw new Error('no way to the rest of the sites');
+    await fireEvent.press(all);
+    expect(textIn(t)).toContain("Ras Za'atar");
+    expect(textIn(t)).not.toContain('Show all 5');
+    expect(mockRouterPush).not.toHaveBeenCalled();
+    // Another word is another question, and its group begins at three again.
+    await fireEvent.changeText(findField(t), 'ra');
+    expect(textIn(t)).toContain('Show all 5');
+    // And coming back to the first is asking it again.
+    await fireEvent.changeText(findField(t), 'ras');
+    expect(textIn(t)).toContain('Show all 5');
+  });
+
+  // The server's answer to the same word can bring a place the phone did not have.
+  it('keeps a group that stood alone whole when another joins it', async () => {
+    const buddy = { dives: Array.from({ length: 6 }, (_, i) => dive({ id: `d${i}`, date: '2026-05-18', siteName: 'Ras Umm Sid' })), numbers: new Map(), error: undefined };
+    stubPlaces([], []);
+    stubDives(buddy);
+    const t = await typed('ras');
+    expect(textIn(t).filter((text) => text === 'Ras Umm Sid')).toHaveLength(6);
+    stubPlaces([row('new', 'Ras New')], []);
+    await t.rerender(<SearchScreen />);
+    expect(heads(t)).toEqual(['Sites · 1', 'Dives · 6']);
+    expect(textIn(t).filter((text) => text === 'Ras Umm Sid')).toHaveLength(6);
+  });
+
+  // Found by the second look of the same review: a table that has not answered is not an empty one.
+  it('takes no group for a lone one before every table has answered', async () => {
+    const nine = { dives: Array.from({ length: 9 }, (_, i) => dive({ id: `d${i}`, date: '2026-05-18', siteName: 'Ras Umm Sid' })), numbers: new Map(), error: undefined };
+    stubPlaces([], [], { resolved: false });
+    stubDives(nine);
+    const t = await typed('ras');
+    expect(textIn(t)).toContain('Show all 9');
+    stubPlaces(RAS, CENTRES);
+    await t.rerender(<SearchScreen />);
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Sites · 5', 'Show all 9']));
+  });
+
+  // A dive written ahead (#40) is not *dived here*, and the site's own list counts it all the same.
+  it('says of a place with a dive written ahead what its list says', async () => {
+    stubDives({ dives: [dive({ id: 'ahead', date: '2999-01-01', siteId: 'galum', siteName: 'Ras Abu Galum' })], numbers: new Map(), error: undefined });
+    expect(textIn(await typed('galum'))).toContain('EG · Shore · Ocean · 30.0 m · 1 dive');
+  });
+
+  // Found by the independent review of PR #257. A list scrolled far down keeps its offset when it is handed
+  // a shorter one, so a word would open on its last group; and scrolling it up by hand takes the focus out
+  // of the field in a browser, where any scroll dismisses the keyboard. A list of its own for every word
+  // does neither, and this is the one thing Jest can see of it: a new word, a new list.
+  it('draws every word a list of its own, and keeps it while the word is the same', async () => {
+    const t = await typed('ras');
+    const list = () => (t.root ? t.root.queryAll((n) => n.props?.keyboardDismissMode !== undefined) : [])[0];
+    const first = list();
+    expect(first).toBeDefined();
+    await fireEvent.changeText(findField(t), 'ras ');
+    expect(list()).toBe(first);
+    await fireEvent.changeText(findField(t), 'ras u');
+    expect(list()).not.toBe(first);
+  });
+
+  it('draws only the groups that hold something', async () => {
+    expect(heads(await typed('thistle'))).toEqual(['Sites · 1']);
+  });
+
+  it('finds a site by its region', async () => {
+    (useDiveRegions as jest.Mock).mockReturnValue({ regions: [{ id: 'red', name: 'Red Sea', countries: ['EG'] }], byId: new Map(), resolved: true, error: undefined });
+    stubPlaces([row('elph', 'Elphinstone', { regionId: 'red' })], []);
+    expect(textIn(await typed('red sea'))).toContain('Elphinstone');
+  });
+
+  // §2.3: the server supplements the device, for both catalogues and with each one's own writer.
+  it('asks the server about both catalogues, each with its own writer', async () => {
+    await typed('ras');
+    const asked = (useCatalogueSupplement as jest.Mock).mock.calls.filter(([word]) => word === 'ras').map(([, ...pair]) => pair);
+    expect(asked).toEqual(expect.arrayContaining([[searchSites, applyPulledDiveSites], [searchCenters, applyPulledDiveCenters]]));
+  });
+
+  describe('with something missing', () => {
+    // #158, and #106's rule for every search over the catalogue: until the download is done, "nothing"
+    // is not known to be so.
+    it.each([
+      ['running', ['Downloading dive sites and centres…']],
+      ['failed', ['Couldn’t download the dive sites and centres just now. Ponor will try again on its own.', 'Try again']],
+    ] as const)('never says that nothing matches while the first download is %s', async (download, said) => {
+      mockDownload.mockReturnValue(download);
+      const t = await typed('nowhere');
+      expect(textIn(t)).toEqual(['No dives match your search.', ...said]);
+    });
+
+    // #106: one failure, one answer, wherever it is read: under what was found, and where nothing was.
+    it.each(['thistle', 'nowhere'])('asks for a failed download again from under the results of “%s”', async (word) => {
+      mockDownload.mockReturnValue('failed');
+      (syncEngine.request as jest.Mock).mockReset().mockResolvedValue({ kind: 'failed' });
+      const t = await typed(word);
+      const again = t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Try again')[0];
+      expect(textIn(t).at(-1)).toBe('Try again');
+      await fireEvent.press(again as never);
+      expect(syncEngine.request).toHaveBeenCalledTimes(1);
+    });
+
+    // A catalogue that cannot be read is not made readable by a download.
+    it('offers no download over a catalogue that cannot be read', async () => {
+      stubPlaces([], [], { error: new Error('disk') });
+      mockDownload.mockReturnValue('failed');
+      expect(textIn(await typed('nowhere'))).toEqual(['No dives match your search.', catalogueUnreadable()]);
+    });
+
+    it('says it under what was found, and keeps it in sight of a group that stands alone', async () => {
+      mockDownload.mockReturnValue('running');
+      stubPlaces([], []);
+      stubDives({ dives: Array.from({ length: 9 }, (_, i) => dive({ id: `d${i}`, date: '2026-05-18', siteName: 'Ras Umm Sid' })), numbers: new Map(), error: undefined });
+      const t = await typed('ras');
+      expect(heads(t)).toEqual(['Dives · 9']);
+      expect(textIn(t)).toContain('Show all 9');
+      expect(textIn(t).at(-1)).toBe('Downloading dive sites and centres…');
+    });
+
+    it('says nothing before the tables have answered', async () => {
+      stubPlaces([], [], { resolved: false });
+      expect(textIn(await typed('nowhere'))).toEqual([]);
+      await cleanup();
+      stubPlaces([], []);
+      mockDownload.mockReturnValue('unread');
+      expect(textIn(await typed('nowhere'))).toEqual([]);
+    });
+
+    // A guest who signs in has the catalogue already, and their account's dives are still to come.
+    it.each([
+      ['running', 'Downloading your logbook…'],
+      ['failed', 'Your logbook isn’t all here yet.'],
+    ] as const)('never says that no dive matches while the logbook is %s', async (logbook, sentence) => {
+      mockLogbook.mockReturnValue(logbook);
+      expect(textIn(await typed('nowhere'))).toEqual([sentence]);
+      await cleanup();
+      const found = await typed('thistle');
+      expect(heads(found)).toEqual(['Sites · 1']);
+      expect(textIn(found).at(-1)).toBe(sentence);
+    });
+
+    it('says nothing before it is known whether the logbook is whole', async () => {
+      mockLogbook.mockReturnValue('unread');
+      expect(textIn(await typed('nowhere'))).toEqual([]);
+    });
+
+    it('finds the places when the logbook cannot be read, and says what is missing', async () => {
+      stubDives({ dives: [], numbers: new Map(), error: new Error('disk') });
+      const t = await typed('ras');
+      expect(heads(t)).toEqual(['Sites · 5', 'Centres · 1']);
+      expect(textIn(t).at(-1)).toBe(logbookUnreadable());
+      await cleanup();
+      expect(textIn(await typed('nowhere'))).toEqual([logbookUnreadable()]);
+    });
+
+    it('finds the dives when the catalogue cannot be read, and says what is missing', async () => {
+      stubPlaces([], [], { error: new Error('disk') });
+      const t = await typed('ras');
+      expect(heads(t)).toEqual(['Dives · 2']);
+      expect(textIn(t).at(-1)).toBe(catalogueUnreadable());
+      await cleanup();
+      expect(textIn(await typed('nowhere'))).toEqual(['No dives match your search.', catalogueUnreadable()]);
+    });
+  });
+
+  it('names its groups and its field in Czech', async () => {
+    setActiveLanguage('cs');
+    try {
+      const t = await typed('ras');
+      expect(textIn(t)).toEqual(expect.arrayContaining(['Lokality · 5', 'Ponory · 2', 'Centra · 1', 'Zobrazit všech 5']));
+      expect(findField(t).props.placeholder).toBe('Ponory, lokality a centra');
+      await cleanup();
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
 
 // ---------------------------------------------------------------------------------------
 // The two lists, while nothing is typed (#160)
@@ -427,10 +698,10 @@ describe('the way to the two lists', () => {
     mockDownload.mockReturnValue(download);
     const t = await render(<SearchScreen />);
     expect(textIn(t)).toContain(sentence);
-    expect(textIn(t).join(' ')).not.toContain('Search your dives by site');
+    expect(textIn(t).join(' ')).not.toContain('Type a name to find a dive');
   });
 
-  // #106: one failure, one answer, wherever it is read. The lists are a page further, and the press is here.
+  // #106: the lists are a page further, and the press is here.
   it('asks for a failed download again from the page itself', async () => {
     stubDives(TWO_DIVES);
     mockDownload.mockReturnValue('failed');
@@ -447,14 +718,6 @@ describe('the way to the two lists', () => {
     stubDives(TWO_DIVES);
     mockDownload.mockReturnValue(state);
     expect(textIn(await render(<SearchScreen />))).not.toContain('Try again');
-  });
-
-  it('says the logbook first when neither it nor the download came', async () => {
-    stubDives({ dives: [], numbers: new Map(), error: new Error('disk') });
-    mockDownload.mockReturnValue('failed');
-    const t = await render(<SearchScreen />);
-    expect(textIn(t)).toContain(logbookUnreadable());
-    expect(textIn(t)).not.toContain('Try again');
   });
 
   // A logbook that cannot be read takes the dives away and not the lists, which are another table's.
@@ -504,14 +767,14 @@ describe('in Czech', () => {
 
   /** The three states this screen keeps apart, said in Czech: nothing typed, nothing found,
    * and a logbook that would not open. The last is `logbookUnreadable`'s, shared with four
-   * other screens, and the middle one is `dives.noMatches`, shared with the Dives list. */
+   * other screens. */
   it('keeps its three states apart in Czech', async () => {
     stubDives({ dives: [dive({ id: 'a', siteName: 'Vis' })], numbers: new Map() });
     const t = await render(<SearchScreen />);
-    expect(textIn(t).join(' ')).toContain('Hledejte ve svých ponorech podle lokality');
+    expect(textIn(t).join(' ')).toContain('Napište název a najdete ponor');
 
     await fireEvent.changeText(findField(t), 'nic takového');
-    expect(textIn(t).join(' ')).toContain('Hledání neodpovídá žádný ponor.');
+    expect(textIn(t).join(' ')).toContain('Hledání nic neodpovídá.');
     await cleanup();
 
     stubDives({ dives: [], numbers: new Map(), error: new Error('disk') });
@@ -531,13 +794,13 @@ describe('in Czech', () => {
     setActiveLanguage('en');
     stubDives({ dives: [dive({ id: 'a', siteName: 'Vis' })], numbers: new Map() });
     const t = await render(<SearchScreen />);
-    expect(textIn(t).join(' ')).toContain('Search your dives by site');
+    expect(textIn(t).join(' ')).toContain('Type a name to find a dive');
 
     await act(() => {
       setActiveLanguage('cs');
     });
-    expect(textIn(t).join(' ')).toContain('Hledejte ve svých ponorech');
-    expect(textIn(t).join(' ')).not.toContain('Search your dives by site');
+    expect(textIn(t).join(' ')).toContain('Napište název a najdete ponor');
+    expect(textIn(t).join(' ')).not.toContain('Type a name to find a dive');
   });
 });
 

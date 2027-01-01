@@ -118,7 +118,7 @@ const RENDERED_GLYPHS: readonly (readonly [
   material: string,
   draw: () => ReactElement,
 ])[] = [
-  ['search capsule’s magnifier', SEARCH_CAPSULE_GLYPH, 'search', () => <SearchCapsule scheme="dark" value="" onChangeText={() => {}} />],
+  ['search capsule’s magnifier', SEARCH_CAPSULE_GLYPH, 'search', () => <SearchCapsule scheme="dark" value="" onChangeText={() => {}} placeholder="Search" />],
   // M1h's carried treatment. Both marks replace something that was TEXT — the word "carried"
   // and a mono `×` — and a wrong Material name costs the whole treatment rather than a nuance.
   // On Android and in a browser the return mark would not draw, and a carried row would be

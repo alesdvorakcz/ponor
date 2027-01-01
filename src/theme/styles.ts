@@ -3307,15 +3307,17 @@ function build(scheme: ColorScheme) {
       ...pageColumn,
       paddingBottom: 12,
     },
-    // **The two lists the page offers while nothing is typed** (#160): *Browse* over *Dive sites* and
-    // *Dive centres*, each name in ink with its count muted before the ›. The picker's short row
-    // (`pickerActionRowShort`) and a region's count (`regionRowCount`), one of each and no new value.
-    searchBrowseTitle: {
+    // A heading over what was found, *SITES · 38* (#165), and *Browse* over the two lists (#160): the
+    // picker's own (`pickerGroupTitle`). The places under it are `PlaceRow`s, the picker's as well.
+    searchGroupTitle: {
       ...clusterLabel,
       paddingHorizontal: CONTENT_INSET,
       paddingTop: 16,
       paddingBottom: 8,
     },
+    // **The two lists the page offers while nothing is typed** (#160), each name in ink with its count
+    // muted before the ›. The picker's short row (`pickerActionRowShort`) and a region's count
+    // (`regionRowCount`), one of each and no new value.
     searchBrowseRow: { ...pickerRowShape, minHeight: 48 },
     searchBrowseName: { ...suggestionName, flex: 1 },
     searchBrowseCount: {
@@ -3324,10 +3326,10 @@ function build(scheme: ColorScheme) {
       fontVariant: ['tabular-nums'],
       color: theme.fgMuted,
     },
-    // The sentence under them: what the page searches, or what the catalogue is doing meanwhile. The
+    // The sentence under the rows: what the page searches, or what is missing from it meanwhile. The
     // picker's own (`pickerNote`, `pickerNoteText`).
-    searchBrowseNote: captionBlock,
-    searchBrowseNoteText: captionText,
+    searchNote: captionBlock,
+    searchNoteText: captionText,
     // DiveRow (§3: "row = number, site, depth · time chips, rating"). §0.5's tap-target
     // floor applies to the row as a whole, not just its icon-sized controls, hence
     // minHeight here rather than on some inner element.

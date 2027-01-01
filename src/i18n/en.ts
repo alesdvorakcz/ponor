@@ -518,7 +518,6 @@ export const en = {
     /** §3's Dives screen — the app's front door. */
     dives: {
       title: 'Dives',
-      search: 'Search dives',
       logDive: 'Log a dive',
       diveNumber: 'Dive {{number}}',
       noMatches: 'No dives match your search.',
@@ -1663,15 +1662,24 @@ export const en = {
       noMatches: 'No centres match your search.',
     },
 
-    /** §3's search screen. Its "no matches" sentence is `dives.noMatches`, which the Dives list
-     * already says about the same failure. */
+    /** §3's search screen: one search over sites, dives and centres (#165). `dives.noMatches` is what
+     * it says of the dives alone, while the places are still on their way. */
     search: {
       /** The magnifier on Dives and on the Map, which open this page (#160). */
       open: 'Search',
       /** Over the two lists, *Dive sites* and *Dive centres*, while nothing is typed (#160). */
       browse: 'Browse',
       close: 'Close search',
-      prompt: 'Search your dives by site, centre, buddy or notes.',
+      /** The field's own words: what it searches. */
+      field: 'Dives, sites and centres',
+      /** A group's heading, before its count (`formatSearchGroupTitle`); the dives' is `dives.title`. */
+      sites: 'Sites',
+      centres: 'Centres',
+      noMatches: 'Nothing matches your search.',
+      /** Under what was found, for an account whose logbook has not all come down yet; while it is on its way
+       * the words are `detail.downloading`. */
+      logbookPartly: 'Your logbook isn’t all here yet.',
+      prompt: 'Type a name to find a dive, a site or a centre. Your dives are found by buddy, guide and notes too.',
     },
 
     /**
