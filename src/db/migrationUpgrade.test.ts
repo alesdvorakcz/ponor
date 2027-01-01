@@ -728,13 +728,15 @@ describe('0023: a centre lists the sites it goes to (#196)', () => {
     const OWNER = new FakeSyncServer().uid;
     const before = '2026-12-20T09:00:00.000Z';
     const after = '2027-01-08T09:00:00.000Z';
+    // After 0023's day and before 0024's, which re-stamps sites since its own (#267).
+    const between = '2027-01-01T09:00:00.000Z';
     sqlite.exec(
       `insert into dive_centers (id, name, status, created_at, updated_at, dirty) values
          ('old', 'Pulled before', 'active', '${before}', '${before}', 0),
          ('listed', 'Nautica Vis', 'active', '${before}', '${after}', 0),
          ('mine', 'My own centre', 'private', '${after}', '${after}', 1);
        insert into dive_sites (id, name, status, created_at, updated_at, dirty) values
-         ('s1', 'Teti', 'active', '${after}', '${after}', 0);
+         ('s1', 'Teti', 'active', '${between}', '${between}', 0);
        insert into sync_state (id, last_pulled_at, position, user_id, email) values
          ('sync_state', '2027-01-10T08:00:00.000Z', 'opaque-position', '${OWNER}', 'diver@example.com'),
          ('guest_catalogue', '2027-01-09T07:00:00.000Z', 'another-position', null, null)`,
@@ -751,7 +753,7 @@ describe('0023: a centre lists the sites it goes to (#196)', () => {
       { id: 'mine', updated_at: after, dirty: 1 },
       { id: 'old', updated_at: before, dirty: 0 },
     ]);
-    expect(sqlite.prepare('select updated_at from dive_sites').all()).toEqual([{ updated_at: after }]);
+    expect(sqlite.prepare('select updated_at from dive_sites').all()).toEqual([{ updated_at: between }]);
 
     // The pull that follows, against a server holding the centre the import gave its sites.
     const server = new FakeSyncServer({ startAt: '2027-01-11T00:00:00.000Z' });
@@ -827,5 +829,82 @@ describe('0023: a centre lists the sites it goes to (#196)', () => {
     expect(sqlite.prepare('select id, site_ids from dive_centers order by id').all()).toEqual(
       [1, 2, 3].map((n) => ({ id: `c${n}`, site_ids: '["s1"]' })),
     );
+  });
+});
+
+/**
+ * As 0023 for a centre's sites, whose tests say why each part is there: a build without `pictures` pulls a site the
+ * loader gave one, drops the column and moves its watermark past it.
+ */
+describe('0024: a site carries its own pictures (#267)', () => {
+  const upTo = () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0024_'));
+    expect(target).toBeGreaterThan(0);
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    return { sqlite, upgrade: () => journal.entries.slice(target).forEach((entry) => apply(sqlite, entry)) };
+  };
+  const before = '2026-12-20T09:00:00.000Z';
+  const after = '2027-01-08T09:00:00.000Z';
+  const picture = { file: 'teti-1a2b3c.webp', width: 1320, height: 1152, top: 370, licence: 'CC BY 4.0' };
+
+  it('adds pictures, empty on every site already kept, and keeps every row', () => {
+    const { sqlite, upgrade } = upTo();
+    sqlite.exec(`insert into dive_sites (id, name, status, site_types, created_at, updated_at, dirty) values
+      ('s1', 'Teti', 'active', '["wreck"]', '${before}', '${before}', 0), ('s2', 'My own', 'private', '[]', '${before}', '${before}', 1)`);
+
+    upgrade();
+
+    expect(sqlite.prepare('select id, name, site_types, pictures, updated_at, dirty from dive_sites order by id').all()).toEqual([
+      { id: 's1', name: 'Teti', site_types: '["wreck"]', pictures: '[]', updated_at: before, dirty: 0 },
+      { id: 's2', name: 'My own', site_types: '[]', pictures: '[]', updated_at: before, dirty: 1 },
+    ]);
+  });
+
+  it('moves both watermarks back to the paste and re-stamps the clean sites since, so one pull brings the pictures', async () => {
+    const { sqlite, upgrade } = upTo();
+    const OWNER = new FakeSyncServer().uid;
+    sqlite.exec(
+      `insert into dive_sites (id, name, status, created_at, updated_at, dirty) values
+         ('old', 'Pulled before', 'active', '${before}', '${before}', 0),
+         ('shown', 'Teti', 'active', '${before}', '${after}', 0),
+         ('mine', 'My own', 'private', '${after}', '${after}', 1);
+       insert into dive_centers (id, name, status, created_at, updated_at, dirty) values
+         ('c1', 'Nautica Vis', 'active', '${after}', '${after}', 0);
+       insert into sync_state (id, last_pulled_at, position, user_id, email) values
+         ('sync_state', '2027-01-10T08:00:00.000Z', 'opaque-position', '${OWNER}', 'diver@example.com'),
+         ('guest_catalogue', null, 'half-way', null, null)`,
+    );
+
+    upgrade();
+
+    expect(sqlite.prepare('select id, last_pulled_at, position, user_id from sync_state order by id').all()).toEqual([
+      { id: 'guest_catalogue', last_pulled_at: null, position: null, user_id: null },
+      { id: 'sync_state', last_pulled_at: '2027-01-02T00:00:00.000Z', position: null, user_id: OWNER },
+    ]);
+    expect(sqlite.prepare('select id, updated_at from dive_sites order by id').all()).toEqual([
+      { id: 'mine', updated_at: after },
+      { id: 'old', updated_at: before },
+      { id: 'shown', updated_at: '1970-01-01T00:00:00.000Z' },
+    ]);
+    expect(sqlite.prepare('select updated_at from dive_centers').all()).toEqual([{ updated_at: after }]);
+
+    const server = new FakeSyncServer({ startAt: '2027-01-11T00:00:00.000Z' });
+    server.seed('dive_sites', { id: 'shown', name: 'Teti', status: 'active', pictures: [picture], created_at: before, updated_at: after });
+    await pullChanges(drizzle(sqlite, { schema }), fakeSupabaseClient(server) as unknown as ProtocolClient);
+
+    expect(sqlite.prepare(`select pictures, updated_at from dive_sites where id = 'shown'`).get()).toEqual({
+      pictures: JSON.stringify([picture]),
+      updated_at: after,
+    });
+  });
+
+  it('leaves a watermark from before the paste as it is', () => {
+    const { sqlite, upgrade } = upTo();
+    sqlite.exec(`insert into sync_state (id, last_pulled_at, position) values ('sync_state', '2026-12-15T00:00:00.000Z', 'half-way')`);
+
+    upgrade();
+
+    expect(sqlite.prepare('select last_pulled_at, position from sync_state').get()).toEqual({ last_pulled_at: '2026-12-15T00:00:00.000Z', position: null });
   });
 });

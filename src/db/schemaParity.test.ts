@@ -169,6 +169,7 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   dive_site_facts: "#91: research's facts and evidence, for the admin. See UNSYNCED_TABLES.",
   dive_site_review_notes: "#91: research's doubts, for the admin's queue. See UNSYNCED_TABLES.",
   center_site_links: "#196: what a centre's `site_ids` are made from, with research's quotes. See UNSYNCED_TABLES.",
+  site_pictures: "#267: what a site's `pictures` are made from. See UNSYNCED_TABLES.",
   contributors: "#54: the admin's word on a diver's trust, read by `is_trusted` alone. See UNSYNCED_TABLES.",
   review_settings: '#54: how many approvals make a diver trusted, the admin\'s. See UNSYNCED_TABLES.',
   reports: "#57: a diver's report on a place, filed by `report_place` and read by the admin. See UNSYNCED_TABLES.",
@@ -190,6 +191,7 @@ const CLOSED_TABLES: Record<string, string> = {
   dive_site_facts: "The admin's (#56), as the owner. Its quotes are evidence, never content.",
   dive_site_review_notes: "The admin's queue, as the owner.",
   center_site_links: "The import's and the admin's, as the owner. Its quotes are evidence, never content; a phone gets the list on the centre.",
+  site_pictures: "The loader's and the admin's, as the owner; a phone gets the list on the site.",
   contributors: "The admin's (the area's *Divers*, or Studio). A diver learns their own standing through `my_standing` (file 10) alone.",
   review_settings: "The admin's (the area's *Divers*, or Studio); `is_trusted` reads it as the owner.",
   reports: "Written by `report_place` (file 12) as its owner and read by the admin in Studio; no client reads a report, not even their own.",
@@ -227,7 +229,7 @@ const GUEST_READS: Record<string, string> = {
  * Which columns is src/db/syncRpcParity.test.ts's to check, against the push itself.
  */
 const COLUMN_GRANT_TABLES: Record<string, string> = {
-  dive_sites: '`source`, `research`, `notice`, `region_id`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s; `status` is file 10\'s trigger\'s (#54).',
+  dive_sites: '`source`, `pictures`, `research`, `notice`, `region_id`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s; `status` is file 10\'s trigger\'s (#54).',
   dive_centers: '`source`, `site_ids`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s; `status` is file 10\'s trigger\'s (#54).',
 };
 
@@ -706,6 +708,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'dive_samples.series',
       'dive_sites.alt_names',
       'dive_sites.entry',
+      'dive_sites.pictures',
       'dive_sites.site_types',
       'dives.features',
       'dives.gear',

@@ -157,13 +157,13 @@ do $$ declare a jsonb := test.site('0000000000a1'); begin
   assert (select array_agg(k order by k collate "C") from jsonb_object_keys(a) as k) = array['centres', 'details', 'near', 'region', 'site', 'state'], 'the answer''s keys';
   assert (select array_agg(k order by k collate "C") from jsonb_object_keys(a -> 'site') as k) = array[
     'alt_names', 'altitude_m', 'country', 'description', 'entry', 'id', 'latitude', 'longitude', 'max_depth_m', 'min_depth_m', 'name',
-    'notice', 'research', 'salinity', 'site_types', 'source', 'suitable_for', 'updated_at', 'water_body', 'wreck_name', 'wreck_sunk_year'],
+    'notice', 'pictures', 'research', 'salinity', 'site_types', 'source', 'suitable_for', 'updated_at', 'water_body', 'wreck_name', 'wreck_sunk_year'],
     format('the site''s keys are %s', (select array_agg(k order by k collate "C") from jsonb_object_keys(a -> 'site') as k));
   assert (a -> 'site') - 'updated_at' = jsonb_build_object(
     'id', '18100000-0000-4000-8000-0000000000a1', 'name', 'Kelpstone Reef', 'country', 'XA', 'latitude', 10, 'longitude', 20,
     'salinity', 'salt', 'water_body', 'sea', 'entry', '["boat"]'::jsonb, 'min_depth_m', 17, 'max_depth_m', 30, 'altitude_m', 0,
     'site_types', '["wreck", "reef"]'::jsonb, 'suitable_for', 'advanced', 'alt_names', '["Stone Gate", "Brána"]'::jsonb,
-    'description', 'A made-up reef.', 'wreck_name', 'Made Up', 'wreck_sunk_year', 1941, 'research', 'verified', 'notice', 'sensitive', 'source', 'osm'),
+    'description', 'A made-up reef.', 'wreck_name', 'Made Up', 'wreck_sunk_year', 1941, 'research', 'verified', 'notice', 'sensitive', 'source', 'osm', 'pictures', '[]'::jsonb),
     format('the site is %s', a -> 'site');
   assert a -> 'site' ->> 'updated_at' ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$', 'updated_at is not spelled as sync spells it';
   assert a -> 'region' = jsonb_build_object('id', '18100000-0000-4000-8000-0000000000e1', 'name', 'Long Bay'), format('the region is %s', a -> 'region');

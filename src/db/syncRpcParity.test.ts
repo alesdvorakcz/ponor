@@ -191,6 +191,9 @@ const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
       'would overwrite the region research set.',
     research: "As region_id — research's verdict on the place is the import's and the admin's to write.",
     notice: 'As region_id — whether a place is sensitive or diving is prohibited is research\'s finding.',
+    pictures:
+      '#267: rendered from `site_pictures`, which stays on the server. A phone never authors it, and its unsent ' +
+      'edit would overwrite the list with the one it held.',
     source:
       "#93: the import writes where a place came from (`osm`), a diver's or the admin's place has " +
       'none. As region_id: a phone never authors it, and its unsent edit would overwrite the word.',
@@ -700,7 +703,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(21);
+    expect(reasons.length).toBe(22);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 });

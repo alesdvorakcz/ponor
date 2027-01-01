@@ -51,6 +51,7 @@ const place = (regionId: string | null): DiveSite => ({
   research: null,
   notice: null,
   source: null,
+  pictures: [],
   rejectedAt: null,
   rejectionNote: null,
   altitudeM: null,

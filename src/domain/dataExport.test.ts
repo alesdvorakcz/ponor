@@ -361,6 +361,7 @@ describe('jsonExport', () => {
     research: null,
     notice: null,
     source: null,
+    pictures: [],
     rejectedAt: null,
     rejectionNote: null,
     altitudeM: null,
@@ -392,7 +393,7 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 8,\n' +
+          '  "version": 9,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
@@ -478,10 +479,10 @@ describe('jsonExport', () => {
     expect(parsed.diveCenters[0]?.siteIds).toEqual(['site-1', 'site-9']);
   });
 
-  /** 8 since #196, when a centre's `siteIds` arrive; 6 since #147, when the username and the name arrive; 5 since #144: in a file of 4 or lower an empty
+  /** 9 since #267, when a site's `pictures` arrive; 8 since #196, when a centre's `siteIds` arrive; 6 since #147, when the username and the name arrive; 5 since #144: in a file of 4 or lower an empty
    * `expiresOn` could be either state, and a reader has to know which kind of file says *Doesn't expire*. */
-  it('the export version is 8', () => {
-    expect(JSON.parse(jsonExport(source()).text).version).toBe(8);
+  it('the export version is 9', () => {
+    expect(JSON.parse(jsonExport(source()).text).version).toBe(9);
   });
 
   it('carries the username and the name after the pre-Ponor count, null when the phone knows none (#147)', () => {
@@ -615,7 +616,7 @@ describe('part of a logbook', () => {
   });
 
   it('says inside the JSON that it is not complete, before anything it holds', () => {
-    expect(jsonExport(part).text).toContain('"version": 8,\n  "complete": false,\n  "exportedAt"');
+    expect(jsonExport(part).text).toContain('"version": 9,\n  "complete": false,\n  "exportedAt"');
   });
 
   // A file with nothing to say of it says nothing: with a first download that never began, the app

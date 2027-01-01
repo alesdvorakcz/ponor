@@ -6389,6 +6389,7 @@ const catalogued = (name: string, id: string): DiveSite => ({
   research: null,
   notice: null,
   source: null,
+  pictures: [],
   rejectedAt: null,
   rejectionNote: null,
   altitudeM: null,

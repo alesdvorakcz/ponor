@@ -107,6 +107,8 @@ const altNamesJson = jsonArray<string>();
 const servicesJson = jsonArray<Service>();
 const agenciesJson = jsonArray<Agency>();
 const countriesJson = jsonArray<string>();
+/** #267: a site's pictures as the server sent them, unchecked (`DiveSite.pictures`, read by domain/sitePictures.ts). */
+const picturesJson = jsonArray<unknown>();
 /** #196: the ids of the sites a centre goes to, unchecked (`DiveCenter.siteIds`). */
 const siteIdsJson = jsonArray<string>();
 
@@ -459,6 +461,9 @@ export const diveSites = sqliteTable('dive_sites', {
   /** #93: where an imported place came from (`osm`); null for a diver's own. The import's, never this
    * device's (`SERVER_AUTHORED` in db/catalogue.ts). A word, shown as stored when unknown (§10). */
   source: text('source'),
+  /** #267: the place's own pictures, `'[]'` when it has none. The server renders them; a pull writes them and a
+   * create never does (`SERVER_AUTHORED` in db/catalogue.ts). */
+  pictures: picturesJson('pictures').notNull().default(sql`'[]'`),
   /** #54: when an admin rejected the place and the note given, the creator's alone. The server's:
    * a pull writes them, a create never does (`SERVER_AUTHORED` in db/catalogue.ts). */
   rejectedAt: text('rejected_at'),

@@ -66,6 +66,7 @@ const site = (over: Partial<PulledSite> = {}): PulledSite => ({
   research: null,
   notice: null,
   source: null,
+  pictures: [],
   rejectedAt: null,
   rejectionNote: null,
   createdBy: 'diver-1',
@@ -202,6 +203,17 @@ describe('creating a site on the boat (§2.3, §5)', () => {
     expect(centre.source).toBeNull();
   });
 
+  it('cannot set a site’s pictures, on a create or an edit (#267)', async () => {
+    // The server renders them from its own table and ignores pushed ones, so a phone that stored one would show
+    // a picture nobody chose until the push answered.
+    const forged = { name: 'Teti', pictures: [{ file: 'mine.webp' }] } as unknown as Parameters<typeof createDiveSite>[1];
+    const site = await createDiveSite(db, forged, 'pending');
+    expect(site.pictures).toEqual([]);
+
+    await updateDiveSite(db, site.id, forged, null);
+    expect((await getDiveSite(db, site.id))?.pictures).toEqual([]);
+  });
+
   it('cannot set the sites a centre goes to, on a create or an edit (#196)', async () => {
     // The server renders the list from its own table and ignores a pushed one, so a phone that stored one
     // would show sites nobody said the centre goes to until the push answered.
@@ -228,6 +240,14 @@ describe('creating a site on the boat (§2.3, §5)', () => {
 
     expect((await getDiveSite(db, 'site-1'))?.source).toBe('osm');
     expect((await getDiveCenter(db, 'centre-1'))?.source).toBe('osm');
+  });
+
+  it('stores the pictures a pull delivers on a site, and reads a corrupt list as none (#267)', async () => {
+    await applyPulledDiveSites(db, [site({ pictures: [{ file: 'a.webp' }] })]);
+    expect((await getDiveSite(db, 'site-1'))?.pictures).toEqual([{ file: 'a.webp' }]);
+
+    await db.run(sql`update dive_sites set pictures = '[{"file"' where id = 'site-1'`);
+    expect((await getDiveSite(db, 'site-1'))?.pictures).toEqual([]);
   });
 
   it('stores the sites a pull delivers on a centre, and reads a corrupt list as none (#196)', async () => {

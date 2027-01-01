@@ -272,6 +272,8 @@ $$;
 --     ran, and would overwrite what research set. So push leaves all three alone.
 --   · dive_sites.source and dive_centers.source (#93) — where an imported place came from (`osm`).
 --     The import writes it; a phone never does, for the reason above, so push leaves it alone.
+--   · dive_sites.pictures (#267) — the place's pictures, which file 18 makes from its own table. Left
+--     alone for the same reason.
 --   · dive_centers.site_ids (#196) — the sites the centre goes to, which file 17 makes from its own
 --     table. A phone sends the list it holds with the rest of the row, and push leaves it alone.
 --   · dive_sites.merged_into and dive_centers.merged_into — §5 makes the merge queue the ADMIN's,

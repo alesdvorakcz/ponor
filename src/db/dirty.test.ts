@@ -669,6 +669,7 @@ const pulledSite = (id: string, updatedAt: string) => ({
   research: null,
   notice: null,
   source: null,
+  pictures: [],
   rejectedAt: null,
   rejectionNote: null,
   createdBy: 'e5b0…',

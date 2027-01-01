@@ -168,6 +168,7 @@ as $$
         'research', f.research,
         'notice', f.notice,
         'source', f.source,
+        'pictures', f.pictures,
         'updated_at', public.iso_z(f.updated_at)
       ),
       'region', (select jsonb_build_object('id', r.id, 'name', r.name)
