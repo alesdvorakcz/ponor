@@ -1410,6 +1410,18 @@ export const cs = {
       kind: { site: 'lokalita', center: 'centrum' },
       noPosition: 'bez polohy',
       none: 'Zatím jste nepřidali žádnou lokalitu ani centrum.',
+      shareAll: 'Sdílet vše',
+      shareChecked: 'Ostatní je uvidí po kontrole. Do té doby je vidíte jen vy a můžete na nich cokoli změnit.',
+      shareTrusted: 'Ostatní je uvidí hned po synchronizaci.',
+      shareStays_one: '{{count, figure}} místo bez polohy zůstane jen vaše.',
+      shareStays_few: '{{count, figure}} místa bez polohy zůstanou jen vaše.',
+      shareStays_many: '{{count, figure}} místa bez polohy zůstane jen vaše.',
+      shareStays_other: '{{count, figure}} míst bez polohy zůstane jen vaše.',
+      shareAct_one: 'Sdílet {{count, figure}} místo',
+      shareAct_few: 'Sdílet {{count, figure}} místa',
+      shareAct_many: 'Sdílet {{count, figure}} místa',
+      shareAct_other: 'Sdílet {{count, figure}} míst',
+      shareNeedsPositions: 'Ostatní potřebují vědět, kde místa jsou. Doplňte k nim polohu a budete je moct sdílet.',
     },
 
     /** **Every place name is interpolated in the nominative**, so the two headings that name one

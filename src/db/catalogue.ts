@@ -467,6 +467,26 @@ export async function setPlaceSharing(db: Db, kind: PlaceKind, id: string, shari
   if (rows.length === 0) throw new Error(`setPlaceSharing: no live pending or private ${kind} ${id}`);
 }
 
+/**
+ * *Share all* (#126): the same wish for several places at once, sites and centres together.
+ *
+ * **Only a place its diver keeps to themselves is moved**, whatever the caller names: one that a sync settled
+ * while the confirmation was open stays as it came down, and so does one the admin turned down, which goes
+ * back to review only through its own *Edit* (§5). Nothing of that is an error. One write a table; should the
+ * second fail, what it held is still *only yours* and can be shared again.
+ */
+export async function sharePlaces(db: Db, places: readonly { kind: PlaceKind; id: string }[]): Promise<void> {
+  for (const kind of ['site', 'center'] as const) {
+    const ids = places.filter((place) => place.kind === kind).map((place) => place.id);
+    if (ids.length === 0) continue;
+    const table = kind === 'site' ? diveSites : diveCenters;
+    await db
+      .update(table)
+      .set({ status: PENDING_CATALOGUE_STATUS, ...stampLocalWrite() })
+      .where(and(inArray(table.id, ids), liveRows(table), eq(table.status, PRIVATE_CATALOGUE_STATUS), isNull(table.rejectedAt)));
+  }
+}
+
 // ──────────────────────────────────────────────────────────────────────────────────────
 // The second writer: rows that came down in a pull
 // ──────────────────────────────────────────────────────────────────────────────────────

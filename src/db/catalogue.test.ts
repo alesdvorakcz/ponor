@@ -18,6 +18,7 @@ import {
   type PulledCenter,
   type PulledSite,
   setPlaceSharing,
+  sharePlaces,
   updateDiveCenter,
   updateDiveSite,
 } from './catalogue';
@@ -323,6 +324,41 @@ describe('a place’s sharing and the diver’s own edits (#54)', () => {
     // Nothing was demoted, revived or flagged.
     expect(await storedSite('live-active')).toMatchObject({ status: 'active', dirty: false });
     expect(await storedSite('gone')).toMatchObject({ status: 'private', dirty: false });
+  });
+
+  // *Share all* (#126). A sync can settle a place while its question is open, and what was turned down goes
+  // back to review only through its own Edit, so the write looks at each row and not at who named it.
+  it('sharePlaces shares the ones still kept, sites and centres, and moves nothing else', async () => {
+    const before = '2026-08-16T00:00:00.000Z';
+    await applyPulledDiveSites(db, [
+      site({ id: 'kept', status: 'private', updatedAt: before }),
+      site({ id: 'also', status: 'private', updatedAt: before }),
+      site({ id: 'unnamed', status: 'private', updatedAt: before }),
+      site({ id: 'public', updatedAt: before }),
+      site({ id: 'declined', status: 'private', rejectedAt: before, updatedAt: before }),
+      site({ id: 'gone', status: 'private', deletedAt: before, updatedAt: before }),
+    ]);
+    await applyPulledDiveCenters(db, [centre({ id: 'c-kept', status: 'private' }), centre({ id: 'c-review', status: 'pending' }), centre({ id: 'kept', status: 'private' })]);
+
+    await sharePlaces(db, [
+      ...['kept', 'also', 'public', 'declined', 'gone', 'missing'].map((id) => ({ kind: 'site' as const, id })),
+      ...['c-kept', 'c-review'].map((id) => ({ kind: 'center' as const, id })),
+    ]);
+
+    const sites = await db.select().from(diveSites);
+    const centres = await db.select().from(diveCenters);
+    const moved = (rows: { id: string; status: string; dirty: boolean }[]) => rows.filter((row) => row.dirty).map((row) => [row.id, row.status]).sort();
+    expect(moved(sites)).toEqual([['also', 'pending'], ['kept', 'pending']]);
+    // A centre is asked for as a centre: one with a site's id is not it.
+    expect(moved(centres)).toEqual([['c-kept', 'pending']]);
+    expect(sites.find((row) => row.id === 'kept')?.updatedAt).not.toBe(before);
+    expect(await storedSite('declined')).toMatchObject({ status: 'private', dirty: false, updatedAt: before });
+  });
+
+  it('sharePlaces writes nothing when it is given nothing', async () => {
+    await applyPulledDiveSites(db, [site({ id: 'kept', status: 'private' })]);
+    await sharePlaces(db, []);
+    expect(await storedSite('kept')).toMatchObject({ status: 'private', dirty: false });
   });
 
   it('refuses to edit a tombstoned place, site or centre', async () => {

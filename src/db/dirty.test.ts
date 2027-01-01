@@ -748,6 +748,15 @@ const CATALOGUE: Record<keyof typeof catalogueModule, WritePath> = {
       return { table: diveSites, id: site.id };
     },
   },
+  sharePlaces: {
+    leaves: 'dirty',
+    when: async (database) => {
+      const site = await createDiveSite(database, { name: 'Shark Point' }, 'private');
+      await clearDiveSiteDirtyFlags(database, [{ id: site.id, updatedAt: site.updatedAt }]);
+      await catalogueModule.sharePlaces(database, [{ kind: 'site', id: site.id }]);
+      return { table: diveSites, id: site.id };
+    },
+  },
   applyPulledDiveSites: {
     leaves: 'clean',
     when: async (database) => {
@@ -877,10 +886,10 @@ describe('every write path is classified, and the classification is exhaustive (
       // put (create+update in one) · tombstone · clear · adopt · apply-pulled · tombstone the
       // profiles of deleted dives (#9)
       'db/diveSamples.ts': 6,
-      // create ×2 · update ×2 · set sharing (#54) · apply-pulled ×2 · clear ×2 — no adopt since #28: adoption no longer visits the
+      // create ×2 · update ×2 · set sharing (#54) · share several (#126) · apply-pulled ×2 · clear ×2 — no adopt since #28: adoption no longer visits the
       // catalogue (a guest's own places are already dirty; the rest are the community's). A
       // deliberate decrease, not a lost write path.
-      'db/catalogue.ts': 9,
+      'db/catalogue.ts': 10,
     };
     expect(Object.keys(FLOORS).sort()).toEqual(Object.keys(OWNERS).sort());
     for (const [owner, floor] of Object.entries(FLOORS)) {
@@ -889,8 +898,8 @@ describe('every write path is classified, and the classification is exhaustive (
       );
     }
     // 38 until #28 took the catalogue's two adopt paths away, 45 with #55's six (five flag paths and the erase),
-    // and 40 since #194 took the five sweeps.
-    expect(writePaths.length).toBe(40);
+    // 40 since #194 took the five sweeps, and 41 with *Share all* (#126).
+    expect(writePaths.length).toBe(41);
 
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one

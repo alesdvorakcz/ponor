@@ -1694,6 +1694,16 @@ export const en = {
       kind: { site: 'site', center: 'centre' },
       noPosition: 'no position',
       none: 'You haven’t added any sites or centres yet.',
+      /** *Share all* (#126): the button beside *Only yours*, and its confirmation in the words one place's own
+       * has (`newPlace.sharing`), for several. */
+      shareAll: 'Share all',
+      shareChecked: 'Others see them once they’re checked. Until then only you do, and you can change anything.',
+      shareTrusted: 'Others see them as soon as they sync.',
+      shareStays_one: '{{count, figure}} place without a position stays only yours.',
+      shareStays_other: '{{count, figure}} places without a position stay only yours.',
+      shareAct_one: 'Share {{count, figure}} place',
+      shareAct_other: 'Share {{count, figure}} places',
+      shareNeedsPositions: 'Others need to know where they are. Add a position to a place, and you can share it.',
     },
 
     /**
