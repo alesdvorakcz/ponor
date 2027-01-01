@@ -124,8 +124,8 @@ export function backToCenters(): void {
 
 /**
  * The way out of one site's page (M3f) — `backToCenters`' twin one table over, and reached from
- * the same three kinds of place: the sites directory, a mark on the Map's community layer, and a
- * dive's own *Site* row. The pop is what does the work; the fallback is consulted only on a cold
+ * the same three kinds of place — the sites directory, a mark on the Map's community layer, and a
+ * dive's own *Site* row — and from a centre's list of where it goes (#196). The pop is what does the work; the fallback is consulted only on a cold
  * deep link, where the directory is the screen this page belongs beneath.
  */
 export function backToSites(): void {

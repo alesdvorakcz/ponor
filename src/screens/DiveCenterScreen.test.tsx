@@ -29,7 +29,7 @@ import { dropOwnField } from '../db/placeVersions';
 import { usePlaceVersion } from '../db/usePlaceVersion';
 import { fieldStates, overlayCenter } from '../domain/ownVersion';
 import { markSuggestionSent } from '../domain/suggestion';
-import { unnamedCenter } from '../format/display';
+import { unnamedCenter, unnamedSite } from '../format/display';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { openAddressInMaps } from '../platform/mapsLink';
 import { outsideLink } from '../platform/outsideLink';
@@ -1535,8 +1535,33 @@ describe('where the centre goes (#196)', () => {
     expect(textIn(await show())).not.toContain('One');
     await cleanup();
     mockUseDives.mockReturnValue(divesState([]));
-    mockUseDiveSites.mockReturnValue(sitesState([], { resolved: false }));
-    expect(textIn(await show()).filter((word) => word.startsWith('Where it goes'))).toEqual([]);
+    mockUseDiveSites.mockReturnValue(sitesState(SIX, { resolved: false }));
+    expect(textIn(await show())).not.toContain('One');
+  });
+
+  it('says the sites could not be read, which is not that nobody knows them', async () => {
+    goingTo([site('Lighthouse', 2)]);
+    mockUseDiveSites.mockReturnValue(sitesState([], { error: new Error('unreadable') }));
+    expect(textIn(await show())).toContain(catalogueUnreadable());
+    await cleanup();
+
+    // A centre with no list has nothing that could not be read.
+    goingTo([]);
+    mockUseDiveSites.mockReturnValue(sitesState([], { error: new Error('unreadable') }));
+    expect(textIn(await show())).not.toContain(catalogueUnreadable());
+  });
+
+  it('draws a site of which little is known: no name, no depth, no position', async () => {
+    goingTo([site('Bare', 2, { name: null, latitude: null, longitude: null }), site('Dived', 3)]);
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: 'Dived' })]));
+    const t = await show();
+    const row = rowOf(t, unnamedSite());
+    expect(within(row).queryAllByText(/./).map((node) => node.children.join(''))).toEqual([unnamedSite()]);
+    // No depth to stand before the count, so no separator stands before it either.
+    expect(within(rowOf(t, 'Dived')).queryByText(/·/)).toBeNull();
+    expect(textIn(t)).toContain('1 of your dives');
+    // Nothing on this page is chosen, so no row says whether it is.
+    expect(row.props.accessibilityState?.selected).toBeUndefined();
   });
 
   it('draws the list without the counts when the logbook cannot be read', async () => {

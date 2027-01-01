@@ -71,9 +71,10 @@ import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type 
  * dives with them**. That is a question nothing else in the app answers — the logbook groups by
  * trip (`tripKeyOf`, which reads the centre but never lists by it), the Map groups by site, and
  * Stats counts the logbook — so a centre with nothing but a name still opens on `3 dives ·
- * deepest 18.2 m · 18–24 °C` over the three rows themselves. The catalogue's own facts are a
- * cluster that is simply absent when the row carries none, exactly as an unrecorded field is
- * absent on a dive's detail (§1: a sparse row is normal, not broken).
+ * deepest 18.2 m · 18–24 °C` over the dives themselves. The catalogue's own facts, and since #196
+ * the sites the centre goes to (`CenterSitesSection`), are clusters that are simply absent when the
+ * row carries none, exactly as an unrecorded field is absent on a dive's detail (§1: a sparse row is
+ * normal, not broken).
  *
  * ── Which dives count ─────────────────────────────────────────────────────────────────────
  *
@@ -402,6 +403,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           is the logbook underneath it that could not be opened — `logbookUnreadable()`
           (domain/logbook.ts), the same sentence four other screens say about the same event. */}
       {logbookError !== undefined && <Text style={styles.centerSummary}>{logbookUnreadable()}</Text>}
+      {/* The same of the sites (#196), at a centre that has a list: without the sentence the page would
+          read as that of a centre whose sites nobody knows. */}
+      {sites.error !== undefined && center.siteIds.length > 0 && <Text style={styles.centerSummary}>{catalogueUnreadable()}</Text>}
       {/* The description (#31) comes first, under the page's own lines; newlines kept, no cut. */}
       {description !== null ? (
         <>
@@ -572,8 +576,8 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
         {/* **The credit at the page's foot** (#93, the owner's call: in this PR): OpenStreetMap's line
             for a centre imported from it — the site page's component and rule (`creditLines`), told by
             the server-authored `source`, never by a missing creator. A centre has no research and no
-            saved copy. Where the list of sites is from comes before it (#196), when there is a list;
-            a diver's own centre draws none. */}
+            saved copy; a diver's own centre has no such line. Where the list of sites is from comes
+            before it (#196), at any centre that has a list. */}
         <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null, listsSites: goesTo.length > 0 })} styles={styles} />
       </ScrollView>
       {/* **The one thing to do with the place** (#157), as at the foot of a site's page. */}
