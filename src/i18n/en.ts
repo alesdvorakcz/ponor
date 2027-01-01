@@ -1517,6 +1517,32 @@ export const en = {
     },
 
     /** A dive site's own page (§3, M3f) and the directory that lists them. */
+    /** A place's own picture, and the large figures under its name (#267). `kind` is said only when the picture is not a
+     * photo of the ship or the place; the other words of a credit are names, and the same in every language. */
+    picture: {
+      publicDomain: 'public domain',
+      unknownAuthor: 'Unknown author',
+      kind: {
+        painting: 'Painting',
+        drawing: 'Drawing',
+        print: 'Print',
+        model: 'Model of the ship',
+        replica: 'Replica',
+        bell: 'Bell from the wreck',
+        lake: 'The whole lake',
+        area: 'Around the site',
+      },
+      couldntLoad: 'The picture couldn’t be loaded right now.',
+      sheet: 'The picture',
+      shows: 'what it shows',
+      author: 'author',
+      licence: 'licence',
+      original: 'the original, in full size',
+      changed: 'Ponor made it smaller and continued its top edge under the bar.',
+      heard: 'Picture of {{name}}. {{credit}}',
+      hint: 'Opens its author and licence',
+    },
+
     site: {
       heading: 'Dive sites',
       notFound: 'Site not found.',

@@ -1272,6 +1272,30 @@ export const cs = {
       webPlaces_other: 'Připnulo by se sem {{count, figure}} míst.',
     },
 
+    picture: {
+      publicDomain: 'volné dílo',
+      unknownAuthor: 'Autor neznámý',
+      kind: {
+        painting: 'Obraz',
+        drawing: 'Kresba',
+        print: 'Tisk',
+        model: 'Model lodi',
+        replica: 'Replika',
+        bell: 'Zvon z vraku',
+        lake: 'Celé jezero',
+        area: 'Okolí lokality',
+      },
+      couldntLoad: 'Obrázek se teď nepodařilo načíst.',
+      sheet: 'Obrázek',
+      shows: 'co je na obrázku',
+      author: 'autor',
+      licence: 'licence',
+      original: 'originál v plné velikosti',
+      changed: 'Ponor ho zmenšil a nahoře ho rozmazaně protáhl pod lištu.',
+      heard: 'Obrázek: {{name}}. {{credit}}',
+      hint: 'Otevře autora a licenci',
+    },
+
     site: {
       heading: 'Potápěčské lokality',
       notFound: 'Lokalita nenalezena.',

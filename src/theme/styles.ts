@@ -46,6 +46,11 @@ import { type ColorScheme } from './tokens';
  */
 const MIN_SCREEN_TOP_INSET = 48;
 
+/** In a window with the rail a place's picture is a card in the page's column, and no taller than this (#267). */
+export const PICTURE_CARD_MOST = 400;
+/** A page's bar, which a picture runs on behind (`detailBack`, `detailAction`). */
+export const PAGE_BAR = 48;
+
 /**
  * **How far below the top of the display any screen's content begins: the greater of the
  * device's own top safe-area inset and the app's floor above.** One function for the whole
@@ -2224,12 +2229,13 @@ function build(scheme: ColorScheme) {
     },
     // depthValue's counterpart on dive detail (§0.6: "20 px in a row, 34 px on dive
     // detail") — DepthValue's `variant="hero"` selects this instead.
+    // 54 on 54 since #267 (board b267, strip 6): the one large coloured figure in the app.
     depthValueHero: {
       fontFamily: fonts['mono-medium'],
-      fontSize: 34,
-      lineHeight: 36,
+      fontSize: 54,
+      lineHeight: 54,
       fontVariant: ['tabular-nums'],
-      letterSpacing: -1,
+      letterSpacing: -2.4,
     },
     // The unit from `formatDepthParts` (display.ts, DepthValue.tsx) styled quieter than
     // the number it qualifies — DepthValue reads `value`/`unit` as separate fields, never
@@ -2245,7 +2251,8 @@ function build(scheme: ColorScheme) {
     // computed figures' size, so the hero's quiet half and the screen's derived values are one size.
     depthUnitHero: {
       fontFamily: fonts.mono,
-      fontSize: 13.5,
+      fontSize: 17,
+      letterSpacing: 0,
       opacity: 0.62,
     },
     // The app's one button treatment (§0.1): inverted ink, monochrome. Used
@@ -3749,10 +3756,8 @@ function build(scheme: ColorScheme) {
     // It is a dive row read at detail scale, and the canvas made that literal — the number sits
     // above the site exactly as `diveNumber` puts it in a row, in that same style.
     //
-    // **`flex-start`, where it used to bottom-align the depth against the sub-line.** The canvas
-    // hangs the figure from the top of the block, level with the number, so the two ends of the
-    // hero read as one line — what the dive was and how deep — rather than the depth floating at
-    // whatever height the title happened to wrap to.
+    // **The depth stands on the block's last line since #267**, where the canvas had hung it from the first: at 54 it
+    // is as tall as the name's two lines, and stands beside them rather than over them.
     //
     // **No rule beneath it, and no top padding** (canvas: `0 / 16 / 18`). The rule used to close
     // the hero as a banner over a column of clusters; the canvas closes it on whitespace and lets
@@ -3762,11 +3767,12 @@ function build(scheme: ColorScheme) {
     // spends that floor the same way and adds nothing to it.
     detailHero: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
+      alignItems: 'flex-end',
       gap: 16,
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 18,
     },
+    detailHeroUnderPicture: { paddingTop: 14 },
     // The number, the site and the sub-line stacked, `flex: 1` so the column takes the hero's
     // width apart from what the depth needs — the role `diveRowMain` plays in a row. The canvas's
     // 5 between the three lines is a `gap` rather than three margins, so a hero with no number
@@ -3778,14 +3784,13 @@ function build(scheme: ColorScheme) {
     // `diveNumber` itself: "a label above the site name, not a headline" (§0.6's table), and the
     // same label in the row the diver tapped to get here.
     detailHeroNumber: diveNumberLabel,
-    // Compact, at the canvas's 20 on a 22 line with its −0.4 tracking — the size the rest of the
-    // app gives a screen's own title is the large title, and a dive's name is not that: the depth
-    // beside it is the hero's one loud figure.
+    // 28 on 30 since #267 (board b267, strip 6), where the canvas had 20: under a picture, or on a page
+    // without one, the place's name and the depth are what the page is known by.
     detailHeroSite: {
-      fontFamily: fonts['sans-semibold'],
-      fontSize: 20,
-      lineHeight: 22,
-      letterSpacing: -0.4,
+      fontFamily: fonts['sans-bold'],
+      fontSize: 28,
+      lineHeight: 30,
+      letterSpacing: -0.7,
       color: theme.fg,
     },
     detailHeroSub: {
@@ -6782,6 +6787,98 @@ function build(scheme: ColorScheme) {
     // ------------------------------------------------------------------------------------
     // The site page's researched detail (#93, board b93) — every colour ink or muted (§0.1)
     // ------------------------------------------------------------------------------------
+    // ------------------------------------------------------------------------------------
+    // A place's own picture (#267, board b267)
+    // ------------------------------------------------------------------------------------
+    // The name of a place, like a label in a museum, and the largest letters a page has: 34 on 37. With a picture
+    // or without one.
+    placeName: {
+      fontFamily: fonts['sans-bold'],
+      fontSize: 34,
+      lineHeight: 37,
+      letterSpacing: -1,
+      color: theme.fg,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    placeNameUnderPicture: { paddingTop: 13 },
+    // What a place is at a glance, in ink: a site's depth is no dive's, so it has no colour (§0.1).
+    placeFigures: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      columnGap: 20,
+      rowGap: 14,
+      paddingTop: 10,
+      paddingBottom: 20,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    placeFigure: { flexGrow: 1, minWidth: '28%', gap: 3 },
+    placeFigureLabel: clusterLabel,
+    placeFigureValue: {
+      fontFamily: fonts['mono-medium'],
+      fontSize: 21,
+      lineHeight: 27,
+      color: theme.fg,
+    },
+    placeFigureUnit: {
+      fontFamily: fonts.mono,
+      fontSize: 12,
+      color: theme.fgMuted,
+    },
+    picturePress: { minHeight: 48 },
+    // The picture's ground is the dark theme's surface in both themes: what is under a picture is never a white box.
+    picture: { overflow: 'hidden', backgroundColor: themeFor('dark').surface },
+    // The file, standing on the picture's lower edge: how much of its blurred top is seen depends on the phone.
+    pictureFile: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+    pictureCard: { marginTop: 4, marginHorizontal: CONTENT_INSET, borderRadius: 12, maxHeight: PICTURE_CARD_MOST, justifyContent: 'center' },
+    pictureMissing: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingVertical: 12,
+      paddingHorizontal: CONTENT_INSET,
+      backgroundColor: themeFor('dark').scrim,
+    },
+    pictureMissingText: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: themeFor('dark').fg,
+    },
+    pictureCredit: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      lineHeight: 15,
+      color: theme.fgMuted,
+      paddingTop: 9,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // The page's bar over the picture, and the ground it gets once the picture has gone from under it.
+    pictureBar: { position: 'absolute', top: 0, left: 0, right: 0 },
+    pictureBarSolid: { backgroundColor: theme.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border },
+    // *Back* is muted on a page. Over a picture it needs the full ink; the sheet it is read from is the dark one.
+    backOverPicture: { color: theme.fg },
+    pictureSheetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      minHeight: 60,
+      paddingVertical: 11,
+      paddingHorizontal: 16,
+      marginTop: 4,
+      borderRadius: 14,
+      backgroundColor: theme.sheetItem,
+    },
+    pictureSheetMark: { marginLeft: -14 },
+    pictureSheetNote: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.fgMuted,
+      paddingTop: 12,
+      paddingBottom: 4,
+      paddingHorizontal: 12,
+    },
     // **The line under a site's name — `Indonesia · Bali`**: mono 11.5 muted, the summary's face,
     // 5 above and below as the board's head spaces its lines. It opens the Sites directory on the
     // region, so its box is a control: 26 tall, and `SITE_REGION_HIT_SLOP` (below the sheet) lifts

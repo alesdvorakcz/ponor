@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { Pressable, ScrollView, Text, View, useColorScheme, type ColorValue } from 'react-native';
+import { Pressable, Text, View, useColorScheme, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionsSheet, useActionsSheet } from '../components/ActionsSheet';
@@ -14,6 +14,7 @@ import { FillInCard } from '../components/FillInCard';
 import { InfoGlyph } from '../components/InfoMark';
 import { InfoSheetProvider, useInfoSheet, type InfoContent } from '../components/InfoSheet';
 import { MapCard } from '../components/MapCard';
+import { PicturePage } from '../components/place/PicturePage';
 import { MoreButton } from '../components/MoreButton';
 import { type PlatformSymbol } from '../components/symbolName';
 import { useLogbookDownload } from '../cloud/catalogueDownload';
@@ -85,6 +86,7 @@ import {
   timeOutWorking,
   type Working,
 } from '../format/working';
+import { useSitePicture } from '../hooks/useSitePicture';
 import { fitsTwoColumns, useWindowLayout } from '../hooks/useWideLayout';
 import { t, useT, type TranslationKey } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
@@ -497,7 +499,7 @@ function WhyNoDive({ styles, id }: { styles: Styles; id: string }) {
  * promise this control may make. The account screen kept *‹ Settings* on exactly that test until
  * issue #24 gave it a second way in, and says *‹ Back* now.
  */
-function BackButton({ styles, onPress }: { styles: Styles; onPress: () => void }) {
+function BackButton({ styles, onPress, overPicture = false }: { styles: Styles; onPress: () => void; overPicture?: boolean }) {
   return (
     <Pressable
       style={pressedStyle(styles, 'dim', styles.detailBack)}
@@ -505,7 +507,7 @@ function BackButton({ styles, onPress }: { styles: Styles; onPress: () => void }
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
     >
-      <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
+      <Text style={[styles.detailBackLabel, overPicture && styles.backOverPicture]}>{t('back.any')}</Text>
     </Pressable>
   );
 }
@@ -551,6 +553,37 @@ function EditButton({ dive, styles }: { dive: Dive; styles: Styles }) {
     >
       <Text style={styles.detailActionLabel}>{t('detail.edit')}</Text>
     </Pressable>
+  );
+}
+
+/** The page's bar: the way out, *Edit* and ⋯. Its ink is the page's, or the light one over a picture (#267). */
+function DiveBar({
+  scheme,
+  overPicture,
+  measure,
+  onBack,
+  dive,
+  onMore,
+  deleting,
+}: {
+  scheme: ColorScheme;
+  overPicture: boolean;
+  measure: StyleProp<ViewStyle>;
+  /** Null where the list stands beside the dive. */
+  onBack: (() => void) | null;
+  dive: Dive;
+  onMore: () => void;
+  deleting: boolean;
+}) {
+  const styles = useStyles(scheme);
+  return (
+    <View style={[styles.detailTopBar, measure]}>
+      {onBack !== null && <BackButton styles={styles} onPress={onBack} overPicture={overPicture} />}
+      <View style={styles.detailTopActions}>
+        <EditButton dive={dive} styles={styles} />
+        <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={onMore} disabled={deleting} />
+      </View>
+    </View>
   );
 }
 
@@ -1059,6 +1092,7 @@ function DiveDetailScreenBody({
   // The dive's site, read live for its *Show on map* card (see `mapCardTarget`): a dive's place is
   // its site since #39. Above the not-found return, as every hook here is.
   const site = useDiveSite(dive?.siteId ?? null);
+  const shown = useSitePicture(site?.pictures);
 
   if (dive === undefined) {
     return (
@@ -1525,19 +1559,30 @@ function DiveDetailScreenBody({
   const measure = two ? styles.detailWide : undefined;
 
   return (
-    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      {/* The way out and the dive's own actions, as one row above the hero. *Edit* and ⋯ are
-          rendered regardless of `showBackButton`: on the wide layout there is nothing to go
-          back TO, but editing or deleting the dive on screen is exactly as valid there. */}
-      <View style={[styles.detailTopBar, measure]}>
-        {showBackButton && <BackButton styles={styles} onPress={onBack} />}
-        <View style={styles.detailTopActions}>
-          <EditButton dive={dive} styles={styles} />
-          <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={sheet.open} disabled={deleting} />
-        </View>
-      </View>
-      <ScrollView style={styles.detailScroll} contentContainerStyle={[styles.pageColumn, measure]}>
-        <View style={styles.detailHero}>
+    <>
+      <PicturePage
+        // #267: a dive shows its site's picture until divers can add their own.
+        shown={shown}
+        name={diveSiteLabel(dive)}
+        scheme={scheme}
+        // The way out and the dive's own actions, as one row above the hero. *Edit* and ⋯ are
+        // rendered regardless of `showBackButton`: on the wide layout there is nothing to go
+        // back TO, but editing or deleting the dive on screen is exactly as valid there.
+        bar={({ scheme: barScheme, overPicture }) => (
+          <DiveBar
+            scheme={barScheme}
+            overPicture={overPicture}
+            measure={measure}
+            onBack={showBackButton ? onBack : null}
+            dive={dive}
+            onMore={sheet.open}
+            deleting={deleting}
+          />
+        )}
+        scrollStyle={styles.detailScroll}
+        contentStyle={[styles.pageColumn, measure]}
+      >
+        <View style={[styles.detailHero, shown !== null && styles.detailHeroUnderPicture]}>
           <View style={styles.detailHeroMain}>
             {number !== undefined && <Text style={styles.detailHeroNumber}>{`#${number}`}</Text>}
             {/* Unconditional, and `diveSiteLabel` rather than `dive.siteName`: this screen
@@ -1608,7 +1653,7 @@ function DiveDetailScreenBody({
             clusters(shownGroups)
           )}
         </View>
-      </ScrollView>
+      </PicturePage>
       <ActionsSheet
         scheme={scheme}
         visible={sheet.visible}
@@ -1652,6 +1697,6 @@ function DiveDetailScreenBody({
         onClose={sheet.close}
         onDismiss={sheet.dismissed}
       />
-    </View>
+    </>
   );
 }

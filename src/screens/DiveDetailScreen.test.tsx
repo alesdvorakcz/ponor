@@ -945,14 +945,14 @@ it('opens with a hero — number, site name heading, then date · centre in mono
   expect(lines).toContain('22 Aug 2026 · Ponorka');
 });
 
-// The hero's depth is specifically the 34 px hero variant, not a second 20 px row-scale
-// depth — DepthValue.test.tsx already pins that 'hero' renders at 34 and 'row' at 20 in
+// The hero's depth is specifically the 54 px hero variant (34 until #267), not a second 20 px row-scale
+// depth — DepthValue.test.tsx already pins that 'hero' renders at 54 and 'row' at 20 in
 // isolation; this is the proof DiveDetailScreen actually passes `variant="hero"` at its one
 // call site, rather than defaulting to 'row' like every other DepthValue on this screen
 // (the "Depth & duration" cluster's own Max depth row uses the plain 20 px variant, so the
 // same '18.0' numeral legitimately renders twice at two different sizes — this checks that
-// 34 is one of them, not that 20 is absent).
-it('renders the hero depth at the 34 px detail-scale variant', async () => {
+// 54 is one of them, not that 20 is absent).
+it('renders the hero depth at the 54 px detail-scale variant', async () => {
   const d = dive({ date: '2026-08-16', maxDepthM: 18 });
   stubDives({ dives: [d], numbers: new Map(), error: undefined });
   mockUseLocalSearchParams.mockReturnValue({ id: d.id });
@@ -960,7 +960,7 @@ it('renders the hero depth at the 34 px detail-scale variant', async () => {
   const sizesOf18 = textNodesOf(t)
     .filter((n) => String(n.children[0] ?? '').includes('18.0'))
     .map((n) => fontSizeOf(n));
-  expect(sizesOf18).toContain(34);
+  expect(sizesOf18).toContain(54);
 });
 
 // M1c closing fixes, Important #3: this cluster used to gate its "Max depth"/"Avg depth"
@@ -1005,7 +1005,7 @@ it('renders a clean hero for a dive with only a date, with no stray separators',
   expect(text).not.toContain('·  ·');
   // The 20 px hero heading (the canvas's compact title, issue #3) names the dive rather than
   // being absent — the same words DiveRow.test.tsx pins for the same dive in the list.
-  const headings = textNodesOf(t).filter((n) => fontSizeOf(n) === 20);
+  const headings = textNodesOf(t).filter((n) => fontSizeOf(n) === 28);
   expect(headings.map((n) => String(n.children[0] ?? ''))).toEqual(['Unnamed site']);
 });
 
@@ -1020,7 +1020,7 @@ it('does not repeat the centre in the sub-line when the heading has already fall
   mockUseLocalSearchParams.mockReturnValue({ id: d.id });
   const t = await render(<DiveDetailScreen id={d.id} />);
 
-  const heading = textNodesOf(t).find((n) => fontSizeOf(n) === 20);
+  const heading = textNodesOf(t).find((n) => fontSizeOf(n) === 28);
   expect(String(heading?.children[0] ?? '')).toBe('Aqua');
   // The sub-line still carries everything else it had, and nothing after the date.
   const sub = textNodesOf(t).find((n) => String(n.children[0] ?? '').startsWith('22 Aug 2026'));
@@ -1041,7 +1041,7 @@ it('keeps the centre in the sub-line whenever the heading is not already showing
   // site-FIRST, and its precedence was pinned only in display.test.ts. Nothing here set both
   // fields on the heading's own dive, so this call site accepted a centre-first inline copy
   // — a dive titled after the shop rather than the place, on every trip booked through one.
-  const heading = textNodesOf(t).find((n) => fontSizeOf(n) === 20);
+  const heading = textNodesOf(t).find((n) => fontSizeOf(n) === 28);
   expect(String(heading?.children[0] ?? '')).toBe('Blue Hole');
 });
 
@@ -2556,11 +2556,11 @@ describe('brought to the design canvas', () => {
       expect(lines.filter((line) => line.startsWith('#'))).toEqual([]);
     });
 
-    it('sets the site compact, at 20 on a 22 line', async () => {
+    it('sets the site at 28 on a 30 line (#267)', async () => {
       const screen = await renderNumbered(placed, 6);
       const site = worn(textNode(screen, 'Blue Hole'));
-      expect(site.fontSize).toBe(20);
-      expect(site.lineHeight).toBe(22);
+      expect(site.fontSize).toBe(28);
+      expect(site.lineHeight).toBe(30);
     });
 
     it('closes on whitespace rather than a rule', async () => {

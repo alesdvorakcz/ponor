@@ -13,6 +13,7 @@ import { ActionsSheet } from './ActionsSheet';
 import { ConfirmSheet } from './ConfirmSheet';
 import { InfoSheetProvider, useInfoSheet } from './InfoSheet';
 import { MapLayersSheet } from './MapLayersSheet';
+import { PictureSheet } from './place/PictureSheet';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../hooks/useWideLayout', () => ({ ...jest.requireActual('../hooks/useWideLayout'), useWindowLayout: jest.fn() }));
@@ -23,6 +24,7 @@ const UPRIGHT = { wide: false, rail: 'narrow', pane: 762 };
 const PHONE = { wide: false, rail: 'none', pane: 393 };
 const styles = makeStyles('dark');
 const nothing = () => {};
+const PICTURE = { file: 'a.webp', width: 4, height: 4, top: 1, preview: null, kind: 'model', year: 2007, author: 'Peripitus', licence: 'CC BY-SA 4.0', licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', source: 'https://commons.wikimedia.org/wiki/File:A.jpg' };
 
 function Explained() {
   const { open } = useInfoSheet();
@@ -32,6 +34,7 @@ function Explained() {
 /** Every sheet the app has, open. */
 const SHEETS: [string, () => Promise<unknown>][] = [
   ['a record’s ⋯', async () => render(<ActionsSheet scheme="dark" visible title="Vis" actions={[{ key: 'a', label: 'Delete dive', glyph: { ios: 'trash', android: 'delete' }, onPress: nothing }]} onClose={nothing} />)],
+  ['whose a picture is', async () => render(<PictureSheet scheme="dark" visible picture={PICTURE} onClose={nothing} />)],
   ['a question with one act', async () => render(<ConfirmSheet scheme="dark" visible line="Divers will see it." actions={[{ key: 'share', label: 'Share', onAction: nothing }]} onClose={nothing} />)],
   ['what the map shows', async () => render(<MapLayersSheet scheme="dark" visible rows={[{ key: 'dives', glyph: <Text>g</Text>, name: 'Your dives', meta: null, label: 'Your dives', on: true, onPress: nothing } as never]} onClose={nothing} />)],
   ['the pairing of a gas', async () => render(<PairingSheet gas={0} tanks={[]} gases={[{} as never]} pairing={['leave' as never]} styles={styles} onPick={nothing} onClose={nothing} />)],
