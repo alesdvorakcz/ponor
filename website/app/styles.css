@@ -397,6 +397,13 @@ h1:focus-visible {
   font: 400 14.5px/22px var(--mono);
 }
 
+.panel-dived {
+  min-height: 23px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 23px;
+}
+
 .panel .button-primary {
   align-self: stretch;
   justify-content: center;
@@ -590,6 +597,37 @@ h1:focus-visible {
   font-size: 16px;
   font-weight: 500;
   line-height: 23px;
+}
+
+/* How many of somebody's own dives: the app's mark, and the map's (divedMarks.client.ts). */
+.dive-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 8px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--fg);
+  color: var(--bg);
+  font: 500 11.5px/20px var(--mono);
+  vertical-align: 1px;
+}
+
+.place-name .dive-about {
+  font: 400 12.5px/17px var(--mono);
+}
+
+.dive-depth {
+  font: 500 20px/26px var(--mono);
+  white-space: nowrap;
+}
+
+#your-dives .button-outline {
+  align-self: flex-start;
+  margin-top: 8px;
 }
 
 .place-depth {
@@ -1482,6 +1520,10 @@ a.list-link:hover span:first-child {
   font: 500 22px/28px var(--mono);
 }
 
+.depth-1 {
+  color: var(--band-1);
+}
+
 .depth-2 {
   color: var(--band-2);
 }
@@ -1492,6 +1534,14 @@ a.list-link:hover span:first-child {
 
 .depth-4 {
   color: var(--band-4);
+}
+
+.depth-5 {
+  color: var(--band-5);
+}
+
+.depth-6 {
+  color: var(--band-6);
 }
 
 .footer {

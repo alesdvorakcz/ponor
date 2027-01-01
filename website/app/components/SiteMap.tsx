@@ -1,5 +1,6 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
+import { useDiver } from '../diver/useDiver';
 import type { SiteMapData } from '../map/siteMapData';
 import { useDrawnMap } from '../map/useDrawnMap';
 import { text } from '../text';
@@ -17,11 +18,21 @@ export function SiteMap({ data, name, position }: { data: SiteMapData; name: str
       const { drawSiteMap } = await script(() => import('../map/drawSiteMap.client'));
       signal.throwIfAborted();
       const covered = () => parseFloat(getComputedStyle(element.parentElement ?? element).paddingLeft);
-      await drawSiteMap(element, data, { title: text.mapOf(name), covered, dark, signal });
+      return drawSiteMap(element, data, { title: text.mapOf(name), covered, dark, signal });
     },
     [data, name],
   );
-  const { state } = useDrawnMap(canvas, draw);
+  const { state, drawn } = useDrawnMap(canvas, draw);
+  const { diver } = useDiver();
+  // They come after the map or before it, and go when somebody signs out.
+  const told = useRef(false);
+  useEffect(() => {
+    if (state !== 'drawn') told.current = false;
+    else if (diver !== null || told.current) {
+      drawn.current?.showDived((place) => diver?.at(place) ?? 0);
+      told.current = diver !== null;
+    }
+  }, [state, drawn, diver]);
 
   return (
     <div className={state === 'drawn' ? 'map map-drawn' : 'map'}>

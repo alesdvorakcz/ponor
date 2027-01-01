@@ -1,7 +1,8 @@
 /** **The map on a site's page** (#181): the site, the places near it, and their names. */
-import { type Map as MapLibreMap, Marker } from 'maplibre-gl';
+import { type GeoJSONSource, type Map as MapLibreMap, Marker } from 'maplibre-gl';
 
-import { openMap } from './baseMap.client';
+import { type Inks, openMap } from './baseMap.client';
+import { addDived, divedLetters, divedRadius, makeDived } from './divedMarks.client';
 import { NAME_GAP, placeNames } from './placeNames';
 import type { Mark, MarkKind, SiteMapData } from './siteMapData';
 
@@ -53,9 +54,16 @@ interface Drawing {
   signal: AbortSignal;
 }
 
+export interface DrawnSite {
+  /** Says of each place near the page's own how many times somebody has dived there. */
+  showDived: (timesAt: (place: { path: string; name: string }) => number) => void;
+}
+
 /** Draws the map into `element` and answers when it is drawn; when it is not, `openMap` says why. */
-export async function drawSiteMap(element: HTMLElement, { center, reach, marks }: SiteMapData, { title, dark, covered, signal }: Drawing): Promise<void> {
+export async function drawSiteMap(element: HTMLElement, { center, reach, marks }: SiteMapData, { title, dark, covered, signal }: Drawing): Promise<DrawnSite> {
   let left = 0;
+  let inks: Pick<Inks, 'ink' | 'ground'> = { ink: '', ground: '' };
+  const letters = divedLetters();
   const frame = (map: MapLibreMap) => {
     left = covered();
     map.setPadding({ left, top: 0, right: 0, bottom: 0 });
@@ -73,6 +81,7 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
     signal,
     aim: frame,
     dress: (drawn, { ink, ground, quiet }) => {
+      inks = { ink, ground };
       drawn.addSource('places', { type: 'geojson', data: marks });
       for (const kind of KINDS) {
         drawn.addLayer({
@@ -88,8 +97,10 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
           },
         });
       }
+      addDived(drawn);
     },
   });
+  await letters;
 
   for (const { properties, geometry } of marks.features) {
     if (properties.kind === 'centre') new Marker({ element: squareElement() }).setLngLat(geometry.coordinates).addTo(map);
@@ -97,7 +108,8 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
   const names = marks.features.map((mark) => {
     const written = nameElement(mark);
     const marker = new Marker({ element: written, anchor: 'left' }).setLngLat(mark.geometry.coordinates).addTo(map);
-    return { mark, written, marker, radius: LOOK[mark.properties.kind].radius + LOOK[mark.properties.kind].line };
+    const radius = LOOK[mark.properties.kind].radius + LOOK[mark.properties.kind].line;
+    return { mark, written, marker, alone: radius, radius };
   });
   const place = () => {
     const free = { left, top: 0, right: element.clientWidth, bottom: element.clientHeight };
@@ -121,4 +133,19 @@ export async function drawSiteMap(element: HTMLElement, { center, reach, marks }
   arrange();
   map.on('moveend', place);
   map.on('resize', arrange);
+
+  return {
+    showDived: (timesAt) => {
+      // The page's own place says it in the panel, and keeps its mark.
+      const times = marks.features.map(({ properties: { path, name } }) => (path === null ? 0 : timesAt({ path, name })));
+      makeDived(map, times, inks);
+      map.getSource<GeoJSONSource>('places')?.setData({
+        ...marks,
+        features: marks.features.map((mark, at) => (times[at] ? { ...mark, properties: { ...mark.properties, dived: times[at] } } : mark)),
+      });
+      // A name stands beside the mark, which is larger now.
+      names.forEach((name, at) => (name.radius = Math.max(name.alone, times[at] ? divedRadius(times[at]) : 0)));
+      place();
+    },
+  };
 }

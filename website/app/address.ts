@@ -1,15 +1,14 @@
 import { foldForMatching } from '@app/domain/search';
 import { countryName } from '@app/format/display';
 
+export { endFromParam, placeEnd } from './placeEnd';
+
 const LONGEST_SLUG = 80;
 
 /** Letters that are not a plain letter with a mark, so taking marks off (`foldForMatching`) leaves them. */
 const WRITTEN_OUT: Readonly<Record<string, string>> = {
   ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ß: 'ss', æ: 'ae', œ: 'oe', ı: 'i',
 };
-
-/** The end of a place's id that its address carries: the last twelve characters, a uuid's last group. */
-export const placeEnd = (id: string): string => id.slice(-12);
 
 /**
  * A name as an address writes it: lower case, no accents, hyphens for everything between words. An
@@ -35,14 +34,6 @@ export function sitePath(place: { end: string; name: string | null }): string {
 /** The one right address of a dive centre. */
 export function centrePath(place: { end: string; name: string | null }): string {
   return sitePath(place).replace('/site/', '/centre/');
-}
-
-/**
- * The end a site is found by, out of whatever stands in its address: any name before it, none, or the
- * whole id. Null when there is no end, which is a page nobody has.
- */
-export function endFromParam(param: string): string | null {
-  return /(?:^|-)([0-9a-f]{12})$/i.exec(param)?.[1]?.toLowerCase() ?? null;
 }
 
 const listPath = (list: string, name: string | null): string | null => {

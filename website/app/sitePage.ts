@@ -62,8 +62,9 @@ export interface Fact {
 }
 
 export interface SitePageView {
-  /** The page's one right address, whole. */
+  /** The page's one right address, whole, and the same without the beginning. */
   address: string;
+  path: string;
   /** The browser's title, and the few words under it in a search. */
   title: string;
   summary: string;
@@ -125,7 +126,8 @@ export function summaryOf(description: string): string {
 
 export function sitePageView({ site, region, details, near, centres }: Extract<SiteAnswer, { kind: 'site' }>): SitePageView {
   const name = named(site.name);
-  const address = ORIGIN + sitePath({ end: placeEnd(site.id), name: site.name });
+  const path = sitePath({ end: placeEnd(site.id), name: site.name });
+  const address = ORIGIN + path;
   const country = site.country === null ? null : countryName(site.country);
   const position = positionOf(site);
   const depth = depthOf(site.minDepthM, site.maxDepthM);
@@ -216,6 +218,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
 
   return {
     address,
+    path,
     title: `${joined([name, orNull(area)], ', ')}: ${joined([kinds[0] === undefined ? text.diveSite : `${lower(kinds[0])} dive`, depthText(depth)], ', ')}`,
     summary,
     structured: [

@@ -15,6 +15,7 @@ import { StatePage } from '../components/StatePage';
 import { TextList } from '../components/TextList';
 import { UnavailablePage } from '../components/UnavailablePage';
 import { UnknownPage } from '../components/UnknownPage';
+import { YourDives } from '../components/YourDives';
 import { catalogueEnv } from '../context';
 import { headTags } from '../head';
 import { readSiteAnswer } from '../siteAnswer';
@@ -135,6 +136,7 @@ export default function SitePage({ loaderData }: Route.ComponentProps) {
             </p>
           </section>
         )}
+        <YourDives key={view.path} place={view} />
         {view.centres !== null && <NearList places={view.centres.places} heading={text.centre.goHere} note={view.centres.note} />}
         <NearList places={view.near} />
         <SourceList view={view} />

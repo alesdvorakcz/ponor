@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { holdsSession, sessionCheck, sessionKey } from './session';
+import { sessionCheck, sessionKey, sessionUser } from './session';
 
 const KEY = 'sb-diver-auth-token';
 const signedIn = () => document.documentElement.classList.contains('signed-in');
@@ -30,14 +30,26 @@ describe('whether this browser holds the app’s session (#181)', () => {
     localStorage.setItem(KEY, '{}');
     run(sessionCheck(KEY));
     expect(signedIn()).toBe(true);
-    expect(holdsSession(KEY)).toBe(true);
     expect(read).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['nobody without one', null, null],
+    ['the one it names', '{"user":{"id":"u1"}}', 'u1'],
+    ['somebody, when it does not say', '{"access_token":"a"}', ''],
+    ['somebody, when it cannot be read', 'not JSON', ''],
+  ])('is %s', (_what, kept, user) => {
+    if (kept !== null) localStorage.setItem(KEY, kept);
+    expect(sessionUser(KEY)).toBe(user);
+  });
+
   it('is not when the store may not be read', () => {
-    vi.stubGlobal('localStorage', new Proxy({}, { has: () => { throw new Error('denied'); } }));
+    const denied = () => {
+      throw new Error('denied');
+    };
+    vi.stubGlobal('localStorage', new Proxy({}, { has: denied, get: denied }));
     run(sessionCheck(KEY));
     expect(signedIn()).toBe(false);
-    expect(holdsSession(KEY)).toBe(false);
+    expect(sessionUser(KEY)).toBeNull();
   });
 });

@@ -46,6 +46,16 @@ export const text = {
   logDive: 'Log a dive here',
   near: 'Near here',
 
+  /** What is only for whoever is signed in. */
+  dives: {
+    here: 'Your dives here',
+    times: (n: number): string => `you dived here ${n === 1 ? 'once' : n === 2 ? 'twice' : `${count(n)} times`}`,
+    /** *You dived here 3 times, last on 12 May 2026*. */
+    line: (n: number, last: string): string => `You dived here ${n === 1 ? 'once, on' : `${n === 2 ? 'twice' : `${count(n)} times`}, last on`} ${last}`,
+    all: (n: number): string => `All ${count(n)} dives here`,
+    missing: 'Your dives could not be loaded.',
+  },
+
   /** A dive centre's page, and where else centres stand. */
   centre: {
     all: 'Dive centres',

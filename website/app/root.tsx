@@ -18,6 +18,7 @@ import favicon from '../../assets/images/favicon.png';
 import { NewPageFocus } from './components/NewPageFocus';
 import { UnavailablePage } from './components/UnavailablePage';
 import { catalogueEnv } from './context';
+import { DiverWatch } from './diver/DiverWatch';
 import { ScriptMark } from './scriptMark';
 import { sessionCheck, sessionKey } from './session';
 import { text } from './text';
@@ -57,11 +58,12 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 }
 
-export default function Root() {
+export default function Root({ loaderData }: Route.ComponentProps) {
   return (
     <>
       <Outlet />
       <NewPageFocus />
+      <DiverWatch where={loaderData.dives} />
     </>
   );
 }

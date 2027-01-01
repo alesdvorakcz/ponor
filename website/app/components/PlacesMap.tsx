@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useDiver } from '../diver/useDiver';
 import { cameraIn } from '../map/cameraIn';
 import { cardPlace } from '../map/cardPlace';
 import type { Camera, DrawnPlaces } from '../map/drawPlacesMap.client';
@@ -43,6 +44,8 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
   // The next hundred of a list comes with the same marks, and the map is not to be drawn anew for them.
   const [{ marks, bounds }] = useState(data);
   const all = useMemo(() => [...marks, ...more], [marks, more]);
+  const { diver } = useDiver();
+  const dived = useMemo(() => diver && all.map(([, , , line]) => diver.at(line)), [diver, all]);
   const canvas = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const chosen = useRef<number | null>(null);
@@ -104,7 +107,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
   // comes to a map that failed is neither counted nor listed until it is there.
   useEffect(() => {
     if (state !== 'drawn' || drawn.current === null) return;
-    drawn.current.show(all, wanted ?? (() => true));
+    drawn.current.show(all, wanted ?? (() => true), dived);
     standing.current = { all, more };
     report(drawn.current);
     // A mark that has gone does not come back pressed.
@@ -112,7 +115,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
     chosen.current = null;
     setShown(null);
     drawn.current.choose(null);
-  }, [drawn, state, wanted, all, more, report]);
+  }, [drawn, state, wanted, all, more, dived, report]);
 
   const pressed = shown === null ? undefined : all[shown];
   // A mark that is no longer on the map takes its card with it.
@@ -147,7 +150,7 @@ export function PlacesMap({ data, title, needsScript, whole = false, more = NONE
       <div className="map-card" aria-live="polite">
         {place !== undefined && (
           <div key={place.path} ref={stand}>
-            <PlaceCard place={place} kind={shown !== null && shown >= marks.length ? moreKind : null} />
+            <PlaceCard place={place} kind={shown !== null && shown >= marks.length ? moreKind : null} times={shown === null ? 0 : dived?.[shown]} />
           </div>
         )}
       </div>

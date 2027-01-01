@@ -2,6 +2,7 @@ import type { SitePageView } from '../sitePage';
 import { text } from '../text';
 import { Crumbs } from './Crumbs';
 import { NoticeCard } from './NoticeCard';
+import { DivedLine } from './YourDives';
 
 /** What a site is, at a glance: on the map of a laptop, and under the map of a phone. */
 export function PlacePanel({ view }: { view: SitePageView }) {
@@ -22,6 +23,7 @@ export function PlacePanel({ view }: { view: SitePageView }) {
           ))}
         </p>
       )}
+      <DivedLine key={view.path} place={view} />
       {view.notices.map((notice) => (
         <NoticeCard key={notice.title} notice={notice} />
       ))}
