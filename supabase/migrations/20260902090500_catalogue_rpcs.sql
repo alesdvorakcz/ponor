@@ -1079,10 +1079,13 @@ $$;
 --     center_edits.suggested_by references auth.users on delete SET NULL  → stays, unowned
 --     contributors.user_id     references auth.users on delete CASCADE    → goes
 --     place_versions.user_id   references auth.users on delete CASCADE    → goes
+--     reviews.user_id          references auth.users on delete CASCADE    → goes, its updates with it
+--     diver_blocks.blocker     references auth.users on delete CASCADE    → goes
+--     diver_blocks.blocked     references auth.users on delete CASCADE    → goes
 --
 -- A list of DELETE statements here would be a second copy of that policy (§4.1), and the copy
 -- that got it wrong would be this one — running as its owner, with no RLS underneath to catch a
--- missing `where`. src/db/schemaParity.test.ts requires every one of those eleven columns to be
+-- missing `where`. src/db/schemaParity.test.ts requires every one of those columns to be
 -- classified deliberately as cascade or set-null, so a table added in a later migration whose
 -- rows are personal cannot silently survive an account deletion.
 --

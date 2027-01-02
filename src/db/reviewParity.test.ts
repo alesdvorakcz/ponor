@@ -118,12 +118,13 @@ describe('file 10 keeps the review on the server (#54)', () => {
     expect(fn('public.caller_is_trusted').body).toBe('select public.is_trusted(auth.uid());');
     expect(fn('public.my_standing').attributes).toContain('security invoker');
     expect(fn('public.my_standing').body).toBe(
-      'declare v_uid uuid := (select auth.uid()); v_username text; v_name text; begin ' +
+      'declare v_uid uuid := (select auth.uid()); v_profile public.profiles%rowtype; begin ' +
         'if v_uid is not null and not exists (select 1 from public.profiles as p where p.id = v_uid) then ' +
         'insert into public.profiles (id) values (v_uid) on conflict (id) do nothing; end if; ' +
-        'select p.username, p.display_name into v_username, v_name from public.profiles as p where p.id = v_uid; ' +
+        'select p.* into v_profile from public.profiles as p where p.id = v_uid; ' +
         "return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended(), " +
-        "'username', v_username, 'name', v_name); end;",
+        "'username', v_profile.username, 'name', v_profile.display_name, " +
+        "'share', v_profile.share, 'shows_name', v_profile.shows_name, 'shows_dives', v_profile.shows_dives); end;",
     );
   });
 
@@ -408,10 +409,10 @@ describe("the admin's functions keep a diver's version right (#55)", () => {
     expect(body).toContain(CLEAR);
   });
 
-  it('merge_place closes the merged place\'s open reports (#57) and moves the versions, the links (#196) and the pictures (#267) after the merge', () => {
+  it('merge_place closes the merged place\'s open reports (#57) and moves the versions, the links (#196), the pictures (#267) and the reviews (#43) after the merge', () => {
     const body = fn('public.merge_place').body;
     expect(body).toMatch(
-      / end if; update public\.reports as r set status = 'acted', closed_at = now\(\), updated_at = now\(\) where r\.kind = p_kind and r\.target_id = p_id and r\.status = 'open'; perform public\.move_place_versions\(p_id, p_into\); perform public\.move_center_site_links\(p_kind, p_id, p_into\); if p_kind = 'site' then perform public\.move_site_pictures\(p_id, p_into\); end if; end;$/,
+      / end if; update public\.reports as r set status = 'acted', closed_at = now\(\), updated_at = now\(\) where r\.kind = p_kind and r\.target_id = p_id and r\.status = 'open'; perform public\.move_place_versions\(p_id, p_into\); perform public\.move_center_site_links\(p_kind, p_id, p_into\); if p_kind = 'site' then perform public\.move_site_pictures\(p_id, p_into\); end if; perform public\.move_reviews\(p_kind, p_id, p_into\); end;$/,
     );
   });
 });
@@ -554,10 +555,14 @@ describe('the review queue (#54)', () => {
   const views = everywhere.filter((statement) => /^create (or replace )?view\b/.test(statement));
   const view = views[0] ?? '';
 
-  it('is the only view, reads as whoever reads it, and is closed to every client', () => {
+  it('is the only view but #43\'s, reads as whoever reads it, and is closed to every client', () => {
     // A view runs as its owner unless told otherwise, past RLS: `security_invoker` is the second
     // guard behind the revoke (#60), and no grant names it.
-    expect(views.map((statement) => /^create (?:or replace )?view (\S+)/.exec(statement)?.[1])).toEqual(['public.review_queue']);
+    expect(views.map((statement) => /^create (?:or replace )?view (\S+)/.exec(statement)?.[1])).toEqual([
+      'public.review_queue',
+      // File 19's: it filters for the caller and is read by that file's functions alone (reviewsParity.test.ts).
+      'public.visible_reviews',
+    ]);
     expect(view).toMatch(/^create or replace view public\.review_queue with \(security_invoker = true\) as /);
     expect(everywhere).toContain('revoke all on table public.review_queue from anon, authenticated');
     expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('review_queue'))).toEqual([]);

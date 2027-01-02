@@ -197,10 +197,12 @@ $$;
 
 -- ─── my_standing — what the phone learns ─────────────────────────────────────────────────
 --
--- `{ "trusted": true | false, "suspended": true | false, "username": text, "name": text | null }`
+-- `{ "trusted": true | false, "suspended": true | false, "username": text, "name": text | null,
+--    "share": "review" | "anonymous" | "nothing" | null, "shows_name": true | false, "shows_dives": true | false }`
 -- and nothing more: not the count, not the admin's note, not why. The phone asks on each sync and
 -- keeps the last answer, so a trusted diver is told their place goes public at once, a suspended one
--- (#57) that sharing is off for their account, and every diver reads their username and name (#147).
+-- (#57) that sharing is off for their account, and every diver reads their username and name (#147) and
+-- what their dives give others (#43), so a second phone does not ask again.
 -- A build from before #57 reads `trusted` alone and ignores the rest; a suspended diver is never
 -- trusted, so it offers them no public-at-once either. An account that still has no profile row gets
 -- one here, with file 15's made-up username. `volatile`, as every function a client calls in files 4
@@ -214,15 +216,15 @@ create or replace function public.my_standing()
 as $$
 declare
   v_uid uuid := (select auth.uid());
-  v_username text;
-  v_name text;
+  v_profile public.profiles%rowtype;
 begin
   if v_uid is not null and not exists (select 1 from public.profiles as p where p.id = v_uid) then
     insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
   end if;
-  select p.username, p.display_name into v_username, v_name from public.profiles as p where p.id = v_uid;
+  select p.* into v_profile from public.profiles as p where p.id = v_uid;
   return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended(),
-                            'username', v_username, 'name', v_name);
+                            'username', v_profile.username, 'name', v_profile.display_name,
+                            'share', v_profile.share, 'shows_name', v_profile.shows_name, 'shows_dives', v_profile.shows_dives);
 end;
 $$;
 
@@ -571,8 +573,8 @@ $$;
 -- (#55) moves to the survivor: theirs gains the fields it lacks, or becomes it. The merged place's
 -- open reports (#57, file 12) close as `acted`: no phone shows it any more, and a report sent after
 -- the merge lands on the survivor (`report_place` follows the one hop). The links between a centre and
--- the sites it goes to (#196, file 17) move to the survivor too, of a site and of a centre, and a site's
--- pictures (#267, file 18).
+-- the sites it goes to (#196, file 17) move to the survivor too, of a site and of a centre, a site's
+-- pictures (#267, file 18), and the reviews of either (#43, file 19).
 create or replace function public.merge_place(p_kind text, p_id uuid, p_into uuid)
   returns void
   language plpgsql
@@ -628,6 +630,9 @@ begin
   if p_kind = 'site' then
     perform public.move_site_pictures(p_id, p_into);
   end if;
+
+  -- #43: and the reviews (file 19).
+  perform public.move_reviews(p_kind, p_id, p_into);
 end;
 $$;
 

@@ -89,6 +89,11 @@ set search_path = public, extensions;
 --
 -- There is deliberately no `dive_number`: numbers are computed from chronology plus the
 -- `dives_before` offset (§2.5). Do not add one.
+--
+-- **What the dive gives others** (#43): `share` is `review`, `anonymous` or `nothing`, and null for a dive
+-- nobody was asked about, which gives nothing; `review` is the words of its review, and `review_skips` the
+-- facts the diver left out of it, by column name. The row itself stays private: file 19's trigger copies
+-- what a review may say into `reviews`, and file 19's averages count the rest without naming anybody.
 create table if not exists public.dives (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -130,6 +135,9 @@ create table if not exists public.dives (
   import_source text,
   import_id text,
   import_device text,
+  share text,
+  review text,
+  review_skips jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz
@@ -354,6 +362,10 @@ create table if not exists public.dive_samples (
 -- a name the diver may give. The two checks hold the shapes §6 states; the username's uniqueness is
 -- file 15's index, since it compares a fold. Whether a word on the admin's list is in either is not
 -- here but in file 12's `name_flags`, which no client reads.
+--
+-- **What others are told** (#43): `share` is the diver's last choice of what a dive gives (`dives.share`),
+-- null until they have made one, `shows_name` whether the name stands beside the username, and
+-- `shows_dives` whether their page says how many dives they have. File 19's `set_sharing` writes them.
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text,
@@ -362,6 +374,9 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
   username text,
+  share text,
+  shows_name boolean not null default true,
+  shows_dives boolean not null default true,
   constraint profiles_display_name_shape check (
     display_name is null
     or (char_length(display_name) between 1 and 30 and strpos(display_name, '@') = 0 and display_name = btrim(display_name))),
