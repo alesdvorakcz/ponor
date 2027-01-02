@@ -3,10 +3,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { FlatList, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AllRow, RatingRows } from '../components/review/ReviewsSection';
+import { AllRow, NotLoaded, RatingRows } from '../components/review/ReviewsSection';
 import { OwnReview, ReviewRow, StarRow } from '../components/review/ReviewRows';
 import { useReviewActions } from '../components/review/useReviewActions';
-import { OutlinePill } from '../components/OutlinePill';
 import { PlaceDivesBack } from '../components/place/PlaceDivesPage';
 import { usePlaceRow } from '../db/usePlaceRow';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -68,12 +67,7 @@ export default function PlaceReviewsScreen({ kind }: { kind: PlaceKind }) {
     </View>
   );
   const bottom = { paddingBottom: screenBottomInset(insets.bottom) };
-  const failed = (text: string, again: () => void) => (
-    <View style={styles.reviewFailed}>
-      <Text style={styles.reviewMeta}>{text}</Text>
-      <OutlinePill label={t('map.tryAgain')} onPress={again} scheme={scheme} />
-    </View>
-  );
+  const failed = (text: string, again: () => void) => <NotLoaded text={text} onAgain={again} scheme={scheme} />;
 
   if (only !== null) {
     return frame(

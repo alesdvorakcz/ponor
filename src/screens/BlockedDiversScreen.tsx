@@ -6,6 +6,7 @@ import { reviewsChanged } from '../cloud/reviewsChanged';
 import { cloud } from '../cloud/supabase';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { OutlinePill } from '../components/OutlinePill';
+import { NotLoaded } from '../components/review/ReviewsSection';
 import { Signature } from '../components/ReviewCard';
 import { SettingsPage } from '../components/SettingsPage';
 import { reviewSignature } from '../format/reviewFormat';
@@ -28,6 +29,8 @@ export default function BlockedDiversScreen() {
   const blocks = useBlocks(session !== null);
   const [running, setRunning] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  // Let back here: gone from the list at once, whatever the next read of it does.
+  const [back, setBack] = useState<ReadonlySet<string>>(new Set());
   const inFlight = useRef(false);
 
   const unblock = async (block: Block) => {
@@ -38,6 +41,7 @@ export default function BlockedDiversScreen() {
     try {
       if (!cloud.configured) throw new Error('no backend in this build');
       await unblockDiver(cloud.client, block.id);
+      setBack((before) => new Set([...before, block.id]));
       reviewsChanged();
     } catch {
       setFailed(true);
@@ -48,7 +52,7 @@ export default function BlockedDiversScreen() {
   };
 
   const guest = resolved && session === null;
-  const rows = blocks.kind === 'ready' && !guest ? blocks.data : [];
+  const rows = blocks.kind === 'ready' && !guest ? blocks.data.filter((block) => !back.has(block.id)) : [];
   return (
     <SettingsPage title={t('review.blocked.title')} scheme={scheme} onBack={backToAccountData}>
       <View>
@@ -57,10 +61,7 @@ export default function BlockedDiversScreen() {
         </Text>
         {failed && <Text style={styles.blockedLine}>{t('review.blocked.failed')}</Text>}
         {!guest && blocks.kind === 'failed' && (
-          <View style={styles.reviewFailed}>
-            <Text style={styles.reviewMeta}>{t('review.blocked.notLoaded')}</Text>
-            <OutlinePill label={t('map.tryAgain')} onPress={blocks.again} scheme={scheme} />
-          </View>
+          <NotLoaded text={t('review.blocked.notLoaded')} onAgain={blocks.again} scheme={scheme} />
         )}
         {rows.map((block) => (
           <View key={block.id} style={styles.blockedRow}>

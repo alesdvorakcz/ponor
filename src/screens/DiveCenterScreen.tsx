@@ -574,6 +574,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           scheme={scheme}
           units={units}
           onMore={reviewActions.open}
+          onAgain={reviews.kind === 'failed' && reviews.lost ? reviews.again : undefined}
         />
         <CenterSitesSection rows={goesTo} units={units} styles={styles} />
         {/* **Your dives with them** (#166, the owner's call of 2026-12-15): as a site's page ends —

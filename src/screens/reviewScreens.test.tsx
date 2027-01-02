@@ -224,6 +224,9 @@ describe('blocked divers', () => {
     await waitFor(() => expect(reviewsChanged).toHaveBeenCalledTimes(1));
     expect(unblockDiver).toHaveBeenCalledTimes(1);
     expect(unblockDiver).toHaveBeenCalledWith({}, 'b1');
+    // Gone at once, though the list as last read still has them.
+    expect(screen.queryByText('@marek.h')).toBeNull();
+    expect(screen.getByText('You block nobody.')).toBeTruthy();
   });
 
   it('says so when it did not go through', async () => {

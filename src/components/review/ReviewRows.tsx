@@ -82,11 +82,13 @@ export function StarRow({ review, scheme, units }: RowProps) {
   );
 }
 
-/** Why others do not read what its writer sees here, with the admin's reason; nothing where they do. */
+/** Why others do not read what its writer sees here, with the admin's reason; nothing where they do. An update's says that it is the update: it stands right where the review's own line does. */
 function standingLine(standing: ReviewStanding | null, update = false): string | null {
   if (standing === null || standing.state === 'public') return null;
   if (standing.state === 'held') return t(update ? 'review.standing.heldUpdate' : 'review.standing.held');
-  return standing.hiddenReason === null ? t('review.standing.hiddenPlain') : t('review.standing.hidden', { reason: standing.hiddenReason });
+  const { hiddenReason: reason } = standing;
+  if (reason === null) return t(update ? 'review.standing.hiddenUpdatePlain' : 'review.standing.hiddenPlain');
+  return t(update ? 'review.standing.hiddenUpdate' : 'review.standing.hidden', { reason });
 }
 
 /**

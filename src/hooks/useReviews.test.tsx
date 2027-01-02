@@ -51,7 +51,10 @@ describe('usePlaceReviews', () => {
     expect(wordsOf(result.current)).toBe(0);
     rpc.mockResolvedValueOnce(refused);
     await act(async () => reviewsChanged());
-    expect(result.current.kind).toBe('failed');
+    expect(result.current).toMatchObject({ kind: 'failed', lost: true });
+    rpc.mockResolvedValueOnce(refused);
+    await act(async () => reviewsChanged());
+    expect(result.current).toMatchObject({ kind: 'failed', lost: true });
   });
 
   it('never shows one account what was answered to another', async () => {
@@ -67,7 +70,7 @@ describe('usePlaceReviews', () => {
   it('fails where nothing answers, and with no backend, and can be asked again', async () => {
     rpc.mockResolvedValueOnce(refused);
     const { result } = await renderHook(() => usePlaceReviews('site', 's1'));
-    await waitFor(() => expect(result.current.kind).toBe('failed'));
+    await waitFor(() => expect(result.current).toMatchObject({ kind: 'failed', lost: false }));
     await act(async () => result.current.again());
     await waitFor(() => expect(wordsOf(result.current)).toBe(1));
     mockState.cloud = { configured: false };
@@ -140,4 +143,14 @@ it('asks whom a diver blocks only when somebody is signed in', async () => {
   as('ana');
   await rerender({ signedIn: true });
   await waitFor(() => expect(rpc).toHaveBeenCalledWith('my_blocks', undefined));
+});
+
+it('keeps the list of whom a diver blocks when a later read of it fails: it is the way to let them back', async () => {
+  as('ana');
+  rpc.mockResolvedValueOnce(ok([{ id: 'b1', name: 'Marek H.', username: 'marek.h' }]));
+  const { result } = await renderHook(() => useBlocks(true));
+  await waitFor(() => expect(result.current.kind).toBe('ready'));
+  rpc.mockResolvedValueOnce(refused);
+  await act(async () => reviewsChanged());
+  expect(result.current).toMatchObject({ kind: 'ready', data: [{ id: 'b1' }] });
 });

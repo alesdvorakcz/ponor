@@ -1618,6 +1618,15 @@ describe('what other divers say (#43)', () => {
     for (const line of ['Conditions', 'Reviews']) expect(textIn(await show())).not.toContain(line);
   });
 
+  it('says that what stood here was lost, when the read after a block failed', async () => {
+    const again = jest.fn();
+    (usePlaceReviews as jest.Mock).mockReturnValue({ kind: 'failed', lost: true, again });
+    const t = await show();
+    expect(textIn(t)).toContain('The reviews couldn’t be loaded.');
+    await fireEvent.press(t.getByLabelText('Try again'));
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
   it('asks only about a place everybody sees', async () => {
     await show();
     expect(usePlaceReviews).toHaveBeenLastCalledWith('site', 's1');

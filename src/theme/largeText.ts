@@ -197,6 +197,8 @@ const HEADER_MOST = 28;
 /** A place's name on the Map's sheet and on the picker's card, which share their line with *Close*. */
 const MAP_NAME_MOST = 40;
 const MOST: { readonly [K in keyof Styles]?: number } = {
+  // Two digits in a sixth of the narrowest phone's line, 48 wide (#43).
+  monthStripFigure: 38,
   depthValueHero: DEPTH_MOST,
   // A page with nothing on it says so in one sentence, which is its title: *Zaznamenejte* broke in it.
   messageText: TITLE_MOST,

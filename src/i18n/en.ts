@@ -313,6 +313,8 @@ export const en = {
         heldUpdate: 'In review. Others see this update once it’s checked.',
         hidden: 'Not shown to others: “{{reason}}”',
         hiddenPlain: 'Not shown to others.',
+        hiddenUpdate: 'This update isn’t shown to others: “{{reason}}”',
+        hiddenUpdatePlain: 'This update isn’t shown to others.',
       },
       all_one: 'All {{count, figure}} review',
       all_other: 'All {{count, figure}} reviews',

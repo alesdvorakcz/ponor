@@ -3,9 +3,9 @@ import { FlatList, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MoreButton } from '../components/MoreButton';
-import { OutlinePill } from '../components/OutlinePill';
 import { PlaceDivesBack } from '../components/place/PlaceDivesPage';
 import { PlacedReviewRow } from '../components/review/ReviewRows';
+import { NotLoaded } from '../components/review/ReviewsSection';
 import { useReviewActions } from '../components/review/useReviewActions';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { formatDiveCount, METADATA_SEPARATOR } from '../format/display';
@@ -80,10 +80,7 @@ export default function DiverScreen() {
           diver.gone ? (
             <Text style={styles.siteSummary}>{t('review.diver.gone')}</Text>
           ) : diver.kind === 'failed' || diver.stuck ? (
-            <View style={styles.reviewFailed}>
-              <Text style={styles.reviewMeta}>{t(diver.stuck ? 'review.restFailed' : 'review.failed')}</Text>
-              <OutlinePill label={t('map.tryAgain')} onPress={diver.stuck ? diver.more : diver.again} scheme={scheme} />
-            </View>
+            <NotLoaded text={t(diver.stuck ? 'review.restFailed' : 'review.failed')} onAgain={diver.stuck ? diver.more : diver.again} scheme={scheme} />
           ) : undefined
         }
       />

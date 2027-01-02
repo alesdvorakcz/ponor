@@ -89,8 +89,20 @@ describe('reviews on a place’s page', () => {
     });
     await render(section(placeReviews({ mine })));
     expect(screen.getByText('In review. Others see this update once it’s checked.')).toBeTruthy();
-    expect(screen.getByText('Not shown to others: “Off topic.”')).toBeTruthy();
+    expect(screen.getByText('This update isn’t shown to others: “Off topic.”')).toBeTruthy();
     expect(screen.getAllByText(/others/iu)).toHaveLength(2);
+    await cleanup();
+    // The review hidden and its last update not: the line stands in the same place, and must not read the same.
+    await render(section(placeReviews({ mine: { ...mine, standing: { state: 'hidden', hiddenReason: 'Off topic.', editableUntil: null }, updates: mine.updates.slice(0, 1) } })));
+    expect(screen.getByText('Not shown to others: “Off topic.”')).toBeTruthy();
+  });
+
+  it('says that it was lost where it stood before, and asks again', async () => {
+    const onAgain = jest.fn();
+    await render(section(null, { onAgain }));
+    expect(screen.getByText('The reviews couldn’t be loaded.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Try again'));
+    expect(onAgain).toHaveBeenCalledTimes(1);
   });
 
   it('has a centre’s four averages and the line about the numbers under its reviews', async () => {
@@ -119,6 +131,9 @@ describe('reviews on a place’s page', () => {
     expect(screen.queryByText('Report sent. We’ll look at it.')).toBeNull();
     await act(async () => reviewReported('r1'));
     expect(screen.getByText('Report sent. We’ll look at it.')).toBeTruthy();
+    // The logbook left the phone while the page was open.
+    await act(async () => forgetReviewReports());
+    expect(screen.queryByText('Report sent. We’ll look at it.')).toBeNull();
   });
 
   it('speaks Czech', async () => {

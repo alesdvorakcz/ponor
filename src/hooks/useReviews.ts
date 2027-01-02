@@ -26,15 +26,16 @@ import type { PlaceKind } from '../domain/placePicker';
  * except over a change of account, whose own review must not stand under another's name. When that answer does
  * not come after a block, it goes: a page that went on showing the blocked words would say it had not worked.
  */
-export type Answer<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; data: T };
+/** `lost`: there was an answer on the page, and the read after a block did not bring another. */
+export type Answer<T> = { kind: 'loading' } | { kind: 'failed'; lost: boolean } | { kind: 'ready'; data: T };
 
 interface Held<T> {
   key: string;
-  version: number;
   answer: Answer<T>;
 }
 
-function useAsked<T>(key: string | null, ask: () => Promise<T>): Answer<T> & { again: () => void } {
+/** `keeps`: what came before stays when a later read fails, where it holds nobody's words. */
+function useAsked<T>(key: string | null, ask: () => Promise<T>, keeps = false): Answer<T> & { again: () => void } {
   const { session, resolved } = useAuthSession();
   const version = useReviewsVersion();
   const [round, setRound] = useState(0);
@@ -48,17 +49,23 @@ function useAsked<T>(key: string | null, ask: () => Promise<T>): Answer<T> & { a
   useEffect(() => {
     if (whose === null) return;
     let current = true;
-    const set = (answer: Answer<T>) => {
-      if (current) setHeld({ key: whose, version, answer });
-    };
     askRef.current().then(
-      (data) => set({ kind: 'ready', data }),
-      () => set({ kind: 'failed' }),
+      (data) => {
+        if (current) setHeld({ key: whose, answer: { kind: 'ready', data } });
+      },
+      () => {
+        if (!current) return;
+        setHeld((before) => {
+          const had = before !== null && before.key === whose ? before.answer : null;
+          if (keeps && had?.kind === 'ready') return before;
+          return { key: whose, answer: { kind: 'failed', lost: had?.kind === 'ready' || (had?.kind === 'failed' && had.lost) } };
+        });
+      },
     );
     return () => {
       current = false;
     };
-  }, [whose, version, round]);
+  }, [whose, version, round, keeps]);
 
   const again = useCallback(() => {
     setHeld((before) => (before?.answer.kind === 'failed' ? null : before));
@@ -79,9 +86,9 @@ export function usePlaceReviews(kind: PlaceKind, id: string | undefined, limit?:
   );
 }
 
-/** Whom the signed-in diver blocks; nobody for a guest. */
+/** Whom the signed-in diver blocks; nobody for a guest. A later read that fails leaves the list: the way to let somebody back must not go with the signal. */
 export function useBlocks(signedIn: boolean) {
-  return useAsked<Block[]>(signedIn ? 'blocks' : null, async () => fetchBlocks(client()));
+  return useAsked<Block[]>(signedIn ? 'blocks' : null, async () => fetchBlocks(client()), true);
 }
 
 interface Pages<Row, Head> {

@@ -281,6 +281,8 @@ export const cs = {
         heldUpdate: 'V kontrole. Ostatní toto doplnění uvidí, až projde.',
         hidden: 'Ostatním se nezobrazuje: „{{reason}}“',
         hiddenPlain: 'Ostatním se nezobrazuje.',
+        hiddenUpdate: 'Toto doplnění se ostatním nezobrazuje: „{{reason}}“',
+        hiddenUpdatePlain: 'Toto doplnění se ostatním nezobrazuje.',
       },
       all_one: 'Celá {{count, figure}} recenze',
       all_few: 'Všechny {{count, figure}} recenze',

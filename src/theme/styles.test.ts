@@ -413,6 +413,12 @@ describe('every control the app can press', () => {
     expect(REVIEW_LINE_HIT_SLOP.top).toBeLessThanOrEqual(sheet.reviewItem.paddingVertical as number);
   });
 
+  // A name of thirty letters wraps before the ⋯ instead of running under it, which a browser does by default.
+  it('lets who wrote a review give way to what stands after it', () => {
+    const sheet = makeStyles('light');
+    expect([sheet.reviewSigned.flexShrink, sheet.reviewWriter.flexShrink]).toEqual([1, 1]);
+  });
+
   // The third (#55): the line under a field that is the diver's, and the slop has to make 48.
   it('keeps the slop the own-version line’s exemption is granted for, and it makes 48', () => {
     const lines = PRESSABLES.filter((site) => site.styles[0] === 'ownVersionRow');

@@ -672,7 +672,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           <TextListSection title={t('site.hazards')} items={details.hazards} listed={listed} styles={styles} />
         </>
       )}
-      <ReviewsSection kind="site" id={site.id} data={fromDivers} scheme={scheme} units={units} onMore={reviewActions.open} />
+      <ReviewsSection kind="site" id={site.id} data={fromDivers} scheme={scheme} units={units} onMore={reviewActions.open} onAgain={reviews.kind === 'failed' && reviews.lost ? reviews.again : undefined} />
       <SiteFacts
         site={site}
         details={details}

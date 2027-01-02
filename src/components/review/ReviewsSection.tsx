@@ -8,6 +8,7 @@ import { t } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
 import { type ColorScheme } from '../../theme/tokens';
 import { useStyles } from '../../theme/useStyles';
+import { OutlinePill } from '../OutlinePill';
 import { RowMark } from '../RowMark';
 import { RatingRow } from './RatingRow';
 import { OwnReview, ReviewRow, StarRow } from './ReviewRows';
@@ -21,6 +22,17 @@ export function AllRow({ label, onPress, scheme }: { label: string; onPress: () 
       <Text style={styles.allRowLabel}>{label}</Text>
       <RowMark kind="page" scheme={scheme} />
     </Pressable>
+  );
+}
+
+/** What could not be loaded, and the pill that asks again. */
+export function NotLoaded({ text, onAgain, scheme }: { text: string; onAgain: () => void; scheme: ColorScheme }) {
+  const styles = useStyles(scheme);
+  return (
+    <View style={styles.reviewFailed}>
+      <Text style={styles.reviewMeta}>{text}</Text>
+      <OutlinePill label={t('map.tryAgain')} onPress={onAgain} scheme={scheme} />
+    </View>
   );
 }
 
@@ -44,7 +56,8 @@ export function RatingRows({ data, scheme }: { data: PlaceReviews; scheme: Color
  *
  * **Nothing at all where there is nothing**: no heading, no invitation. An empty section on four thousand sites
  * would say that nobody is here. What could not be loaded is not mentioned either, since the page cannot know
- * that there was anything to load.
+ * that there was anything to load — but where it was on the page and the read after a block lost it (`onAgain`),
+ * the section says so and asks again.
  */
 export function ReviewsSection({
   kind,
@@ -53,6 +66,7 @@ export function ReviewsSection({
   scheme,
   units,
   onMore,
+  onAgain,
 }: {
   kind: PlaceKind;
   id: string;
@@ -60,9 +74,19 @@ export function ReviewsSection({
   scheme: ColorScheme;
   units: UnitSystem;
   onMore: (review: ReviewSubject) => void;
+  /** Given when what stood here was lost by a later read. */
+  onAgain?: () => void;
 }) {
   const styles = useStyles(scheme);
-  if (data === null) return null;
+  if (data === null) {
+    if (onAgain === undefined) return null;
+    return (
+      <View>
+        <Text style={styles.siteSectionTitle}>{t('review.title')}</Text>
+        <NotLoaded text={t('review.failed')} onAgain={onAgain} scheme={scheme} />
+      </View>
+    );
+  }
   const { counts, mine, reviews, stars } = data;
   const total = counts.words + counts.stars;
   if (total === 0 && mine === null && data.rating === null) return null;
