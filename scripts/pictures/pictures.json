@@ -491,6 +491,26 @@
     }
   },
   {
+    "slug": "chandelier-cave",
+    "places": [
+      "osm:node/4031041873"
+    ],
+    "page": "https://ian.umces.edu/media-library/chandelier-cave-in-palau-1/",
+    "original": "https://ian.umces.edu/site/assets/files/15872/chandelier-cave-in-palau-1.jpg",
+    "kind": "photo",
+    "year": 2007,
+    "author": "Jane Thomas, Integration and Application Network",
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "https://ian.umces.edu/site/assets/files/15872/chandelier-cave-in-palau-1.jpg",
+      "file": "chandelier-cave-5fbb95da.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRtAAAABXRUJQVlA4IMQAAACQBQCdASoYABkAPtFUpk2oJCOiMBgIAQAaCWgAnQHcAG4wEw78i7KwM5PKyvzwDZYRU3cMQAD+8N+vN6eV3MjmOdqiQ8av9LP5hUgBemR/90vqUPRoctNkdDWAZYzAaIfRWaWQO1zg+ooZWeUQlTTpjOjv5lvGsPxtTL9OWZa0w93GoNCsEVCGLkj/tsbdyLcwkTWvaX9hNqZtcpEu9bOgGL5swVkkPNLKPMfp5VcOnKQ0GQOej45zalz7Lg1GXRE2rgAA"
+    }
+  },
+  {
     "slug": "cimbria",
     "places": [
       "osm:node/663870621"
@@ -1608,6 +1628,25 @@
       "height": 1225,
       "top": 370,
       "preview": "UklGRpYAAABXRUJQVlA4IIoAAADQBACdASoYABYAPsVOoUunpCMhsAwA8BiJYgCdMoM34GN4RbwUOf9UUEtC0SumAAD+7+pj3z0Wr2kfnqZcZYnIovoXTIxE1Zh1IE65ThRut2BWg3p54919UlGckcXODckjawUiJ04nw7kKcwrF3k8Iu56fce65J/hbFhxEemEaRy3HOfw52XpmAAA="
+    }
+  },
+  {
+    "slug": "manta-point-nusa-penida",
+    "places": [
+      "osm:node/2907339692"
+    ],
+    "commons": "Eye To Eye (219520559).jpeg",
+    "kind": "photo",
+    "year": 2017,
+    "author": "Tilonaut",
+    "licence": "CC BY 3.0",
+    "made": {
+      "of": "Eye To Eye (219520559).jpeg",
+      "file": "manta-point-nusa-penida-c86acc49.webp",
+      "width": 1320,
+      "height": 1203,
+      "top": 370,
+      "preview": "UklGRqwAAABXRUJQVlA4IKAAAACwBQCdASoYABYAPtFUokuoJKMhsAgBABoJagCsMzQ08qqAnItN93Px4hB6sOqS18+pprEpHAAA/u5+5LcaeWhZdJAuNjt9LbP8Lh9l2s39PjhFHDlSq1DAqFpXaVad74MSlFG4XiW+FQJ2Z11hl+8THdlJPT2Sx86FEh0rb7iEhsZ9Qz7yNq3lDXFWxxF/OEuK7lW/E8Qrkc+XT70apAAA"
     }
   },
   {

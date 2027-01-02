@@ -152,6 +152,15 @@ describe('a page with a picture (#267)', () => {
     expect(openWebsite).toHaveBeenLastCalledWith('https://commons.wikimedia.org/wiki/File:Buffalo.jpg');
   });
 
+  it('calls an original that is not on Wikimedia Commons by where it is', async () => {
+    const source = 'https://ian.umces.edu/media-library/cave/';
+    await page(shown({ picture: { ...shown().picture, source } }));
+    await fireEvent.press(screen.getByLabelText(/^Picture of HMS Buffalo\./));
+    expect(screen.queryByText('Wikimedia Commons')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('ian.umces.edu, the original, in full size'));
+    expect(openWebsite).toHaveBeenLastCalledWith(source);
+  });
+
   it('does not say of a card’s picture that its top runs on under the bar', async () => {
     windowed.mockReturnValue(TABLET);
     await page(shown({ plain: true }));

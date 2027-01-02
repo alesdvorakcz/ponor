@@ -88,7 +88,7 @@ describe('the places worth a look, on the page (#181)', () => {
     await show([kinds[0]!, { title: 'For the animals', places: [withPhoto('A1'), place('A2')] }, kinds[2]!]);
     expect(names()).toEqual(['A1', 'W1', 'U1']);
     const figure = ground.querySelector('figure')!;
-    expect(figure.textContent).toContain('1918 · A1\'s author · CC BY 2.0 · Wikimedia Commons');
+    expect(figure.textContent).toContain('1918 · A1\'s author · CC BY 2.0 · example.com');
     expect([...figure.querySelectorAll('a')].map((link) => [link.getAttribute('href'), link.tabIndex])).toEqual([['/site/A1', -1], ['https://example.com/by', 0], ['https://example.com/file', 0]]);
     const image = figure.querySelector('img')!;
     expect([image.getAttribute('width'), image.getAttribute('height'), image.alt, image.closest('a')?.getAttribute('href')]).toEqual(['1200', '800', 'Picture of A1', '/site/A1']);

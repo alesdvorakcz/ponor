@@ -28,8 +28,12 @@ export const licenceUrl = (licence) => {
 /** The picture without the blurred top, beside its file: `yongala-3f2a1b4c-plain.webp` (`plainFile`, src/domain/sitePictures.ts). */
 export const plainOf = (file) => file.replace(/\.webp$/, '-plain.webp');
 
-/** The page on Wikimedia Commons a picture was taken from. */
-export const sourceOf = (commons) => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(commons.replaceAll(' ', '_')).replaceAll('%2C', ',')}`;
+/** Which picture an entry is of: a file on Wikimedia Commons by its name, or one elsewhere by its address. */
+export const pictureOf = ({ commons, original }) => commons ?? original;
+
+/** The page a picture was taken from, on Wikimedia Commons or elsewhere. */
+export const sourceOf = ({ commons, page }) =>
+  commons === undefined ? page : `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(commons.replaceAll(' ', '_')).replaceAll('%2C', ',')}`;
 
 export const readList = (path = LIST) => JSON.parse(readFileSync(path, 'utf8'));
 
@@ -44,7 +48,9 @@ export function faultsOf(list, isFile) {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(one.slug ?? '')) say('its slug is not lower-case words with hyphens');
     if (slugs.has(one.slug)) say('another picture has the same slug');
     slugs.add(one.slug);
-    if (typeof one.commons !== 'string' || one.commons === '') say('no file on Commons');
+    const elsewhere = [one.page, one.original].filter((address) => typeof address === 'string' && address.startsWith('https://')).length;
+    if (one.commons !== undefined && elsewhere > 0) say('it is on Commons and elsewhere, and only one can be its source');
+    else if (elsewhere < 2 && (typeof one.commons !== 'string' || one.commons === '')) say('no file on Commons, and no page and original elsewhere');
     if (!Array.isArray(one.places) || one.places.length === 0) say('no place');
     for (const place of one.places ?? []) {
       if (!/^(osm:(node|way|relation)\/\d+|site:[0-9a-f-]{36})$/.test(place)) say(`${place} is no source key of a place`);
@@ -59,7 +65,7 @@ export function faultsOf(list, isFile) {
     else if (one.licence !== 'public_domain' && one.licence !== 'CC0' && !one.author) say('its licence asks for the author, and none is named');
     if (one.made === undefined) say('no file was made of it (make.mjs)');
     // Or the picture before it would stand under this one's author and licence.
-    else if (one.made.of !== one.commons) say('its file was made of another picture (make.mjs)');
+    else if (one.made.of !== pictureOf(one)) say('its file was made of another picture (make.mjs)');
     else for (const file of [one.made.file, plainOf(one.made.file)]) if (!isFile(file)) say(`${file} is not in website/public/photos`);
   }
   return faults;

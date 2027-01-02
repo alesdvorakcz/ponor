@@ -61,9 +61,10 @@ test('the pages ask for the plain picture by the name it is made under', async (
   for (const { made } of readList()) assert.equal(plainFile(made.file), plainOf(made.file));
 });
 
+const there = () => true;
+const said = (over, list = [entry(over)]) => faultsOf(list, there);
+
 test('a fault of the list is said by name', () => {
-  const there = () => true;
-  const said = (over, list = [entry(over)]) => faultsOf(list, there);
   assert.deepEqual(said({}), []);
   assert.match(said({ licence: 'CC BY-NC 4.0' })[0], /yongala: its licence, CC BY-NC 4.0, is not one we may use/);
   assert.match(said({ licence: undefined })[0], /is not one we may use/);
@@ -90,9 +91,22 @@ test('a licence has the address of its own text', () => {
   for (const no of ['CC BY-NC 4.0', 'CC BY-ND 4.0', 'GFDL', '', undefined]) assert.equal(licenceUrl(no), null);
 });
 
-test('a picture leads to its own page on Commons', () => {
-  assert.equal(sourceOf('Yongala (ship, 1903).jpg'), 'https://commons.wikimedia.org/wiki/File:Yongala_(ship,_1903).jpg');
-  assert.equal(sourceOf('"Bull" & ä?.jpg'), 'https://commons.wikimedia.org/wiki/File:%22Bull%22_%26_%C3%A4%3F.jpg');
+test('a picture leads to its own page, on Commons or elsewhere', () => {
+  assert.equal(sourceOf({ commons: 'Yongala (ship, 1903).jpg' }), 'https://commons.wikimedia.org/wiki/File:Yongala_(ship,_1903).jpg');
+  assert.equal(sourceOf({ commons: '"Bull" & ä?.jpg' }), 'https://commons.wikimedia.org/wiki/File:%22Bull%22_%26_%C3%A4%3F.jpg');
+  assert.equal(sourceOf({ page: 'https://example.org/cave/', original: 'https://example.org/files/cave.jpg' }), 'https://example.org/cave/');
+});
+
+test('a picture from elsewhere names its page and its file, and is not on Commons as well', () => {
+  const [page, original] = ['https://example.org/cave/', 'https://example.org/files/cave.jpg'];
+  const elsewhere = (over) => said({ commons: undefined, page, original, made: { ...entry().made, of: original }, ...over });
+  assert.deepEqual(elsewhere({}), []);
+  assert.match(elsewhere({ page: undefined })[0], /no file on Commons, and no page and original elsewhere/);
+  assert.match(elsewhere({ original: undefined })[0], /no file on Commons, and no page and original elsewhere/);
+  assert.match(elsewhere({ page: 'http://example.org/cave/' })[0], /no file on Commons, and no page and original elsewhere/);
+  assert.match(elsewhere({ commons: 'Cave.jpg' })[0], /on Commons and elsewhere/);
+  assert.match(elsewhere({ made: entry().made })[0], /its file was made of another picture/);
+  assert.match(said({ commons: '' })[0], /no file on Commons/);
 });
 
 // ---- the file ------------------------------------------------------------------------------------
@@ -173,7 +187,7 @@ test('the name is another for another picture, and the same for the same', async
 const site = (key, id, over = {}) => ({ key, id, own: true, name: `Site ${id}`, shown: true, ...over });
 const rowOf = (over = {}) => ({
   site_id: 's1', file: 'yongala-aaaaaaaa.webp', position: 1, width: 1320, height: 1152, top: 370, preview: 'UklGRg==', kind: 'photo', year: null,
-  author: 'Allan C. Green', licence: 'public_domain', licence_url: null, source: sourceOf('Yongala (ship, 1903).jpg'), origin: 'import', removed_at: null, name: 'Site s1', ...over,
+  author: 'Allan C. Green', licence: 'public_domain', licence_url: null, source: sourceOf({ commons: 'Yongala (ship, 1903).jpg' }), origin: 'import', removed_at: null, name: 'Site s1', ...over,
 });
 
 test('a new picture is written whole, and the same one again is not', () => {
@@ -196,6 +210,19 @@ test('what an admin took off stays off, made anew under another name too', () =>
   for (const list of [[entry()], [entry({ made })]]) {
     const plan = planPictures(list, { places: [site('osm:node/1', 's1')], pictures });
     assert.deepEqual([plan.upserts, plan.deletes, plan.listed.takenOff], [[], [], ['yongala (Site s1)']]);
+  }
+});
+
+test('a picture from elsewhere leads to its page, and stays off when that page moves', () => {
+  const original = 'https://example.org/files/cave.jpg';
+  const cave = (page) => entry({ commons: undefined, page, original, made: { ...entry().made, of: original } });
+  const places = [site('osm:node/1', 's1')];
+  const [row] = planPictures([cave('https://example.org/cave/')], { places, pictures: [] }).upserts;
+  assert.equal(row.source, 'https://example.org/cave/');
+  const pictures = [rowOf({ source: row.source, removed_at: new Date() })];
+  for (const page of ['https://example.org/cave/', 'https://example.org/cave']) {
+    const plan = planPictures([cave(page)], { places, pictures });
+    assert.deepEqual([plan.upserts, plan.deletes, plan.listed.takenOff], [[], [], ['yongala (Site s1)']], page);
   }
 });
 

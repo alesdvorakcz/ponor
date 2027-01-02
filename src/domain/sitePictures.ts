@@ -79,6 +79,12 @@ function read(value: unknown): SitePicture | null {
  */
 export const plainFile = (file: string): string => file.replace(/\.webp$/, '-plain.webp');
 
+/** What the link to the original is called: Wikimedia Commons by its name, any other source by where it is. */
+export function originalAt(source: string): string {
+  const host = source.replace(/^https:\/\/(?:www\.)?/, '').replace(/[/?#].*$/, '');
+  return host === 'commons.wikimedia.org' ? 'Wikimedia Commons' : host;
+}
+
 /** The picture a place's pages show: the first one that can be read, or null. */
 export function sitePicture(pictures: unknown): SitePicture | null {
   if (!Array.isArray(pictures)) return null;

@@ -1,3 +1,4 @@
+import { originalAt } from '@app/domain/sitePictures';
 import { Link } from 'react-router';
 
 import type { PlacePhoto as Photo } from '../placePhoto';
@@ -20,7 +21,7 @@ export function PlacePhoto({ photo, to }: { photo: Photo; to?: string }) {
           <>
             {' · '}
             <a className="photo-source" href={photo.source}>
-              {text.original} <Leaves />
+              {originalAt(photo.source)} <Leaves />
             </a>
           </>
         )}

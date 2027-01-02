@@ -2,8 +2,8 @@
 //
 //   node scripts/pictures/make.mjs --originals DIR [--again slug,…|all] [--only-fetch]
 //
-// An original is downloaded from Wikimedia Commons once into DIR, which stays outside the repository, and every
-// picture without its two files gets them in website/public/photos: a new one, and one whose `commons` was changed.
+// An original is downloaded from Wikimedia Commons, or from where its entry says, once into DIR, which stays outside the repository, and every
+// picture without its two files gets them in website/public/photos: a new one, and one made of another original.
 // `--again` makes the named ones anew. What a page has to know of a file goes into the list as `made`, and the name it
 // had before into `was`: the old file stays until the catalogue names the new one (README.md).
 //
@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 
 import { makeFile } from './file.mjs';
-import { FILES, LIST, plainOf, readList } from './list.mjs';
+import { FILES, LIST, pictureOf, plainOf, readList } from './list.mjs';
 
 const argv = process.argv.slice(2);
 const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
@@ -31,7 +31,7 @@ mkdirSync(FILES, { recursive: true });
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 // By its own name: an entry can be given another picture.
-const keptAs = (one) => join(originals, encodeURIComponent(one.commons));
+const keptAs = (one) => join(originals, encodeURIComponent(pictureOf(one)));
 
 /** Where each picture is to be had: a size that Commons has ready, or the original when that is smaller. */
 async function addressesOf(ones) {
@@ -62,18 +62,21 @@ async function download({ one, url, isReady }) {
       renameSync(`${keptAs(one)}.part`, keptAs(one));
       return wait(isReady ? 2000 : 55_000);
     }
-    if (tries === 5) throw new Error(`${one.slug}: Commons answered ${answer.status}`);
+    if (tries === 5) throw new Error(`${one.slug}: ${new URL(url).host} answered ${answer.status}`);
     await wait((Number(answer.headers.get('retry-after')) || tries * 5) * 1000);
   }
 }
 
 const list = readList();
-const isMade = (one) => one.made?.of === one.commons && [one.made.file, plainOf(one.made.file)].every((file) => existsSync(join(FILES, file))) && !again.includes(one.slug) && !again.includes('all');
+for (const one of list) if (pictureOf(one) === undefined) throw new Error(`${one.slug}: say which picture it is, by \`commons\`, or by \`page\` and \`original\``);
+const isMade = (one) => one.made?.of === pictureOf(one) && [one.made.file, plainOf(one.made.file)].every((file) => existsSync(join(FILES, file))) && !again.includes(one.slug) && !again.includes('all');
 const toMake = list.filter((one) => !isMade(one));
 
 const missing = toMake.filter((one) => !existsSync(keptAs(one)));
 if (missing.length > 0) {
-  const all = await addressesOf(missing);
+  const elsewhere = missing.filter((one) => one.commons === undefined).map((one) => ({ one, url: one.original, isReady: true }));
+  const onCommons = missing.filter((one) => one.commons !== undefined);
+  const all = [...elsewhere, ...(onCommons.length === 0 ? [] : await addressesOf(onCommons))];
   for (const one of [...all.filter(({ isReady }) => isReady), ...all.filter(({ isReady }) => !isReady)]) await download(one);
 }
 
@@ -82,7 +85,7 @@ for (const one of onlyFetch ? [] : toMake) {
   if (one.made !== undefined && one.made.file !== facts.file) one.was = [...(one.was ?? []), one.made.file];
   writeFileSync(join(FILES, facts.file), bytes);
   writeFileSync(join(FILES, plainOf(facts.file)), plain);
-  one.made = { of: one.commons, ...facts };
+  one.made = { of: pictureOf(one), ...facts };
 }
 if (!onlyFetch) {
   writeFileSync(LIST, `${JSON.stringify(list, null, 2)}\n`);
