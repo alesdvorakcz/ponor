@@ -25,10 +25,10 @@ jest.mock('react-native/Libraries/Modal/Modal', () => {
   const { createElement, useEffect, useRef } = jest.requireActual('react');
   const pending: (() => void)[] = [];
   function Modal(props: { visible?: boolean; onDismiss?: () => void; children?: unknown }) {
-    const shown = useRef(props.visible !== false);
+    const shownRef = useRef(props.visible !== false);
     useEffect(() => {
-      if (shown.current && props.visible === false && props.onDismiss) pending.push(props.onDismiss);
-      shown.current = props.visible !== false;
+      if (shownRef.current && props.visible === false && props.onDismiss) pending.push(props.onDismiss);
+      shownRef.current = props.visible !== false;
     });
     return props.visible === false ? null : createElement('Modal', props, props.children);
   }
@@ -45,13 +45,18 @@ jest.mock('../../cloud/reviews', () => ({ ...jest.requireActual('../../cloud/rev
 jest.mock('../../cloud/reviewsChanged', () => ({ reviewsChanged: jest.fn() }));
 jest.mock('../../platform/notify', () => ({ notify: jest.fn() }));
 // The real sheet, with what it was last handed kept: on a device it is still drawn while it fades.
-const mockHanded: { line: string; visible: boolean }[] = [];
+const mockHanded = jest.fn();
 jest.mock('../ConfirmSheet', () => {
   const actual = jest.requireActual('../ConfirmSheet');
   const { createElement } = jest.requireActual('react');
-  return { ConfirmSheet: (props: { line: string; visible: boolean }) => (mockHanded.push(props), createElement(actual.ConfirmSheet, props)) };
+  return {
+    ConfirmSheet: (props: object) => {
+      mockHanded(props);
+      return createElement(actual.ConfirmSheet, props);
+    },
+  };
 });
-const lastLine = () => mockHanded[mockHanded.length - 1]?.line;
+const handed = () => mockHanded.mock.lastCall?.[0] as { line: string; visible: boolean };
 
 const onBlocked = jest.fn();
 function Page({ place = 'Teti', second }: { place?: string | null; second?: ReturnType<typeof someonesReview> }) {
@@ -136,8 +141,8 @@ describe('⋯ on a review', () => {
     await render(<Page />);
     await choose('Block this diver');
     await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
-    expect(mockHanded[mockHanded.length - 1]?.visible).toBe(false);
-    expect(lastLine()).toBe('You won’t see what Luca writes any more. They aren’t told.');
+    expect(handed().visible).toBe(false);
+    expect(handed().line).toBe('You won’t see what Luca writes any more. They aren’t told.');
   });
 
   it('says so when the block did not reach the server, and changes nothing', async () => {
