@@ -20,7 +20,9 @@ export function WaterMonths({ months, units, styles }: { months: NonNullable<Sit
   return (
     <View style={styles.monthStrip}>
       <View style={styles.monthStripHead}>
-        <Text style={styles.factLabel}>{t('site.divers.waterByMonth')}</Text>
+        <View style={styles.monthStripLabelUnled}>
+          <Text style={styles.factLabel}>{t('site.divers.waterByMonth')}</Text>
+        </View>
         <Text style={styles.variantLine}>{[unit, t('site.divers.dives', { count: dives })].join(METADATA_SEPARATOR)}</Text>
       </View>
       <View style={styles.monthStripCells} accessible accessibilityLabel={heard.join(', ')}>

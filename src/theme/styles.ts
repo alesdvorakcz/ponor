@@ -1767,7 +1767,7 @@ function build(scheme: ColorScheme) {
       paddingVertical: 2,
     },
     // What could not be loaded, and the pill that asks again.
-    reviewFailed: { paddingVertical: 14, gap: 4, alignItems: 'flex-start', borderTopWidth: 1, borderTopColor: theme.border },
+    reviewFailed: { paddingHorizontal: CONTENT_INSET, paddingVertical: 14, gap: 10, alignItems: 'flex-start', borderTopWidth: 1, borderTopColor: theme.border },
     // *Blocked divers*: who, and *Unblock* at the trailing edge.
     blockedRow: {
       minHeight: 56,
@@ -1775,17 +1775,20 @@ function build(scheme: ColorScheme) {
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
-      paddingLeft: CONTENT_INSET,
+      paddingHorizontal: CONTENT_INSET,
       paddingVertical: 8,
       borderTopWidth: 1,
       borderTopColor: theme.border,
     },
     blockedWho: { flexShrink: 1 },
+    blockedLine: { ...captionText, paddingHorizontal: CONTENT_INSET, paddingBottom: 14 },
     // A rating as a fact row ends: the dots and the average, how many divers under them.
     ratingFigure: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     ratingFigureText: { fontFamily: fonts.mono, fontSize: 15, color: theme.fg },
     // *Water by month*: the strip's cells with a figure where *Best months* has its bar.
     monthStripHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    // Under the labels beside it, which a glyph leads: no drawing says *by month*.
+    monthStripLabelUnled: { flexShrink: 1, paddingLeft: 34 },
     monthStripFigure: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 16, color: theme.fgMuted },
     monthStripFigureOn: { color: theme.fg },
     adminReviewCard: { backgroundColor: theme.surface, borderRadius: 8, padding: 16 },

@@ -79,7 +79,7 @@ export default function DiverScreen() {
             <Text style={styles.siteSummary}>{t('review.diver.gone')}</Text>
           ) : diver.kind === 'failed' || diver.stuck ? (
             <View style={styles.reviewFailed}>
-              <Text style={styles.siteSummary}>{t(diver.stuck ? 'review.restFailed' : 'review.failed')}</Text>
+              <Text style={styles.reviewMeta}>{t(diver.stuck ? 'review.restFailed' : 'review.failed')}</Text>
               <OutlinePill label={t('map.tryAgain')} onPress={diver.stuck ? diver.more : diver.again} scheme={scheme} />
             </View>
           ) : undefined

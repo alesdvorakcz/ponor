@@ -70,7 +70,7 @@ export default function PlaceReviewsScreen({ kind }: { kind: PlaceKind }) {
   const bottom = { paddingBottom: screenBottomInset(insets.bottom) };
   const failed = (text: string, again: () => void) => (
     <View style={styles.reviewFailed}>
-      <Text style={styles.siteSummary}>{text}</Text>
+      <Text style={styles.reviewMeta}>{text}</Text>
       <OutlinePill label={t('map.tryAgain')} onPress={again} scheme={scheme} />
     </View>
   );

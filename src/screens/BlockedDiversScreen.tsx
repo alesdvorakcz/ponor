@@ -52,15 +52,13 @@ export default function BlockedDiversScreen() {
   return (
     <SettingsPage title={t('review.blocked.title')} scheme={scheme} onBack={backToAccountData}>
       <View>
-        <View style={styles.settingsCaption}>
-          <Text style={styles.settingsCaptionText}>
-            {guest || (blocks.kind === 'ready' && rows.length === 0) ? t('review.blocked.none') : t('review.blocked.line')}
-          </Text>
-          {failed && <Text style={styles.settingsCaptionText}>{t('review.blocked.failed')}</Text>}
-        </View>
+        <Text style={styles.blockedLine}>
+          {guest || (blocks.kind === 'ready' && rows.length === 0) ? t('review.blocked.none') : t('review.blocked.line')}
+        </Text>
+        {failed && <Text style={styles.blockedLine}>{t('review.blocked.failed')}</Text>}
         {!guest && blocks.kind === 'failed' && (
           <View style={styles.reviewFailed}>
-            <Text style={styles.siteSummary}>{t('review.blocked.notLoaded')}</Text>
+            <Text style={styles.reviewMeta}>{t('review.blocked.notLoaded')}</Text>
             <OutlinePill label={t('map.tryAgain')} onPress={blocks.again} scheme={scheme} />
           </View>
         )}
