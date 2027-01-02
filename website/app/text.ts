@@ -31,7 +31,7 @@ export const text = {
 
   /** Under a place's own picture: where the original is, and what was done to it, as its licence asks. */
   original: 'Wikimedia Commons',
-  madeSmaller: 'made smaller, trimmed where needed',
+  madeSmaller: 'made smaller and trimmed where needed',
 
   allSites: 'Dive sites',
   /** The part of the world of a region nobody has put in one yet (`regionParts.ts`). */
