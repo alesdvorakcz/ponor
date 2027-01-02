@@ -698,6 +698,26 @@
     }
   },
   {
+    "slug": "el-mina",
+    "places": [
+      "site:01a2d607-de49-71ba-8043-1387bc7adc0f"
+    ],
+    "commons": "Spoked wheel on the wreck of Miniya (El Mina wreck), Hurghada, Egypt.jpg",
+    "kind": "photo",
+    "focus": 0.45,
+    "year": 2012,
+    "author": "Jouni Kuisma / DiveCodex.com",
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Spoked wheel on the wreck of Miniya (El Mina wreck), Hurghada, Egypt.jpg",
+      "file": "el-mina-2251dd4c.webp",
+      "width": 1320,
+      "height": 1435,
+      "top": 370,
+      "preview": "UklGRvwAAABXRUJQVlA4IPAAAAAQBgCdASoYABoAPtFSokwoJCMiMBgMAQAaCWoAsR7VNWcygdUKDHSRDZ+U/Zc6PrbzOm64opIhA4AA/u6CEBxT0BTbt091Mnqwv1aHGRhwqjbNVGrGbN32nyHMwhWPidcC1Apa2N5TiKTHpouF1JGeeoZhPNwcs99lrPRyEnAOQGI6n1izNum082Gt1AYL/DxeeMvUl6ByyywCGj0aMqwte2lzYXQzOi4JAFEu9dgRVzgv2Xhud37b22rrQF5LUKmyoc7/XePJkG21C39x4ewkvqoSIqQ1aoBz7XYek27zpA/GO5Pbs5PjYvIm6+4wAAA="
+    }
+  },
+  {
     "slug": "elphinstone-reef",
     "places": [
       "osm:way/644356549"
@@ -3306,6 +3326,24 @@
     }
   },
   {
+    "slug": "uss-fort-marion",
+    "places": [
+      "site:01a2d607-de48-7a04-9afe-f13af26db721"
+    ],
+    "commons": "USS Fort Marion (LSD-22) leaving San Diego c1969.jpg",
+    "kind": "photo",
+    "author": "U.S. Navy",
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Fort Marion (LSD-22) leaving San Diego c1969.jpg",
+      "file": "uss-fort-marion-e7f20dfe.webp",
+      "width": 899,
+      "height": 925,
+      "top": 252,
+      "preview": "UklGRsgAAABXRUJQVlA4ILwAAAAQBQCdASoYABkAPtFYpUuoJSOhsAgBABoJaQAD5vINcX6LmJJ4OcVbkVOr638qNUAAAP7aPaIEzpzjA8IugU4eB0aNALO8/1Ffx/RXaL/8zh8Ip2/A+AzSbDS7wfZST9gjF/2ruFVM6NJ+5J0GFE4aHWb8QC+FMXyI9Ajt4cO13/3WUz2cIPmBK6SDEyWrxX69vMcCKgpTHqQmXFQLai9+cykna+67Jg5vRuOMq6QJkmppFTu1qIhtAAAAAA=="
+    }
+  },
+  {
     "slug": "uss-grouse",
     "places": [
       "osm:node/12077564743"
@@ -3462,6 +3500,24 @@
       "height": 1125,
       "top": 370,
       "preview": "UklGRnAAAABXRUJQVlA4IGQAAACQBACdASoYABQAPslQoUunpKMht/VYAPAZCWkAAC3o1hB0qnAhVqq6b6Gv1cgA/tpDnOC94EyH2Y0a2IEwW4YkDoc8w28OqH7/EbylRlX/xHRmNtyHdGyj+eRy8jOqTMSAAAAA"
+    }
+  },
+  {
+    "slug": "uss-new-york",
+    "places": [
+      "osm:node/9172025438"
+    ],
+    "commons": "USS New York LOC det 4a04864.jpg",
+    "kind": "photo",
+    "author": "Detroit Publishing Co.",
+    "licence": "public_domain",
+    "made": {
+      "of": "USS New York LOC det 4a04864.jpg",
+      "file": "uss-new-york-ec7be669.webp",
+      "width": 1320,
+      "height": 1090,
+      "top": 370,
+      "preview": "UklGRmYAAABXRUJQVlA4IFoAAABQBACdASoYABQAPsFMoEunpCMht/qoAPAYCWkAAFucinxESwbjSfNufPJAAP7pM5ZrPWZa3trYFo43DHfxC3csUtCHypZmlkLSJ55/vvpnK7oq7fbv8mAAAAA="
     }
   },
   {
