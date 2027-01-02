@@ -257,6 +257,19 @@ describe('DiverPage', () => {
       expect(ctx.changed).toHaveBeenCalled();
     });
 
+    it('keeps the dialog and the note when the server cannot be reached (#43)', async () => {
+      (suspendDiver as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+      await open();
+      await fireEvent.press(screen.getByLabelText('Suspend…'));
+      await fireEvent.changeText(screen.getByLabelText('Your note · optional · only you read it'), 'Third time.');
+      await fireEvent.press(screen.getByLabelText('Suspend'));
+      await waitFor(() => expect(screen.getByText(/Couldn’t reach|could not be reached/iu)).toBeTruthy());
+      expect(screen.getByDisplayValue('Third time.')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Cancel'));
+      await fireEvent.press(screen.getByLabelText('Suspend…'));
+      expect(screen.queryByText(/Couldn’t reach|could not be reached/iu)).toBeNull();
+    });
+
     it('sends no note when none was typed', async () => {
       await open();
       await fireEvent.press(screen.getByLabelText('Suspend…'));

@@ -16,7 +16,8 @@
 -- under somebody's name, so its writer reads the reason, and the queue never takes one without it.
 --
 -- NOTHING HERE DELETES. A hidden review stays hidden however its writer changes it or writes it again (file
--- 19, `taken_back`), and can be shown again. Suspending its writer is file 12's `suspend_diver`, which hides
+-- 19, `taken_back`), and can be shown again. Where an update is hidden, everything its writer says next at that
+-- review waits (file 19, `watched`). Suspending its writer is file 12's `suspend_diver`, which hides
 -- everything they wrote at once, since every read leaves a suspended diver out. What a writer can still do is
 -- say the same in another review, and that is what suspending is for.
 --
@@ -29,16 +30,34 @@
 
 -- ─── admin_reviews — the reviews an admin may read ───────────────────────────────────────
 --
--- Hidden and held ones too, but not one its writer took back, of which nothing is left, and not one at a
--- `private` place. `security_invoker` and revoked from both client roles, as `review_queue` below.
+-- Hidden and held ones too, but not one its writer took back, of which nothing is left, and not one at a place
+-- an admin does not see either: a `private` one, one withdrawn before it was ever public, and one that has not
+-- arrived, since a phone sends its dives before its sites. `security_invoker` and revoked from both client roles, as `review_queue` below.
 create or replace view public.admin_reviews with (security_invoker = true) as
 select r.*
   from public.reviews as r
  where not r.taken_back
-   and not exists (select 1 from public.dive_sites as s where r.kind = 'site' and s.id = r.place_id and s.status = 'private')
-   and not exists (select 1 from public.dive_centers as c where r.kind = 'centre' and c.id = r.place_id and c.status = 'private');
+   and (r.kind = 'site' and exists (select 1 from public.dive_sites as s
+                                     where s.id = r.place_id and s.status <> 'private' and (s.approved_at is not null or s.deleted_at is null))
+        or r.kind = 'centre' and exists (select 1 from public.dive_centers as c
+                                          where c.id = r.place_id and c.status <> 'private' and (c.approved_at is not null or c.deleted_at is null)));
 
 revoke all on table public.admin_reviews from anon, authenticated;
+
+
+-- Why a held review waits: `word`, one from the list is in it, or `again`, it was written anew where an admin had
+-- hidden an update. Null for one that is not held. A word taken off the list since leaves it `word`.
+create or replace function public.review_held_by(p_state text, p_words text, p_watched boolean)
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+as $$
+  select case when p_state = 'held' then case when p_watched and not moderation.text_flagged(p_words) then 'again' else 'word' end end;
+$$;
+
+revoke all on function public.review_held_by(text, text, boolean) from public, anon, authenticated;
 
 
 -- ─── review_queue — what the admin works from ────────────────────────────────────────────
@@ -63,7 +82,8 @@ revoke all on table public.admin_reviews from anon, authenticated;
 --   review      a review somebody reported, one with a word from the list in it, or one with an update that
 --               waits, for such a word or because an admin hid one there before (#43), once however many
 --               reports it has: `kind` and `place_id` are its place, `edit_id`
---               the review, `origin` says why it is here (`report`, `word` or `update`, in that order),
+--               the review, `origin` says why it is here (`report`, `word`, `again` for one written again where an
+--               update was hidden, or `update`, in that order),
 --               `approvals` how many reports are open, and `diver`, `reason` and `note` are the oldest
 --               report's (`diver` null once the reporter's account is gone). Without a report `diver` is its
 --               writer. Not a suspended diver's, which nobody reads.
@@ -162,10 +182,10 @@ select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.re
                        else (select c.name from public.dive_centers as c where c.id = w.place_id) end,
            -- A report outlives its reporter's account, and then it is nobody's: never the writer's.
            case when w.reports > 0 then first.reported_by else w.user_id end, w.reports, null, null, null,
-           case when w.reports > 0 then 'report' when w.state = 'held' then 'word' else 'update' end, first.note, null, null,
+           case when w.reports > 0 then 'report' else coalesce(w.held_by, 'update') end, first.note, null, null,
            least(first.created_at, case when w.state = 'held' then w.updated_at end, w.update_held_at),
-           first.reason, w.state = 'held' or w.update_flagged
-      from (select r.id, r.kind, r.place_id, r.user_id, r.state, r.updated_at,
+           first.reason, coalesce(w.held_by = 'word', false) or w.update_flagged
+      from (select r.id, r.kind, r.place_id, r.user_id, r.state, r.updated_at, public.review_held_by(r.state, r.words, r.watched) as held_by,
                    (select count(*)::integer from public.reports as o where o.kind = 'review' and o.target_id = r.id and o.status = 'open') as reports,
                    (select min(u.updated_at) from public.review_updates as u where u.review_id = r.id and u.state = 'held') as update_held_at,
                    exists (select 1 from public.review_updates as u where u.review_id = r.id and u.state = 'held' and moderation.text_flagged(u.words)) as update_flagged
@@ -234,6 +254,7 @@ begin
   return jsonb_build_object(
     'review', public.review_json(v_review, true),
     'since', public.iso_z(v_review.updated_at),
+    'held_by', public.review_held_by(v_review.state, v_review.words, v_review.watched),
     'place', (select jsonb_build_object('kind', v_review.kind, 'id', v_review.place_id, 'name', p.name, 'status', p.status)
                 from (select s.name, case when s.deleted_at is null then s.status end as status from public.dive_sites as s
                        where v_review.kind = 'site' and s.id = v_review.place_id
@@ -244,7 +265,8 @@ begin
                         'user_id', u.id, 'email', u.email, 'username', p.username, 'name', p.display_name,
                         'suspended_at', public.iso_z((select c.suspended_at from public.contributors as c where c.user_id = u.id)),
                         'reviews', (select count(*) from public.admin_reviews as r where r.user_id = u.id),
-                        'hidden', (select count(*) from public.admin_reviews as r where r.user_id = u.id and r.state = 'hidden' and r.id <> p_id))
+                        -- Of every one that was hidden, taken back since or not: deleting does not clear a record.
+                        'hidden', (select count(*) from public.reviews as r where r.user_id = u.id and r.state = 'hidden' and r.id <> p_id))
                  from auth.users as u left join public.profiles as p on p.id = u.id
                 where u.id = v_review.user_id),
     'reports', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -258,9 +280,28 @@ begin
 end;
 $$;
 
--- `p_reason` is for the writer, 1 to 500 characters (22023 without one, 22001 past the limit). The review's
--- open reports are `acted` with either, since hiding the update is an answer to them too.
-create or replace function public.admin_hide_review(p_id uuid, p_reason text, p_words text, p_update uuid default null)
+-- Whether a report is one the admin has read: the same one with the same reason and note, since a diver who
+-- reports again changes their open report in place (file 12). `p_seen` are `admin_review`'s `reports`.
+create or replace function public.report_seen(o public.reports, p_seen jsonb)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+as $$
+  select exists (
+    select 1 from jsonb_array_elements(case when jsonb_typeof(p_seen) = 'array' then p_seen else '[]'::jsonb end) as s (r)
+     where s.r ->> 'id' = o.id::text and s.r ->> 'reason' is not distinct from o.reason and s.r ->> 'note' is not distinct from o.note);
+$$;
+
+-- `p_reason` is for the writer, 1 to 500 characters (22023 without one, 22001 past the limit). Hiding the review
+-- answers all its open reports, as `acted`; hiding one update answers those the admin has read (`p_reports`).
+create or replace function public.admin_hide_review(
+  p_id uuid,
+  p_reason text,
+  p_words text,
+  p_update uuid default null,
+  p_reports jsonb default '[]'::jsonb
+)
   returns void
   language plpgsql
   volatile
@@ -301,9 +342,10 @@ begin
     update public.reviews as r set state = 'hidden', hidden_reason = v_reason, updated_at = now() where r.id = p_id;
   else
     update public.review_updates as u set state = 'hidden', hidden_reason = v_reason, updated_at = now() where u.id = p_update;
+    update public.reviews as r set watched = true where r.id = p_id;
   end if;
   update public.reports as o set status = 'acted', closed_at = now(), updated_at = now()
-   where o.kind = 'review' and o.target_id = p_id and o.status = 'open';
+   where o.kind = 'review' and o.target_id = p_id and o.status = 'open' and (p_update is null or public.report_seen(o, p_reports));
 end;
 $$;
 
@@ -349,12 +391,15 @@ begin
   else
     update public.review_updates as u set state = 'public', hidden_reason = null, updated_at = now() where u.id = p_update;
   end if;
+  -- Nothing under it is hidden any more, and the admin has looked: what its writer says next goes out again.
+  update public.reviews as r set watched = false
+   where r.id = p_id and r.watched and not exists (select 1 from public.review_updates as u where u.review_id = p_id and u.state = 'hidden');
 end;
 $$;
 
--- The reports the admin has read (`p_reports`), as `dismissed`: one sent meanwhile stays open, and the review
--- waits on. 55000 when none of them is open any more.
-create or replace function public.admin_dismiss_review(p_id uuid, p_reports uuid[], p_words text)
+-- The reports the admin has read (`p_reports`), as `dismissed`: one sent or changed meanwhile stays open, and the
+-- review waits on. 55000 when none of them is open as it was read.
+create or replace function public.admin_dismiss_review(p_id uuid, p_reports jsonb, p_words text)
   returns void
   language plpgsql
   volatile
@@ -373,20 +418,21 @@ begin
     raise exception 'admin_dismiss_review: the words of % changed meanwhile', p_id using errcode = '55000';
   end if;
   update public.reports as o set status = 'dismissed', closed_at = now(), updated_at = now()
-   where o.kind = 'review' and o.target_id = p_id and o.id = any (p_reports) and o.status = 'open';
+   where o.kind = 'review' and o.target_id = p_id and o.status = 'open' and public.report_seen(o, p_reports);
   if not found then
-    raise exception 'admin_dismiss_review: none of these reports on % is open', p_id using errcode = '55000';
+    raise exception 'admin_dismiss_review: none of these reports on % is open as it was read', p_id using errcode = '55000';
   end if;
 end;
 $$;
 
 revoke all on function public.review_gone() from public, anon, authenticated;
+revoke all on function public.report_seen(public.reports, jsonb) from public, anon, authenticated;
 revoke all on function public.admin_review(uuid) from public, anon, authenticated;
-revoke all on function public.admin_hide_review(uuid, text, text, uuid) from public, anon, authenticated;
+revoke all on function public.admin_hide_review(uuid, text, text, uuid, jsonb) from public, anon, authenticated;
 revoke all on function public.admin_show_review(uuid, text, uuid) from public, anon, authenticated;
-revoke all on function public.admin_dismiss_review(uuid, uuid[], text) from public, anon, authenticated;
+revoke all on function public.admin_dismiss_review(uuid, jsonb, text) from public, anon, authenticated;
 
 grant execute on function public.admin_review(uuid) to authenticated;
-grant execute on function public.admin_hide_review(uuid, text, text, uuid) to authenticated;
+grant execute on function public.admin_hide_review(uuid, text, text, uuid, jsonb) to authenticated;
 grant execute on function public.admin_show_review(uuid, text, uuid) to authenticated;
-grant execute on function public.admin_dismiss_review(uuid, uuid[], text) to authenticated;
+grant execute on function public.admin_dismiss_review(uuid, jsonb, text) to authenticated;

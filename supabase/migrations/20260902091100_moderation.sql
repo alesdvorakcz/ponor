@@ -313,10 +313,12 @@ begin
       into v_live;
   elsif p_kind = 'review' then
     -- #43 (file 19): one others can read, by somebody else. Asked of the table and not of what the caller
-    -- reads, since a diver may block first and send the report after.
+    -- reads, since a diver may block first and send the report after. Held until this commits, so that a
+    -- writer taking it back at this moment waits, and finds the report (`take_back_reviews`).
     select r.id into v_target
       from public.reviews as r
-     where r.id = p_target_id and r.state = 'public' and not r.taken_back and r.user_id <> v_uid;
+     where r.id = p_target_id and r.state = 'public' and not r.taken_back and r.user_id <> v_uid
+       for share;
     v_live := found;
   else
     select case when c.status = 'merged' then c.merged_into else c.id end

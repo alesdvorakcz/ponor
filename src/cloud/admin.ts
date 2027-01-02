@@ -136,7 +136,7 @@ export interface QueueItem {
   rejectedAt: string | null;
   rejectionNote: string | null;
   nearby: NearbyPlace[];
-  /** Where a suggestion came from; of a review, why it waits (`report`, `word` or `update`). */
+  /** Where a suggestion came from; of a review, why it waits (`report`, `word`, `again` or `update`). */
   origin: string | null;
   note: string | null;
   /** A suggestion's fields as the diver sent them; null unless an object. */
@@ -310,6 +310,8 @@ export interface AdminReview {
   review: Review;
   /** When it came to where it stands. */
   since: string | null;
+  /** Why a held one waits: a listed word in it, or it was written again where an update had been hidden. */
+  heldBy: 'word' | 'again' | null;
   /** `status` is null when the place is gone. */
   place: { name: string | null; status: string | null };
   writer: {
@@ -832,6 +834,7 @@ export async function fetchReview(client: SupabaseClient, id: string): Promise<A
   return {
     review,
     since: str(root.since),
+    heldBy: root.held_by === 'again' ? 'again' : root.held_by === 'word' ? 'word' : null,
     place: { name: str(place.name), status: str(place.status) },
     writer:
       writer === null || userId === null
@@ -862,12 +865,26 @@ export async function fetchReview(client: SupabaseClient, id: string): Promise<A
   };
 }
 
+/** The reports the admin has read, as the server compares them: a diver who reports again changes theirs in place. */
+const seen = (reports: readonly ReviewReport[]) => reports.map(({ id, reason, note }) => ({ id, reason, note }));
+
 /**
- * Hidden from everybody, with the reason its writer reads; `update` hides that one alone. `words` are the
- * ones the admin looked at, as `keepName`'s: the server answers words saved since as a change.
+ * Hidden from everybody, with the reason its writer reads; `update` hides that one alone, and answers only
+ * `reports`, the ones the admin has read. `words` are the ones the admin looked at, as `keepName`'s: the
+ * server answers words saved since as a change.
  */
-export async function hideReview(client: SupabaseClient, id: string, reason: string, words: string | null, update?: string): Promise<void> {
-  await call(client, ADMIN_RPC.hideReview, { p_id: id, p_reason: reason, p_words: words, p_update: update ?? null });
+export async function hideReview(
+  client: SupabaseClient,
+  id: string,
+  args: { reason: string; words: string | null; update?: string; reports: readonly ReviewReport[] },
+): Promise<void> {
+  await call(client, ADMIN_RPC.hideReview, {
+    p_id: id,
+    p_reason: args.reason,
+    p_words: args.words,
+    p_update: args.update ?? null,
+    p_reports: seen(args.reports),
+  });
 }
 
 /** Public, whether a listed word held it or the admin had hidden it. `words` as `hideReview`'s. */
@@ -875,7 +892,7 @@ export async function showReview(client: SupabaseClient, id: string, words: stri
   await call(client, ADMIN_RPC.showReview, { p_id: id, p_words: words, p_update: update ?? null });
 }
 
-/** The review stays and `reports`, the ones the admin has read, are answered: one sent meanwhile stays open. `words` as `hideReview`'s. */
-export async function dismissReview(client: SupabaseClient, id: string, reports: readonly string[], words: string | null): Promise<void> {
-  await call(client, ADMIN_RPC.dismissReview, { p_id: id, p_reports: reports, p_words: words });
+/** The review stays and `reports`, the ones the admin has read, are answered: one sent or changed meanwhile stays open. `words` as `hideReview`'s. */
+export async function dismissReview(client: SupabaseClient, id: string, reports: readonly ReviewReport[], words: string | null): Promise<void> {
+  await call(client, ADMIN_RPC.dismissReview, { p_id: id, p_reports: seen(reports), p_words: words });
 }

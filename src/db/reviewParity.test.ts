@@ -604,8 +604,8 @@ describe('a review in the queue (#43)', () => {
     const allowed = everywhere.find((statement) => statement.startsWith('create or replace view public.admin_reviews ')) ?? '';
     expect(allowed).toMatch(/^create or replace view public\.admin_reviews with \(security_invoker = true\) as /);
     expect(allowed).toContain('where not r.taken_back');
-    expect(allowed).toContain("s.id = r.place_id and s.status = 'private'");
-    expect(allowed).toContain("c.id = r.place_id and c.status = 'private'");
+    expect(allowed).toContain("s.id = r.place_id and s.status <> 'private' and (s.approved_at is not null or s.deleted_at is null)");
+    expect(allowed).toContain("c.id = r.place_id and c.status <> 'private' and (c.approved_at is not null or c.deleted_at is null)");
     expect(everywhere).toContain('revoke all on table public.admin_reviews from anon, authenticated');
     const reads = parseFunctionSql(readMigrationFile('20260902091200_admin.sql')).functions.find((declared) => declared.name === 'public.admin_diver');
     expect(reads?.body).toContain('from public.admin_reviews as r where r.user_id = p_user');

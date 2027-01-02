@@ -57,7 +57,7 @@ export function oldestFirst(items: readonly QueueItem[]): QueueItem[] {
 function kickerOf(item: QueueItem): string {
   // A review's says why it waits (#43): the kind of place is in its name, and a report or a word is not.
   if (item.item === 'review') {
-    return t(`admin.waiting.kicker.${item.origin === 'report' ? 'reportReview' : item.origin === 'update' ? 'reviewUpdate' : 'reviewWord'}`);
+    return t(`admin.waiting.kicker.${item.origin === 'report' ? 'reportReview' : item.origin === 'update' ? 'reviewUpdate' : item.origin === 'again' ? 'reviewAgain' : 'reviewWord'}`);
   }
   if (item.item === 'name') return t(item.which === 'username' ? 'names.username' : 'names.name');
   const centre = item.kind === 'center';

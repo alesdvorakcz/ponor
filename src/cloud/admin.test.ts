@@ -349,6 +349,7 @@ describe('the calls', () => {
         data: {
           review: { id: ID, rating: 4, words: 'A wall.', state: 'held' },
           since: '2027-01-02T10:00:00.000Z',
+          held_by: 'again',
           place: { kind: 'site', id: OTHER, name: 'Blue', status: null },
           writer: { user_id: OTHER, username: 'ana.m', email: 'ana@example.com', reviews: 7, hidden: 1 },
           reports: [{ id: OTHER, reason: 'other', note: 'x', created_at: '2027-01-02T11:00:00.000Z', username: 'pat.b', email: null }, { reason: 'spam' }, 'odd'],
@@ -363,6 +364,7 @@ describe('the calls', () => {
     expect({ ...opened, review: null }).toEqual({
       review: null,
       since: '2027-01-02T10:00:00.000Z',
+      heldBy: 'again',
       place: { name: 'Blue', status: null },
       writer: { userId: OTHER, username: 'ana.m', email: 'ana@example.com', suspendedAt: null, reviews: 7, hidden: 1 },
       reports: [{ id: OTHER, reason: 'other', note: 'x', createdAt: '2027-01-02T11:00:00.000Z', username: 'pat.b', email: null }],
@@ -450,6 +452,7 @@ describe('what a diver added', () => {
 describe('every call, by server name and exact arguments', () => {
   const NOTE = '33333333-3333-7333-8333-333333333333';
   const fields = { depth_max: 20 };
+  const REPORT = { id: OTHER, reason: 'spam', note: 'n', createdAt: null, username: 'x', email: null };
   type Run = (client: SupabaseClient) => Promise<unknown>;
   const table: [string, Run, string, Record<string, unknown> | undefined][] = [
     ['isAdmin', (c) => isAdmin(c), 'caller_is_admin', undefined],
@@ -478,11 +481,11 @@ describe('every call, by server name and exact arguments', () => {
     ['keepName name', (c) => keepName(c, ID, 'name', 'Ana'), 'admin_keep_name', { p_user: ID, p_which: 'name', p_words: 'Ana' }],
     ['keepName username', (c) => keepName(c, ID, 'username', 'ana.m'), 'admin_keep_name', { p_user: ID, p_which: 'username', p_words: 'ana.m' }],
     ['removeName', (c) => removeName(c, ID, 'Ana'), 'admin_remove_name', { p_user: ID, p_words: 'Ana' }],
-    ['hideReview', (c) => hideReview(c, ID, 'why', 'words'), 'admin_hide_review', { p_id: ID, p_reason: 'why', p_words: 'words', p_update: null }],
-    ['hideReview an update', (c) => hideReview(c, ID, 'why', null, OTHER), 'admin_hide_review', { p_id: ID, p_reason: 'why', p_words: null, p_update: OTHER }],
+    ['hideReview', (c) => hideReview(c, ID, { reason: 'why', words: 'words', reports: [] }), 'admin_hide_review', { p_id: ID, p_reason: 'why', p_words: 'words', p_update: null, p_reports: [] }],
+    ['hideReview an update', (c) => hideReview(c, ID, { reason: 'why', words: null, update: OTHER, reports: [REPORT] }), 'admin_hide_review', { p_id: ID, p_reason: 'why', p_words: null, p_update: OTHER, p_reports: [{ id: OTHER, reason: 'spam', note: 'n' }] }],
     ['showReview', (c) => showReview(c, ID, null), 'admin_show_review', { p_id: ID, p_words: null, p_update: null }],
     ['showReview an update', (c) => showReview(c, ID, 'words', OTHER), 'admin_show_review', { p_id: ID, p_words: 'words', p_update: OTHER }],
-    ['dismissReview', (c) => dismissReview(c, ID, [OTHER], 'words'), 'admin_dismiss_review', { p_id: ID, p_reports: [OTHER], p_words: 'words' }],
+    ['dismissReview', (c) => dismissReview(c, ID, [REPORT], 'words'), 'admin_dismiss_review', { p_id: ID, p_reports: [{ id: OTHER, reason: 'spam', note: 'n' }], p_words: 'words' }],
     ['newUsername', (c) => newUsername(c, ID, 'ana.m'), 'admin_new_username', { p_user: ID, p_words: 'ana.m' }],
   ];
 

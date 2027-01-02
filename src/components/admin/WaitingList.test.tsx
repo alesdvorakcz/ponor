@@ -251,8 +251,12 @@ describe('a review in the list (#43)', () => {
       'Review · a listed word · 2 hours, A centre',
       'Review · an update · 1 hour, Third',
     ]);
+
     expect(screen.getByText('Reported by @pat.b')).toBeTruthy();
     expect(screen.getAllByText('@ana.m')).toHaveLength(2);
+    await cleanup();
+    await render(list({ items: [{ ...word, origin: 'again', flagged: false }] }).view);
+    expect(names()).toContain('Review · written again · 2 hours, A centre');
   });
 
   it('has the reason and the number of reports as marks, and the listed word where the kicker does not say it', async () => {

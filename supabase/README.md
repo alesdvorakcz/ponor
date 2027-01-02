@@ -2402,13 +2402,15 @@ places once the website is out (`scripts/pictures/README.md`), and until then th
 
 The second part of #43 gives the admin their say over reviews. A diver can report one (file 12's `report_place`
 takes `review`), the morning mail counts them, a diver's page in the admin area lists theirs (file 13), an update
-can be hidden with a reason of its own (file 19, and a column for it), and file 20 is new: the queue, which moves
+can be hidden with a reason of its own, and what its writer says next then waits (file 19, and a column for each), and file 20 is new: the queue, which moves
 there from file 12, and the four calls. One paste:
 
 ```sql
 begin;
 alter table public.review_updates
   add column if not exists hidden_reason text;
+alter table public.reviews
+  add column if not exists watched boolean not null default false;
 -- the whole of migrations/20260902091100_moderation.sql (file 12), pasted here
 -- the whole of migrations/20260902091200_admin.sql (file 13), pasted here
 -- the whole of migrations/20260902091800_reviews.sql (file 19), pasted here
@@ -2428,7 +2430,7 @@ select position('''review''' in pg_get_functiondef('public.report_place(uuid, te
        position('hidden_reason' in pg_get_functiondef('public.review_json(public.reviews, boolean)'::regprocedure)) > 0
          and position('u.hidden_reason' in pg_get_functiondef('public.review_json(public.reviews, boolean)'::regprocedure)) > 0 as told,
        position('review_updates' in pg_get_viewdef('public.review_queue'::regclass)) > 0 as queued,
-       to_regprocedure('public.admin_hide_review(uuid, text, text, uuid)') is not null as hidden;
+       to_regprocedure('public.admin_hide_review(uuid, text, text, uuid, jsonb)') is not null as hidden;
 -- expected: true, true, true, true, true
 ```
 

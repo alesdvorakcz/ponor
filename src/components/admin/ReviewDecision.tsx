@@ -86,7 +86,8 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
   const [line, setLine] = useState<string | null>(null);
   const [hiding, setHiding] = useState<Hiding | null>(null);
   const [reason, setReason] = useState('');
-  const [suspending, setSuspending] = useState(false);
+  // The diver as they were when the dialog opened: reading the review again does not take it away.
+  const [suspending, setSuspending] = useState<AdminDiverDetail | null>(null);
 
   useEffect(() => {
     if (query.refusal === 'gone') ctxRef.current.changed();
@@ -101,7 +102,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
     const keepsDialog = outcome.kind === 'refused' && (outcome.refusal === 'unreachable' || outcome.refusal === 'invalid');
     if (!keepsDialog) {
       setHiding(null);
-      setSuspending(false);
+      setSuspending(null);
     }
     if (outcome.kind === 'done') setLine(done);
     else setLine(t(`admin.review.notDone.${notDone}`, { why: whyText(outcome.refusal) }));
@@ -139,12 +140,13 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
   const heldUpdate = review.updates.some((update) => update.standing?.state === 'held');
   // Whether others read the review once it is public: what else can keep it from them is said on this page.
   const readable = !suspended && place.status === 'active';
+  const asked = suspended ? null : suspending;
   const name = place.name ?? (item.placeKind === 'center' ? unnamedCenter() : unnamedSite());
 
   const about = reported
     ? t('admin.waiting.kicker.reportReview')
     : state === 'held'
-      ? t('admin.review.kicker.word')
+      ? t(loaded.heldBy === 'again' ? 'admin.review.kicker.again' : 'admin.review.kicker.word')
       : state === 'hidden'
         ? t('admin.review.kicker.hidden')
         : heldUpdate
@@ -210,7 +212,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
   return (
     <View style={styles.adminPane}>
       <ScrollView contentContainerStyle={styles.adminPaneBody}>
-        {line !== null && hiding === null && !suspending && <AdminLine text={line} />}
+        {line !== null && hiding === null && asked === null && <AdminLine text={line} />}
         {query.refusal !== null && <AdminLine text={t('admin.review.notRead')} onRetry={query.reload} />}
         {suspended && <AdminLine text={t('admin.review.writerSuspended', { date: shortDate(loaded.writer?.suspendedAt ?? null) })} />}
         {place.status !== 'active' && <AdminLine text={t('admin.review.placeNotPublic')} />}
@@ -257,7 +259,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
             label={t('admin.review.dismiss', { count: reports.length })}
             onPress={() =>
               void decide('dismiss', t('admin.review.done.dismissed', { count: reports.length }), 'dismiss', (client) =>
-                dismissReview(client, item.id, reports.map((report) => report.id), review.words),
+                dismissReview(client, item.id, reports, review.words),
               )
             }
             busy={act.busy}
@@ -267,7 +269,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
         {writer !== null && !suspended && (
           <ActionButton kind="secondary" label={t('admin.review.suspendDots')} onPress={() => {
               setLine(null);
-              setSuspending(true);
+              setSuspending(writer);
             }} busy={act.busy} running={false} />
         )}
       </View>
@@ -285,7 +287,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
               'hide',
               t(hiding.update === undefined ? 'admin.review.done.hidden' : 'admin.review.done.hiddenUpdate', { who }),
               'hide',
-              (client) => hideReview(client, item.id, reason.trim(), hiding.words, hiding.update),
+              (client) => hideReview(client, item.id, { reason: reason.trim(), words: hiding.words, update: hiding.update, reports }),
             )
           }
           onCancel={() => setHiding(null)}
@@ -295,18 +297,18 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
           <AdminNoteField label={t('admin.review.hide.reason', { who })} max={REASON_MAX} onChange={setReason} />
         </AdminDialog>
       )}
-      {suspending && writer !== null && !suspended && (
+      {asked !== null && (
         <SuspendDialog
-          diver={writer}
-          who={writer.name ?? who}
+          diver={asked}
+          who={asked.name ?? who}
           line={line}
           busy={act.busy}
           onSuspend={(note) =>
             void decide('suspend', t('admin.review.done.suspended'), 'suspend', (client) =>
-              suspendDiver(client, writer.userId, note.trim() === '' ? null : note.trim()),
+              suspendDiver(client, asked.userId, note.trim() === '' ? null : note.trim()),
             )
           }
-          onCancel={() => setSuspending(false)}
+          onCancel={() => setSuspending(null)}
         />
       )}
     </View>

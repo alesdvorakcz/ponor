@@ -199,7 +199,8 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   const turnedAway = (refusal: Parameters<typeof refusalText>[0], changedText: string) => {
     if (refusal === 'gone') return leave();
     setLine(refusal === 'changed' ? changedText : refusalText(refusal));
-    setSuspending(false);
+    // A press the server never took leaves the suspension's dialog open, with the note as typed (#43).
+    if (refusal !== 'unreachable' && refusal !== 'invalid') setSuspending(false);
     if (refusal === 'changed') {
       query.reload();
       ctxRef.current.changed();
@@ -280,6 +281,8 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   const { diver, threshold } = query.data;
   const gone = left || query.refusal === 'gone';
   const suspended = diver.suspendedAt !== null;
+  // While the suspension's dialog is open, what a press came to is said in it.
+  const asked = suspending && !gone && !suspended;
   const address = diver.email ?? t('admin.divers.noAddress');
   // Who they are to others (#147): the name, else the username; the address under them, on this page alone.
   const handle = diver.username === null ? null : `@${diver.username}`;
@@ -300,7 +303,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
       <ScrollView contentContainerStyle={styles.adminPaneBody}>
         {heldName && !gone && <AdminLine text={t('admin.names.heldName')} />}
         {heldUsername && !gone && <AdminLine text={t('admin.names.heldUsername')} />}
-        {line !== null && <AdminLine text={line} />}
+        {line !== null && !asked && <AdminLine text={line} />}
         {suspended && !gone && (
           <AdminLine text={result === null ? t('admin.divers.suspendedOn', { date }) : resultText(date, result)} />
         )}
@@ -398,6 +401,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
               kind="secondary"
               label={t('admin.divers.suspendDots')}
               onPress={() => {
+                setLine(null);
                 setSuspending(true);
               }}
               busy={act.busy}
@@ -426,10 +430,11 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
           busy={act.busy}
         />
       )}
-      {suspending && !gone && !suspended && (
+      {asked && (
         <SuspendDialog
           diver={diver}
           who={who}
+          line={line}
           busy={act.busy}
           onSuspend={(text) => void suspend(text)}
           onCancel={() => setSuspending(false)}

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
 
 import { AdminCallError, dismissReview, fetchDiver, fetchReview, hideReview, showReview, suspendDiver, type AdminReview } from '../../cloud/admin';
@@ -22,6 +22,7 @@ jest.mock('../../cloud/admin', () => ({
 }));
 
 const WORDS = 'A fine wall, with a current on the outer side.';
+const REPORTS = [expect.objectContaining({ id: NOTE_ID, reason: 'other', note: 'This is about another wreck.' })];
 const UPDATE_ID = '0192f3c0-bbbb-7000-8000-00000000000b';
 const at = (state: ReviewState, hiddenReason: string | null = null) => ({ state, hiddenReason, editableUntil: null });
 const update = (state: ReviewState, hiddenReason: string | null = null): ReviewUpdate => ({
@@ -99,7 +100,7 @@ describe('ReviewDecision', () => {
     await doubleTap(screen.getByLabelText('Dismiss report'));
     await waitFor(() => expect(screen.getByText('Dismissed. The review stays and the report has closed.')).toBeTruthy());
     expect(dismissReview).toHaveBeenCalledTimes(1);
-    expect(dismissReview).toHaveBeenCalledWith({}, EDIT_ID, [NOTE_ID], WORDS);
+    expect(dismissReview).toHaveBeenCalledWith({}, EDIT_ID, REPORTS, WORDS);
     expect(ctx.changed).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(labels(...ALL)).toEqual(['Hide review…', 'Suspend diver…']));
   });
@@ -115,7 +116,7 @@ describe('ReviewDecision', () => {
     expect(hideReview).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByLabelText('Your reason · @ana.m reads it'), ' Another wreck. ');
     await fireEvent.press(screen.getByLabelText('Hide'));
-    await waitFor(() => expect(hideReview).toHaveBeenCalledWith({}, EDIT_ID, 'Another wreck.', WORDS, undefined));
+    await waitFor(() => expect(hideReview).toHaveBeenCalledWith({}, EDIT_ID, { reason: 'Another wreck.', words: WORDS, update: undefined, reports: REPORTS }));
     await waitFor(() => expect(screen.getByText('Hidden. @ana.m reads your reason at their review.')).toBeTruthy());
     await waitFor(() => expect(screen.getByText('Hidden. They read: “Another wreck.”')).toBeTruthy());
     expect(labels(...ALL)).toEqual(['Show it again', 'Suspend diver…']);
@@ -171,7 +172,7 @@ describe('ReviewDecision', () => {
     expect(screen.getByDisplayValue('Another wreck.')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Hide'));
     await waitFor(() => expect(hideReview).toHaveBeenCalledTimes(2));
-    expect(hideReview).toHaveBeenLastCalledWith({}, EDIT_ID, 'Another wreck.', WORDS, undefined);
+    expect(hideReview).toHaveBeenLastCalledWith({}, EDIT_ID, { reason: 'Another wreck.', words: WORDS, update: undefined, reports: REPORTS });
     await waitFor(() => expect(screen.queryByLabelText('Your reason · @ana.m reads it')).toBeNull());
   });
 
@@ -229,7 +230,7 @@ describe('ReviewDecision', () => {
     await fireEvent.press(screen.getByLabelText('Hide this update…'));
     await fireEvent.changeText(screen.getByLabelText('Your reason · @ana.m reads it'), 'Not about the site.');
     await fireEvent.press(screen.getByLabelText('Hide'));
-    await waitFor(() => expect(hideReview).toHaveBeenCalledWith({}, EDIT_ID, 'Not about the site.', 'The buoy is back.', UPDATE_ID));
+    await waitFor(() => expect(hideReview).toHaveBeenCalledWith({}, EDIT_ID, { reason: 'Not about the site.', words: 'The buoy is back.', update: UPDATE_ID, reports: [] }));
   });
 
   it('shows a hidden update again, and offers nothing under a hidden review', async () => {
@@ -253,6 +254,46 @@ describe('ReviewDecision', () => {
     await waitFor(() => expect(suspendDiver).toHaveBeenCalledWith({}, DIVER_ID, null));
     await waitFor(() => expect(screen.getByText('Its writer was suspended on 2 Jan, so nobody reads it.')).toBeTruthy());
     expect(screen.queryByLabelText('Suspend diver…')).toBeNull();
+  });
+
+  it('keeps the suspension’s dialog and the note when the server cannot be reached', async () => {
+    (suspendDiver as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Suspend diver…'));
+    await fireEvent.changeText(screen.getByLabelText('Your note · optional · only you read it'), 'Third time.');
+    await fireEvent.press(screen.getByLabelText('Suspend'));
+    await waitFor(() => expect(screen.getByText(/^Not suspended: /u)).toBeTruthy());
+    expect(screen.getByDisplayValue('Third time.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Suspend'));
+    await waitFor(() => expect(suspendDiver).toHaveBeenLastCalledWith({}, DIVER_ID, 'Third time.'));
+    await waitFor(() => expect(screen.queryByText('Suspend Ana M.?')).toBeNull());
+  });
+
+  it('keeps an open dialog, and what it says, when the review is read again without the writer’s page', async () => {
+    (fetchDiver as jest.Mock).mockReset();
+    (fetchDiver as jest.Mock).mockResolvedValueOnce(aDiver({ name: 'Ana M.', username: 'ana.m' })).mockRejectedValue(new Error('offline'));
+    let answer: (review: AdminReview) => void = () => undefined;
+    (fetchReview as jest.Mock).mockReset();
+    (fetchReview as jest.Mock)
+      .mockResolvedValueOnce(anAdminReview())
+      .mockReturnValueOnce(new Promise<AdminReview>((resolve) => (answer = resolve)))
+      .mockResolvedValue(anAdminReview());
+    await open();
+    await fireEvent.press(screen.getByLabelText('Dismiss report'));
+    await waitFor(() => expect(fetchReview).toHaveBeenCalledTimes(2));
+    await fireEvent.press(screen.getByLabelText('Suspend diver…'));
+    await act(async () => answer(anAdminReview()));
+    expect(screen.getByText('Suspend Ana M.?')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Cancel'));
+    (dismissReview as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    await fireEvent.press(screen.getByLabelText('Dismiss report'));
+    await waitFor(() => expect(screen.getByText(/^Not dismissed: /u)).toBeTruthy());
+  });
+
+  it('says that a held one was written again where an update had been hidden', async () => {
+    answers(held({ heldBy: 'again' }));
+    await open();
+    expect(screen.getByText('Review · written again after you hid an update')).toBeTruthy();
   });
 
   it('can be decided when the writer’s page cannot be read, without the suspension', async () => {

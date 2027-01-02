@@ -241,6 +241,7 @@ export function anAdminReview(over: Partial<AdminReview> = {}): AdminReview {
   return {
     review: aReview(),
     since: agoIso(3 * HOUR),
+    heldBy: null,
     place: { name: 'Rt Example', status: 'active' },
     writer: { userId: DIVER_ID, username: 'ana.m', email: 'ana.marin@example.com', suspendedAt: null, reviews: 7, hidden: 1 },
     reports: [
