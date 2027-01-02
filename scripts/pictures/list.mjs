@@ -50,6 +50,7 @@ export function faultsOf(list, isFile) {
     }
     if (!KINDS.includes(one.kind)) say(`${one.kind} is no kind`);
     if (one.year !== undefined && !(Number.isInteger(one.year) && one.year >= 1800 && one.year <= 2100)) say(`${one.year} is no year`);
+    if (one.edges !== undefined && !(Array.isArray(one.edges) && one.edges.length === 4 && one.edges.every((edge) => edge >= 0 && edge < 30))) say('its edges are not four per cents under 30');
     const url = licenceUrl(one.licence);
     if (url === null) say(`its licence, ${one.licence}, is not one we may use`);
     else if (one.licence !== 'public_domain' && one.licence !== 'CC0' && !one.author) say('its licence asks for the author, and none is named');

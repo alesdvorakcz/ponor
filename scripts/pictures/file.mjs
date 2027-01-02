@@ -24,13 +24,19 @@ const svg = (width, height, stops) =>
   );
 
 /**
- * `original` is the picture as it was downloaded, `focus` which part of a tall one is kept: 0 its top, 1 its
- * bottom. Answers the file and what a page has to know of it before it has it.
+ * `original` is the picture as it was downloaded. `edges` is what goes off a scan before anything else, in per cent from
+ * the top, the right, the bottom and the left: a glass plate's black rim, a page's caption. `focus` is which part of a
+ * tall picture is kept: 0 its top, 1 its bottom. Answers the file and what a page has to know of it before it has it.
  */
-export async function makeFile(original, { slug, focus = 0.35 }) {
-  const turned = sharp(original).rotate().flatten({ background: '#ffffff' }).toColourspace('srgb');
+export async function makeFile(original, { slug, edges = [0, 0, 0, 0], focus = 0.35 }) {
   // Every step between is lossless: a JPEG made of a JPEG twice over would show it.
-  const seen = await turned.png(QUICK).toBuffer({ resolveWithObject: true });
+  const upright = await sharp(original).rotate().flatten({ background: '#ffffff' }).toColourspace('srgb').png(QUICK).toBuffer({ resolveWithObject: true });
+  const of = (whole, percent) => Math.round((whole * percent) / 100);
+  const [above, right, below, left] = [of(upright.info.height, edges[0]), of(upright.info.width, edges[1]), of(upright.info.height, edges[2]), of(upright.info.width, edges[3])];
+  const seen = await sharp(upright.data)
+    .extract({ left, top: above, width: upright.info.width - left - right, height: upright.info.height - above - below })
+    .png(QUICK)
+    .toBuffer({ resolveWithObject: true });
   const width = Math.min(seen.info.width, WIDEST);
   const whole = await sharp(seen.data).resize(width).png(QUICK).toBuffer({ resolveWithObject: true });
   const kept = Math.min(whole.info.height, Math.round(width * TALLEST));

@@ -58,6 +58,7 @@ test('a fault of the list is said by name', () => {
   assert.match(said({ places: ['Yongala'] })[0], /no source key/);
   assert.match(said({ kind: 'satellite' })[0], /is no kind/);
   assert.match(said({ year: '1911' })[0], /is no year/);
+  assert.match(said({ edges: [0, 40, 0, 0] })[0], /edges are not/);
   assert.match(said({ made: undefined })[0], /no file was made/);
   assert.match(said({ commons: 'Another.jpg' })[0], /its file was made of another picture/);
   assert.match(faultsOf([entry()], () => false)[0], /is not in website/);
@@ -117,6 +118,13 @@ test('a tall picture is cut to its focus', async () => {
   assert.ok(near(await colourAt(foot.bytes, 500, foot.made.height - 20), [0x10, 0xc0, 0x40]), 'the focus is not its foot');
   const head = await makeFile(original, { slug: 'x', focus: 0 });
   assert.ok(!near(await colourAt(head.bytes, 500, head.made.height - 20), [0x10, 0xc0, 0x40]), 'the focus is not its head');
+});
+
+test('a scan’s edges go first, and the picture’s shape is what is left', async () => {
+  const { bytes, made } = await makeFile(await drawn(1000, 1000), { slug: 'x', edges: [0, 50, 10, 0] });
+  // The left half without the line at the foot: 500 by 900, and of that no more than 403 high.
+  assert.deepEqual([made.width, made.height - made.top], [500, 403]);
+  assert.ok(near(await colourAt(bytes, 490, made.height - 5), [0x20, 0x40, 0xc0]), 'the right half or the foot is still there');
 });
 
 test('the name is another for another picture, and the same for the same', async () => {

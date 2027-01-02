@@ -21,7 +21,8 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
    node --test 'scripts/pictures/*.test.mjs'
    ```
 
-   A picture taller than 1 to 1.24 is cut; `focus` says where, 0 its top and 1 its bottom. Look at the file.
+   A picture taller than 1 to 1.24 is cut; `focus` says where, 0 its top and 1 its bottom. `edges` takes a scan's rim or
+   caption off, in per cent from the top, the right, the bottom and the left. Look at the file.
 4. Merge. The file is at `ponor.app/photos` once the website is out (`.github/workflows/website.yml`).
 5. **Then** load it, or phones would look for a file that is not there yet. The connection is the import's
    (`scripts/catalogue/README.md`, *Set-up, once*):

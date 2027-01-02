@@ -17,6 +17,12 @@
     ],
     "commons": "USS Aeolus (ARC-3) underway at sea, circa in the 1960s.jpg",
     "kind": "photo",
+    "edges": [
+      0,
+      1,
+      1.5,
+      1.5
+    ],
     "author": "U.S. Navy",
     "licence": "public_domain"
   },
@@ -100,6 +106,12 @@
     ],
     "commons": "Antonio López (ship) in Log of the USS Yosemite.jpg",
     "kind": "photo",
+    "edges": [
+      1.5,
+      1.5,
+      2,
+      1
+    ],
     "licence": "public_domain"
   },
   {
@@ -225,7 +237,7 @@
       "osm:node/663869809"
     ],
     "commons": "Carnatic ss.jpg",
-    "kind": "photo",
+    "kind": "painting",
     "licence": "public_domain"
   },
   {
@@ -235,7 +247,6 @@
     ],
     "commons": "Cedarville.jpg",
     "kind": "photo",
-    "year": 2014,
     "author": "Gotanero",
     "licence": "CC BY-SA 4.0"
   },
@@ -256,6 +267,12 @@
     ],
     "commons": "Cimbria 1867 engraving.jpg",
     "kind": "print",
+    "edges": [
+      3,
+      3,
+      6,
+      2
+    ],
     "year": 1867,
     "author": "A. Scherzer",
     "licence": "public_domain"
@@ -413,7 +430,7 @@
       "osm:node/2171849465"
     ],
     "commons": "Glenyon vessel.jpg",
-    "kind": "photo",
+    "kind": "drawing",
     "author": "U.S. National Park Service",
     "licence": "public_domain"
   },
@@ -956,6 +973,12 @@
     ],
     "commons": "OCEANA (P. & O.) LCCN2014690211.jpg",
     "kind": "photo",
+    "edges": [
+      10,
+      5,
+      12,
+      5
+    ],
     "year": 1910,
     "author": "Bain News Service",
     "licence": "public_domain"
@@ -1045,7 +1068,7 @@
       "osm:way/1075689292"
     ],
     "commons": "Cumberland vessel.jpg",
-    "kind": "photo",
+    "kind": "drawing",
     "author": "U.S. National Park Service",
     "licence": "public_domain"
   },
@@ -1109,6 +1132,12 @@
     ],
     "commons": "MINNEHAHA sailing LCCN2014696961.jpg",
     "kind": "photo",
+    "edges": [
+      11,
+      4,
+      5,
+      4
+    ],
     "year": 1914,
     "author": "Bain News Service",
     "licence": "public_domain"
@@ -1141,6 +1170,12 @@
     ],
     "commons": "Steigerwald, asset x1WWKWXBkNGmKOFoVqA0c3ZW.jpg",
     "kind": "photo",
+    "edges": [
+      0,
+      2.5,
+      0,
+      3
+    ],
     "author": "Louis Claes",
     "licence": "public_domain"
   },
@@ -1526,6 +1561,12 @@
     ],
     "commons": "SS Tokai Maru.tif",
     "kind": "photo",
+    "edges": [
+      3,
+      4,
+      2,
+      1.5
+    ],
     "year": 1937,
     "author": "U.S. Navy",
     "licence": "public_domain"
@@ -1707,6 +1748,12 @@
     ],
     "commons": "U. S. S. Huron, which was lost Nov. 24, 1877 near Oregon Inlet, North Carolina LCCN2013646052.tif",
     "kind": "photo",
+    "edges": [
+      5,
+      8,
+      17,
+      8
+    ],
     "year": 1875,
     "author": "C. F. Holden",
     "licence": "public_domain"
