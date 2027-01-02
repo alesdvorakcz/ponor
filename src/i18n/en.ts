@@ -1538,7 +1538,7 @@ export const en = {
       author: 'author',
       licence: 'licence',
       original: 'the original, in full size',
-      changed: 'Ponor made it smaller, trimmed its edges where needed and continued its top edge under the bar.',
+      changed: 'Ponor ran the picture’s top edge on under the bar. Where needed, it also made the picture smaller and trimmed its edges.',
       heard: 'Picture of {{name}}. {{credit}}',
       hint: 'Opens its author and licence',
     },

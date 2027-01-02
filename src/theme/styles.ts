@@ -6859,10 +6859,11 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
     },
     // The page's bar over the picture, and the ground it gets once the picture has gone from under it.
-    pictureBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, overflow: 'hidden' },
+    pictureBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
     // The picture's own blurred top, standing still while the picture goes under the bar: laid out as the picture is,
-    // and cut off at the bar's lower edge.
-    pictureBarGround: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: themeFor('dark').surface },
+    // and cut off at the bar's lower edge. Cut here and not on the bar, whose buttons reach that edge: a browser draws
+    // the ring of the one in focus round it.
+    pictureBarGround: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', backgroundColor: themeFor('dark').surface },
     pictureBarSolid: { backgroundColor: theme.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border },
     // *Back* is muted on a page. Over a picture it needs the full ink; the sheet it is read from is the dark one.
     backOverPicture: { color: theme.fg },

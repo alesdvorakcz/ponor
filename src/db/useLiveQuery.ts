@@ -31,6 +31,10 @@ type Select = Pick<AnySQLiteSelect, '_' | 'then'>;
  * What is unchanged, and what `isResolved` and `useCurrentError` (`db/liveQuery.ts`) rest on: `data`
  * is `[]` until the first answer; `updatedAt` is set with each answer; `error` is never cleared.
  *
+ * `answered` is this hook's own (#267): whether the last answer, rows or a failure, is for the deps asked **now**.
+ * After they change, `data` stays the old query's until the new one answers, and the old one's own answer may still
+ * come when the page has been drawn for the new deps. Only the read knows which deps it was started for.
+ *
  * It reads a select from one plain table, which is what every live read here is, and says so in
  * `error` if handed anything else — it would not know which table to watch.
  *
@@ -40,10 +44,11 @@ type Select = Pick<AnySQLiteSelect, '_' | 'then'>;
 export function useLiveQuery<T extends Select>(
   query: T,
   deps: readonly unknown[] = [],
-): { readonly data: Awaited<T>; readonly error: Error | undefined; readonly updatedAt: Date | undefined } {
+): { readonly data: Awaited<T>; readonly error: Error | undefined; readonly updatedAt: Date | undefined; readonly answered: boolean } {
   const [data, setData] = useState<unknown>([]);
   const [error, setError] = useState<Error>();
   const [updatedAt, setUpdatedAt] = useState<Date>();
+  const [answeredFor, setAnsweredFor] = useState<readonly unknown[] | null>(null);
 
   const { table } = (query as unknown as { config: { table: unknown } }).config;
   const watched = is(table, SQLiteTable) ? getTableName(table) : null;
@@ -68,9 +73,12 @@ export function useLiveQuery<T extends Select>(
           if (!take()) return;
           setData(rows);
           setUpdatedAt(new Date());
+          setAnsweredFor(deps);
         },
         (cause: Error) => {
-          if (take()) setError(cause);
+          if (!take()) return;
+          setError(cause);
+          setAnsweredFor(deps);
         },
       );
     };
@@ -108,5 +116,6 @@ export function useLiveQuery<T extends Select>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
-  return { data: data as Awaited<T>, error: watched === null ? UNWATCHABLE : error, updatedAt };
+  const answered = answeredFor !== null && answeredFor.every((dep, at) => Object.is(dep, deps[at]));
+  return { data: data as Awaited<T>, error: watched === null ? UNWATCHABLE : error, updatedAt, answered: watched === null || answered };
 }

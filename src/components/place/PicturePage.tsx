@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useIsFocused } from 'expo-router';
 import { useRef, useState, type ReactNode } from 'react';
-import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type ShownPicture } from '../../hooks/useSitePicture';
@@ -21,6 +21,12 @@ export interface BarGround {
 function LightStatusBar() {
   return useIsFocused() ? <StatusBar style="light" /> : null;
 }
+
+/**
+ * A browser brings what Tab has come to just inside the top of what scrolls, which on this page is behind the bar. The
+ * word is the browser's own, and React Native has no name for it.
+ */
+const clearOfTheBar = (room: number): ViewStyle | null => (Platform.OS === 'web' ? ({ scrollPaddingTop: room } as object) : null);
 
 /**
  * **A page that may open with a place's picture** (#267, DESIGN.md §0.6; the owner's pick 1 B): a site's, and a dive's
@@ -95,7 +101,7 @@ export function PicturePage({
         )}
         {bar({ scheme: past ? scheme : 'dark', overPicture: !past })}
       </View>
-      <ScrollView key="page" style={scrollStyle} contentContainerStyle={[contentStyle, { paddingTop: 0, gap: 0 }]} {...scroll}>
+      <ScrollView key="page" style={[scrollStyle, clearOfTheBar(room)]} contentContainerStyle={[contentStyle, { paddingTop: 0, gap: 0 }]} {...scroll}>
         <PlacePicture shown={shown} name={name} scheme={scheme} behind={room} onEnd={(ends) => moved({ ends })} />
         {children}
       </ScrollView>

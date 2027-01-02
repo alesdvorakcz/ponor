@@ -2,7 +2,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 
 import { type ShownPicture } from '../../hooks/useSitePicture';
 import { useWindowLayout } from '../../hooks/useWideLayout';
@@ -65,6 +65,17 @@ describe('a page with a picture (#267)', () => {
     expect(screen.getByText('Model of the ship · 2007 · Peripitus · CC BY-SA 4.0')).toBeTruthy();
     expect(screen.getByText('bar dark over the picture')).toBeTruthy();
     expect(StatusBar).toHaveBeenCalledWith(expect.objectContaining({ style: 'light' }), undefined);
+  });
+
+  // Tab brings a row to the top of what scrolls, and on this page that is behind the bar: *Show on map* was all under it.
+  it('keeps what Tab brings into view clear of the bar, in a browser', async () => {
+    const scroller = () => (StyleSheet.flatten(screen.container.queryAll((node) => node.type === 'RCTScrollView').at(0)!.props.style) ?? {}) as Record<string, unknown>;
+    await page(shown());
+    expect(scroller()).not.toHaveProperty('scrollPaddingTop');
+    const web = jest.replaceProperty(Platform, 'OS', 'web');
+    await page(shown());
+    expect(scroller().scrollPaddingTop).toBe(StyleSheet.flatten(barGround().at(0)?.props.style).paddingTop);
+    web.restore();
   });
 
   it('leaves the clock alone while another page is in front', async () => {
@@ -133,7 +144,7 @@ describe('a page with a picture (#267)', () => {
   it('says whose it is, with the licence and the original as links', async () => {
     await page(shown());
     await fireEvent.press(screen.getByLabelText('Picture of HMS Buffalo. Model of the ship · 2007 · Peripitus · CC BY-SA 4.0'));
-    for (const line of ['Model of the ship', 'Peripitus', 'author · 2007', 'Ponor made it smaller, trimmed its edges where needed and continued its top edge under the bar.']) expect(screen.getByText(line)).toBeTruthy();
+    for (const line of ['Model of the ship', 'Peripitus', 'author · 2007', 'Ponor ran the picture’s top edge on under the bar. Where needed, it also made the picture smaller and trimmed its edges.']) expect(screen.getByText(line)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('CC BY-SA 4.0, licence'));
     expect(openWebsite).toHaveBeenLastCalledWith('https://creativecommons.org/licenses/by-sa/4.0/');
     await fireEvent.press(screen.getByLabelText('Wikimedia Commons, the original, in full size'));

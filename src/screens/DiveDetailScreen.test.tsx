@@ -11,7 +11,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, waitFor, within, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, StyleSheet } from 'react-native';
+import { Alert, Linking, StyleSheet, type ViewStyle } from 'react-native';
 
 import { todayCalendarDate } from '../domain/datetime';
 import { dive } from '../domain/diveFixture';
@@ -2579,6 +2579,10 @@ describe('brought to the design canvas', () => {
       const tree = await renderNumbered(dive({ id: 'h', siteName, maxDepthM: 32.4 }), 6);
       const stacked = tree.root!.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').detailHeroStacked));
       expect(stacked).toHaveLength(under ? 1 : 0);
+      // As tall as its lines: with `flex: 0` a browser gives it no height, and the depth was drawn over the name (#267).
+      const words = tree.root!.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').detailHeroMain)).at(0);
+      const { flexGrow, flexBasis } = StyleSheet.flatten(words!.props.style) as ViewStyle;
+      expect({ flexGrow, flexBasis }).toEqual(under ? { flexGrow: 0, flexBasis: 'auto' } : {});
     });
 
     it('gives the dive number a line of its own above the site, as a dive row does', async () => {

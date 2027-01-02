@@ -30,24 +30,26 @@ export function useSitePicture(pictures: unknown): ShownPicture | null {
   // What came after the page opened goes first: it may be that the kept file could not be drawn.
   const uri = answer === null ? here : answer.uri;
   const failed = answer !== null && uri === null;
-  // Whether the diver came back while a try was under way.
-  const returned = useRef(false);
+  // How the try stands, and whether the diver came back during it. A download that fails and the return may come one
+  // right after the other, with no drawing between them: whichever is second has to know of the first.
+  const attempt = useRef({ failed: false, returned: false });
 
   useForegroundReturn(() => {
-    returned.current = true;
-    if (failed) setTries((count) => count + 1);
+    attempt.current.returned = true;
+    if (attempt.current.failed) setTries((count) => count + 1);
   });
 
   useEffect(() => {
+    attempt.current = { failed: false, returned: false };
     if (file === null || (here !== null && tries === 0)) return;
     let current = true;
-    returned.current = false;
     fetchPicture(file).then(
       (found) => current && setCame({ file, uri: found }),
       () => {
         if (!current) return;
+        attempt.current.failed = true;
         setCame({ file, uri: null });
-        if (returned.current) setTries((count) => count + 1);
+        if (attempt.current.returned) setTries((count) => count + 1);
       },
     );
     return () => {
@@ -58,6 +60,7 @@ export function useSitePicture(pictures: unknown): ShownPicture | null {
   const onUnreadable = useCallback(() => {
     if (file === null) return;
     dropPicture(file);
+    attempt.current.failed = true;
     setCame({ file, uri: null });
   }, [file]);
 

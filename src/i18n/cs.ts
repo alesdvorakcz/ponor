@@ -1291,7 +1291,7 @@ export const cs = {
       author: 'autor',
       licence: 'licence',
       original: 'originál v plné velikosti',
-      changed: 'Ponor ho zmenšil, kde to bylo potřeba, ořízl okraje a nahoře ho rozmazaně protáhl pod lištu.',
+      changed: 'Ponor obrázek nahoře rozmazaně protáhl pod lištu. Kde to bylo potřeba, zmenšil ho a ořízl mu okraje.',
       heard: 'Obrázek: {{name}}. {{credit}}',
       hint: 'Otevře autora a licenci',
     },

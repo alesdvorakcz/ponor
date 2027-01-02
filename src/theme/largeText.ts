@@ -205,6 +205,8 @@ const MOST: { readonly [K in keyof Styles]?: number } = {
   railRowLabel: HEADER_MOST,
   railRowLabelSelected: HEADER_MOST,
   keyboardBarDoneLabel: KEYS_BAR_MOST,
+  // It stands on the foot of a picture 129 pt tall at the least, and grows up towards the bar (#267).
+  pictureMissingText: HEADER_MOST,
   detailActionLabel: HEADER_MOST,
   detailBackLabel: HEADER_MOST,
   formBackLabel: HEADER_MOST,

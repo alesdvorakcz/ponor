@@ -120,7 +120,7 @@ describe('letters that stop growing', () => {
   });
 
   it('holds a page’s header, its button and the bar over the keys', () => {
-    for (const [key, most] of [['detailBackLabel', 28], ['detailActionLabel', 28], ['formBackLabel', 28], ['railRowLabel', 28], ['mapSheetTitle', 40], ['mapPickCardName', 40], ['actionLabel', 46], ['confirmSheetActionLabel', 46], ['placeStateCardButtonLabel', 46], ['keyboardBarDoneLabel', 32]] as const) {
+    for (const [key, most] of [['detailBackLabel', 28], ['detailActionLabel', 28], ['formBackLabel', 28], ['railRowLabel', 28], ['pictureMissingText', 28], ['mapSheetTitle', 40], ['mapPickCardName', 40], ['actionLabel', 46], ['confirmSheetActionLabel', 46], ['placeStateCardButtonLabel', 46], ['keyboardBarDoneLabel', 32]] as const) {
       expect([key, Math.round(onScreen(key, 3.571) * 100) / 100]).toEqual([key, most]);
     }
   });

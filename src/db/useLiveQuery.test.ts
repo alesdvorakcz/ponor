@@ -207,10 +207,27 @@ describe('a live read (#76)', () => {
     expect(result.current.updatedAt).toBeInstanceOf(Date);
   });
 
+  // The rows stay the old query's until the new one answers, and its end may come after the page has drawn itself for
+  // the new one (#267). Only the read itself knows which query it was started for.
+  it('says whether its answer is for what it is asked now', async () => {
+    const { query, held } = heldQuery();
+    const { result, rerender } = await renderHook(({ id }: { id: string }) => useLiveQuery(query, [id]), { initialProps: { id: 'a' } });
+    expect(result.current.answered).toBe(false);
+    await act(async () => held[0]?.resolve([{ name: 'of a' }]));
+    expect(result.current.answered).toBe(true);
+
+    await rerender({ id: 'b' });
+    expect(names(result.current.data)).toEqual(['of a']);
+    expect(result.current.answered).toBe(false);
+    await act(async () => held[1]?.reject(new Error('disk I/O')));
+    expect(result.current.answered).toBe(true);
+  });
+
   it('says so when it is handed something it cannot watch', async () => {
     const { query } = heldQuery();
     const unwatchable = { ...query, config: { table: 'a subquery' } } as unknown as typeof query;
     const { result } = await renderHook(() => useLiveQuery(unwatchable));
     expect(result.current.error?.message).toMatch(/plain table/);
+    expect(result.current.answered).toBe(true);
   });
 });

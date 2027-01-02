@@ -71,6 +71,24 @@ it('tries once more when the download was cut off by leaving the app', async () 
   expect(fetched).toHaveBeenCalledTimes(2);
 });
 
+/** The two may come one right after the other, before the page has drawn the failure. */
+it('tries once more when the diver is back in the moment the download fails', async () => {
+  let fail = (_error: Error) => {};
+  fetched.mockReturnValueOnce(new Promise<string>((_done, no) => (fail = no))).mockResolvedValueOnce('file:///came.webp');
+  const list = pictures();
+  const { result } = await renderHook(() => useSitePicture(list));
+  await act(async () => {
+    held.current?.('background');
+    fail(new Error('suspended'));
+    await Promise.resolve();
+    await Promise.resolve();
+    held.current?.('active');
+  });
+  await settled();
+  expect(result.current).toMatchObject({ uri: 'file:///came.webp', failed: false });
+  expect(fetched).toHaveBeenCalledTimes(2);
+});
+
 it('drops a kept file that cannot be drawn, says so, and has it again after the return', async () => {
   kept.mockReturnValue('file:///yongala.webp');
   fetched.mockResolvedValueOnce('file:///again.webp');
