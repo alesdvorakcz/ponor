@@ -772,7 +772,7 @@ do $$ declare u record; one jsonb; n int := 0; begin
   for u in select id from auth.users loop
     perform test.as_user('00000000-0000-0000-0000-000000005603');
     one := public.admin_diver(u.id);
-    assert one - 'places' - 'places_total' - 'edits' - 'edits_total'
+    assert one - 'places' - 'places_total' - 'edits' - 'edits_total' - 'reviews' - 'reviews_total'
            = (select value from jsonb_array_elements(public.admin_divers('all', null, 500) -> 'items') as e(value) where value ->> 'user_id' = u.id::text),
       format('admin_diver and admin_divers disagree on %s', u.id);
     perform test.as_owner();

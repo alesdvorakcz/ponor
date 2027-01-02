@@ -1696,6 +1696,7 @@ export const cs = {
         chipSpoken: '{{label}}, {{count, figure}}',
         filter: 'Zúžit seznam',
         rowSpoken: '{{kicker}}, {{name}}',
+        reportedBy: 'Nahlášeno od {{who}}',
         osm: 'OpenStreetMap',
         kicker: {
           newSite: 'Nová lokalita',

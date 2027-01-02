@@ -182,7 +182,7 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
               item.item === 'name' && item.which === 'username'
                 ? item.diverName
                 : item.item === 'review' && item.origin === 'report'
-                  ? t('admin.review.by', { who: diverWord(item.diverUsername, item.diverEmail) ?? t('review.aDiver') })
+                  ? t('admin.waiting.reportedBy', { who: diverWord(item.diverUsername, item.diverEmail) ?? t('review.aDiver') })
                   : (diverWord(item.diverUsername, item.diverEmail) ?? t(item.origin === 'import' ? 'admin.waiting.osm' : 'admin.place.fromUnknown'));
             const age = ageText(item.createdAt);
             const kicker = age === null ? kickerOf(item) : [kickerOf(item), age].join(METADATA_SEPARATOR);

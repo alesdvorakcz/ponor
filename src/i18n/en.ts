@@ -2051,6 +2051,8 @@ export const en = {
         chipSpoken: '{{label}}, {{count, figure}}',
         filter: 'Narrow the list',
         rowSpoken: '{{kicker}}, {{name}}',
+        /** Under a reported review (#43): the diver named is who reported it, not who wrote it. */
+        reportedBy: 'Reported by {{who}}',
         osm: 'OpenStreetMap',
         kicker: {
           newSite: 'New site',

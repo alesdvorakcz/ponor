@@ -251,7 +251,7 @@ describe('a review in the list (#43)', () => {
       'Review · a listed word · 2 hours, A centre',
       'Review · a listed word in an update · 1 hour, Third',
     ]);
-    expect(screen.getByText('By @pat.b')).toBeTruthy();
+    expect(screen.getByText('Reported by @pat.b')).toBeTruthy();
     expect(screen.getAllByText('@ana.m')).toHaveLength(2);
   });
 

@@ -11,19 +11,19 @@ import { type ColorScheme } from '../theme/tokens';
 import { useStyles } from '../theme/useStyles';
 import { RatingDots } from './RatingDots';
 
-/** The dots and the day on one line, heard as *4 / 5, 20 May 2026*. */
-function Rated({ rating, day, scheme }: { rating: number | null; day: string | null; scheme: ColorScheme }) {
+/** The dots and the day on one line, heard as *4 / 5, 20 May 2026*; an update says first that it is one. */
+function Rated({ label, rating, day, scheme }: { label?: string; rating: number | null; day: string | null; scheme: ColorScheme }) {
   const styles = useStyles(scheme);
-  const when = day === null ? null : formatDiveDate(day);
-  if (rating === null && when === null) return null;
+  const when = [...(label === undefined ? [] : [label]), ...(day === null ? [] : [formatDiveDate(day)])];
+  if (rating === null && when.length === 0) return null;
   return (
     <View
       style={styles.reviewRated}
       accessible
-      accessibilityLabel={[formatRating(rating), when].filter((part) => part !== null).join(', ')}
+      accessibilityLabel={[formatRating(rating), ...when].filter((part) => part !== null).join(', ')}
     >
       {rating !== null && <RatingDots rating={rating} scheme={scheme} />}
-      {when !== null && <Text style={styles.reviewMeta}>{when}</Text>}
+      {when.length > 0 && <Text style={styles.reviewMeta}>{when.join(METADATA_SEPARATOR)}</Text>}
     </View>
   );
 }
@@ -67,8 +67,7 @@ export function ReviewCard({
       )}
       {review.updates.map((update, order) => (
         <View key={update.id ?? order} style={styles.reviewUpdate}>
-          <Text style={styles.reviewMeta}>{t('review.update')}</Text>
-          <Rated rating={update.rating} day={update.day} scheme={scheme} />
+          <Rated label={t('review.update')} rating={update.rating} day={update.day} scheme={scheme} />
           {update.words !== null && <Text style={styles.reviewWords}>{update.words}</Text>}
           {underUpdate?.(update)}
         </View>
