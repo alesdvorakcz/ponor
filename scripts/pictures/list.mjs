@@ -25,6 +25,9 @@ export const licenceUrl = (licence) => {
   return null;
 };
 
+/** The picture without the blurred top, beside its file: `yongala-3f2a1b4c-plain.webp` (`plainFile`, src/domain/sitePictures.ts). */
+export const plainOf = (file) => file.replace(/\.webp$/, '-plain.webp');
+
 /** The page on Wikimedia Commons a picture was taken from. */
 export const sourceOf = (commons) => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(commons.replaceAll(' ', '_')).replaceAll('%2C', ',')}`;
 
@@ -57,7 +60,7 @@ export function faultsOf(list, isFile) {
     if (one.made === undefined) say('no file was made of it (make.mjs)');
     // Or the picture before it would stand under this one's author and licence.
     else if (one.made.of !== one.commons) say('its file was made of another picture (make.mjs)');
-    else if (!isFile(one.made.file)) say(`${one.made.file} is not in website/public/photos`);
+    else for (const file of [one.made.file, plainOf(one.made.file)]) if (!isFile(file)) say(`${file} is not in website/public/photos`);
   }
   return faults;
 }

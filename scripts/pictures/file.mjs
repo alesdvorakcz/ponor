@@ -1,6 +1,7 @@
-// One picture as Ponor's pages draw it (#267): the whole picture, and above it its own top edge running on,
-// blurred and darkened, for the page's bar to stand on. All of it is made here, once, so a page only shows a
-// file: it cuts nothing, blurs nothing and lays nothing over it.
+// One picture as Ponor's pages draw it (#267), in two files. A phone's page has the whole picture, and above it its own
+// top edge running on, blurred and darkened, for the page's bar to stand on; the picture comes out of that over its first
+// tenth. Where no bar stands on it, in the app's wide window and on ponor.app, it is the plain picture. All of it is
+// made here, once, so a page only shows a file: it cuts nothing, blurs nothing and lays nothing over it.
 import { createHash } from 'node:crypto';
 
 import sharp from 'sharp';
@@ -26,7 +27,8 @@ const svg = (width, height, stops) =>
 /**
  * `original` is the picture as it was downloaded. `edges` is what goes off a scan before anything else, in per cent from
  * the top, the right, the bottom and the left: a glass plate's black rim, a page's caption. `focus` is which part of a
- * tall picture is kept: 0 its top, 1 its bottom. Answers the file and what a page has to know of it before it has it.
+ * tall picture is kept: 0 its top, 1 its bottom. Answers the two files, `bytes` and `plain`, and what a page has to know
+ * of them before it has them.
  */
 export async function makeFile(original, { slug, edges = [0, 0, 0, 0], focus = 0.35 }) {
   // Every step between is lossless: a JPEG made of a JPEG twice over would show it.
@@ -72,6 +74,7 @@ export async function makeFile(original, { slug, edges = [0, 0, 0, 0], focus = 0
   const preview = await sharp(drawn).resize(PREVIEW).webp({ quality: 50 }).toBuffer();
   return {
     bytes: file,
+    plain: await sharp(picture).webp({ quality: 78, effort: 6 }).toBuffer(),
     made: {
       // The name holds what is in the file: it is kept for a year wherever it was seen, so another picture has another name.
       file: `${slug}-${createHash('sha256').update(file).digest('hex').slice(0, 8)}.webp`,

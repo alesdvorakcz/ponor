@@ -8,6 +8,7 @@
  */
 import { foldForMatching } from '@app/domain/search';
 import type { SourcedText } from '@app/domain/siteDetails';
+import { plainFile, sitePicture, type SitePicture } from '@app/domain/sitePictures';
 import {
   creditLines,
   knownSources,
@@ -37,8 +38,9 @@ import {
   formatWreck,
   METADATA_SEPARATOR,
 } from '@app/format/display';
+import { pictureAuthor, pictureCredit, pictureKind, pictureLicence } from '@app/format/pictureCredit';
 
-import { countryPath, picturePath, placeEnd, regionPath, sitePath } from './address';
+import { countryPath, photoPath, picturePath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
 import { centreLine } from './centreWords';
 import { breadcrumbs } from './head';
@@ -59,6 +61,19 @@ export interface Fact {
   figure: boolean;
   /** What stands under it, smaller: the sources' other figures, or their own wording. */
   under: string[];
+}
+
+/** The place's own picture (#267), its plain file, and whose it is. */
+export interface PlacePhoto {
+  file: string;
+  width: number;
+  height: number;
+  shows: string;
+  /** What it is, when it was made and by whom, in the page's order. */
+  credit: string;
+  licence: { text: string; url: string | null };
+  /** The original. */
+  source: string | null;
 }
 
 export interface SitePageView {
@@ -88,6 +103,7 @@ export interface SitePageView {
   position: string | null;
   map: SiteMapData | null;
 
+  photo: PlacePhoto | null;
   /** Nothing is known but the name and the position, and the page says so. */
   onlyPlace: boolean;
   description: SourcedText | null;
@@ -102,6 +118,15 @@ export interface SitePageView {
   sources: { n: number; title: string | null; url: string | null; about: string | null }[];
   researched: string | null;
 }
+
+/** A picture for a search engine, which shows it away from the page: whose it is and under which licence go with it. */
+const pictured = (picture: SitePicture) => ({
+  '@type': 'ImageObject',
+  contentUrl: `${ORIGIN}${photoPath(plainFile(picture.file))}`,
+  creditText: pictureCredit(picture),
+  ...(picture.licenceUrl === null ? {} : { license: picture.licenceUrl }),
+  ...(picture.source === null ? {} : { acquireLicensePage: picture.source }),
+});
 
 const LONGEST_SUMMARY = 155;
 
@@ -222,6 +247,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
     line.kind === 'researched' ? [text.researched(formatStampDate(line.at), line.count)] : [],
   )[0];
 
+  const picture = sitePicture(site.pictures);
   return {
     address,
     path,
@@ -236,6 +262,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
         name,
         url: address,
         ...(description === null ? {} : { description: description.text }),
+        ...(picture === null ? {} : { image: pictured(picture) }),
         ...(position === null ? {} : { geo: { '@type': 'GeoCoordinates', latitude: site.latitude, longitude: site.longitude } }),
         ...(country === null ? {} : { address: { '@type': 'PostalAddress', addressCountry: site.country } }),
       },
@@ -261,6 +288,18 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
     position,
     map: siteMapData(site, near),
 
+    photo:
+      picture === null
+        ? null
+        : {
+            file: photoPath(plainFile(picture.file)),
+            width: picture.width,
+            height: picture.height - picture.top,
+            shows: t('picture.heard', { name, credit: pictureAuthor(picture) }),
+            credit: [pictureKind(picture), picture.year, pictureAuthor(picture)].filter((part) => part !== null).join(METADATA_SEPARATOR),
+            licence: { text: pictureLicence(picture), url: picture.licenceUrl },
+            source: picture.source,
+          },
     onlyPlace,
     description,
     highlights,

@@ -207,6 +207,14 @@ describe('what a site’s page says outside itself (#181, strip 7)', () => {
       name: 'SS Kelpstone',
       url: `https://ponor.app/site/ss-kelpstone-${ENDS.full}`,
       description: 'A made-up wreck.',
+      // Shown away from the page, so whose it is goes with it.
+      image: {
+        '@type': 'ImageObject',
+        contentUrl: 'https://ponor.app/photos/ss-kelpstone-1a2b3c4d-plain.webp',
+        creditText: 'Model of the ship · 2007 · A. Modeller & Son · CC BY-SA 4.0',
+        license: 'https://creativecommons.org/licenses/by-sa/4.0/',
+        acquireLicensePage: 'https://commons.wikimedia.org/wiki/File:Kelpstone.jpg',
+      },
       geo: { '@type': 'GeoCoordinates', latitude: 27.814092, longitude: 33.9200482 },
       address: { '@type': 'PostalAddress', addressCountry: 'EG' },
     });

@@ -460,6 +460,35 @@ h1:focus-visible {
   display: none;
 }
 
+/* A place's own picture, before the words about it (#267). On a phone it runs to both edges. */
+.photo {
+  margin: 0 calc(-1 * var(--side));
+}
+
+/* The dark theme's surface and ink in both themes, as in the app. The words are the picture's own, where it does not come. */
+.photo > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #111820;
+  color: #f0f5f8;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.photo-source {
+  white-space: nowrap;
+}
+
+.photo figcaption {
+  padding: 8px var(--side) 0;
+  color: var(--fg-muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 /* A new line in a text is its author's (DESIGN.md §0.6). */
 .description,
 .history p {
@@ -1867,8 +1896,30 @@ a.list-link:hover span:first-child {
     padding: 64px var(--side);
   }
 
+  /* The facts are often the longer: what they have to spare goes under the last of the texts, and not between them. */
+  .about:has(> .about-facts:not(:only-child)) {
+    grid-template-rows: repeat(3, auto) 1fr;
+  }
+
   .about > * {
     grid-column: 1;
+  }
+
+  .photo {
+    margin: 0;
+  }
+
+  .photo > img {
+    border-radius: 12px;
+  }
+
+  .photo figcaption {
+    padding: 8px 0 0;
+  }
+
+  /* The words about the place belong to its picture. */
+  .photo + .description {
+    margin-top: -24px;
   }
 
   .about section {

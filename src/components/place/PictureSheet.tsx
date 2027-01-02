@@ -38,7 +38,20 @@ function Line({ fact, what, address, scheme }: { fact: string; what: string; add
  * licence with its text, and the original. CC BY and CC BY-SA ask for all of it and for a word about what was changed.
  * It came with the place, so the sheet says it at sea too.
  */
-export function PictureSheet({ scheme, picture, visible, onClose }: { scheme: ColorScheme; picture: SitePicture; visible: boolean; onClose: () => void }) {
+export function PictureSheet({
+  scheme,
+  picture,
+  plain,
+  visible,
+  onClose,
+}: {
+  scheme: ColorScheme;
+  picture: SitePicture;
+  /** The page shows the file without the blurred top. */
+  plain: boolean;
+  visible: boolean;
+  onClose: () => void;
+}) {
   const styles = useStyles(scheme);
   const card = useSheetCard(styles);
   const { height } = useWindowDimensions();
@@ -62,7 +75,7 @@ export function PictureSheet({ scheme, picture, visible, onClose }: { scheme: Co
           <Line fact={pictureAuthor(picture)} what={picture.year === null ? t('picture.author') : `${t('picture.author')} · ${picture.year}`} address={null} scheme={scheme} />
           <Line fact={pictureLicence(picture)} what={t('picture.licence')} address={picture.licenceUrl} scheme={scheme} />
           {picture.source !== null && <Line fact="Wikimedia Commons" what={t('picture.original')} address={picture.source} scheme={scheme} />}
-          <Text style={styles.pictureSheetNote}>{t('picture.changed')}</Text>
+          <Text style={styles.pictureSheetNote}>{t(plain ? 'picture.changedPlain' : 'picture.changed')}</Text>
         </ScrollView>
         <Pressable style={pressedStyle(styles, 'card', styles.recordSheetCancel)} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('info.close')}>
           <Text style={styles.recordSheetCancelLabel}>{t('info.close')}</Text>

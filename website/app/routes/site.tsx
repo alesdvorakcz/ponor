@@ -8,6 +8,7 @@ import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { NearList } from '../components/NearList';
 import { PlacePanel } from '../components/PlacePanel';
+import { PlacePhoto } from '../components/PlacePhoto';
 import { SiteMap } from '../components/SiteMap';
 import { SourceList } from '../components/SourceList';
 import { SourceRefs } from '../components/SourceRefs';
@@ -99,6 +100,8 @@ export default function SitePage({ loaderData }: Route.ComponentProps) {
         </div>
 
         <div className="about">
+          {/* By its file: in an image that is kept, a browser shows the last place's picture until the next one is here. */}
+          {view.photo !== null && <PlacePhoto key={view.photo.file} photo={view.photo} />}
           {view.onlyPlace && (
             <p className="description">
               {text.onlyPlace}

@@ -11,7 +11,7 @@ import sharp from 'sharp';
 
 import { freshCatalogue, integration } from '../catalogue/testing-db.mjs';
 import { makeFile, TOP, WIDEST } from './file.mjs';
-import { FILES, faultsOf, licenceUrl, readList, sourceOf } from './list.mjs';
+import { FILES, faultsOf, licenceUrl, plainOf, readList, sourceOf } from './list.mjs';
 import { planPictures, readCatalogue, writePictures } from './load.mjs';
 
 const entry = (over = {}) => ({
@@ -32,7 +32,7 @@ test('the list has no fault, and every file on it is there', () => {
 });
 
 test('no file stands at ponor.app/photos without its author and licence on the list', () => {
-  const listed = new Set(readList().flatMap(({ made, was = [] }) => [made?.file, ...was]));
+  const listed = new Set(readList().flatMap(({ made, was = [] }) => [made.file, ...was].flatMap((file) => [file, plainOf(file)])));
   assert.deepEqual(readdirSync(FILES).filter((file) => !listed.has(file)), []);
 });
 
@@ -42,9 +42,23 @@ test('each file is what the list says it is', async () => {
     const { format, width, height } = await sharp(bytes).metadata();
     assert.deepEqual({ format, width, height }, { format: 'webp', width: made.width, height: made.height }, slug);
     assert.equal(made.file, `${slug}-${createHash('sha256').update(bytes).digest('hex').slice(0, 8)}.webp`);
+    const plain = await sharp(join(FILES, plainOf(made.file))).metadata();
+    assert.deepEqual([plain.format, plain.width, plain.height], ['webp', made.width, made.height - made.top], `${slug}, plain`);
+    // The same picture, looked at small and under the part that comes out of the blurred top.
+    const under = Math.ceil(made.width * 0.11);
+    const seen = (path, top) =>
+      sharp(path).extract({ left: 0, top: top + under, width: made.width, height: made.height - made.top - under }).resize(24, 16, { fit: 'fill' }).greyscale().raw().toBuffer();
+    const [one, other] = await Promise.all([seen(bytes, made.top), seen(join(FILES, plainOf(made.file)), 0)]);
+    const apart = one.reduce((sum, value, at) => sum + Math.abs(value - other[at]), 0) / one.length;
+    assert.ok(apart < 4, `${slug}'s plain file is another picture: ${apart.toFixed(1)}`);
     assert.ok(made.width <= WIDEST && made.top === Math.round(made.width * TOP), `${slug} has another shape`);
     assert.ok(made.preview.length < 600, `${slug}'s preview is ${made.preview.length} characters, on every phone`);
   }
+});
+
+test('the pages ask for the plain picture by the name it is made under', async () => {
+  const { plainFile } = await import('../../src/domain/sitePictures.ts');
+  for (const { made } of readList()) assert.equal(plainFile(made.file), plainOf(made.file));
 });
 
 test('a fault of the list is said by name', () => {
@@ -62,6 +76,7 @@ test('a fault of the list is said by name', () => {
   assert.match(said({ made: undefined })[0], /no file was made/);
   assert.match(said({ commons: 'Another.jpg' })[0], /its file was made of another picture/);
   assert.match(faultsOf([entry()], () => false)[0], /is not in website/);
+  assert.match(faultsOf([entry()], (file) => !file.includes('plain'))[0], /yongala-aaaaaaaa-plain\.webp is not in website/);
   assert.match(said({}, [entry(), entry({ places: ['osm:node/2'] })])[0], /same slug/);
   assert.match(said({}, [entry(), entry({ slug: 'other' })])[0], /osm:node\/1 has yongala already/);
 });
@@ -104,6 +119,14 @@ test('the whole picture stands under its blurred top, and a wide one is made no 
   assert.ok(near(await colourAt(bytes, 660, 1020), [0x10, 0xc0, 0x40]), 'its foot was cut');
   const [r, g, b] = await colourAt(bytes, 20, 5);
   assert.ok(r + g + b < 200, 'the top is not dark enough for light words');
+});
+
+test('the plain picture is the picture alone, its first line as clear as its last', async () => {
+  const { plain, made } = await makeFile(await drawn(2000, 1000), { slug: 'x' });
+  const { width, height } = await sharp(plain).metadata();
+  assert.deepEqual([width, height], [made.width, made.height - made.top]);
+  for (const y of [1, 300]) assert.ok(near(await colourAt(plain, 20, y), [0x20, 0x40, 0xc0]) && near(await colourAt(plain, 1300, y), [0xc0, 0x30, 0x20]), `line ${y} is not the picture’s own`);
+  assert.ok(near(await colourAt(plain, 660, height - 5), [0x10, 0xc0, 0x40]), 'its foot was cut');
 });
 
 test('the bar’s words can be read over a white sky', async () => {

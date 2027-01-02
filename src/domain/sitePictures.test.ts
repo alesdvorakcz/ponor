@@ -1,4 +1,4 @@
-import { sitePicture } from './sitePictures';
+import { plainFile, sitePicture } from './sitePictures';
 
 const yongala = {
   file: 'yongala-3f2a1b.webp',
@@ -65,4 +65,8 @@ describe('sitePicture (#267)', () => {
       licenceUrl: 'https://artlibre.org/',
     });
   });
+});
+
+it('names the file without the blurred top after the one with it', () => {
+  expect(plainFile('ss-yongala-2f9d0ddc.webp')).toBe('ss-yongala-2f9d0ddc-plain.webp');
 });

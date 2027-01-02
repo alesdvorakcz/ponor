@@ -73,6 +73,12 @@ function read(value: unknown): SitePicture | null {
   };
 }
 
+/**
+ * The name of the picture's second file, which has no blurred top: for a page where no bar stands on the picture, in a
+ * window with the rail and on ponor.app. In the first one the picture's upper tenth is blurred and dark as well.
+ */
+export const plainFile = (file: string): string => file.replace(/\.webp$/, '-plain.webp');
+
 /** The picture a place's pages show: the first one that can be read, or null. */
 export function sitePicture(pictures: unknown): SitePicture | null {
   if (!Array.isArray(pictures)) return null;
