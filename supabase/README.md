@@ -103,7 +103,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 16 | `migrations/20260902091500_website.sql` | #181's public website: `website_index`, `website_places`, `website_site`, `website_centre` and `website_search`, each run as the caller, open to a guest, and answering with public places alone |
 | 17 | `migrations/20260902091600_center_sites.sql` | #196's sites a dive centre goes to: the server-only `center_site_links`, `refresh_center_sites`, which makes a centre's `site_ids` from them, `set_center_site`, the owner's word on one link, and `move_center_site_links`, which a merge calls |
 | 18 | `migrations/20260902091700_site_pictures.sql` | #267's pictures of a dive site: the server-only `site_pictures`, `refresh_site_pictures`, which makes a site's `pictures` from them, `set_site_picture`, which takes one off a place or puts it back, and `move_site_pictures`, which a merge calls |
-| 19 | `migrations/20260902091800_reviews.sql` | #43's reviews of dive sites and centres: `reviews`, `review_updates` and `diver_blocks`, which no client reads, the trigger on `dives` that makes a site's review from the dive and takes it back, `set_sharing`, a centre's review and an update under either, the averages counted from shared dives, the three reads a guest has too (`place_reviews`, `review_list`, `diver_reviews`), blocking, and `move_reviews`, which a merge calls |
+| 19 | `migrations/20260902091800_reviews.sql` | #43's reviews of dive sites and centres: `reviews`, `review_updates` and `diver_blocks`, which no client reads, the two triggers on `dives` that make a site's review from the dive and take it back, and keep a dive's answer against a copy that was never asked, `set_sharing`, a centre's review and an update under either, the averages counted from shared dives, the three reads a guest has too (`place_reviews`, `review_list`, `diver_reviews`), blocking, and `move_reviews`, which a merge calls |
 
 Order matters eighteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
@@ -128,7 +128,7 @@ File 16's functions read file 2's catalogue and call `iso_z` (file 4), `name_fol
 and `site_details` (file 9), and Postgres looks those up when it creates them.
 File 17's table references file 2's `dive_centers` and `dive_sites`, and its functions write `dive_centers.site_ids`.
 File 18's table references `dive_sites`, and its functions write `dive_sites.pictures`, which file 16 reads (file 2 has it).
-File 19's `reviews` references file 2's `dives` and its trigger and an index go on them, its `diver_signature` reads
+File 19's `reviews` references file 2's `dives` and its two triggers and an index go on them, its `diver_signature` reads
 `profiles` and file 12's `name_flags`, its view reads file 10's `contributors`, and its texts go through file 12's filter.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 

@@ -9,6 +9,7 @@
 --   diver_blocks            who does not want to read whom
 --   visible_reviews         the reviews the caller may read — every read of somebody else's goes through it
 --   dive_review()           the trigger on `dives` that makes, corrects, moves and takes back a site's review
+--   dive_share_kept()       the trigger before it: a copy of a dive that was never asked takes nothing back
 --   set_sharing(...)        the diver's choice, whether their name is shown, and their number of dives
 --   save_center_review, delete_center_review, save_review_update
 --                           a centre's review, and an update under either kind
@@ -42,10 +43,26 @@
 -- only add under it, each update with a week of its own. Two things still reach a closed review: a dive
 -- moved to another site takes it along, since it would stand at the wrong place, and taking it back.
 --
+-- AT A PLACE NOBODY ELSE SEES. A review is made whatever its site is, and read only while the site is
+-- public. So a dive that arrives in a push before its new site, or stands at a site still in review, needs
+-- nobody to come back for it: its review comes out with the site, and its week runs from then
+-- (`editable_until` is `infinity` until it does, and `review_open_until` reads it). A site hidden for a while
+-- hides its reviews and gives them back.
+--
 -- WHERE IT STANDS. `state` is `public`, `held` (a word from the admin's list is in the words: nobody but
 -- the writer reads the review until an admin has looked) or `hidden` (an admin hid it, and `hidden_reason`
 -- tells the writer why). Words are checked when they change and not again. A suspended diver's reviews stay
 -- as they are and are read by nobody until the diver is let back.
+--
+-- HIDDEN STAYS HIDDEN. Taking a review back deletes it, words and updates and all. A hidden one is emptied
+-- instead (`taken_back`) and its row stays, or its writer would bring it back by deleting it and writing it
+-- again. Nothing of what it said is left, and it goes with the account.
+--
+-- ONLY WORDS WE KNOW. `visibility` and `weather` are text a client may push anything in (§10 stores what it
+-- does not know), and a phone draws a word it does not know as it is. So what goes to others is one of the
+-- words src/domain/types.ts has, and a level from 0 to 3, or nothing: anything else would be a way past the
+-- word list, and in the averages one with nobody's name under it. reviewsParity.test.ts holds the two lists
+-- to the phone's.
 --
 -- RE-RUNNING: `create table if not exists`, the idempotent RLS statements, `create or replace` and the
 -- revokes, so pasting this file twice changes nothing. A project that has file 2 already needs the new
@@ -80,6 +97,8 @@ create table if not exists public.reviews (
   dives_with integer,
   state text not null default 'public',
   hidden_reason text,
+  -- A hidden one its writer took back: emptied, and kept so that it stays hidden.
+  taken_back boolean not null default false,
   editable_until timestamptz not null default now() + interval '7 days',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -130,8 +149,22 @@ revoke all on table public.diver_blocks from anon, authenticated;
 
 -- ─── Small answers the rest is made of ───────────────────────────────────────────────────
 
--- The public place `p_id` leads to: itself, or the one it was merged into (one hop, as file 10 keeps it).
--- Null when there is none the public may see.
+-- The place `p_id` leads to, whether anybody may see it or not: itself, or the one it was merged into (one
+-- hop, as file 10 keeps it).
+create or replace function public.review_target(p_kind text, p_id uuid)
+  returns uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+as $$
+  select coalesce(
+    case p_kind when 'site' then (select m.merged_into from public.dive_sites as m where m.id = p_id and m.status = 'merged')
+                when 'centre' then (select m.merged_into from public.dive_centers as m where m.id = p_id and m.status = 'merged') end,
+    p_id);
+$$;
+
+-- The same, if it is public; null when it is not.
 create or replace function public.public_place(p_kind text, p_id uuid)
   returns uuid
   language sql
@@ -140,14 +173,10 @@ create or replace function public.public_place(p_kind text, p_id uuid)
   set search_path = ''
 as $$
   select case p_kind
-    when 'site' then (
-      select s.id from public.dive_sites as s
-       where s.id = coalesce((select m.merged_into from public.dive_sites as m where m.id = p_id and m.status = 'merged'), p_id)
-         and s.approved_at is not null and s.status = 'active' and s.deleted_at is null)
-    when 'centre' then (
-      select c.id from public.dive_centers as c
-       where c.id = coalesce((select m.merged_into from public.dive_centers as m where m.id = p_id and m.status = 'merged'), p_id)
-         and c.approved_at is not null and c.status = 'active' and c.deleted_at is null)
+    when 'site' then (select s.id from public.dive_sites as s
+                       where s.id = public.review_target('site', p_id) and s.approved_at is not null and s.status = 'active' and s.deleted_at is null)
+    when 'centre' then (select c.id from public.dive_centers as c
+                         where c.id = public.review_target('centre', p_id) and c.approved_at is not null and c.status = 'active' and c.deleted_at is null)
   end;
 $$;
 
@@ -219,7 +248,7 @@ $$;
 create or replace view public.visible_reviews as
 select r.*
   from public.reviews as r
- where r.state = 'public'
+ where r.state = 'public' and not r.taken_back
    and not exists (select 1 from public.contributors as c where c.user_id = r.user_id and c.suspended_at is not null)
    and not exists (select 1 from public.diver_blocks as b where b.blocker = (select auth.uid()) and b.blocked = r.user_id)
    and (r.kind = 'site' and exists (select 1 from public.dive_sites as s
@@ -228,6 +257,19 @@ select r.*
                                           where d.id = r.place_id and d.approved_at is not null and d.status = 'active' and d.deleted_at is null));
 
 revoke all on table public.visible_reviews from anon, authenticated;
+
+-- Until when a review can be changed: what its row says, or a week from when its new site became public; null
+-- while nobody else may see the site yet, since then there is no end.
+create or replace function public.review_open_until(r public.reviews)
+  returns timestamptz
+  language sql
+  stable
+  security definer
+  set search_path = ''
+as $$
+  select case when r.editable_until <> 'infinity' then r.editable_until
+              else (select s.approved_at + interval '7 days' from public.dive_sites as s where s.id = r.place_id) end;
+$$;
 
 -- One review as JSON. `p_own` adds what its writer alone is told: where it stands, why it was hidden,
 -- until when it can be changed, which dive it is of, and every update with the same of its own.
@@ -255,11 +297,11 @@ as $$
            from public.review_updates as u
           where u.review_id = r.id and (p_own or u.state = 'public')))
     || case when p_own then jsonb_build_object(
-         'state', r.state, 'hidden_reason', r.hidden_reason, 'editable_until', public.iso_z(r.editable_until), 'dive_id', r.dive_id)
+         'state', r.state, 'hidden_reason', r.hidden_reason, 'editable_until', public.iso_z(public.review_open_until(r)), 'dive_id', r.dive_id)
        else '{}'::jsonb end;
 $$;
 
--- Where a review stands, for a list that is not one place's.
+-- Where a review stands, for a list that is not one place's, and whether others can read it there.
 create or replace function public.review_place(r public.reviews)
   returns jsonb
   language sql
@@ -269,8 +311,56 @@ create or replace function public.review_place(r public.reviews)
 as $$
   select jsonb_build_object('place', jsonb_build_object('kind', r.kind, 'id', r.place_id, 'name',
     case r.kind when 'site' then (select s.name from public.dive_sites as s where s.id = r.place_id)
-                else (select c.name from public.dive_centers as c where c.id = r.place_id) end));
+                else (select c.name from public.dive_centers as c where c.id = r.place_id) end,
+    'public', public.public_place(r.kind, r.place_id) is not null));
 $$;
+
+-- Takes reviews back: gone, with everything under them. A hidden one is emptied and stays hidden (above).
+create or replace function public.take_back_reviews(p_ids uuid[])
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  delete from public.reviews as r where r.id = any (p_ids) and r.state <> 'hidden';
+  delete from public.review_updates as u where u.review_id = any (p_ids);
+  update public.reviews as r
+     set taken_back = true, words = null, max_depth_m = null, water_temp_c = null, visibility = null, visibility_m = null,
+         waves = null, current = null, surge = null, weather = null, boat = null, guides = null, safety = null, value = null,
+         dives_with = null, updated_at = now()
+   where r.id = any (p_ids) and not r.taken_back;
+end;
+$$;
+
+
+-- ─── dive_share_kept — a copy that was never asked says nothing ──────────────────────────
+--
+-- `share` is null on a dive nobody was asked about. Once a dive has an answer, a null can only come from a
+-- copy made before it: a second phone that was offline, or one just updated from a build without the
+-- column, which pushes before it pulls. A dive goes up whole and the last write wins (§7), so that copy
+-- would take the review back, and its updates with it, which exist nowhere else. It keeps the answer, the
+-- words and what was left out, and the push's own reply hands them to the phone.
+create or replace function public.dive_share_kept()
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+as $$
+begin
+  if new.share is null and old.share is not null then
+    new.share := old.share;
+    new.review := old.review;
+    new.review_skips := old.review_skips;
+  end if;
+  return new;
+end;
+$$;
+
+create or replace trigger dive_share_kept
+  before update on public.dives
+  for each row execute function public.dive_share_kept();
 
 
 -- ─── dive_review — the public copy of a shared dive ──────────────────────────────────────
@@ -278,10 +368,15 @@ $$;
 -- AFTER every insert and update of a dive, in its transaction, as its owner (the diver has no right on
 -- `reviews`). It leaves at once when the dive shares no review and never did, which is almost every dive.
 --
--- A review is TAKEN BACK when the dive is a tombstone, when its `share` is no longer `review`, or when it
--- stands at a site only its diver sees. Within its week also when the rating or a usable day is gone, since
--- it could not be written like that. A site that is hidden or still in review keeps the review it has: the
--- site is the same one, and nobody reads the page meanwhile.
+-- A review is TAKEN BACK when the dive is a tombstone, when its `share` is no longer `review`, or when it has
+-- no site. While the review is open also when the rating or a usable day is gone, since it could not be
+-- written like that.
+--
+-- It is OPEN for its week, and while its site has never been public. One already closed stays closed wherever
+-- its dive is moved.
+--
+-- `review_skips` names what the diver left out: `max_depth_m`, `water_temp_c`, `visibility` (the word and the
+-- metres, by either name), `waves`, `current`, `surge`, `weather`. The day and the rating always go.
 --
 -- **Taking back may fail a push, and making may not.** A delete that failed quietly would leave words
 -- public that their writer believes are gone, so nothing catches it. Everything else is caught and logged:
@@ -295,9 +390,11 @@ create or replace function public.dive_review()
 as $$
 declare
   v_held public.reviews%rowtype;
-  v_found boolean := false;
+  v_found boolean;
   v_site uuid;
-  v_moved boolean;
+  v_unseen boolean;
+  v_until timestamptz;
+  v_open boolean;
   v_rating integer := public.review_rating(new.rating);
   v_day text := public.review_day(new.date);
   v_words text;
@@ -309,63 +406,62 @@ begin
   end if;
 
   select * into v_held from public.reviews as r where r.dive_id = new.id for update;
-  v_found := found;
-  v_site := public.public_place('site', new.site_id);
-  v_moved := v_found and v_site is not null and v_site <> v_held.place_id;
+  v_found := found and not v_held.taken_back;
+  v_site := public.review_target('site', new.site_id);
+  v_unseen := not exists (select 1 from public.dive_sites as s where s.id = v_site and s.approved_at is not null);
+  -- Moved from a site nobody saw to one that has long been public, its week is from now and not from then.
+  v_until := case
+    when not v_found or v_held.editable_until = 'infinity' and v_site <> v_held.place_id
+      then case when v_unseen then 'infinity' else now() + interval '7 days' end
+    when v_held.editable_until = 'infinity' then coalesce(public.review_open_until(v_held), 'infinity')
+    else v_held.editable_until
+  end;
+  v_open := now() < v_until;
 
-  if v_found and (
-       new.deleted_at is not null
-       or new.status is distinct from 'logged'
-       or new.share is distinct from 'review'
-       or v_site is null and new.site_id is distinct from old.site_id
-       or now() < v_held.editable_until and (v_rating is null or v_day is null)) then
-    delete from public.reviews as r where r.id = v_held.id;
-    return null;
-  end if;
-
-  if new.deleted_at is not null or new.status is distinct from 'logged' then
+  if new.deleted_at is not null or new.status is distinct from 'logged' or new.share is distinct from 'review' or v_site is null
+     or v_open and (v_rating is null or v_day is null) then
+    if v_found then
+      perform public.take_back_reviews(array[v_held.id]);
+    end if;
     return null;
   end if;
 
   begin
-    if v_found and now() >= v_held.editable_until then
-      if v_moved then
+    if not v_open then
+      if v_site <> v_held.place_id then
         update public.reviews as r set place_id = v_site, updated_at = now() where r.id = v_held.id;
       end if;
       return null;
     end if;
 
-    if not v_found and (v_site is null or v_rating is null or v_day is null) then
-      return null;
-    end if;
-
     v_words := public.review_words(new.review, 2000);
     v_state := case
-      when v_found and (v_held.state = 'hidden' or v_held.words is not distinct from v_words) then v_held.state
+      when v_held.state = 'hidden' or v_found and v_held.words is not distinct from v_words then v_held.state
       when v_words is not null and moderation.text_flagged(v_words) then 'held'
       else 'public'
     end;
 
     insert into public.reviews as r (
       user_id, kind, place_id, dive_id, day, rating, words, max_depth_m, water_temp_c, visibility, visibility_m,
-      waves, current, surge, weather, state
+      waves, current, surge, weather, state, editable_until
     ) values (
-      new.user_id, 'site', coalesce(v_site, v_held.place_id), new.id, v_day, v_rating, v_words,
-      case when not v_skips ? 'max_depth_m' then new.max_depth_m end,
-      case when not v_skips ? 'water_temp_c' then new.water_temp_c end,
-      case when not v_skips ? 'visibility' then left(new.visibility, 40) end,
-      case when not v_skips ? 'visibility' then new.visibility_m end,
-      case when not v_skips ? 'waves' then new.waves end,
-      case when not v_skips ? 'current' then new.current end,
-      case when not v_skips ? 'surge' then new.surge end,
-      case when not v_skips ? 'weather' then left(new.weather, 40) end,
-      v_state
+      new.user_id, 'site', v_site, new.id, v_day, v_rating, v_words,
+      case when not v_skips ? 'max_depth_m' and new.max_depth_m between 0 and 500 then new.max_depth_m end,
+      case when not v_skips ? 'water_temp_c' and new.water_temp_c between -2 and 40 then new.water_temp_c end,
+      case when not v_skips ?| array['visibility', 'visibility_m'] and new.visibility in ('high', 'average', 'low') then new.visibility end,
+      case when not v_skips ?| array['visibility', 'visibility_m'] and new.visibility_m between 0 and 100 then new.visibility_m end,
+      case when not v_skips ? 'waves' and new.waves between 0 and 3 then new.waves end,
+      case when not v_skips ? 'current' and new.current between 0 and 3 then new.current end,
+      case when not v_skips ? 'surge' and new.surge between 0 and 3 then new.surge end,
+      case when not v_skips ? 'weather' and new.weather in ('sunny', 'cloudy', 'overcast', 'rainy', 'windy', 'foggy') then new.weather end,
+      v_state, v_until
     )
     on conflict (dive_id) do update set
       place_id = excluded.place_id, day = excluded.day, rating = excluded.rating, words = excluded.words,
       max_depth_m = excluded.max_depth_m, water_temp_c = excluded.water_temp_c, visibility = excluded.visibility,
       visibility_m = excluded.visibility_m, waves = excluded.waves, current = excluded.current, surge = excluded.surge,
-      weather = excluded.weather, state = excluded.state, updated_at = now();
+      weather = excluded.weather, state = excluded.state, taken_back = false, editable_until = excluded.editable_until,
+      updated_at = now();
   exception
     when others then
       raise warning 'dive_review: % (%)', sqlerrm, sqlstate;
@@ -440,7 +536,7 @@ create or replace function public.save_center_review(
 as $$
 declare
   v_uid uuid := (select auth.uid());
-  v_center uuid := public.public_place('centre', p_center);
+  v_center uuid;
   v_words text := public.review_words(p_words, 2000);
   v_held public.reviews%rowtype;
   v_dives integer;
@@ -452,6 +548,9 @@ begin
   if moderation.caller_suspended() then
     return jsonb_build_object('result', 'suspended');
   end if;
+  -- Held until this commits, so that a merge of the centre waits and then moves this review too.
+  perform 1 from public.dive_centers as c where c.id = p_center for share;
+  v_center := public.public_place('centre', p_center);
   if v_center is null then
     raise exception 'save_center_review: no public centre %', p_center using errcode = '23503';
   end if;
@@ -481,11 +580,12 @@ begin
     return jsonb_build_object('result', 'ok');
   end if;
 
-  if now() >= v_held.editable_until then
+  if now() >= v_held.editable_until and not v_held.taken_back then
     return jsonb_build_object('result', 'closed');
   end if;
   update public.reviews as r
-     set day = v_day, rating = p_rating, words = v_words, boat = public.review_rating(p_boat), guides = public.review_rating(p_guides),
+     set editable_until = case when r.taken_back then now() + interval '7 days' else r.editable_until end, taken_back = false,
+         day = v_day, rating = p_rating, words = v_words, boat = public.review_rating(p_boat), guides = public.review_rating(p_guides),
          safety = public.review_rating(p_safety), value = public.review_rating(p_value), dives_with = v_dives,
          state = case when r.state = 'hidden' or r.words is not distinct from v_words then r.state
                       when v_words is not null and moderation.text_flagged(v_words) then 'held'
@@ -510,26 +610,32 @@ begin
   if v_uid is null then
     raise exception 'delete_center_review: no authenticated user' using errcode = '28000';
   end if;
-  delete from public.reviews as r
-   where r.user_id = v_uid and r.kind = 'centre' and r.place_id in (p_center, public.public_place('centre', p_center));
+  -- Whether anybody may see the centre now or not: a deletion holds when it is shown again.
+  perform public.take_back_reviews(array(
+    select r.id from public.reviews as r
+     where r.user_id = v_uid and r.kind = 'centre' and r.place_id in (p_center, public.review_target('centre', p_center))));
 end;
 $$;
 
 -- For `start_over` (file 4), which runs as the caller and has no right on `reviews`.
 create or replace function public.delete_my_center_reviews()
   returns void
-  language sql
+  language plpgsql
   volatile
   security definer
   set search_path = ''
 as $$
-  delete from public.reviews as r where r.user_id = (select auth.uid()) and r.kind = 'centre';
+begin
+  perform public.take_back_reviews(array(
+    select r.id from public.reviews as r where r.user_id = (select auth.uid()) and r.kind = 'centre'));
+end;
 $$;
 
 -- An update under the caller's own review, new or changed within its own week. `p_id` is the phone's, so a
 -- retry lands once. `p_day` is the phone's day, taken when it is within a day of the server's.
 -- `{ "result": … }`: `ok`; `open`, the review itself can still be changed; `closed`, this update no longer
--- can; `empty`; `full`, twenty are enough under one review; `gone`, the caller has no such review.
+-- can; `empty`; `full`, twenty are enough under one review; `gone`, the caller has no such review;
+-- `suspended`.
 create or replace function public.save_review_update(
   p_id uuid,
   p_review uuid,
@@ -559,11 +665,11 @@ begin
     return jsonb_build_object('result', 'suspended');
   end if;
 
-  select * into v_review from public.reviews as r where r.id = p_review and r.user_id = v_uid for update;
+  select * into v_review from public.reviews as r where r.id = p_review and r.user_id = v_uid and not r.taken_back for update;
   if not found then
     return jsonb_build_object('result', 'gone');
   end if;
-  if now() < v_review.editable_until then
+  if now() < coalesce(public.review_open_until(v_review), 'infinity') then
     return jsonb_build_object('result', 'open');
   end if;
   if v_words is null then
@@ -585,7 +691,7 @@ begin
     return jsonb_build_object('result', 'full');
   end if;
 
-  v_state := case when v_held.id is not null and v_held.words = v_words then v_held.state
+  v_state := case when v_held.state = 'hidden' or v_held.words = v_words then v_held.state
                   when moderation.text_flagged(v_words) then 'held'
                   else 'public' end;
   insert into public.review_updates as u (id, review_id, day, words, rating, state)
@@ -606,7 +712,7 @@ create or replace function public.my_reviews()
 as $$
   select coalesce(jsonb_agg(public.review_json(r, true) || public.review_place(r) order by r.day desc, r.created_at desc), '[]'::jsonb)
     from public.reviews as r
-   where r.user_id = (select auth.uid());
+   where r.user_id = (select auth.uid()) and not r.taken_back;
 $$;
 
 -- `merge_place` (file 10) moved a place into another: its reviews go along. A diver who reviewed both
@@ -618,21 +724,26 @@ create or replace function public.move_reviews(p_kind text, p_id uuid, p_into uu
   security definer
   set search_path = ''
 as $$
-  update public.reviews as r set place_id = p_into, updated_at = now() where r.kind = p_kind and r.place_id = p_id;
+  update public.reviews as r
+     set place_id = p_into, updated_at = now(),
+         -- One that waited for its site to be public is public from now on, and so is its week.
+         editable_until = case when r.editable_until = 'infinity' then now() + interval '7 days' else r.editable_until end
+   where r.kind = p_kind and r.place_id = p_id;
 $$;
 
 
 -- ─── The averages ────────────────────────────────────────────────────────────────────────
 --
 -- Of a site, from every dive there that shares a review or anonymous data, named or not: a figure from
--- three dives up, the rating from three divers up, each counted once by their newest. Under that it would be
--- one diver's day. A range is the lowest and the highest, and from ten dives up the tenth at either end is
+-- three dives up, the rating from three divers up, each counted once by their newest. Three dives can be one
+-- diver's, and the figure does not say so, nor whose. A range is the lowest and the highest, and from ten dives up the tenth at either end is
 -- left out, so that one odd figure does not stretch it. What cannot be true is not counted: water outside
 -- -2 to 40 °C, more than 100 m of visibility. NO FIGURE FOR DEPTH: how deep divers went says more about them
 -- than about the site (DESIGN.md §0.6).
 --
--- A value the diver left out of a review is left out here too. A hidden review's dive does not count, nor
--- does a suspended diver's. A blocked diver's does: a block is about whose words one reads, and the figures
+-- A value the diver left out of a review is left out here too, also once the review is taken back. A hidden
+-- review's dive does not count, nor does a suspended diver's. One whose words wait for the admin does: the
+-- words are what waits. A blocked diver's does: a block is about whose words one reads, and the figures
 -- are the same for everybody.
 create or replace function public.site_figures(p_site uuid)
   returns jsonb
@@ -643,12 +754,12 @@ create or replace function public.site_figures(p_site uuid)
 as $$
   with shared as (
     select d.user_id, public.review_day(d.date) as day, d.updated_at, public.review_rating(d.rating) as rating,
-           case when not k.skips ? 'visibility' then d.visibility end as visibility,
-           case when not k.skips ? 'visibility' and d.visibility_m between 0 and 100 then d.visibility_m end as visibility_m,
-           case when not k.skips ? 'current' then d.current end as current,
+           case when not k.skips ?| array['visibility', 'visibility_m'] and d.visibility in ('high', 'average', 'low') then d.visibility end as visibility,
+           case when not k.skips ?| array['visibility', 'visibility_m'] and d.visibility_m between 0 and 100 then d.visibility_m end as visibility_m,
+           case when not k.skips ? 'current' and d.current between 0 and 3 then d.current end as current,
            case when not k.skips ? 'water_temp_c' and d.water_temp_c between -2 and 40 then d.water_temp_c end as water
       from public.dives as d
-      cross join lateral (select case when d.share = 'review' and jsonb_typeof(d.review_skips) = 'array' then d.review_skips else '[]'::jsonb end as skips) as k
+      cross join lateral (select case when jsonb_typeof(d.review_skips) = 'array' then d.review_skips else '[]'::jsonb end as skips) as k
      where d.share in ('review', 'anonymous') and d.deleted_at is null and d.status = 'logged'
        and d.site_id in (select s.id from public.dive_sites as s where s.id = p_site or s.status = 'merged' and s.merged_into = p_site)
        and not exists (select 1 from public.contributors as c where c.user_id = d.user_id and c.suspended_at is not null)
@@ -694,7 +805,7 @@ as $$
   with newest as (
     select distinct on (r.user_id) r.boat, r.guides, r.safety, r.value,
            coalesce((select u.rating from public.review_updates as u
-                      where u.review_id = r.id and u.rating is not null and u.state = 'public'
+                      where u.review_id = r.id and u.rating is not null and u.state <> 'hidden'
                       order by u.created_at desc, u.id desc limit 1), r.rating) as rating
       from public.reviews as r
      where r.kind = 'centre' and r.place_id = p_center and r.state <> 'hidden'
@@ -745,8 +856,9 @@ begin
     'figures', case p_kind when 'site' then public.site_figures(v_place) else public.center_figures(v_place) end,
     'counts', jsonb_build_object('words', v_words, 'stars', v_stars),
     'mine', (select public.review_json(r, true) from public.reviews as r
-              where r.user_id = v_uid and r.kind = p_kind and r.place_id = v_place
-              order by r.day desc, r.created_at desc limit 1),
+              where r.user_id = v_uid and r.kind = p_kind and r.place_id = v_place and not r.taken_back
+              -- Of two a merge of centres left, the one `save_center_review` goes on with.
+              order by case r.kind when 'site' then r.day end desc, r.created_at desc, r.id desc limit 1),
     'reviews', v_list -> 'reviews',
     'stars', case when v_list -> 'reviews' = '[]'::jsonb then public.review_list(p_kind, v_place, false, p_limit) -> 'reviews' else '[]'::jsonb end);
 end;
@@ -895,12 +1007,16 @@ $$;
 -- Everything is revoked from both client roles by name as well as from PUBLIC (#60). A guest gets the three
 -- reads, as they get the catalogue (#28), and a signed-in diver those and the calls about their own.
 revoke all on function public.public_place(text, uuid) from public, anon, authenticated;
+revoke all on function public.review_target(text, uuid) from public, anon, authenticated;
 revoke all on function public.review_day(text) from public, anon, authenticated;
 revoke all on function public.review_rating(integer) from public, anon, authenticated;
 revoke all on function public.review_words(text, integer) from public, anon, authenticated;
 revoke all on function public.diver_signature(uuid) from public, anon, authenticated;
+revoke all on function public.review_open_until(public.reviews) from public, anon, authenticated;
 revoke all on function public.review_json(public.reviews, boolean) from public, anon, authenticated;
 revoke all on function public.review_place(public.reviews) from public, anon, authenticated;
+revoke all on function public.take_back_reviews(uuid[]) from public, anon, authenticated;
+revoke all on function public.dive_share_kept() from public, anon, authenticated;
 revoke all on function public.dive_review() from public, anon, authenticated;
 revoke all on function public.set_sharing(text, boolean, boolean) from public, anon, authenticated;
 revoke all on function public.save_center_review(uuid, integer, integer, integer, integer, integer, text) from public, anon, authenticated;

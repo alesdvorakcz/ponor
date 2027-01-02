@@ -139,7 +139,10 @@ end $$;
 
 \echo case: within the week the dive corrects its review, and what was left out stays out
 do $$ declare r jsonb; begin
-  perform test.push_dive(1, 1, jsonb_build_object('rating', 5, 'date', '2026-05-17', 'visibility_m', 25, 'review_skips', jsonb_build_array('max_depth_m', 'weather')));
+  perform test.push_dive(1, 1, jsonb_build_object('rating', 5, 'date', '2026-05-17', 'visibility_m', 25, 'review_skips', jsonb_build_array('max_depth_m', 'weather', 'visibility_m')));
+  r := test.reads(2, 'site', test.site(1)) -> 'reviews' -> 0;
+  assert r -> 'visibility' = 'null'::jsonb and r -> 'visibility_m' = 'null'::jsonb, format('visibility left out by its other name: %s', r);
+  perform test.push_dive(1, 1, jsonb_build_object('date', '2026-05-17', 'review_skips', jsonb_build_array('max_depth_m', 'weather')));
   r := test.reads(2, 'site', test.site(1)) -> 'reviews' -> 0;
   assert (r ->> 'rating')::int = 5 and r ->> 'day' = '2026-05-17' and (r ->> 'visibility_m')::float = 25, format('not corrected: %s', r);
   assert r -> 'max_depth_m' = 'null'::jsonb and r -> 'weather' = 'null'::jsonb, format('left out, and there: %s', r);
@@ -162,7 +165,52 @@ do $$ begin
   assert test.reads(2, 'site', test.site(1)) -> 'reviews' = '[]'::jsonb, 'the review stayed at the old site';
   assert test.words(test.reads(2, 'site', test.site(2))) = 'Go with somebody who knows the mooring.', 'the review did not come along';
   perform test.push_dive(1, 1, jsonb_build_object('site_id', test.site(3)));
-  assert not exists (select 1 from public.reviews where dive_id = test.dive(1)), 'a review stands at a site only Jana sees';
+  assert test.reads(2, 'site', test.site(2)) -> 'reviews' = '[]'::jsonb and test.reads(2, 'site', test.site(3)) is null, 'a review at a site only Jana sees is read';
+  perform test.as_user(test.diver(1));
+  assert public.my_reviews() #>> '{0,place,public}' = 'false', 'she is not told that nobody can read it there';
+  perform test.as_owner();
+  perform test.push_dive(1, 1, jsonb_build_object('site_id', null));
+  assert not exists (select 1 from public.reviews where dive_id = test.dive(1)), 'a dive without a site has a review';
+end $$;
+
+\echo case: a review written at a site that is not public yet comes out with the site, and its week runs from then
+do $$ declare v jsonb; begin
+  perform test.push_dive(1, 7, jsonb_build_object('site_id', test.site(3), 'rating', 4, 'share', 'review', 'review', 'Found it myself.'));
+  perform test.as_user(test.diver(1));
+  select r into v from jsonb_array_elements(public.my_reviews()) as r where (r ->> 'dive_id')::uuid = test.dive(7);
+  assert v -> 'editable_until' = 'null'::jsonb and v #>> '{place,public}' = 'false', format('it waits with an end: %s', v);
+  perform test.as_owner();
+  perform test.push_dive(1, 7, '{"review": "I found it myself."}'::jsonb);
+  update public.dive_sites set status = 'active', approved_at = now() - interval '6 days' where id = test.site(3);
+  assert test.words(test.reads(2, 'site', test.site(3))) = 'I found it myself.', 'the site is public and its review is not';
+  assert (test.reads(1, 'site', test.site(3)) #>> '{mine,editable_until}')::timestamptz between now() + interval '23 hours' and now() + interval '25 hours', 'its week is not from when the site became public';
+  perform test.push_dive(1, 7, '{"rating": 5}'::jsonb);
+  assert test.reads(2, 'site', test.site(3)) #>> '{reviews,0,rating}' = '5', 'closed within its week';
+  delete from public.dives where id = test.dive(7);
+  update public.dive_sites set status = 'private', approved_at = null where id = test.site(3);
+  perform test.push_dive(1, 7, jsonb_build_object('site_id', test.site(3), 'rating', 4, 'share', 'review', 'review', 'Waited long.'));
+  update public.dive_sites set status = 'active', approved_at = now() - interval '8 days' where id = test.site(3);
+  perform test.push_dive(1, 7, '{"rating": 1}'::jsonb);
+  assert test.reads(2, 'site', test.site(3)) #>> '{reviews,0,rating}' = '4', 'changed more than a week after its site became public';
+  delete from public.dives where id = test.dive(7);
+  perform test.push_dive(1, 7, jsonb_build_object('site_id', test.site(5), 'rating', 4, 'share', 'review', 'review', 'Waits.'));
+  perform test.push_dive(1, 7, jsonb_build_object('site_id', test.site(3)));
+  assert (test.reads(1, 'site', test.site(3)) #>> '{mine,editable_until}')::timestamptz > now() + interval '6 days', 'a review moved to a public site at once has no week';
+  delete from public.dives where id = test.dive(7);
+  update public.dive_sites set status = 'private', approved_at = null where id = test.site(3);
+end $$;
+
+\echo case: a trusted diver''s new site and the dive there, in one push, the dive first
+do $$ begin
+  insert into public.contributors (user_id, trust) values (test.diver(2), 'always');
+  perform test.as_user(test.diver(2));
+  perform public.push_changes(jsonb_build_object(
+    'dives', jsonb_build_array(jsonb_build_object('id', test.dive(8), 'date', '2026-05-18', 'site_id', test.site(8), 'rating', 5, 'share', 'review', 'review', 'Brand new.')),
+    'dive_sites', jsonb_build_array(jsonb_build_object('id', test.site(8), 'name', 'New reef', 'latitude', 43.3, 'longitude', 16.5, 'status', 'pending'))));
+  perform test.as_owner();
+  assert test.words(test.reads(6, 'site', test.site(8))) = 'Brand new.', 'the review of a new public site did not come out';
+  delete from public.contributors where user_id = test.diver(2);
+  delete from public.dives where id = test.dive(8);
 end $$;
 
 \echo case: taken back, it is gone at any time; written again, it is a new one with a week of its own
@@ -207,6 +255,18 @@ do $$ begin
   update public.dive_sites set status = 'active', merged_into = null where id = test.site(2);
 end $$;
 
+\echo case: a phone that follows a merge to a site hidden meanwhile keeps the review and its updates
+do $$ begin
+  perform test.push_dive(2, 9, jsonb_build_object('site_id', test.site(4), 'rating', 3, 'share', 'review', 'review', 'Follows.', 'date', '2026-03-01'));
+  perform test.week_over(9);
+  insert into public.review_updates (id, review_id, day, words) select test.upd(90), id, '2026-03-20', 'Later.' from public.reviews where dive_id = test.dive(9);
+  update public.dive_sites set status = 'hidden' where id = test.site(1);
+  perform test.push_dive(2, 9, jsonb_build_object('site_id', test.site(1)));
+  update public.dive_sites set status = 'active' where id = test.site(1);
+  assert exists (select 1 from public.review_updates where id = test.upd(90)), 'the review was lost with its update';
+  delete from public.dives where id = test.dive(9);
+end $$;
+
 \echo case: a listed word holds the words back, and only from the others; a clean text brings the review out
 do $$ declare v jsonb; begin
   perform test.push_dive(3, 4, jsonb_build_object('site_id', test.site(2), 'rating', 2, 'share', 'review', 'review', 'What a HookWord place.'));
@@ -223,7 +283,38 @@ do $$ declare v jsonb; begin
   assert test.reads(6, 'site', test.site(2)) -> 'reviews' = '[]'::jsonb, 'a hidden review came back';
   v := test.reads(3, 'site', test.site(2)) -> 'mine';
   assert v ->> 'state' = 'hidden' and v ->> 'hidden_reason' = 'It is about another wreck.' and v ->> 'words' = 'Changed.', format('mine: %s', v);
+  perform test.push_dive(3, 4, '{"rating": null}'::jsonb);
+  perform test.push_dive(3, 4, '{"rating": 2, "review": "Back again."}'::jsonb);
+  assert test.reads(6, 'site', test.site(2)) -> 'reviews' = '[]'::jsonb, 'a hidden review came back with its rating';
+  perform test.push_dive(3, 4, '{"share": "anonymous"}'::jsonb);
+  assert (select words is null from public.reviews where dive_id = test.dive(4)), 'the words of a hidden review taken back are kept';
+  assert test.reads(3, 'site', test.site(2)) -> 'mine' = 'null'::jsonb, 'a hidden review taken back is still hers';
+  perform test.push_dive(3, 4, '{"share": "review", "review": "And again."}'::jsonb);
+  assert test.reads(6, 'site', test.site(2)) -> 'reviews' = '[]'::jsonb, 'a hidden review, taken back and written again, is public';
+  assert test.reads(3, 'site', test.site(2)) #>> '{mine,state}' = 'hidden' and test.reads(3, 'site', test.site(2)) #>> '{mine,words}' = 'And again.', 'its writer does not see that it is hidden';
+  perform test.push_dive(3, 4, jsonb_build_object('deleted_at', now()));
+  perform test.push_dive(3, 4, '{"deleted_at": null}'::jsonb);
+  assert test.reads(6, 'site', test.site(2)) -> 'reviews' = '[]'::jsonb, 'a hidden review came back with its dive';
   update public.reviews set state = 'public', hidden_reason = null where dive_id = test.dive(4);
+end $$;
+
+\echo case: a second phone that was never asked, or an old copy, takes nothing back
+do $$ begin
+  perform test.push_dive(3, 4, '{"share": null, "review": null, "review_skips": [], "notes": "from a copy before the review"}'::jsonb);
+  assert (select share = 'review' and review = 'And again.' and notes = 'from a copy before the review' from public.dives where id = test.dive(4)), 'a null took the choice and the words';
+  assert test.words(test.reads(6, 'site', test.site(2))) = 'And again.', 'a null took the review';
+end $$;
+
+\echo case: a word of a diver''s own in a field of fixed values reaches nobody
+do $$ declare v jsonb; begin
+  perform test.push_dive(3, 4, '{"visibility": "hookword visit spam.example", "weather": "hookword", "current": 77, "max_depth_m": -4}'::jsonb);
+  v := test.reads(6, 'site', test.site(2)) -> 'reviews' -> 0;
+  assert v -> 'visibility' = 'null'::jsonb and v -> 'weather' = 'null'::jsonb and v -> 'current' = 'null'::jsonb and v -> 'max_depth_m' = 'null'::jsonb, format('told: %s', v);
+  for n in 5..6 loop perform test.push_dive(3, n, jsonb_build_object('site_id', test.site(2), 'share', 'anonymous', 'visibility', 'hookword visit spam.example', 'current', 77, 'date', '2026-05-18')); end loop;
+  v := test.reads(6, 'site', test.site(2)) -> 'figures';
+  assert v -> 'visibility' = 'null'::jsonb and v -> 'current' = 'null'::jsonb, format('counted: %s', v);
+  delete from public.dives where id in (test.dive(5), test.dive(6));
+  perform test.push_dive(3, 4, '{"visibility": null, "weather": null, "current": null, "max_depth_m": null, "review": "What a place.", "notes": null}'::jsonb);
 end $$;
 
 \echo case: without words a review is a short row, one for a diver, and only its newest
@@ -274,14 +365,21 @@ end $$;
 
 \echo case: what is not shared is not counted: nothing, no answer, left out, deleted, hidden, suspended
 do $$ declare v jsonb; base jsonb := test.reads(6, 'site', test.site(2)) -> 'figures'; begin
-  perform test.push_dive(4, 23, jsonb_build_object('site_id', test.site(2), 'rating', 1, 'share', 'nothing', 'visibility_m', 1, 'current', 4, 'water_temp_c', 4, 'date', '2026-05-12'));
-  perform test.push_dive(4, 24, jsonb_build_object('site_id', test.site(2), 'rating', 1, 'visibility_m', 1, 'current', 4, 'water_temp_c', 4, 'date', '2026-05-12'));
+  perform test.push_dive(4, 23, jsonb_build_object('site_id', test.site(2), 'rating', 1, 'share', 'nothing', 'visibility_m', 1, 'current', 3, 'water_temp_c', 4, 'date', '2026-05-12'));
+  perform test.push_dive(4, 24, jsonb_build_object('site_id', test.site(2), 'rating', 1, 'visibility_m', 1, 'current', 3, 'water_temp_c', 4, 'date', '2026-05-12'));
   assert test.reads(6, 'site', test.site(2)) -> 'figures' = base, 'a dive that shares nothing changed the averages';
   perform test.push_dive(4, 23, '{"share": "review", "review_skips": ["visibility", "water_temp_c"]}'::jsonb);
   v := test.reads(6, 'site', test.site(2)) -> 'figures';
   assert (v #>> '{visibility_m,dives}')::int = 3 and (v #>> '{water_temp_c,dives}')::int = 3 and (v #>> '{current,dives}')::int = 4, format('left out, and counted: %s', v);
+  perform test.push_dive(4, 23, '{"share": "anonymous"}'::jsonb);
+  v := test.reads(6, 'site', test.site(2)) -> 'figures';
+  assert (v #>> '{visibility_m,dives}')::int = 3, format('left out of the review, and counted once it was taken back: %s', v);
+  perform test.push_dive(4, 23, '{"share": "review"}'::jsonb);
   update public.reviews set state = 'hidden' where dive_id = test.dive(23);
   assert test.reads(6, 'site', test.site(2)) -> 'figures' = base, 'a hidden review counts';
+  perform test.push_dive(4, 23, '{"share": "anonymous"}'::jsonb);
+  assert test.reads(6, 'site', test.site(2)) -> 'figures' = base, 'a hidden review counts again as anonymous data';
+  perform test.push_dive(4, 23, '{"share": "review"}'::jsonb);
   update public.reviews set state = 'public' where dive_id = test.dive(23);
   insert into public.contributors (user_id, suspended_at) values (test.diver(4), now());
   assert test.reads(6, 'site', test.site(2)) -> 'figures' = base, 'a suspended diver counts';
@@ -429,6 +527,15 @@ do $$ declare v jsonb; rid uuid := (select id from public.reviews where dive_id 
   assert jsonb_array_length(v -> 'updates') = 2 and v #>> '{updates,1,state}' = 'held', format('mine: %s', v);
 end $$;
 
+\echo case: a hidden update stays hidden while its writer changes it
+do $$ declare rid uuid := (select id from public.reviews where dive_id = test.dive(1)); begin
+  update public.review_updates set state = 'hidden' where id = test.upd(3);
+  perform test.as_user(test.diver(1));
+  perform public.save_review_update(test.upd(3), rid, 'Changed by one character.');
+  perform test.as_owner();
+  assert (select state from public.review_updates where id = test.upd(3)) = 'hidden', 'a hidden update came back';
+end $$;
+
 \echo case: an update without a day from the phone, or with one that is not today, is dated by the server
 do $$ declare rid uuid := (select id from public.reviews where dive_id = test.dive(1)); today text := to_char(now() at time zone 'utc', 'YYYY-MM-DD'); begin
   perform test.as_user(test.diver(1));
@@ -500,6 +607,44 @@ do $$ declare rid uuid := (select id from public.reviews where kind = 'centre' a
   perform public.delete_center_review(test.centre(3));
   perform test.as_owner();
   assert not exists (select 1 from public.reviews where id = rid) and not exists (select 1 from public.review_updates where review_id = rid), 'a deleted review stays';
+end $$;
+
+\echo case: a centre''s hidden review stays hidden when it is deleted and written again, and a deletion holds at a hidden centre
+do $$ declare rid uuid; begin
+  perform test.as_user(test.diver(1));
+  perform public.save_center_review(test.centre(1), 1, p_words => 'Unfair words.');
+  perform test.as_owner();
+  rid := (select id from public.reviews where kind = 'centre' and user_id = test.diver(1));
+  update public.reviews set state = 'hidden', editable_until = now() - interval '1 day' where id = rid;
+  perform test.as_user(test.diver(1));
+  perform public.delete_center_review(test.centre(1));
+  assert public.my_reviews()::text !~ 'Unfair', 'a deleted review is still hers';
+  assert public.save_center_review(test.centre(1), 1, p_words => 'Unfair words, again.') ->> 'result' = 'ok', 'writing again is refused';
+  perform test.as_owner();
+  assert test.reads(6, 'centre', test.centre(1))::text !~ 'Unfair', 'a hidden review of a centre came back';
+  delete from public.reviews where kind = 'centre' and user_id = test.diver(1);
+  perform test.as_user(test.diver(1));
+  perform public.save_center_review(test.centre(1), 2, p_words => 'I want this gone.');
+  perform test.as_owner();
+  update public.dive_centers set status = 'hidden' where id = test.centre(1);
+  perform test.as_user(test.diver(1));
+  perform public.delete_center_review(test.centre(3));
+  perform test.as_owner();
+  update public.dive_centers set status = 'active' where id = test.centre(1);
+  assert test.reads(6, 'centre', test.centre(1))::text !~ 'gone', 'a review deleted while its centre was hidden came back';
+end $$;
+
+\echo case: of two reviews a merge of centres left, the page shows the one the form changes
+do $$ begin
+  insert into public.reviews (user_id, kind, place_id, day, rating, words, created_at) values
+    (test.diver(4), 'centre', test.centre(1), '2026-12-20', 4, 'Written first.', now() - interval '2 hours'),
+    (test.diver(4), 'centre', test.centre(1), '2026-05-01', 2, 'Written second.', now() - interval '1 hour');
+  assert test.reads(4, 'centre', test.centre(1)) #>> '{mine,words}' = 'Written second.', 'the page shows the older one';
+  perform test.as_user(test.diver(4));
+  perform public.save_center_review(test.centre(1), 3, p_words => 'Written second, corrected.');
+  perform test.as_owner();
+  assert (select string_agg(words, ' | ' order by created_at) from public.reviews where user_id = test.diver(4) and kind = 'centre') = 'Written first. | Written second, corrected.', 'the other one was changed';
+  delete from public.reviews where user_id = test.diver(4) and kind = 'centre';
 end $$;
 
 \echo case: no review of a place that is not public, and no page for one

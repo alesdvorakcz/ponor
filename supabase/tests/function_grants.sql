@@ -72,8 +72,8 @@ do $$ declare f record; begin
     assert has_function_privilege('authenticated', f.oid, 'execute') = (f.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())),
       format('authenticated on %s', f.oid::regprocedure);
   end loop;
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 133,
-    format('%s functions in public, not the 133 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 137,
+    format('%s functions in public, not the 137 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
   assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 80,
     'a name on the two lists is not a function in public';
 end $$;

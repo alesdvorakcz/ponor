@@ -1,3 +1,4 @@
+import { CONDITION_SCALE_VALUES, VISIBILITY_VALUES, WEATHER_VALUES } from '../domain/types';
 import { matchParen, parseFunctionSql, readMigrationFile, readMigrations, type ParsedFunction } from '../testing/migrationSql';
 
 /**
@@ -76,10 +77,37 @@ describe('a review is a copy of named fields (#43)', () => {
   it('catches what goes wrong in making one, and never in taking one back', () => {
     // A delete that failed quietly would leave words public that their writer believes are gone.
     const guarded = trigger.body.slice(trigger.body.indexOf('return null; end if; begin '));
-    expect(trigger.body.match(/delete from public\.reviews/g)).toHaveLength(1);
+    expect(trigger.body.match(/perform public\.take_back_reviews\(/g)).toHaveLength(1);
     expect(guarded).toContain('insert into public.reviews');
-    expect(guarded).not.toContain('delete from');
+    expect(guarded).not.toContain('take_back_reviews');
     expect(guarded).toMatch(/exception when others then raise warning/);
+    expect(fn('take_back_reviews').body).not.toContain('exception');
+  });
+
+  it('deletes one in a single place, which keeps the row of a hidden one', () => {
+    // Or its writer would bring it back by deleting it and writing it again.
+    const deleting = functions.filter((declared) => /delete from public\.reviews\b/.test(declared.body)).map((declared) => declared.name);
+    expect(deleting).toEqual(['public.take_back_reviews']);
+    expect(fn('take_back_reviews').body).toContain("delete from public.reviews as r where r.id = any (p_ids) and r.state <> 'hidden'");
+    for (const name of ['dive_review', 'save_center_review', 'save_review_update']) expect(fn(name).body).toMatch(/state = 'hidden'/);
+  });
+
+  it('lets only the words and levels the phone has reach anybody', () => {
+    // `visibility` and `weather` are text a client may push anything in, and the word list does not read them.
+    const words = (values: readonly string[]) => `in (${values.map((value) => `'${value}'`).join(', ')})`;
+    expect(trigger.body).toContain(`new.visibility ${words(VISIBILITY_VALUES)} then new.visibility end`);
+    expect(trigger.body).toContain(`new.weather ${words(WEATHER_VALUES)} then new.weather end`);
+    expect(fn('site_figures').body).toContain(`d.visibility ${words(VISIBILITY_VALUES)} then d.visibility end`);
+    const levels = `between ${CONDITION_SCALE_VALUES[0]} and ${CONDITION_SCALE_VALUES[CONDITION_SCALE_VALUES.length - 1]}`;
+    for (const level of ['waves', 'current', 'surge']) expect(trigger.body).toContain(`new.${level} ${levels} then new.${level} end`);
+    expect(fn('site_figures').body).toContain(`d.current ${levels} then d.current end`);
+  });
+
+  it('keeps the answer of a dive against a copy that was never asked', () => {
+    expect(statements).toContain('create or replace trigger dive_share_kept before update on public.dives for each row execute function public.dive_share_kept()');
+    expect(fn('dive_share_kept').body).toBe(
+      'begin if new.share is null and old.share is not null then new.share := old.share; new.review := old.review; new.review_skips := old.review_skips; end if; return new; end;',
+    );
   });
 
   it('keeps the week by this server\'s clock', () => {
@@ -87,7 +115,7 @@ describe('a review is a copy of named fields (#43)', () => {
       const column = schema.tables.find((found) => found.name === table)?.columns.find((found) => found.name === 'editable_until');
       expect(column?.definition).toContain("default now() + interval '7 days'");
     }
-    expect(trigger.body).toContain('now() >= v_held.editable_until');
+    expect(trigger.body).toContain('v_open := now() < v_until');
   });
 });
 
@@ -113,13 +141,13 @@ describe('what others are told (#43)', () => {
         expect(`${declared.name}: ${String(own)}`).toBe(`${declared.name}: ${String(['public.my_reviews', 'public.place_reviews'].includes(declared.name))}`);
       }
     }
-    expect(fn('my_reviews').body).toContain('where r.user_id = (select auth.uid())');
+    expect(fn('my_reviews').body).toContain('where r.user_id = (select auth.uid()) and not r.taken_back');
     expect(fn('place_reviews').body).toMatch(/public\.review_json\(r, true\) from public\.reviews as r where r\.user_id = v_uid/);
   });
 
   it('reads the reviews of others through the view that leaves out what may not be read', () => {
     const view = statements.find((statement) => statement.startsWith('create or replace view public.visible_reviews')) ?? '';
-    for (const rule of ["r.state = 'public'", 'c.suspended_at is not null', 'b.blocker = (select auth.uid()) and b.blocked = r.user_id']) expect(view).toContain(rule);
+    for (const rule of ["r.state = 'public' and not r.taken_back", 'c.suspended_at is not null', 'b.blocker = (select auth.uid()) and b.blocked = r.user_id']) expect(view).toContain(rule);
     expect(statements).toContain('revoke all on table public.visible_reviews from anon, authenticated');
     for (const name of ['review_list', 'diver_reviews']) {
       // The table itself is only joined by the id of a row the view gave.

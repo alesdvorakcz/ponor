@@ -610,8 +610,10 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // and keeps the username from a client's write, `profiles_flag`, an AFTER trigger that writes
     // `name_flags` as its owner, and `give_new_account_a_profile` on
     // `auth.users`, which writes a new account's profile row with a made-up username; neither assigns an
-    // id or a timestamp (supabase/tests/names.sql). #43's one: `dive_review`, an AFTER trigger on `dives` that
-    // writes the public copy in `reviews` and nothing on the dive (supabase/tests/reviews.sql). Any other
+    // id or a timestamp (supabase/tests/names.sql). #43's two on `dives`:
+    // `dive_share_kept`, a BEFORE trigger that puts back what the dive gives others when a copy from before the
+    // question would clear it, and `dive_review`, an AFTER trigger that writes the public copy in `reviews` and
+    // nothing on the dive (supabase/tests/reviews.sql). Any other
     // trigger is refused here by name.
     expect(
       postgres.statements
@@ -631,6 +633,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'profiles_guard',
       'profiles_flag',
       'give_new_account_a_profile',
+      'dive_share_kept',
       'dive_review',
     ]);
     const atWrite = postgres.statements.find((statement) =>
