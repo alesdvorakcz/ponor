@@ -1,6 +1,6 @@
 import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
-import { type SitePicture } from '../../domain/sitePictures';
+import { originalAt, type SitePicture } from '../../domain/sitePictures';
 import { pictureAuthor, pictureKind, pictureLicence } from '../../format/pictureCredit';
 import { t } from '../../i18n';
 import { openWebsite } from '../../platform/openWebsite';
@@ -74,7 +74,7 @@ export function PictureSheet({
           {kind !== null && <Line fact={kind} what={t('picture.shows')} address={null} scheme={scheme} />}
           <Line fact={pictureAuthor(picture)} what={picture.year === null ? t('picture.author') : `${t('picture.author')} · ${picture.year}`} address={null} scheme={scheme} />
           <Line fact={pictureLicence(picture)} what={t('picture.licence')} address={picture.licenceUrl} scheme={scheme} />
-          {picture.source !== null && <Line fact="Wikimedia Commons" what={t('picture.original')} address={picture.source} scheme={scheme} />}
+          {picture.source !== null && <Line fact={originalAt(picture.source)} what={t('picture.original')} address={picture.source} scheme={scheme} />}
           <Text style={styles.pictureSheetNote}>{t(plain ? 'picture.changedPlain' : 'picture.changed')}</Text>
         </ScrollView>
         <Pressable style={pressedStyle(styles, 'card', styles.recordSheetCancel)} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('info.close')}>

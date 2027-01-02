@@ -70,7 +70,7 @@ export function planPictures(list, { places, pictures }) {
     const ordered = [...its].sort((a, b) => Number(b.place.own) - Number(a.place.own) || a.one.slug.localeCompare(b.one.slug));
     let position = Math.max(0, ...pictures.filter((row) => row.site_id === siteId && row.origin !== 'import').map((row) => row.position));
     for (const { one, place } of ordered) {
-      const source = sourceOf(one.commons);
+      const source = sourceOf(one);
       const key = `${siteId} ${one.made.file}`;
       if (stays.has(key)) continue;
       if (takenOff.has(`${siteId} ${source}`)) {

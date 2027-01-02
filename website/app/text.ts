@@ -29,8 +29,7 @@ export const text = {
   shared: 'Ponor: a map of dive sites, a logbook for your dives',
   sharedSite: (name: string): string => `${name}, on a map`,
 
-  /** Under a place's own picture: where the original is, and what was done to it, as its licence asks. */
-  original: 'Wikimedia Commons',
+  /** Under a place's own picture: what was done to it, as its licence asks. */
   madeSmaller: 'made smaller and trimmed where needed',
 
   allSites: 'Dive sites',

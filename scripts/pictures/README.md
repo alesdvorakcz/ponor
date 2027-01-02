@@ -2,7 +2,8 @@
 
 A dive site's page shows a picture of the place, where a free one exists. DESIGN.md §6 has what is stored, §10 why.
 
-- **`pictures.json`** is the list: which file on Wikimedia Commons, of which places (`places`, the catalogue's source
+- **`pictures.json`** is the list: which file on Wikimedia Commons (`commons`), or
+  elsewhere (`page`, where it stands with its licence, and `original`, the file), of which places (`places`, the catalogue's source
   keys: names repeat, *SMS Dresden* is two ships), what it shows (`kind`), when it was made, whose it is and under
   which licence. It is written by hand, all but `made`.
 - **`make.mjs`** makes the files in `website/public/photos` from the originals, and writes `made` and `was`. Each picture
@@ -15,7 +16,7 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
    model or a replica has its `kind`. The ship's own category on Commons often has a better one than Wikipedia's article.
    A category may be called otherwise (*Elphinstone Reef (Red Sea, Egypt)*), and a web search over commons.wikimedia.org
    finds files that Commons' own search, which soon makes one wait, does not.
-2. **Read its record on Commons.** `year` only if the picture was made in it: Commons often has the year of a scan.
+2. **Read its record**, on Commons or on the page it stands on, which has to name the licence. `year` only if the picture was made in it: Commons often has the year of a scan.
    `author` as the licence asks for it; left out when nobody knows. The test refuses a licence we may not use.
 3. Add the entry, then make the file. `DIR` is a folder outside this repository for the originals.
 

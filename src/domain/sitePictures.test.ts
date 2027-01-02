@@ -1,4 +1,4 @@
-import { plainFile, sitePicture } from './sitePictures';
+import { originalAt, plainFile, sitePicture } from './sitePictures';
 
 const yongala = {
   file: 'yongala-3f2a1b.webp',
@@ -69,4 +69,15 @@ describe('sitePicture (#267)', () => {
 
 it('names the file without the blurred top after the one with it', () => {
   expect(plainFile('ss-yongala-2f9d0ddc.webp')).toBe('ss-yongala-2f9d0ddc-plain.webp');
+});
+
+it.each([
+  ['https://commons.wikimedia.org/wiki/File:Yongala.jpg', 'Wikimedia Commons'],
+  ['https://ian.umces.edu/media-library/chandelier-cave-in-palau-1/', 'ian.umces.edu'],
+  ['https://www.example.com?a=1', 'example.com'],
+  ['https://example.com:8443#x', 'example.com:8443'],
+  // Only the real one has its name.
+  ['https://commons.wikimedia.org.example.com/wiki/File:A.jpg', 'commons.wikimedia.org.example.com'],
+])('calls the original at %s %s', (source, name) => {
+  expect(originalAt(source)).toBe(name);
 });
