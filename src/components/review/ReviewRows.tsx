@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
-import { type PlacedReview, type Review } from '../../cloud/reviews';
+import { type PlacedReview, type Review, type ReviewStanding } from '../../cloud/reviews';
 import { unnamedCenter, unnamedSite } from '../../format/display';
 import { reviewSignature } from '../../format/reviewFormat';
 import { type UnitSystem } from '../../format/units';
@@ -14,7 +14,7 @@ import { MoreButton } from '../MoreButton';
 import { RatingDots } from '../RatingDots';
 import { FactsLine, ReviewCard, Signature } from '../ReviewCard';
 import { RowMark } from '../RowMark';
-import { useReportedReviews } from './reviewReports';
+import { useReportedReviews } from '../../cloud/reviewReports';
 
 interface RowProps {
   review: Review;
@@ -82,16 +82,22 @@ export function StarRow({ review, scheme, units }: RowProps) {
   );
 }
 
+/** Why others do not read what its writer sees here, with the admin's reason; nothing where they do. */
+function standingLine(standing: ReviewStanding | null, update = false): string | null {
+  if (standing === null || standing.state === 'public') return null;
+  if (standing.state === 'held') return t(update ? 'review.standing.heldUpdate' : 'review.standing.held');
+  return standing.hiddenReason === null ? t('review.standing.hiddenPlain') : t('review.standing.hidden', { reason: standing.hiddenReason });
+}
+
 /**
  * **The reader's own, before the others** (#43, strip 7): in the dark theme an ink frame and an ink label, in the
  * light one a plain card (the owner's pick). One that others do not read says so, and with the admin's reason
- * when it was hidden. Changing it comes with writing one.
+ * when it was hidden; an update under it the same, by itself. Changing it comes with writing one.
  */
 export function OwnReview({ review, scheme, units }: RowProps) {
   const styles = useStyles(scheme);
   const dark = scheme === 'dark';
-  const state = review.standing?.state ?? 'public';
-  const reason = review.standing?.hiddenReason ?? null;
+  const standing = standingLine(review.standing);
   return (
     <View style={styles.reviewOwnBox}>
       <View style={[styles.reviewOwn, dark && styles.reviewOwnFramed]}>
@@ -99,13 +105,13 @@ export function OwnReview({ review, scheme, units }: RowProps) {
           review={review}
           scheme={scheme}
           units={units}
+          underUpdate={(update) => {
+            const line = standingLine(update.standing, true);
+            return line === null ? null : <Text style={styles.reviewUpdated}>{line}</Text>;
+          }}
           head={<Text style={[styles.reviewOwnLabel, dark && styles.reviewOwnLabelInked]}>{t('review.yours')}</Text>}
         />
-        {state !== 'public' && (
-          <Text style={styles.reviewUpdated}>
-            {state === 'held' ? t('review.standing.held') : reason === null ? t('review.standing.hiddenPlain') : t('review.standing.hidden', { reason })}
-          </Text>
-        )}
+        {standing !== null && <Text style={styles.reviewUpdated}>{standing}</Text>}
       </View>
     </View>
   );

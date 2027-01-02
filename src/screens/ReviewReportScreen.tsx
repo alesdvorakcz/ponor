@@ -2,7 +2,7 @@ import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ReportForm } from '../components/ReportForm';
-import { reviewReported, reviewToReport } from '../components/review/reviewReports';
+import { reviewReported, reviewToReport } from '../cloud/reviewReports';
 import { db } from '../db/client';
 import { queueReport } from '../db/reportQueue';
 import { METADATA_SEPARATOR } from '../format/display';

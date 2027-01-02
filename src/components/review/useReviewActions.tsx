@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 
 import { blockDiver, type Review } from '../../cloud/reviews';
 import { reviewsChanged } from '../../cloud/reviewsChanged';
@@ -13,7 +13,7 @@ import { ActionsSheet, useActionsSheet } from '../ActionsSheet';
 import { ConfirmSheet } from '../ConfirmSheet';
 import { REPORT_GLYPH } from '../place/PlaceTopWord';
 import { type PlatformSymbol } from '../symbolName';
-import { aboutToReport } from './reviewReports';
+import { aboutToReport } from '../../cloud/reviewReports';
 
 /** The *Block this diver* glyph (#43). Exported for `symbolName.test.tsx`'s census. */
 export const BLOCK_GLYPH: PlatformSymbol = { ios: 'xmark.circle', android: 'cancel' };
@@ -43,23 +43,36 @@ export function useReviewActions({
   const sheet = useActionsSheet();
   const { session } = useAuthSession();
   const [about, setAbout] = useState<ReviewSubject | null>(null);
-  const [asking, setAsking] = useState<'report' | 'block' | 'confirm' | null>(null);
-  const blocking = useRef(false);
+  // The question outlives the sheet: it is still drawn while the sheet fades.
+  const [question, setQuestion] = useState<'report' | 'block' | 'confirm'>('report');
+  const [asking, setAsking] = useState(false);
+  const ask = (next: typeof question) => {
+    setQuestion(next);
+    setAsking(true);
+  };
+  // By the review: a second diver can be blocked while the first is on the way.
+  const blocking = useRef(new Set<string>());
+  // What to do once a diver is blocked, as the page is by then, and nothing once it has gone.
+  const afterBlock = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    afterBlock.current = onBlocked;
+  });
+  useEffect(() => () => void (afterBlock.current = undefined), []);
   const signedIn = session !== null;
   const { who, at } = reviewSignature(about ?? { name: null, username: null });
 
   const block = async (review: ReviewSubject) => {
-    if (blocking.current) return;
-    blocking.current = true;
+    if (blocking.current.has(review.id)) return;
+    blocking.current.add(review.id);
     try {
       if (!cloud.configured) throw new Error('no backend in this build');
       await blockDiver(cloud.client, review.id);
       reviewsChanged();
-      onBlocked?.();
+      afterBlock.current?.();
     } catch {
       notify({ title: t('review.act.block'), body: t('review.act.blockFailed'), okLabel: t('common.ok') });
     } finally {
-      blocking.current = false;
+      blocking.current.delete(review.id);
     }
   };
 
@@ -82,7 +95,7 @@ export function useReviewActions({
                   onPress: () =>
                     sheet.closeThen(() => {
                       if (about === null) return;
-                      if (!signedIn) return setAsking('report');
+                      if (!signedIn) return ask('report');
                       aboutToReport(about, place);
                       router.push(`/review/${about.id}/report`);
                     }),
@@ -93,7 +106,7 @@ export function useReviewActions({
             label: t('review.act.block'),
             meta: t('review.act.blockMeta'),
             glyph: BLOCK_GLYPH,
-            onPress: () => sheet.closeThen(() => setAsking(signedIn ? 'confirm' : 'block')),
+            onPress: () => sheet.closeThen(() => ask(signedIn ? 'confirm' : 'block')),
           },
         ]}
         onClose={sheet.close}
@@ -101,14 +114,14 @@ export function useReviewActions({
       />
       <ConfirmSheet
         scheme={scheme}
-        visible={asking !== null}
-        line={t(asking === 'confirm' ? 'review.act.blockLine' : asking === 'block' ? 'review.act.blockGuest' : 'report.guestLine', { who })}
+        visible={asking}
+        line={t(question === 'confirm' ? 'review.act.blockLine' : question === 'block' ? 'review.act.blockGuest' : 'report.guestLine', { who })}
         actions={
-          asking === 'confirm'
+          question === 'confirm'
             ? [{ key: 'block', label: t('review.act.block'), onAction: () => about !== null && void block(about) }]
             : [{ key: 'account', label: t('accountOffer.action'), onAction: () => router.push('/account') }]
         }
-        onClose={() => setAsking(null)}
+        onClose={() => setAsking(false)}
       />
     </>
   );

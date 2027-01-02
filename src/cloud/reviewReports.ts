@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-import { type Review } from '../../cloud/reviews';
-import { reviewSignature } from '../../format/reviewFormat';
+import { reviewSignature } from '../format/reviewFormat';
+import { type Review } from './reviews';
 
 /**
  * **What the page that reports a review needs to say whose and where** (#43), handed over when the ⋯ opens it.
@@ -27,7 +27,7 @@ export function reviewToReport(id: string): ReportedReview | null {
   return subjects.get(id) ?? null;
 }
 
-/** The review says that its report went, until Ponor is closed: the report itself is nobody's to read back. */
+/** The review says that its report went, until Ponor is closed or the logbook leaves the phone: the report itself is nobody's to read back. */
 export function reviewReported(id: string): void {
   sent = new Set([...sent, id]);
   for (const listener of [...listeners]) listener();
@@ -44,8 +44,9 @@ export function useReportedReviews(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, () => sent, () => sent);
 }
 
-/** Empties both, for a test. */
+/** With the logbook (`eraseLocalLogbook`): what one diver reported is not the next one's to see. */
 export function forgetReviewReports(): void {
   subjects.clear();
   sent = new Set();
+  for (const listener of [...listeners]) listener();
 }

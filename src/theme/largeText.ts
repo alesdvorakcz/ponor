@@ -102,6 +102,13 @@ export const CHANGES: { readonly [K in keyof Styles]?: ViewStyle | TextStyle } =
   factLabel: { flexShrink: 1 },
   variantLine: { ...leading, paddingLeft: 0 },
   centerLinkRow: stacked,
+  // *Water by month* (#43): a figure is wider than a twelfth of the line, so six months take one each.
+  monthStripHead: { flexDirection: 'column', alignItems: 'flex-start', gap: LINE_GAP },
+  monthStripLabelUnled: { paddingLeft: 0 },
+  waterMonthCells: { flexWrap: 'wrap', gap: 0, rowGap: ROW_AIR },
+  waterMonthCell: { flex: 0, width: '16.66%' },
+  // *Blocked divers* (#43): who, then *Unblock* under them.
+  blockedRow: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 8 },
   centerLinkMark: { alignSelf: 'center' },
   newPlacePositionValue: { justifyContent: 'space-between' },
   newPlacePositionCoords: value,

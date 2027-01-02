@@ -40,15 +40,18 @@ describe('usePlaceReviews', () => {
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 
-  it('asks again after a block and keeps what it has meanwhile, also when that ask fails', async () => {
+  it('asks again after a block and keeps what it has meanwhile, but not when that ask fails: the blocked words would stay', async () => {
     const { result } = await renderHook(() => usePlaceReviews('site', 's1'));
     await waitFor(() => expect(wordsOf(result.current)).toBe(1));
-    rpc.mockResolvedValueOnce(ok(place(0)));
+    let answer: (value: unknown) => void = () => undefined;
+    rpc.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     await act(async () => reviewsChanged());
-    await waitFor(() => expect(wordsOf(result.current)).toBe(0));
+    expect(wordsOf(result.current)).toBe(1);
+    await act(async () => answer(ok(place(0))));
+    expect(wordsOf(result.current)).toBe(0);
     rpc.mockResolvedValueOnce(refused);
     await act(async () => reviewsChanged());
-    expect(wordsOf(result.current)).toBe(0);
+    expect(result.current.kind).toBe('failed');
   });
 
   it('never shows one account what was answered to another', async () => {

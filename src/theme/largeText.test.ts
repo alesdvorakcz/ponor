@@ -98,6 +98,20 @@ describe('a row at a large text size', () => {
 
 // #261: at the largest size a title broke *certification*, and the header of a dive's page put its ⋯ off
 // the screen in Czech. Their letters stop where the longest of those words fits a 375 pt screen.
+describe('two rows #43 added', () => {
+  // A figure of two digits is 45 pt wide at the largest size, and a twelfth of a phone's line is 25.
+  it('gives a month of *Water by month* room for its figure', () => {
+    const large = makeStyles('light', 3.12);
+    expect(large.waterMonthCells.flexWrap).toBe('wrap');
+    expect(Math.floor(100 / Number.parseFloat(String(large.waterMonthCell.width)))).toBe(6);
+    expect((375 - 2 * CONTENT_INSET) / 6).toBeGreaterThan(45);
+  });
+
+  it('puts *Unblock* under the diver it is about', () => {
+    expect(makeStyles('light', 3.12).blockedRow.flexDirection).toBe('column');
+  });
+});
+
 describe('letters that stop growing', () => {
   const plain = makeStyles('light') as unknown as Record<string, TextStyle>;
   const onScreen = (key: string, textSize: number) => ((makeStyles('light', textSize) as unknown as Record<string, TextStyle>)[key]?.fontSize ?? 0) * textSize;

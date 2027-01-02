@@ -9,7 +9,7 @@ import { type Styles } from '../../theme/styles';
 /**
  * ***Water by month*** (#43, strip 7 of board b43): what divers measured, a whole degree under each month's
  * initial and a dash where nobody was. Theirs alone, with no source beside it, so it says from how many dives.
- * Drawn on *Best months*' cells, so the two strips read as one calendar. Heard month by month, those with a figure.
+ * Drawn as *Best months* is (six to a line at the large text sizes, where a figure is wider than a twelfth), so the two strips read as one calendar. Heard month by month, those with a figure.
  */
 export function WaterMonths({ months, units, styles }: { months: NonNullable<SiteFigures['waterByMonth']>; units: UnitSystem; styles: Styles }) {
   const initials = t('site.monthInitials').split(' ');
@@ -25,9 +25,9 @@ export function WaterMonths({ months, units, styles }: { months: NonNullable<Sit
         </View>
         <Text style={styles.variantLine}>{[unit, t('site.divers.dives', { count: dives })].join(METADATA_SEPARATOR)}</Text>
       </View>
-      <View style={styles.monthStripCells} accessible accessibilityLabel={heard.join(', ')}>
+      <View style={styles.waterMonthCells} accessible accessibilityLabel={heard.join(', ')}>
         {figures.map((figure, month) => (
-          <View key={month} style={styles.monthStripCell}>
+          <View key={month} style={styles.waterMonthCell}>
             <Text style={[styles.monthStripInitial, figure !== null && styles.monthStripInitialOn]}>{initials[month] ?? ''}</Text>
             <Text style={[styles.monthStripFigure, figure !== null && styles.monthStripFigureOn]}>{figure ?? '–'}</Text>
           </View>

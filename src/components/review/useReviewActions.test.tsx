@@ -10,7 +10,7 @@ import { useAuthSession } from '../../cloud/useAuthSession';
 import { notify } from '../../platform/notify';
 import { doubleTap } from '../../testing/doubleTap';
 import { someonesReview } from '../../testing/reviewFixtures';
-import { forgetReviewReports, reviewToReport } from './reviewReports';
+import { forgetReviewReports, reviewToReport } from '../../cloud/reviewReports';
 import { useReviewActions } from './useReviewActions';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -44,15 +44,28 @@ jest.mock('../../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 jest.mock('../../cloud/reviews', () => ({ ...jest.requireActual('../../cloud/reviews'), blockDiver: jest.fn() }));
 jest.mock('../../cloud/reviewsChanged', () => ({ reviewsChanged: jest.fn() }));
 jest.mock('../../platform/notify', () => ({ notify: jest.fn() }));
+// The real sheet, with what it was last handed kept: on a device it is still drawn while it fades.
+const mockHanded: { line: string; visible: boolean }[] = [];
+jest.mock('../ConfirmSheet', () => {
+  const actual = jest.requireActual('../ConfirmSheet');
+  const { createElement } = jest.requireActual('react');
+  return { ConfirmSheet: (props: { line: string; visible: boolean }) => (mockHanded.push(props), createElement(actual.ConfirmSheet, props)) };
+});
+const lastLine = () => mockHanded[mockHanded.length - 1]?.line;
 
 const onBlocked = jest.fn();
-function Page({ place = 'Teti' }: { place?: string | null }) {
+function Page({ place = 'Teti', second }: { place?: string | null; second?: ReturnType<typeof someonesReview> }) {
   const { open, sheets } = useReviewActions({ scheme: 'dark', place, onBlocked });
   return (
     <>
       <Pressable onPress={() => open(someonesReview())}>
         <Text>more</Text>
       </Pressable>
+      {second !== undefined && (
+        <Pressable onPress={() => open(second)}>
+          <Text>more of the second</Text>
+        </Pressable>
+      )}
       {sheets}
     </>
   );
@@ -68,8 +81,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 /** On iOS what a row leads to waits for the sheet to have gone; a test says so itself. */
-async function choose(label: string) {
-  await fireEvent.press(screen.getByText('more'));
+async function choose(label: string, more = 'more') {
+  await fireEvent.press(screen.getByText(more));
   await fireEvent.press(screen.getByRole('button', { name: label }));
   await act(async () => jest.requireMock('react-native/Libraries/Modal/Modal').finishDismissals());
 }
@@ -92,6 +105,39 @@ describe('⋯ on a review', () => {
     expect(blockDiver).toHaveBeenCalledTimes(1);
     expect(blockDiver).toHaveBeenCalledWith({ name: 'client' }, 'r1');
     expect(onBlocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks a second diver while the first is on its way', async () => {
+    let first: () => void = () => undefined;
+    (blockDiver as jest.Mock).mockReturnValueOnce(new Promise<void>((resolve) => (first = resolve)));
+    await render(<Page second={someonesReview({ id: 'r2', name: 'Marek H.' })} />);
+    await choose('Block this diver');
+    await fireEvent.press(screen.getByRole('button', { name: 'Block this diver' }));
+    await choose('Block this diver', 'more of the second');
+    await fireEvent.press(screen.getByRole('button', { name: 'Block this diver' }));
+    expect((blockDiver as jest.Mock).mock.calls.map(([, id]) => id)).toEqual(['r1', 'r2']);
+    await act(async () => first());
+    await waitFor(() => expect(reviewsChanged).toHaveBeenCalledTimes(2));
+  });
+
+  it('tells the pages but leaves nothing when the answer comes after the page has gone', async () => {
+    let answer: () => void = () => undefined;
+    (blockDiver as jest.Mock).mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+    await render(<Page />);
+    await choose('Block this diver');
+    await fireEvent.press(screen.getByRole('button', { name: 'Block this diver' }));
+    await cleanup();
+    await act(async () => answer());
+    expect(reviewsChanged).toHaveBeenCalledTimes(1);
+    expect(onBlocked).not.toHaveBeenCalled();
+  });
+
+  it('keeps the question’s words while the sheet fades', async () => {
+    await render(<Page />);
+    await choose('Block this diver');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(mockHanded[mockHanded.length - 1]?.visible).toBe(false);
+    expect(lastLine()).toBe('You won’t see what Luca writes any more. They aren’t told.');
   });
 
   it('says so when the block did not reach the server, and changes nothing', async () => {

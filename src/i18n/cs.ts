@@ -278,6 +278,7 @@ export const cs = {
       yours: 'Vaše recenze',
       standing: {
         held: 'V kontrole. Ostatní ji uvidí, až projde.',
+        heldUpdate: 'V kontrole. Ostatní toto doplnění uvidí, až projde.',
         hidden: 'Ostatním se nezobrazuje: „{{reason}}“',
         hiddenPlain: 'Ostatním se nezobrazuje.',
       },

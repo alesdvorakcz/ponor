@@ -23,12 +23,14 @@ import type { PlaceKind } from '../domain/placePicker';
  *
  * Asked again when a diver is blocked or let back (`reviewsChanged`) and when somebody else signs in, since
  * *Your review* and the blocked ones depend on who asks. What is on the page stays until the answer comes,
- * except over a change of account, whose own review must not stand under another's name.
+ * except over a change of account, whose own review must not stand under another's name. When that answer does
+ * not come after a block, it goes: a page that went on showing the blocked words would say it had not worked.
  */
 export type Answer<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; data: T };
 
 interface Held<T> {
   key: string;
+  version: number;
   answer: Answer<T>;
 }
 
@@ -47,8 +49,7 @@ function useAsked<T>(key: string | null, ask: () => Promise<T>): Answer<T> & { a
     if (whose === null) return;
     let current = true;
     const set = (answer: Answer<T>) => {
-      // A failed second ask leaves what the first one brought.
-      if (current) setHeld((before) => (answer.kind === 'failed' && before?.key === whose && before.answer.kind === 'ready' ? before : { key: whose, answer }));
+      if (current) setHeld({ key: whose, version, answer });
     };
     askRef.current().then(
       (data) => set({ kind: 'ready', data }),

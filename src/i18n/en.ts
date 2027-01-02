@@ -310,6 +310,7 @@ export const en = {
       yours: 'Your review',
       standing: {
         held: 'In review. Others see it once it’s checked.',
+        heldUpdate: 'In review. Others see this update once it’s checked.',
         hidden: 'Not shown to others: “{{reason}}”',
         hiddenPlain: 'Not shown to others.',
       },

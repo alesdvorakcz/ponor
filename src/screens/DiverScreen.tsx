@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { FlatList, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -38,7 +38,9 @@ export default function DiverScreen() {
   const id = firstParam(params.id) ?? '';
   const diver = useDiverPages(id === '' ? undefined : id);
   const back = () => leaveTo('/search');
-  const actions = useReviewActions({ scheme, place: null, onBlocked: back });
+  // Only from in front: a block can be answered after the reader has gone on, and would take away another page.
+  const focused = useIsFocused();
+  const actions = useReviewActions({ scheme, place: null, onBlocked: focused ? back : undefined });
 
   const { head } = diver;
   const { who, at } = reviewSignature(head ?? { name: null, username: null });

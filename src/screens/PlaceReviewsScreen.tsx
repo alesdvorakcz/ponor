@@ -103,11 +103,17 @@ export default function PlaceReviewsScreen({ kind }: { kind: PlaceKind }) {
   const data = both.kind === 'ready' ? both.data : null;
   const withoutWords = stars.rows.slice(0, REVIEWS_SHOWN);
   const all = (to: 'words' | 'stars') => router.push(`/${kind}/${id}/reviews?part=${to}`);
+  // The reader's own stands over the list, so it is not among those a row would lead to.
+  const own = data?.mine?.standing?.state === 'public' && data.mine.words !== null ? 1 : 0;
   const none = data !== null && data.mine === null && data.reviews.length === 0 && data.counts.stars === 0;
   return frame(
     <ScrollView style={styles.siteScroll} contentContainerStyle={[styles.siteDivesContent, bottom]}>
       {head}
-      {both.kind === 'failed' && failed(t('review.failed'), both.again)}
+      {both.kind === 'failed' &&
+        failed(t('review.failed'), () => {
+          both.again();
+          if (stars.kind === 'failed') stars.again();
+        })}
       {(none || (both.kind === 'ready' && data === null)) && <Text style={styles.siteSummary}>{t('review.none')}</Text>}
       {data !== null && (
         <>
@@ -116,7 +122,7 @@ export default function PlaceReviewsScreen({ kind }: { kind: PlaceKind }) {
           {data.reviews.map((review) => (
             <ReviewRow key={review.id} review={review} scheme={scheme} units={units} onMore={actions.open} />
           ))}
-          {data.reviews.length >= REVIEWS_SHOWN && data.counts.words > data.reviews.length && (
+          {data.reviews.length >= REVIEWS_SHOWN && data.counts.words > data.reviews.length + own && (
             <AllRow label={t('review.allWithWords', { count: data.counts.words })} onPress={() => all('words')} scheme={scheme} />
           )}
           {withoutWords.length > 0 && (
@@ -130,6 +136,7 @@ export default function PlaceReviewsScreen({ kind }: { kind: PlaceKind }) {
               )}
             </>
           )}
+          {stars.kind === 'failed' && data.counts.stars > 0 && failed(t('review.restFailed'), stars.again)}
           {kind === 'center' && data.counts.words + data.counts.stars > 0 && <Text style={styles.reviewNote}>{t('review.centreNote')}</Text>}
         </>
       )}

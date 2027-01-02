@@ -1726,7 +1726,7 @@ function build(scheme: ColorScheme) {
     // A review as its page draws it (#43): who and when, the words, and one mono line of facts whose depth
     // takes its band. `adminReviewCard` is the surface it stands on in the admin area.
     reviewBody: { gap: 6 },
-    reviewSigned: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+    reviewSigned: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
     reviewName: { fontFamily: fonts['sans-medium'], fontSize: 15, lineHeight: 20, color: theme.fg },
     reviewRated: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
     reviewMeta: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 17, color: theme.fgMuted },
@@ -1789,6 +1789,8 @@ function build(scheme: ColorScheme) {
     monthStripHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
     // Under the labels beside it, which a glyph leads: no drawing says *by month*.
     monthStripLabelUnled: { flexShrink: 1, paddingLeft: 34 },
+    waterMonthCells: { flexDirection: 'row', gap: 4 },
+    waterMonthCell: { flex: 1, alignItems: 'center', gap: 5 },
     monthStripFigure: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 16, color: theme.fgMuted },
     monthStripFigureOn: { color: theme.fg },
     adminReviewCard: { backgroundColor: theme.surface, borderRadius: 8, padding: 16 },

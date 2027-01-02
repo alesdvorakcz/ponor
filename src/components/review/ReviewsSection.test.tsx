@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 
 import { setActiveLanguage } from '../../i18n';
 import { placeReviews, someonesReview } from '../../testing/reviewFixtures';
-import { forgetReviewReports, reviewReported } from './reviewReports';
+import { forgetReviewReports, reviewReported } from '../../cloud/reviewReports';
 import { ReviewsSection } from './ReviewsSection';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
@@ -79,6 +79,18 @@ describe('reviews on a place’s page', () => {
     await cleanup();
     await render(section(own('hidden', 'Another wreck.')));
     expect(screen.getByText('Not shown to others: “Another wreck.”')).toBeTruthy();
+  });
+
+  it('says of the reader’s own updates which others do not read, each by itself', async () => {
+    const update = (words: string, standing: { state: 'public' | 'held' | 'hidden'; hiddenReason: string | null }) => ({ id: words, day: '2026-08-02', words, rating: null, standing: { ...standing, editableUntil: null } });
+    const mine = someonesReview({
+      standing: { state: 'public', hiddenReason: null, editableUntil: null },
+      updates: [update('One.', { state: 'public', hiddenReason: null }), update('Two.', { state: 'held', hiddenReason: null }), update('Three.', { state: 'hidden', hiddenReason: 'Off topic.' })],
+    });
+    await render(section(placeReviews({ mine })));
+    expect(screen.getByText('In review. Others see this update once it’s checked.')).toBeTruthy();
+    expect(screen.getByText('Not shown to others: “Off topic.”')).toBeTruthy();
+    expect(screen.getAllByText(/others/iu)).toHaveLength(2);
   });
 
   it('has a centre’s four averages and the line about the numbers under its reviews', async () => {

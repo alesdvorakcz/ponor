@@ -1,12 +1,12 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 
 import { unblockDiver } from '../cloud/reviews';
 import { reviewsChanged } from '../cloud/reviewsChanged';
 import { useAuthSession } from '../cloud/useAuthSession';
-import { aboutToReport, forgetReviewReports, useReportedReviews } from '../components/review/reviewReports';
+import { aboutToReport, forgetReviewReports, useReportedReviews } from '../cloud/reviewReports';
 import { useReviewActions } from '../components/review/useReviewActions';
 import { queueReport } from '../db/reportQueue';
 import { usePlaceRow } from '../db/usePlaceRow';
@@ -23,6 +23,7 @@ jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(),
+  useIsFocused: jest.fn(() => true),
 }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: true, client: {} } }));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
@@ -98,6 +99,28 @@ describe('every review of a place', () => {
     expect(more).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for both halves again, and says when only those without words did not come', async () => {
+    const both = jest.fn();
+    const stars = jest.fn();
+    (usePlaceReviews as jest.Mock).mockReturnValue({ kind: 'failed', again: both });
+    (useReviewPages as jest.Mock).mockImplementation((_kind, _id, withWords) => (withWords === false ? pages([], { kind: 'failed', again: stars }) : pages()));
+    await render(<PlaceReviewsScreen kind="site" />);
+    await fireEvent.press(screen.getByLabelText('Try again'));
+    expect([both.mock.calls.length, stars.mock.calls.length]).toEqual([1, 1]);
+    (usePlaceReviews as jest.Mock).mockReturnValue(ready(placeReviews({ counts: { words: 0, stars: 2 } })));
+    await screen.rerender(<PlaceReviewsScreen kind="site" />);
+    expect(screen.getByText('The rest couldn’t be loaded.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Try again'));
+    expect(stars).toHaveBeenCalledTimes(2);
+  });
+
+  it('has no row to the same ten when the one more is the reader’s own', async () => {
+    const mine = someonesReview({ id: 'me', standing: { state: 'public', hiddenReason: null, editableUntil: null } });
+    (usePlaceReviews as jest.Mock).mockReturnValue(ready(placeReviews({ counts: { words: 11, stars: 0 }, mine, reviews: many(REVIEWS_SHOWN) })));
+    await render(<PlaceReviewsScreen kind="site" />);
+    expect(screen.queryByText(/^All /u)).toBeNull();
+  });
+
   it('says that nothing came, with a way to ask again, and that there is none when there is none', async () => {
     const again = jest.fn();
     (usePlaceReviews as jest.Mock).mockReturnValue({ kind: 'failed', again });
@@ -137,6 +160,10 @@ describe('a diver’s page', () => {
     expect(place).toBeNull();
     onBlocked();
     expect(router.back).toHaveBeenCalledTimes(1);
+    // With another page over it there is nothing to leave.
+    (useIsFocused as jest.Mock).mockReturnValueOnce(false);
+    await screen.rerender(<DiverScreen />);
+    expect((useReviewActions as jest.Mock).mock.lastCall[0].onBlocked).toBeUndefined();
   });
 
   it('says so when it is gone or could not be loaded, with no ⋯', async () => {
