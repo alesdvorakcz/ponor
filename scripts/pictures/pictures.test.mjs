@@ -106,6 +106,16 @@ test('the whole picture stands under its blurred top, and a wide one is made no 
   assert.ok(r + g + b < 200, 'the top is not dark enough for light words');
 });
 
+test('the bar’s words can be read over a white sky', async () => {
+  const sky = await sharp({ create: { width: 1000, height: 600, channels: 3, background: '#ffffff' } }).png().toBuffer();
+  const { bytes, made } = await makeFile(sky, { slug: 'x' });
+  const light = (channels) => channels.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  // The dark theme's ink on the lower edge of a 13-point word in the middle of the bar, on a phone 430 points wide.
+  const under = light(await colourAt(bytes, 500, made.top - Math.round((16 * 1000) / 430)));
+  const contrast = (light([0xf0, 0xf5, 0xf8]) + 0.05) / (under + 0.05);
+  assert.ok(contrast >= 4.5, `${contrast.toFixed(2)} to 1`);
+});
+
 test('a small picture stays as small as it is', async () => {
   const { made } = await makeFile(await drawn(360, 254), { slug: 'x' });
   assert.deepEqual([made.width, made.top, made.height], [360, 101, 355]);

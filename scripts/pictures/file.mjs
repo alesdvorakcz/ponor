@@ -61,8 +61,9 @@ export async function makeFile(original, { slug, edges = [0, 0, 0, 0], focus = 0
     .composite([
       { input: band, left: 0, top: 0 },
       { input: faded, left: 0, top },
-      // The bar's words are light on every picture, a snowy one too.
-      { input: svg(width, top + fade, [[0, '#080B0F', 0.78], [0.55, '#080B0F', 0.5], [1, '#080B0F', 0]]), left: 0, top: 0 },
+      // The bar's words are light on every picture, a snowy one too: 4.5 to 1 down to their lower edge, which stands at
+      // two thirds of this on every phone. Over pure white that takes 0.59.
+      { input: svg(width, top + fade, [[0, '#080B0F', 0.8], [0.67, '#080B0F', 0.59], [1, '#080B0F', 0]]), left: 0, top: 0 },
     ])
     .png()
     .toBuffer();
