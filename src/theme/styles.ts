@@ -3776,7 +3776,8 @@ function build(scheme: ColorScheme) {
     // Under each other, at the leading edge: a name with a word too long for what the depth leaves it
     // (`format/diveHead.ts`).
     detailHeroStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
-    detailHeroMainStacked: { flex: 0 },
+    // Not `flex: 0`, which is no height at all in a browser.
+    detailHeroMainStacked: { flexGrow: 0, flexBasis: 'auto' },
     // The number, the site and the sub-line stacked, `flex: 1` so the column takes the hero's
     // width apart from what the depth needs — the role `diveRowMain` plays in a row. The canvas's
     // 5 between the three lines is a `gap` rather than three margins, so a hero with no number
