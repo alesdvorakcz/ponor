@@ -280,6 +280,8 @@ describe('ReviewDecision', () => {
     expect(screen.getByText('Nahlášeno od @pat.b jako Něco jiného · před 3 hodinami')).toBeTruthy();
     expect(screen.getByText('Od @ana.m · 7 recenzí, dřív 1 skrytá')).toBeTruthy();
     expect(screen.getByLabelText('Skrýt recenzi…')).toBeTruthy();
+    // The word the admin area already has for a report that needs nothing (#56).
+    expect(screen.getByLabelText('Ponechat beze změny')).toBeTruthy();
   });
 
   it('has a report’s id for its note, so two empty ones do not collide', () => {
