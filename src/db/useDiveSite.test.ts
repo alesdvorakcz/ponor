@@ -1,9 +1,11 @@
 import { renderHook } from '@testing-library/react-native';
+import { useLayoutEffect } from 'react';
 
 import { openLiveDb, publicSite, readsLanded, tableChanged } from '../testing/livePlaces';
 import { applyPulledDiveSites, diveSiteRowQuery } from './catalogue';
 import { db } from './client';
 import { placeVersionRowsQuery, saveOwnChanges } from './placeVersions';
+import { readAll } from './readAll';
 import { placeVersions } from './schema';
 import type { TestDb } from './testDb';
 import { useDiveSite, useDiveSiteRead } from './useDiveSite';
@@ -24,6 +26,7 @@ type LivePlaces = typeof import('../testing/livePlaces');
 jest.mock('expo-sqlite', () => jest.requireActual<LivePlaces>('../testing/livePlaces').expoSqliteWithChanges());
 jest.mock('./client', () => jest.requireActual<LivePlaces>('../testing/livePlaces').clientOnTestDb());
 jest.mock('./useLiveQuery', () => ({ ...jest.requireActual('./useLiveQuery'), useLiveQuery: jest.fn() }));
+jest.mock('./readAll', () => ({ readAll: jest.fn(jest.requireActual('./readAll').readAll) }));
 jest.mock('./catalogue', () => ({ ...jest.requireActual('./catalogue'), diveSiteRowQuery: jest.fn() }));
 jest.mock('./placeVersions', () => ({ ...jest.requireActual('./placeVersions'), placeVersionRowsQuery: jest.fn() }));
 
@@ -34,13 +37,14 @@ const mockVersionsQuery = placeVersionRowsQuery as unknown as jest.Mock;
 const ANSWERED = new Date('2026-08-16T09:15:00.000Z');
 const row = { id: 's1', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489 };
 
-type Answer = { data?: unknown[]; updatedAt?: Date; error?: Error };
+type Answer = { data?: unknown[]; updatedAt?: Date; error?: Error; answered?: boolean };
 
 /** Each read answers for itself: the row query with `rowRead`, the diver's versions with `versions`. */
 function stubQueries(rowRead: Answer, versions: Answer = { data: [], updatedAt: ANSWERED }) {
   mockUseLiveQuery.mockImplementation((query: unknown) => {
     const state = query === 'the versions query' ? versions : rowRead;
-    return { data: state.data ?? [], error: state.error, updatedAt: state.updatedAt };
+    const answered = state.answered ?? (state.updatedAt !== undefined || state.error !== undefined);
+    return { data: state.data ?? [], error: state.error, updatedAt: state.updatedAt, answered };
   });
 }
 
@@ -157,17 +161,9 @@ describe('useDiveSiteRead', () => {
 
   // `useLiveQuery` keeps the previous id's answer until the new query returns, `updatedAt` with it:
   // read as resolved, the old answer would say the new site is not there.
-  it('is not resolved after its id changes until the new id’s read answers', async () => {
-    stubQueries({ data: [row], updatedAt: ANSWERED });
-    const { result, rerender } = await renderHook(({ id }: { id: string }) => useDiveSiteRead(id), {
-      initialProps: { id: 's1' },
-    });
-    expect(result.current).toEqual({ site: row, resolved: true });
-    await rerender({ id: 's2' });
-    expect(result.current).toEqual({ site: null, resolved: false });
-    stubQueries({ data: [], updatedAt: new Date('2026-08-16T09:16:00.000Z') });
-    await rerender({ id: 's2' });
-    expect(result.current).toEqual({ site: null, resolved: true });
+  it('is not resolved while the answer in hand is the id before’s', async () => {
+    stubQueries({ data: [row], updatedAt: ANSWERED, answered: false });
+    expect((await renderHook(() => useDiveSiteRead('s2'))).result.current).toEqual({ site: null, resolved: false });
   });
 
   it('is what useDiveSite answers, without the flag', async () => {
@@ -189,6 +185,30 @@ describe('over a real database (#55)', () => {
   });
 
   afterEach(() => jest.useRealTimers());
+
+  // #267: a dive's page asks for no site until the dive itself is read. The empty answer to that may come when the page
+  // has just been drawn for the dive's site and the read for it has not begun: taken for the site's own, it said that
+  // the site is not there, and the page was drawn without its picture and then moved down.
+  it('never takes the answer to no id for the site’s own, however late it comes', async () => {
+    let answer = (_rows: unknown[]) => {};
+    (readAll as jest.Mock).mockImplementationOnce(() => ({ then: (ok: typeof answer) => void (answer = ok) }));
+    const drawn: ReturnType<typeof useDiveSiteRead>[] = [];
+    const { rerender } = await renderHook(
+      ({ id }: { id: string | null }) => {
+        const read = useDiveSiteRead(id);
+        useLayoutEffect(() => void drawn.push(read));
+        useLayoutEffect(() => {
+          if (id !== null) answer([]);
+        }, [id]);
+      },
+      { initialProps: { id: null as string | null } },
+    );
+    await readsLanded();
+    await rerender({ id: 'site-1' });
+    await readsLanded();
+    expect(drawn.filter(({ site, resolved }) => resolved && site === null)).toEqual([]);
+    expect(drawn.at(-1)).toMatchObject({ resolved: true, site: { id: 'site-1' } });
+  });
 
   it('reads the diver’s name and position, a version written while mounted, and the public site once it is tombstoned', async () => {
     await saveOwnChanges(testDb, 'site', 'site-1', { name: 'My Blue Hole' }, publicSite());

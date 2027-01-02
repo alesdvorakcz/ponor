@@ -25,6 +25,7 @@ import { type Dive, type DiveRegion, type DiveSite, type OwnVersion } from '../d
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { openWebsite } from '../platform/openWebsite';
 import { en } from '../i18n/en';
+import * as wideLayout from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
@@ -89,7 +90,9 @@ jest.mock('expo-router', () => ({
   // The page's place in the stack (`useLogDive`, #157): a test puts a dive form under it.
   useRootNavigationState: () => ({ routes: [{ state: { routes: [...mockUnder, { key: 'here', name: 'this page' }] } }] }),
   useRoute: () => ({ key: 'here' }),
+  useIsFocused: () => true,
 }));
+jest.mock('../platform/pictures', () => ({ keptPicture: jest.fn(() => 'file:///cache/photos/teti.webp'), fetchPicture: jest.fn(), dropPicture: jest.fn() }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
 const mockViewer = usePlaceViewer as jest.MockedFunction<typeof usePlaceViewer>;
@@ -723,12 +726,13 @@ it('paints nothing of its own on a row whose sparkline actually draws', async ()
   expect(unexpectedGraphics(t, 'light')).toEqual([]);
 });
 
-// The title is the screen's own, in the app's one heading treatment — not a borrowed one.
-it('sets its heading in the treatment every other screen title uses', async () => {
+// 34 on 37 since #267: a place's name is what its page is known by, with a picture or without one.
+it('sets the place’s name in the largest letters the app has', async () => {
   const t = await show();
   const styles = makeStyles('light');
-  const heading = allNodes(t).find((n) => [n.props?.style].flat(5).includes(styles.siteHeading));
+  const heading = allNodes(t).find((n) => [n.props?.style].flat(5).includes(styles.placeName));
   expect(heading?.children).toEqual(['Kotelna']);
+  expect(styles.placeName).toMatchObject({ fontSize: 34, lineHeight: 37 });
 });
 
 
@@ -2075,7 +2079,9 @@ describe('the diver’s own version on the page', () => {
     withVersion(mineOf({ description: '' }));
     const t = await show();
     const lines = textIn(t);
-    expect(lines[lines.indexOf('Indonesia · Bali') + 1]).toBe('(hidden)');
+    // The figures stand between the two since #267.
+    expect(lines.indexOf('(hidden)')).toBeGreaterThan(lines.indexOf('Indonesia · Bali'));
+    expect(lines[lines.indexOf('(hidden)') - 1]).not.toBe('Indonesia · Bali');
     expect(slopOf('Description: yours')).toEqual(OWN_VERSION_HIT_SLOP);
   });
 
@@ -2387,5 +2393,44 @@ describe('the marks on a site’s page (#5)', () => {
     expect((await held(t, () => nodesIn(t, 'allRow')[0]!)).backgroundColor).toBe(themeFor('light').surface);
     // A public site's top word is the ⋯ since #57; it dims as a bare glyph.
     expect((await held(t, () => nodesIn(t, 'detailMore')[0]!)).opacity).toBe(0.7);
+  });
+});
+
+/** #267, board b267. What the picture itself draws is `PicturePage.test.tsx`'s. */
+describe('the place’s own picture and figures', () => {
+  const PICTURE = { file: 'teti.webp', width: 1320, height: 1152, top: 370, preview: null, kind: 'photo', year: 1930, author: 'A. Photographer', licence: 'CC BY 4.0', licence_url: 'https://creativecommons.org/licenses/by/4.0/', source: 'https://commons.wikimedia.org/wiki/File:Teti.jpg' };
+
+  it('puts the picture and its credit over the name, and opens whose it is', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ pictures: [PICTURE] })]));
+    const t = await show();
+    const lines = textIn(t);
+    expect(lines.indexOf('1930 · A. Photographer · CC BY 4.0')).toBeLessThan(lines.indexOf('Kotelna'));
+    await fireEvent.press(screen.getByLabelText('Picture of Kotelna. 1930 · A. Photographer · CC BY 4.0'));
+    expect(textIn(t)).toContain('Wikimedia Commons');
+  });
+
+  it('has the bar’s words light over it in the light theme too, and in the page’s ink without it', async () => {
+    const back = (tree: RenderResult) => StyleSheet.flatten(tree.root!.queryAll((n) => n.type === 'Text' && n.children[0] === '‹ Back')[0]!.props.style).color;
+    // A phone: in a wider window the picture is a card under a bar of the page's own.
+    const layout = jest.spyOn(wideLayout, 'useWindowLayout').mockReturnValue({ wide: false, rail: 'none', pane: 393 });
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ pictures: [PICTURE] })]));
+    expect(back(await show())).toBe(themeFor('dark').fg);
+    mockUseDiveSites.mockReturnValue(catalogueState([rock()]));
+    expect(back(await show())).toBe(themeFor('light').fgMuted);
+    layout.mockRestore();
+  });
+
+  it('has no frame and no credit at a place without a picture', async () => {
+    const t = await show();
+    expect(screen.queryByLabelText(/^Picture of/)).toBeNull();
+    expect(textIn(t)).toContain('Kotelna');
+  });
+
+  it('says the figures under the name and before the description', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ minDepthM: 16, maxDepthM: 30, wreckSunkYear: 1911, entry: ['boat'], description: 'A wreck on sand.' })]));
+    const lines = textIn(await show());
+    const at = ['Kotelna', '16–30', '1911', 'Boat', 'A wreck on sand.'].map((line) => lines.indexOf(line));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at).not.toContain(-1);
   });
 });

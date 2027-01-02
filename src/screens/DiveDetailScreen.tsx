@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { Pressable, ScrollView, Text, View, useColorScheme, type ColorValue } from 'react-native';
+import { Pressable, Text, View, useColorScheme, useWindowDimensions, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionsSheet, useActionsSheet } from '../components/ActionsSheet';
@@ -14,6 +14,7 @@ import { FillInCard } from '../components/FillInCard';
 import { InfoGlyph } from '../components/InfoMark';
 import { InfoSheetProvider, useInfoSheet, type InfoContent } from '../components/InfoSheet';
 import { MapCard } from '../components/MapCard';
+import { PicturePage } from '../components/place/PicturePage';
 import { MoreButton } from '../components/MoreButton';
 import { type PlatformSymbol } from '../components/symbolName';
 import { useLogbookDownload } from '../cloud/catalogueDownload';
@@ -22,7 +23,7 @@ import { db } from '../db/client';
 import { softDeleteDive } from '../db/dives';
 import { useDives } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
-import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSiteRead } from '../db/useDiveSite';
 import { useGearItems } from '../db/useGearItems';
 import { useMissing } from '../db/useMissing';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -43,6 +44,7 @@ import { openAddProfile } from '../navigation/profilePick';
 import {
   countryName,
   diveSiteLabel,
+  formatDepthParts,
   // The three 0–3 condition scales, in the words the form's chips offer (M1h).
   formatWaves,
   formatCurrent,
@@ -75,6 +77,7 @@ import {
   formatWeightsFeel,
   METADATA_SEPARATOR,
 } from '../format/display';
+import { depthUnderName } from '../format/diveHead';
 import { type UnitSystem } from '../format/units';
 import {
   gasUsedWorking,
@@ -85,7 +88,8 @@ import {
   timeOutWorking,
   type Working,
 } from '../format/working';
-import { fitsTwoColumns, useWindowLayout } from '../hooks/useWideLayout';
+import { useSitePicture } from '../hooks/useSitePicture';
+import { fitsTwoColumns, LIST_WIDTH, PAGE_COLUMN, useWindowLayout } from '../hooks/useWideLayout';
 import { t, useT, type TranslationKey } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { notify } from '../platform/notify';
@@ -497,7 +501,7 @@ function WhyNoDive({ styles, id }: { styles: Styles; id: string }) {
  * promise this control may make. The account screen kept *‹ Settings* on exactly that test until
  * issue #24 gave it a second way in, and says *‹ Back* now.
  */
-function BackButton({ styles, onPress }: { styles: Styles; onPress: () => void }) {
+function BackButton({ styles, onPress, overPicture = false }: { styles: Styles; onPress: () => void; overPicture?: boolean }) {
   return (
     <Pressable
       style={pressedStyle(styles, 'dim', styles.detailBack)}
@@ -505,7 +509,7 @@ function BackButton({ styles, onPress }: { styles: Styles; onPress: () => void }
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
     >
-      <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
+      <Text style={[styles.detailBackLabel, overPicture && styles.backOverPicture]}>{t('back.any')}</Text>
     </Pressable>
   );
 }
@@ -551,6 +555,37 @@ function EditButton({ dive, styles }: { dive: Dive; styles: Styles }) {
     >
       <Text style={styles.detailActionLabel}>{t('detail.edit')}</Text>
     </Pressable>
+  );
+}
+
+/** The page's bar: the way out, *Edit* and ⋯. Its ink is the page's, or the light one over a picture (#267). */
+function DiveBar({
+  scheme,
+  overPicture,
+  measure,
+  onBack,
+  dive,
+  onMore,
+  deleting,
+}: {
+  scheme: ColorScheme;
+  overPicture: boolean;
+  measure: StyleProp<ViewStyle>;
+  /** Null where the list stands beside the dive. */
+  onBack: (() => void) | null;
+  dive: Dive;
+  onMore: () => void;
+  deleting: boolean;
+}) {
+  const styles = useStyles(scheme);
+  return (
+    <View style={[styles.detailTopBar, measure]}>
+      {onBack !== null && <BackButton styles={styles} onPress={onBack} overPicture={overPicture} />}
+      <View style={styles.detailTopActions}>
+        <EditButton dive={dive} styles={styles} />
+        <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={onMore} disabled={deleting} />
+      </View>
+    </View>
   );
 }
 
@@ -1058,9 +1093,13 @@ function DiveDetailScreenBody({
   const dive = dives.find((d) => d.id === id);
   // The dive's site, read live for its *Show on map* card (see `mapCardTarget`): a dive's place is
   // its site since #39. Above the not-found return, as every hook here is.
-  const site = useDiveSite(dive?.siteId ?? null);
+  const { site, resolved: siteRead } = useDiveSiteRead(dive?.siteId ?? null);
+  const shown = useSitePicture(site?.pictures);
+  const { fontScale } = useWindowDimensions();
 
-  if (dive === undefined) {
+  // **The dive waits for its site's row** (#267), which says whether a picture opens the page: drawn without it first,
+  // the whole page would drop by the picture's height a moment later.
+  if (dive === undefined || (dive.siteId !== null && !siteRead)) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
         {showBackButton && (
@@ -1083,7 +1122,7 @@ function DiveDetailScreenBody({
               BOTH branches and in both states (§0.6 — "a form with no visible way out was
               shipped once and only found by using the app"), and nothing moves when the sentence
               or the dive arrives under it. */}
-          {resolved && <WhyNoDive styles={styles} id={id ?? ''} />}
+          {resolved && dive === undefined && <WhyNoDive styles={styles} id={id ?? ''} />}
         </View>
       </View>
     );
@@ -1523,22 +1562,35 @@ function DiveDetailScreenBody({
     places.map(({ key, draw }, index) => <Fragment key={key}>{draw(index === 0 && importedFrom === null)}</Fragment>);
   // The page's own measure, and wider when two columns stand in it.
   const measure = two ? styles.detailWide : undefined;
+  const headWidth = Math.min(layout.pane - (besideList ? LIST_WIDTH : 0), PAGE_COLUMN);
+  const under = depthUnderName({ name: diveSiteLabel(dive), depth: formatDepthParts(dive.maxDepthM, units), width: headWidth, fontScale });
 
   return (
-    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      {/* The way out and the dive's own actions, as one row above the hero. *Edit* and ⋯ are
-          rendered regardless of `showBackButton`: on the wide layout there is nothing to go
-          back TO, but editing or deleting the dive on screen is exactly as valid there. */}
-      <View style={[styles.detailTopBar, measure]}>
-        {showBackButton && <BackButton styles={styles} onPress={onBack} />}
-        <View style={styles.detailTopActions}>
-          <EditButton dive={dive} styles={styles} />
-          <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={sheet.open} disabled={deleting} />
-        </View>
-      </View>
-      <ScrollView style={styles.detailScroll} contentContainerStyle={[styles.pageColumn, measure]}>
-        <View style={styles.detailHero}>
-          <View style={styles.detailHeroMain}>
+    <>
+      <PicturePage
+        // #267: a dive shows its site's picture until divers can add their own.
+        shown={shown}
+        name={diveSiteLabel(dive)}
+        scheme={scheme}
+        // The way out and the dive's own actions, as one row above the hero. *Edit* and ⋯ are
+        // rendered regardless of `showBackButton`: on the wide layout there is nothing to go
+        // back TO, but editing or deleting the dive on screen is exactly as valid there.
+        bar={({ scheme: barScheme, overPicture }) => (
+          <DiveBar
+            scheme={barScheme}
+            overPicture={overPicture}
+            measure={measure}
+            onBack={showBackButton ? onBack : null}
+            dive={dive}
+            onMore={sheet.open}
+            deleting={deleting}
+          />
+        )}
+        scrollStyle={styles.detailScroll}
+        contentStyle={[styles.pageColumn, measure]}
+      >
+        <View style={[styles.detailHero, under && styles.detailHeroStacked, shown !== null && styles.detailHeroUnderPicture]}>
+          <View style={[styles.detailHeroMain, under && styles.detailHeroMainStacked]}>
             {number !== undefined && <Text style={styles.detailHeroNumber}>{`#${number}`}</Text>}
             {/* Unconditional, and `diveSiteLabel` rather than `dive.siteName`: this screen
                 used to render a heading only `if (dive.siteName !== null)`, so a dive the
@@ -1608,7 +1660,7 @@ function DiveDetailScreenBody({
             clusters(shownGroups)
           )}
         </View>
-      </ScrollView>
+      </PicturePage>
       <ActionsSheet
         scheme={scheme}
         visible={sheet.visible}
@@ -1652,6 +1704,6 @@ function DiveDetailScreenBody({
         onClose={sheet.close}
         onDismiss={sheet.dismissed}
       />
-    </View>
+    </>
   );
 }

@@ -11,7 +11,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, waitFor, within, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Linking, StyleSheet } from 'react-native';
+import { Alert, Linking, StyleSheet, type ViewStyle } from 'react-native';
 
 import { todayCalendarDate } from '../domain/datetime';
 import { dive } from '../domain/diveFixture';
@@ -29,7 +29,7 @@ import { softDeleteDive } from '../db/dives';
 import { type DiveSample } from '../db/schema';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
-import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSite, useDiveSiteRead } from '../db/useDiveSite';
 import { useGearItems } from '../db/useGearItems';
 import { useMissing } from '../db/useMissing';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -57,6 +57,8 @@ import { makeStyles } from '../theme/styles';
 import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import DiveDetailScreen, { conditionTiles } from './DiveDetailScreen';
+
+jest.mock('../platform/pictures', () => ({ keptPicture: jest.fn(() => 'file:///cache/photos/blue.webp'), fetchPicture: jest.fn(), dropPicture: jest.fn() }));
 
 // Same two mocks every test in this file needs: the one read (useDives, per db/useDives.ts's
 // own docblock: "the one read every screen uses") and the route param expo-router hands the
@@ -105,7 +107,10 @@ jest.mock('../db/useDiveSamples', () => ({
 jest.mock('../db/dives', () => ({ softDeleteDive: jest.fn() }));
 // *Show on map* reads the dive's one site live (#27's two reviews; every dive's since #39, when a
 // dive's place became its site); no site unless a test hands one over.
-jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
+jest.mock('../db/useDiveSite', () => {
+  const useDiveSite = jest.fn((_id: string | null): unknown => null);
+  return { useDiveSite, useDiveSiteRead: jest.fn((id: string | null) => ({ site: useDiveSite(id), resolved: true })) };
+});
 // The diver's own gear (#58), which the dive's gear ids resolve against: a live read, mocked per
 // module for the reason `useDives` is. Its default is a diver who owns nothing, read and answered
 // (the factory returns a fresh object per call, as `useDiveSamples`' does); `stubGear` says more.
@@ -116,6 +121,7 @@ jest.mock('../db/useGearItems', () => ({
   useGearItems: jest.fn(() => ({ items: [], resolved: true, error: undefined })),
 }));
 jest.mock('expo-router', () => ({
+  useIsFocused: jest.fn(() => true),
   useLocalSearchParams: jest.fn(),
   router: { back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), push: jest.fn() },
 }));
@@ -945,14 +951,14 @@ it('opens with a hero — number, site name heading, then date · centre in mono
   expect(lines).toContain('22 Aug 2026 · Ponorka');
 });
 
-// The hero's depth is specifically the 34 px hero variant, not a second 20 px row-scale
-// depth — DepthValue.test.tsx already pins that 'hero' renders at 34 and 'row' at 20 in
+// The hero's depth is specifically the 54 px hero variant (34 until #267), not a second 20 px row-scale
+// depth — DepthValue.test.tsx already pins that 'hero' renders at 54 and 'row' at 20 in
 // isolation; this is the proof DiveDetailScreen actually passes `variant="hero"` at its one
 // call site, rather than defaulting to 'row' like every other DepthValue on this screen
 // (the "Depth & duration" cluster's own Max depth row uses the plain 20 px variant, so the
 // same '18.0' numeral legitimately renders twice at two different sizes — this checks that
-// 34 is one of them, not that 20 is absent).
-it('renders the hero depth at the 34 px detail-scale variant', async () => {
+// 54 is one of them, not that 20 is absent).
+it('renders the hero depth at the 54 px detail-scale variant', async () => {
   const d = dive({ date: '2026-08-16', maxDepthM: 18 });
   stubDives({ dives: [d], numbers: new Map(), error: undefined });
   mockUseLocalSearchParams.mockReturnValue({ id: d.id });
@@ -960,7 +966,7 @@ it('renders the hero depth at the 34 px detail-scale variant', async () => {
   const sizesOf18 = textNodesOf(t)
     .filter((n) => String(n.children[0] ?? '').includes('18.0'))
     .map((n) => fontSizeOf(n));
-  expect(sizesOf18).toContain(34);
+  expect(sizesOf18).toContain(54);
 });
 
 // M1c closing fixes, Important #3: this cluster used to gate its "Max depth"/"Avg depth"
@@ -1005,7 +1011,7 @@ it('renders a clean hero for a dive with only a date, with no stray separators',
   expect(text).not.toContain('·  ·');
   // The 20 px hero heading (the canvas's compact title, issue #3) names the dive rather than
   // being absent — the same words DiveRow.test.tsx pins for the same dive in the list.
-  const headings = textNodesOf(t).filter((n) => fontSizeOf(n) === 20);
+  const headings = textNodesOf(t).filter((n) => fontSizeOf(n) === 28);
   expect(headings.map((n) => String(n.children[0] ?? ''))).toEqual(['Unnamed site']);
 });
 
@@ -1020,7 +1026,7 @@ it('does not repeat the centre in the sub-line when the heading has already fall
   mockUseLocalSearchParams.mockReturnValue({ id: d.id });
   const t = await render(<DiveDetailScreen id={d.id} />);
 
-  const heading = textNodesOf(t).find((n) => fontSizeOf(n) === 20);
+  const heading = textNodesOf(t).find((n) => fontSizeOf(n) === 28);
   expect(String(heading?.children[0] ?? '')).toBe('Aqua');
   // The sub-line still carries everything else it had, and nothing after the date.
   const sub = textNodesOf(t).find((n) => String(n.children[0] ?? '').startsWith('22 Aug 2026'));
@@ -1041,7 +1047,7 @@ it('keeps the centre in the sub-line whenever the heading is not already showing
   // site-FIRST, and its precedence was pinned only in display.test.ts. Nothing here set both
   // fields on the heading's own dive, so this call site accepted a centre-first inline copy
   // — a dive titled after the shop rather than the place, on every trip booked through one.
-  const heading = textNodesOf(t).find((n) => fontSizeOf(n) === 20);
+  const heading = textNodesOf(t).find((n) => fontSizeOf(n) === 28);
   expect(String(heading?.children[0] ?? '')).toBe('Blue Hole');
 });
 
@@ -2532,7 +2538,53 @@ describe('brought to the design canvas', () => {
     return render(<DiveDetailScreen id={d.id} />);
   }
 
+  /** #267, board b267. What the picture itself draws is `PicturePage.test.tsx`'s. */
+  describe('the site’s own picture', () => {
+    const PICTURE = { file: 'blue.webp', width: 1320, height: 1152, top: 370, preview: null, kind: 'photo', year: 1930, author: 'A. Photographer', licence: 'CC BY 4.0', licence_url: 'https://creativecommons.org/licenses/by/4.0/', source: 'https://commons.wikimedia.org/wiki/File:Blue.jpg' };
+    afterEach(() => (useDiveSite as jest.Mock).mockReturnValue(null));
+    const back = (tree: RenderResult) => worn(textNodesOf(tree).find((n) => n.children[0] === t('back.any')));
+
+    it('opens the page with it and its credit, the bar’s words light on it in the light theme too', async () => {
+      (useDiveSite as jest.Mock).mockReturnValue({ id: 'blue', name: 'Blue Hole', pictures: [PICTURE] });
+      const tree = await renderNumbered(placed, 6);
+      const lines = textIn(tree);
+      expect(lines).toContain('1930 · A. Photographer · CC BY 4.0');
+      expect(lines.indexOf('1930 · A. Photographer · CC BY 4.0')).toBeLessThan(lines.indexOf('Blue Hole'));
+      expect(back(tree).color).toBe(themeFor('dark').fg);
+    });
+
+    it('has neither at a site without one, and the bar its own ink', async () => {
+      (useDiveSite as jest.Mock).mockReturnValue({ id: 'blue', name: 'Blue Hole', pictures: [] });
+      const tree = await renderNumbered(placed, 6);
+      expect(textIn(tree).join(' ')).not.toContain('CC BY');
+      expect(back(tree).color).toBe(themeFor('light').fgMuted);
+    });
+
+    // Drawn without the picture first, the whole page would drop by its height a moment later.
+    it('draws nothing of the dive before its site has been read, and does not call it missing', async () => {
+      (useDiveSiteRead as jest.Mock).mockReturnValueOnce({ site: null, resolved: false });
+      const lines = textIn(await renderNumbered(placed, 6));
+      expect(lines).toEqual([t('back.any')]);
+      (useDiveSiteRead as jest.Mock).mockReturnValueOnce({ site: null, resolved: false });
+      expect(textIn(await renderNumbered({ ...placed, siteId: null }, 6))).toContain('Blue Hole');
+    });
+  });
+
   describe('the hero', () => {
+    // At 54 points the depth leaves a name less than half the line (#267).
+    it.each([
+      ['beside a name whose words fit there', 'Ambassador', false],
+      ['under one with a word that would break', 'Hohenwarte Eichenwäldchen', true],
+    ] as const)('stands the depth %s', async (_case, siteName, under) => {
+      const tree = await renderNumbered(dive({ id: 'h', siteName, maxDepthM: 32.4 }), 6);
+      const stacked = tree.root!.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').detailHeroStacked));
+      expect(stacked).toHaveLength(under ? 1 : 0);
+      // As tall as its lines: with `flex: 0` a browser gives it no height, and the depth was drawn over the name (#267).
+      const words = tree.root!.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').detailHeroMain)).at(0);
+      const { flexGrow, flexBasis } = StyleSheet.flatten(words!.props.style) as ViewStyle;
+      expect({ flexGrow, flexBasis }).toEqual(under ? { flexGrow: 0, flexBasis: 'auto' } : {});
+    });
+
     it('gives the dive number a line of its own above the site, as a dive row does', async () => {
       const screen = await renderNumbered(placed, 6);
       const lines = textIn(screen);
@@ -2556,11 +2608,11 @@ describe('brought to the design canvas', () => {
       expect(lines.filter((line) => line.startsWith('#'))).toEqual([]);
     });
 
-    it('sets the site compact, at 20 on a 22 line', async () => {
+    it('sets the site at 28 on a 30 line (#267)', async () => {
       const screen = await renderNumbered(placed, 6);
       const site = worn(textNode(screen, 'Blue Hole'));
-      expect(site.fontSize).toBe(20);
-      expect(site.lineHeight).toBe(22);
+      expect(site.fontSize).toBe(28);
+      expect(site.lineHeight).toBe(30);
     });
 
     it('closes on whitespace rather than a rule', async () => {

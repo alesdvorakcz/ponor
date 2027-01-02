@@ -78,7 +78,10 @@ jest.mock('../db/useDiveSamples', () => ({
 }));
 // The embedded detail's other live read — a dive's one site (#27's second review) — for the
 // same reason: no `useLiveQuery` under Jest. No site, which is what a logged dive reads anyway.
-jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
+jest.mock('../db/useDiveSite', () => {
+  const useDiveSite = jest.fn((_id: string | null): unknown => null);
+  return { useDiveSite, useDiveSiteRead: jest.fn((id: string | null) => ({ site: useDiveSite(id), resolved: true })) };
+});
 // The embedded detail resolves a dive's gear against the diver's own (#58); this diver owns none.
 jest.mock('../db/useGearItems', () => ({
   useGearItems: jest.fn(() => ({ items: [], resolved: true, error: undefined })),

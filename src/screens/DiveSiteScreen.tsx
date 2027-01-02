@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '../components/ActionButton';
@@ -17,11 +17,13 @@ import { SourcesSection } from '../components/site/SourcesSection';
 import { TextListSection } from '../components/site/TextListSection';
 import { OwnVersionLine, publicPositionLine, publicValueLine } from '../components/place/OwnVersionLine';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
+import { PicturePage, type BarGround } from '../components/place/PicturePage';
+import { PlaceFigures } from '../components/place/PlaceFigures';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
 import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
-import { placeStateOf } from '../domain/placeState';
+import { placeStateOf, type PlaceState } from '../domain/placeState';
 import { db } from '../db/client';
 import { dropOwnField } from '../db/placeVersions';
 import { useDiveRegions } from '../db/useDiveRegions';
@@ -70,7 +72,9 @@ import {
   formatWreck,
   unnamedSite,
 } from '../format/display';
+import { placeFigures } from '../format/placeFigures';
 import { useSiteDetails } from '../hooks/useSiteDetails';
+import { useSitePicture } from '../hooks/useSitePicture';
 import { t, useT } from '../i18n';
 import { backToSites } from '../navigation/leaveScreen';
 import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
@@ -381,7 +385,7 @@ function prefillNote(site: DiveSite): string | null {
  * cold deep link, not a promise the control may make. M3c recorded the same thing about the centre page and read it as a precedent rather than
  * as a defect (*"consistent rather than new"*), which is how it reached a second page.
  */
-function BackButton({ styles, onPress = backToSites }: { styles: Styles; onPress?: () => void }) {
+function BackButton({ styles, onPress = backToSites, overPicture = false }: { styles: Styles; onPress?: () => void; overPicture?: boolean }) {
   return (
     <Pressable
       style={pressedStyle(styles, 'dim', styles.detailBack)}
@@ -389,7 +393,7 @@ function BackButton({ styles, onPress = backToSites }: { styles: Styles; onPress
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
     >
-      <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
+      <Text style={[styles.detailBackLabel, overPicture && styles.backOverPicture]}>{t('back.any')}</Text>
     </Pressable>
   );
 }
@@ -443,6 +447,8 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   // own read — asked here, above the not-found branch, so the hooks run in one order every render.
   // Only for a place this phone holds: a stale link to a merged place asks the server nothing.
   const detailsState = useSiteDetails(site?.id);
+  // #267: the place's own picture, the file this phone kept or the one on its way.
+  const shown = useSitePicture(site?.pictures);
   const regions = useDiveRegions();
   // #55: the place as held beside the diver's version of it, and which of its fields are theirs.
   const own = usePlaceVersion('site', id ?? null);
@@ -545,7 +551,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
 
   const header = (
     <View>
-      <Text style={styles.siteHeading}>{siteLabel(site)}</Text>
+      <Text style={[styles.placeName, shown !== null && styles.placeNameUnderPicture]}>{siteLabel(site)}</Text>
       {ownLine('name')}
       {/* **The region line** (#93): the country in the app's language and the region's English
           name. It opens the Sites directory filtered to the region — a 26 pt line made a 48 pt
@@ -593,6 +599,8 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           the logbook underneath it that could not be opened — `logbookUnreadable()`
           (domain/logbook.ts), the same sentence five other screens say about the same event. */}
       {logbookError !== undefined && <Text style={styles.siteSummary}>{logbookUnreadable()}</Text>}
+      {/* **The figures** (#267): what the place is at a glance, before anything longer is read. */}
+      <PlaceFigures figures={placeFigures(site, units)} styles={styles} />
       {/* **The mark cards** (#93, strip 4): under the name, before the description, the notice
           first. A notice's sentence is the document's, so before it arrives the card is its name. */}
       {markCards(site).map((mark) => (
@@ -701,41 +709,60 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
     });
 
   return (
-    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <View style={styles.detailTopBar}>
-        <BackButton styles={styles} onPress={back} />
-        <View style={styles.detailTopActions}>
-          <PlaceTopWord
-            scheme={scheme}
-            kind="site"
-            id={site.id}
-            state={state}
-            name={siteLabel(site)}
-            region={regionLine}
-            signedIn={viewer.signedIn}
-          />
-        </View>
+    <PicturePage
+      shown={shown}
+      name={siteLabel(site)}
+      scheme={scheme}
+      bar={(ground) => <PageBar scheme={scheme} ground={ground} back={back} site={site} state={state} region={regionLine} signedIn={viewer.signedIn} />}
+      // A scroll of one column since #93: the diver's dives are a capped block in it now, so the
+      // list the page used to be has nothing left to virtualise.
+      scrollStyle={styles.siteScroll}
+      // Over a footer the content ends in plain air: the footer is the one that clears the home indicator.
+      contentStyle={[styles.siteContent, { paddingBottom: footed ? 24 : screenBottomInset(insets.bottom) }]}
+      // **The one thing to do with the place** (#157, the owner's pick 1 B): a dive logged here, or while
+      // a dive is being given its site, this one as the answer.
+      foot={
+        footed && (
+          <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
+            {picking ? (
+              <ActionButton kind="primary" label={t('site.useThisSite')} onPress={pickThisSite} running={false} />
+            ) : (
+              <ActionButton kind="primary" label={t('dives.logDive')} onPress={() => logDive?.('site', site.id)} running={false} />
+            )}
+          </View>
+        )
+      }
+    >
+      {header}
+    </PicturePage>
+  );
+}
+
+/** The page's bar: the way out, and *Edit* or ⋯. Its ground is the page's or the picture's (#267). */
+function PageBar({
+  scheme,
+  ground,
+  back,
+  site,
+  state,
+  region,
+  signedIn,
+}: {
+  scheme: ColorScheme;
+  ground: BarGround;
+  back: () => void;
+  site: DiveSite;
+  state: PlaceState;
+  region: string | null;
+  signedIn: boolean;
+}) {
+  const styles = useStyles(ground.scheme);
+  return (
+    <View style={styles.detailTopBar}>
+      <BackButton styles={styles} onPress={back} overPicture={ground.overPicture} />
+      <View style={styles.detailTopActions}>
+        <PlaceTopWord scheme={scheme} barScheme={ground.scheme} kind="site" id={site.id} state={state} name={siteLabel(site)} region={region} signedIn={signedIn} />
       </View>
-      {/* A scroll of one column since #93: the diver's dives are a capped block in it now, so the
-          list the page used to be has nothing left to virtualise. */}
-      <ScrollView
-        style={styles.siteScroll}
-        // Over a footer the content ends in plain air: the footer is the one that clears the home indicator.
-        contentContainerStyle={[styles.siteContent, { paddingBottom: footed ? 24 : screenBottomInset(insets.bottom) }]}
-      >
-        {header}
-      </ScrollView>
-      {/* **The one thing to do with the place** (#157, the owner's pick 1 B): a dive logged here, or while
-          a dive is being given its site, this one as the answer. */}
-      {footed && (
-        <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
-          {picking ? (
-            <ActionButton kind="primary" label={t('site.useThisSite')} onPress={pickThisSite} running={false} />
-          ) : (
-            <ActionButton kind="primary" label={t('dives.logDive')} onPress={() => logDive?.('site', site.id)} running={false} />
-          )}
-        </View>
-      )}
     </View>
   );
 }

@@ -44,6 +44,7 @@ export const REPORT_GLYPH: PlatformSymbol = { ios: 'flag', android: 'flag' };
  */
 export function PlaceTopWord({
   scheme,
+  barScheme = scheme,
   kind,
   id,
   state,
@@ -52,6 +53,8 @@ export function PlaceTopWord({
   signedIn,
 }: {
   scheme: ColorScheme;
+  /** The bar's own, which over a picture is the dark one in both themes (#267). The sheets keep the page's. */
+  barScheme?: ColorScheme;
   kind: PlaceKind;
   id: string;
   state: PlaceState;
@@ -61,7 +64,7 @@ export function PlaceTopWord({
   region: string | null;
   signedIn: boolean;
 }) {
-  const styles = useStyles(scheme);
+  const styles = useStyles(barScheme);
   const sheet = useActionsSheet();
   const [asking, setAsking] = useState(false);
 
@@ -81,7 +84,7 @@ export function PlaceTopWord({
 
   return (
     <>
-      <MoreButton scheme={scheme} label={t('place.moreActions')} onPress={sheet.open} />
+      <MoreButton scheme={barScheme} label={t('place.moreActions')} onPress={sheet.open} />
       <ActionsSheet
         scheme={scheme}
         visible={sheet.visible}

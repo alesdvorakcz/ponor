@@ -1307,6 +1307,7 @@ describe('the app content column', () => {
     'profileCard',
     'recordSheet',
     'recordSheetHeader',
+    'pictureSheetNote',
     'recordSheetAction',
     // Issue #46's explanation sheet: the same sheet, padded 12 in from its own edge like the
     // record-actions header, its working card 14 in from the card's edge.

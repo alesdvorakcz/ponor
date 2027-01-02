@@ -8,7 +8,7 @@ export const meta = () => headOf(textPages.privacy.cs);
 export default function PrivacyPageInCzech() {
   return (
     <TextPage page={textPages.privacy.cs}>
-      <p className="words-quiet">Naposledy změněno 1. ledna 2027.</p>
+      <p className="words-quiet">Naposledy změněno 2. ledna 2027.</p>
       <p><strong>Stručně</strong></p>
       <ul>
         <li>Bez účtu zůstává váš deník ve vašem zařízení.</li>
@@ -27,7 +27,7 @@ export default function PrivacyPageInCzech() {
       <p><strong>Technické záznamy.</strong> Servery vidí IP adresu, ze které požadavek přišel, jako každý server, a záznamy o požadavcích krátkou dobu uchovávají. U každého zařízení, ve kterém jste přihlášení, si server pamatuje i jeho IP adresu a druh prohlížeče nebo telefonu.</p>
       <p>Tyto tři skupiny uchováváme, protože potřebujeme mít katalog v pořádku, odpovídat vám a udržet službu v chodu a v bezpečí (řečí zákona jde o naše oprávněné zájmy).</p>
       <h2>Na co se aplikace ptá serveru</h2>
-      <p>Platí to s účtem i bez něj. Aplikace si stahuje lokality a centra. Když hledáte místo, odešle, co jste napsali, a pokud jste to povolili, i vaši polohu, aby našla místa ve vašem okolí. Když místo přidáváte, odešle jeho název a polohu, aby zjistila, jestli ho už nemáme. Když otevřete stránku lokality, vyžádá si údaje o ní. Server odpoví a dotaz si neukládá.</p>
+      <p>Platí to s účtem i bez něj. Aplikace si stahuje lokality a centra. Když hledáte místo, odešle, co jste napsali, a pokud jste to povolili, i vaši polohu, aby našla místa ve vašem okolí. Když místo přidáváte, odešle jeho název a polohu, aby zjistila, jestli ho už nemáme. Když otevřete stránku lokality, vyžádá si údaje o ní. Server odpoví a dotaz si neukládá. Když má lokalita obrázek, aplikace ho stáhne z tohoto webu, když poprvé otevřete lokalitu nebo ponor na ní, a nechá si ho.</p>
       <p>Také hledání na tomto webu odešle, co jste napsali, jakmile ho spustíte. Je to pak i v adrese stránky s výsledky a Cloudflare tu stránku deset minut uchovává pro každého, kdo hledá totéž. Kdo hledal, v ní není.</p>
       <p>Tento web používá přihlášení z aplikace. Když jste přihlášení, váš prohlížeč si ze serveru vyžádá vaše ponory, aby vám ukázal, kde jste se potápěli. Jdou rovnou do vašeho prohlížeče a v žádné stránce uložené pro ostatní návštěvníky nejsou.</p>
       <p>Bez účtu se z deníku neodesílá nic.</p>
@@ -36,7 +36,7 @@ export default function PrivacyPageInCzech() {
       <h2>Kdo nám pomáhá s provozem</h2>
       <ul>
         <li><strong><a href="https://supabase.com/privacy">Supabase</a></strong> uchovává účty a deníky. Databáze je v Evropské unii.</li>
-        <li><strong><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a></strong> doručuje tento web a aplikaci v prohlížeči a přeposílá poštu ze support@ponor.app do naší schránky.</li>
+        <li><strong><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a></strong> doručuje tento web, obrázky lokalit a aplikaci v prohlížeči a přeposílá poštu ze support@ponor.app do naší schránky.</li>
         <li><strong><a href="https://resend.com/legal/privacy-policy">Resend</a></strong> posílá e-maily, kterými potvrdíte adresu nebo si nastavíte nové heslo. Vaši adresu a e-mail uchovává 30 dní ve Spojených státech.</li>
         <li><strong><a href="https://openfreemap.org/privacy/">OpenFreeMap</a></strong> posílá do prohlížeče mapu. Vidí, na kterou část mapy se díváte.</li>
         <li><strong><a href="https://www.apple.com/legal/privacy/">Apple</a></strong> kreslí mapu na iPhonu a podle polohy nebo adresy nového místa řekne aplikaci, ve které je zemi.</li>

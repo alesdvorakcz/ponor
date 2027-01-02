@@ -213,6 +213,7 @@ const EXEMPTIONS: Record<string, readonly Exemption[]> = {
   'src/components/InfoSheet.tsx': ['scrim'],
   'src/components/MapLayersSheet.tsx': ['scrim'],
   'src/components/ActionsSheet.tsx': ['scrim'],
+  'src/components/place/PictureSheet.tsx': ['scrim'],
   'src/screens/AddProfileGas.tsx': ['scrim'],
   'src/components/AppRail.tsx': ['scrim'],
   'src/components/picker/PlaceCardOverlay.tsx': ['scrim'],
@@ -292,6 +293,7 @@ describe('every Pressable says what a press does (#5)', () => {
     expect(calling).toEqual([]);
     const leading = PRESSABLES.filter(({ tag }) => /\{\.\.\.outsideLink\(/.test(withoutComments(tag)));
     expect(leading.map(({ file }) => file).sort()).toEqual([
+      'src/components/place/PictureSheet.tsx',
       'src/components/site/SourcesSection.tsx',
       'src/screens/AboutScreen.tsx',
       'src/screens/AccountScreen.tsx',
@@ -448,6 +450,8 @@ const MARK_HOSTS: readonly {
     spread: { grows: ['centerFactValue', 'centerFactFigure'] },
   },
   { file: 'src/screens/DiveSiteScreen.tsx', row: 'siteRegionRow', size: 'line', after: 6 },
+  // A picture's licence and its original (#267): the sheet's row, whose words take the free space.
+  { file: 'src/components/place/PictureSheet.tsx', row: 'pictureSheetRow', wrapper: 'pictureSheetMark', size: 'row', after: 10 },
   // *All N dives here* and, since #166, *All N dives with them*: one row for a site's page and a centre's.
   { file: 'src/components/place/PlaceDivesSection.tsx', row: 'allRow', size: 'row', after: 10, spread: 'ends' },
   { file: 'src/screens/DiveFormScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: { grows: ['formFieldPlace'] } },
