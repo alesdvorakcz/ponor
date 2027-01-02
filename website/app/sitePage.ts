@@ -8,7 +8,7 @@
  */
 import { foldForMatching } from '@app/domain/search';
 import type { SourcedText } from '@app/domain/siteDetails';
-import { sitePicture } from '@app/domain/sitePictures';
+import { sitePicture, type SitePicture } from '@app/domain/sitePictures';
 import {
   creditLines,
   knownSources,
@@ -38,7 +38,7 @@ import {
   formatWreck,
   METADATA_SEPARATOR,
 } from '@app/format/display';
-import { pictureAuthor, pictureKind, pictureLicence } from '@app/format/pictureCredit';
+import { pictureAuthor, pictureCredit, pictureKind, pictureLicence } from '@app/format/pictureCredit';
 
 import { countryPath, photoPath, picturePath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
@@ -119,6 +119,15 @@ export interface SitePageView {
   sources: { n: number; title: string | null; url: string | null; about: string | null }[];
   researched: string | null;
 }
+
+/** A picture for a search engine, which shows it away from the page: whose it is and under which licence go with it. */
+const pictured = (picture: SitePicture) => ({
+  '@type': 'ImageObject',
+  contentUrl: `${ORIGIN}${photoPath(picture.file)}`,
+  creditText: pictureCredit(picture),
+  ...(picture.licenceUrl === null ? {} : { license: picture.licenceUrl }),
+  ...(picture.source === null ? {} : { acquireLicensePage: picture.source }),
+});
 
 const LONGEST_SUMMARY = 155;
 
@@ -254,7 +263,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
         name,
         url: address,
         ...(description === null ? {} : { description: description.text }),
-        ...(picture === null ? {} : { image: `${ORIGIN}${photoPath(picture.file)}` }),
+        ...(picture === null ? {} : { image: pictured(picture) }),
         ...(position === null ? {} : { geo: { '@type': 'GeoCoordinates', latitude: site.latitude, longitude: site.longitude } }),
         ...(country === null ? {} : { address: { '@type': 'PostalAddress', addressCountry: site.country } }),
       },
