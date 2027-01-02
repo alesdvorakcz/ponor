@@ -465,10 +465,20 @@ h1:focus-visible {
   margin: 0 calc(-1 * var(--side));
 }
 
-.photo > svg {
+/* The dark theme's surface and ink in both themes, as in the app. The words are the picture's own, where it does not come. */
+.photo > img {
   display: block;
   width: 100%;
+  height: auto;
   background: #111820;
+  color: #f0f5f8;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.photo-source {
+  white-space: nowrap;
 }
 
 .photo figcaption {
@@ -1884,6 +1894,8 @@ a.list-link:hover span:first-child {
     column-gap: clamp(40px, 7vw, 88px);
     row-gap: 52px;
     padding: 64px var(--side);
+    /* The facts are often the longer: what they have to spare goes under the last of the texts, and not between them. */
+    grid-template-rows: repeat(3, auto) 1fr;
   }
 
   .about > * {
@@ -1894,7 +1906,7 @@ a.list-link:hover span:first-child {
     margin: 0;
   }
 
-  .photo > svg {
+  .photo > img {
     border-radius: 12px;
   }
 

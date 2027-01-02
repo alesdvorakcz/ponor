@@ -2305,7 +2305,7 @@ select s.name, public.set_site_picture(p.site_id, p.file, false)
 ```
 
 No later run of the loader brings it back. `true` in place of `false` does, for as long as the picture is on the
-loader's list. The file itself stays at ponor.app/photos until it is deleted from `website/public/photos/`, which
+loader's list. Its two files stay at ponor.app/photos until they are deleted from `website/public/photos/`, which
 comes last (`scripts/pictures/README.md`).
 
 ### Marking a project as a test project

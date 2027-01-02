@@ -5,7 +5,8 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
 - **`pictures.json`** is the list: which file on Wikimedia Commons, of which places (`places`, the catalogue's source
   keys: names repeat, *SMS Dresden* is two ships), what it shows (`kind`), when it was made, whose it is and under
   which licence. It is written by hand, all but `made`.
-- **`make.mjs`** makes the files in `website/public/photos` from the originals, and writes `made` and `was`.
+- **`make.mjs`** makes the files in `website/public/photos` from the originals, and writes `made` and `was`. Each picture
+  has two: the one on the list, with a blurred top for the bar of a phone's page, and `…-plain.webp` without it.
 - **`load.mjs`** gives the catalogue's places their pictures.
 
 ## Adding a picture
@@ -22,7 +23,7 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
    ```
 
    A picture taller than 1 to 1.24 is cut; `focus` says where, 0 its top and 1 its bottom. `edges` takes a scan's rim or
-   caption off, in per cent from the top, the right, the bottom and the left. Look at the file.
+   caption off, in per cent from the top, the right, the bottom and the left. Look at both files.
 4. Merge. The file is at `ponor.app/photos` once the website is out (`.github/workflows/website.yml`).
 5. **Then** load it, or phones would look for a file that is not there yet. The connection is the import's
    (`scripts/catalogue/README.md`, *Set-up, once*):
@@ -36,10 +37,13 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
 
 Change `commons` and what belongs to it, or run `make.mjs --again <slug>`. The new file has a new name, and the phones
 know the old one until the loader has run and they have synced. So the old file stays, named in `was`: merge, load, and
-take the name out of `was` and the file out of `website/public/photos` in a later change.
+take the name out of `was` and its two files out of `website/public/photos` in a later change.
+
+The plain file goes by the name of the other. So a change in `file.mjs` that touches the plain one alone needs another
+name for it, since whoever has seen it keeps it for a year.
 
 ## Taking one down
 
 1. In the SQL editor, off every place that has it (`supabase/README.md`, *Applying #267*). It is gone from the phones with
    their next sync, and no later run brings it back.
-2. Its entry leaves the list, and its file `website/public/photos`.
+2. Its entry leaves the list, and its two files `website/public/photos`.

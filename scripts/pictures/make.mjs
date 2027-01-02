@@ -3,7 +3,7 @@
 //   node scripts/pictures/make.mjs --originals DIR [--again slug,…|all] [--only-fetch]
 //
 // An original is downloaded from Wikimedia Commons once into DIR, which stays outside the repository, and every
-// picture without a file of its own gets one in website/public/photos: a new one, and one whose `commons` was changed.
+// picture without its two files gets them in website/public/photos: a new one, and one whose `commons` was changed.
 // `--again` makes the named ones anew. What a page has to know of a file goes into the list as `made`, and the name it
 // had before into `was`: the old file stays until the catalogue names the new one (README.md).
 //
@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 
 import { makeFile } from './file.mjs';
-import { FILES, LIST, readList } from './list.mjs';
+import { FILES, LIST, plainOf, readList } from './list.mjs';
 
 const argv = process.argv.slice(2);
 const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
@@ -68,7 +68,7 @@ async function download({ one, url, isReady }) {
 }
 
 const list = readList();
-const isMade = (one) => one.made?.of === one.commons && existsSync(join(FILES, one.made.file)) && !again.includes(one.slug) && !again.includes('all');
+const isMade = (one) => one.made?.of === one.commons && [one.made.file, plainOf(one.made.file)].every((file) => existsSync(join(FILES, file))) && !again.includes(one.slug) && !again.includes('all');
 const toMake = list.filter((one) => !isMade(one));
 
 const missing = toMake.filter((one) => !existsSync(keptAs(one)));
@@ -78,9 +78,10 @@ if (missing.length > 0) {
 }
 
 for (const one of onlyFetch ? [] : toMake) {
-  const { bytes, made: facts } = await makeFile(readFileSync(keptAs(one)), one);
+  const { bytes, plain, made: facts } = await makeFile(readFileSync(keptAs(one)), one);
   if (one.made !== undefined && one.made.file !== facts.file) one.was = [...(one.was ?? []), one.made.file];
   writeFileSync(join(FILES, facts.file), bytes);
+  writeFileSync(join(FILES, plainOf(facts.file)), plain);
   one.made = { of: one.commons, ...facts };
 }
 if (!onlyFetch) {

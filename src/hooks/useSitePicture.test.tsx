@@ -3,8 +3,11 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import { dropPicture, fetchPicture, keptPicture } from '../platform/pictures';
 import { useSitePicture } from './useSitePicture';
+import { useWindowLayout } from './useWideLayout';
 
 jest.mock('../platform/pictures', () => ({ keptPicture: jest.fn(), fetchPicture: jest.fn(), dropPicture: jest.fn() }));
+jest.mock('./useWideLayout', () => ({ ...jest.requireActual('./useWideLayout'), useWindowLayout: jest.fn() }));
+const windowed = useWindowLayout as jest.Mock;
 const kept = keptPicture as jest.Mock;
 const fetched = fetchPicture as jest.Mock;
 
@@ -12,6 +15,7 @@ const pictures = (file = 'yongala.webp') => [{ file, width: 1320, height: 1152, 
 const held = { current: null as null | ((state: AppStateStatus) => void) };
 
 beforeEach(() => {
+  windowed.mockReturnValue({ wide: false, rail: 'none', pane: 393 });
   kept.mockReset().mockReturnValue(null);
   fetched.mockReset();
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
@@ -113,6 +117,20 @@ it('never shows one place’s picture at another', async () => {
   expect(result.current?.uri).toBe('file:///a');
   await rerender({ list: lists.b });
   expect(result.current).toMatchObject({ uri: null, failed: false, picture: { file: 'b.webp' } });
+});
+
+// A phone's file has a dark, blurred upper edge for the bar. On a card, where no bar stands, that is a grey stripe.
+it('takes the plain file in a window with the rail, and the other when the window is made narrow', async () => {
+  fetched.mockImplementation((file: string) => Promise.resolve(`file:///${file}`));
+  windowed.mockReturnValue({ wide: true, rail: 'narrow', pane: 800 });
+  const list = pictures();
+  const { result, rerender } = await renderHook(() => useSitePicture(list));
+  await settled();
+  expect(result.current).toMatchObject({ plain: true, uri: 'file:///yongala-plain.webp' });
+  windowed.mockReturnValue({ wide: false, rail: 'none', pane: 500 });
+  await rerender(undefined);
+  await settled();
+  expect(result.current).toMatchObject({ plain: false, uri: 'file:///yongala.webp' });
 });
 
 it('is nothing for a place without a picture, and asks for nothing', async () => {

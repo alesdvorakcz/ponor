@@ -8,7 +8,7 @@
  */
 import { foldForMatching } from '@app/domain/search';
 import type { SourcedText } from '@app/domain/siteDetails';
-import { sitePicture, type SitePicture } from '@app/domain/sitePictures';
+import { plainFile, sitePicture, type SitePicture } from '@app/domain/sitePictures';
 import {
   creditLines,
   knownSources,
@@ -63,12 +63,11 @@ export interface Fact {
   under: string[];
 }
 
-/** The place's own picture (#267) without its blurred top, which is for the app's bar, and whose it is. */
+/** The place's own picture (#267), its plain file, and whose it is. */
 export interface PlacePhoto {
   file: string;
   width: number;
   height: number;
-  top: number;
   shows: string;
   /** What it is, when it was made and by whom, in the page's order. */
   credit: string;
@@ -123,7 +122,7 @@ export interface SitePageView {
 /** A picture for a search engine, which shows it away from the page: whose it is and under which licence go with it. */
 const pictured = (picture: SitePicture) => ({
   '@type': 'ImageObject',
-  contentUrl: `${ORIGIN}${photoPath(picture.file)}`,
+  contentUrl: `${ORIGIN}${photoPath(plainFile(picture.file))}`,
   creditText: pictureCredit(picture),
   ...(picture.licenceUrl === null ? {} : { license: picture.licenceUrl }),
   ...(picture.source === null ? {} : { acquireLicensePage: picture.source }),
@@ -293,10 +292,9 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
       picture === null
         ? null
         : {
-            file: photoPath(picture.file),
+            file: photoPath(plainFile(picture.file)),
             width: picture.width,
-            height: picture.height,
-            top: picture.top,
+            height: picture.height - picture.top,
             shows: t('picture.heard', { name, credit: pictureAuthor(picture) }),
             credit: [pictureKind(picture), picture.year, pictureAuthor(picture)].filter((part) => part !== null).join(METADATA_SEPARATOR),
             licence: { text: pictureLicence(picture), url: picture.licenceUrl },

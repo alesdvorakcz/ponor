@@ -100,7 +100,8 @@ export default function SitePage({ loaderData }: Route.ComponentProps) {
         </div>
 
         <div className="about">
-          {view.photo !== null && <PlacePhoto photo={view.photo} />}
+          {/* By its file: in an image that is kept, a browser shows the last place's picture until the next one is here. */}
+          {view.photo !== null && <PlacePhoto key={view.photo.file} photo={view.photo} />}
           {view.onlyPlace && (
             <p className="description">
               {text.onlyPlace}

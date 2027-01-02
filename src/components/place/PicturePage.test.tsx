@@ -27,6 +27,7 @@ const shown = (over: Partial<ShownPicture> = {}): ShownPicture => ({
     file: 'buffalo.webp', width: 1320, height: 1360, top: 370, preview: 'UklGRg==', kind: 'model', year: 2007, author: 'Peripitus',
     licence: 'CC BY-SA 4.0', licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', source: 'https://commons.wikimedia.org/wiki/File:Buffalo.jpg',
   },
+  plain: false,
   uri: 'file:///buffalo.webp',
   failed: false,
   onUnreadable: jest.fn(),
@@ -149,6 +150,21 @@ describe('a page with a picture (#267)', () => {
     expect(openWebsite).toHaveBeenLastCalledWith('https://creativecommons.org/licenses/by-sa/4.0/');
     await fireEvent.press(screen.getByLabelText('Wikimedia Commons, the original, in full size'));
     expect(openWebsite).toHaveBeenLastCalledWith('https://commons.wikimedia.org/wiki/File:Buffalo.jpg');
+  });
+
+  it('does not say of a card’s picture that its top runs on under the bar', async () => {
+    windowed.mockReturnValue(TABLET);
+    await page(shown({ plain: true }));
+    await fireEvent.press(screen.getByLabelText(/^Picture of HMS Buffalo/));
+    expect(screen.getByText('Where needed, Ponor made the picture smaller and trimmed its edges.')).toBeTruthy();
+    expect(screen.queryByText(/under the bar/)).toBeNull();
+  });
+
+  it('lays the plain file of a card on the picture’s own shape, and the preview, which has the blurred top, as on a phone', async () => {
+    windowed.mockReturnValue(TABLET);
+    await page(shown({ plain: true, uri: 'https://ponor.app/photos/buffalo-plain.webp' }));
+    const shapes = screen.container.queryAll((node) => node.type === 'Image').map((node) => StyleSheet.flatten(node.props.style).aspectRatio);
+    expect(shapes).toEqual([1320 / 1360, 1320 / 990]);
   });
 
   it('is a card in the page’s column beside the rail, under a bar of the page’s own', async () => {

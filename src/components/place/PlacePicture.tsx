@@ -15,15 +15,16 @@ const PREVIEW_BLUR = 1;
 /**
  * The file over its preview, standing on the lower edge of a box as tall as the picture itself: what the file has above
  * the picture, its blurred top, runs out of that box. The preview stays under the file, which a phone still has to read
- * and draw after it is here.
+ * and draw after it is here. A card's file is the plain one, and fills the box; the preview is always of the other.
  */
-export function PictureLayers({ shown: { picture, uri, onUnreadable }, scheme }: { shown: ShownPicture; scheme: ColorScheme }) {
+export function PictureLayers({ shown: { picture, plain, uri, onUnreadable }, scheme }: { shown: ShownPicture; scheme: ColorScheme }) {
   const styles = useStyles(scheme);
-  const file = [styles.pictureFile, { aspectRatio: picture.width / picture.height }];
+  const whole = { aspectRatio: picture.width / picture.height };
+  const alone = { aspectRatio: picture.width / (picture.height - picture.top) };
   return (
-    <View style={{ aspectRatio: picture.width / (picture.height - picture.top) }}>
-      {picture.preview !== null && <Image source={{ uri: `data:image/webp;base64,${picture.preview}` }} blurRadius={PREVIEW_BLUR} style={file} />}
-      {uri !== null && <Image source={{ uri }} style={file} onError={onUnreadable} />}
+    <View style={alone}>
+      {picture.preview !== null && <Image source={{ uri: `data:image/webp;base64,${picture.preview}` }} blurRadius={PREVIEW_BLUR} style={[styles.pictureFile, whole]} />}
+      {uri !== null && <Image source={{ uri }} style={[styles.pictureFile, plain ? alone : whole]} onError={onUnreadable} />}
     </View>
   );
 }
@@ -56,7 +57,7 @@ export function PlacePicture({
 }) {
   const styles = useStyles(scheme);
   const [asked, setAsked] = useState(false);
-  const { picture, failed } = shown;
+  const { picture, plain, failed } = shown;
   const credit = pictureCredit(picture);
   const heard = t('picture.heard', { name, credit });
   return (
@@ -83,7 +84,7 @@ export function PlacePicture({
         </View>
         <Text style={styles.pictureCredit}>{credit}</Text>
       </Pressable>
-      <PictureSheet scheme={scheme} picture={picture} visible={asked} onClose={() => setAsked(false)} />
+      <PictureSheet scheme={scheme} picture={picture} plain={plain} visible={asked} onClose={() => setAsked(false)} />
     </>
   );
 }

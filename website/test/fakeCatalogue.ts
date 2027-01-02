@@ -94,6 +94,8 @@ export const answers: Record<string, unknown> = {
       name: 'Made-up Quarry', country: 'CZ', latitude: 50.1, longitude: 14.2, salinity: 'fresh', water_body: 'quarry', entry: ['boat', 'shore'],
       min_depth_m: 3, max_depth_m: 40, altitude_m: 313, site_types: ['wall', 'swim_through'], suitable_for: 'open_water', alt_names: ['Stone Gate', 'Old Pit'],
       description: 'A made-up quarry.', wreck_name: 'The Barge', wreck_sunk_year: 1972, research: 'verified',
+      // Nobody knows whose it is, and nobody has to be named.
+      pictures: [{ file: 'old-pit-5e6f7a8b.webp', width: 800, height: 824, top: 224, kind: 'photo', licence: 'public_domain' }],
     }),
     details: {
       site_id: idOf(ENDS.rich),

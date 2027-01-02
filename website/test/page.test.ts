@@ -39,13 +39,19 @@ describe('a site’s page, as it is sent (#181)', () => {
     expect(page.words).toContain(CREDIT);
   });
 
-  it('shows the place’s own picture without its blurred top, and whose it is, before the words (#267)', async () => {
+  it('shows the place’s own picture, the file without the app’s blurred top, and whose it is, before the words (#267)', async () => {
     const page = await pageAt(pathOf(ENDS.full));
-    expect(page.body).toContain('<svg viewBox="0 370 1320 990" role="img" aria-label="Picture of SS Kelpstone. A. Modeller &amp; Son"><image href="/photos/ss-kelpstone-1a2b3c4d.webp" width="1320" height="1360">');
+    expect(page.body).toContain('<img src="/photos/ss-kelpstone-1a2b3c4d-plain.webp" width="1320" height="990" alt="Picture of SS Kelpstone. A. Modeller &amp; Son" loading="lazy" decoding="async"/>');
     expect(page.words).toContain('Model of the ship · 2007 · A. Modeller & Son · CC BY-SA 4.0 · Wikimedia Commons · made smaller and trimmed where needed');
-    for (const link of ['https://creativecommons.org/licenses/by-sa/4.0/', 'https://commons.wikimedia.org/wiki/File:Kelpstone.jpg']) expect(page.body).toContain(`<a href="${link}">`);
+    for (const link of ['https://creativecommons.org/licenses/by-sa/4.0/', 'https://commons.wikimedia.org/wiki/File:Kelpstone.jpg']) expect(page.body).toContain(`href="${link}">`);
     expect(page.body.indexOf('<figure')).toBeLessThan(page.body.indexOf('A made-up wreck.'));
     expect((await pageAt(pathOf(ENDS.bare))).body).not.toContain('<figure');
+  });
+
+  it('says of a picture in the public domain that it is, and of one whose author nobody knows that too', async () => {
+    const page = await pageAt(pathOf(ENDS.rich));
+    expect(page.words).toContain('Unknown author · public domain · made smaller and trimmed where needed');
+    expect(page.body).toContain('<img src="/photos/old-pit-5e6f7a8b-plain.webp" width="800" height="600"');
   });
 
   it('draws no heading over nothing', async () => {

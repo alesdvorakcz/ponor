@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { sitePicture, type SitePicture } from '../domain/sitePictures';
+import { plainFile, sitePicture, type SitePicture } from '../domain/sitePictures';
 import { dropPicture, fetchPicture, keptPicture } from '../platform/pictures';
 import { useForegroundReturn } from './useForegroundReturn';
+import { useWindowLayout } from './useWideLayout';
 
 /** A place's picture as a page has it now: `uri` once the file is here, `failed` when the last try for it was in vain. */
 export interface ShownPicture {
   picture: SitePicture;
+  /** Which of its two files `uri` is: the one without the blurred top, for a page where the picture is a card. */
+  plain: boolean;
   uri: string | null;
   failed: boolean;
   /** The page could not draw the file: it is dropped, and had again at the next try. */
@@ -21,7 +24,8 @@ export interface ShownPicture {
  */
 export function useSitePicture(pictures: unknown): ShownPicture | null {
   const picture = useMemo(() => sitePicture(pictures), [pictures]);
-  const file = picture?.file ?? null;
+  const plain = useWindowLayout().rail !== 'none';
+  const file = picture === null ? null : plain ? plainFile(picture.file) : picture.file;
   const here = useMemo(() => (file === null ? null : keptPicture(file)), [file]);
   // Tagged with its file, so that one place's answer is never read as another's.
   const [came, setCame] = useState<{ file: string; uri: string | null } | null>(null);
@@ -64,5 +68,5 @@ export function useSitePicture(pictures: unknown): ShownPicture | null {
     setCame({ file, uri: null });
   }, [file]);
 
-  return picture === null ? null : { picture, uri, failed, onUnreadable };
+  return picture === null ? null : { picture, plain, uri, failed, onUnreadable };
 }
