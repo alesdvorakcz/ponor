@@ -74,6 +74,8 @@ app goes out at the merge, and its pull refuses a centre without the column.
 \#267 gives a dive site pictures of its own: file 18, the column `dive_sites.pictures`, and changes to files 10 and 16;
 what to paste is [Applying #267](#applying-267-to-a-project-that-already-has-files-117). **Paste it before the merge**,
 for the same reason.
+\#274 lets the front page of ponor.app show a picture: one more function in file 16; what to paste is
+[Applying #274](#applying-274-to-a-project-that-already-has-files-118).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -100,7 +102,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search — newest first when nothing is typed — and divers, with a diver's own places and suggestions), and two indexes on `dives` |
 | 14 | `migrations/20260902091300_mail.sql` | #14's daily limit of mails: `mail_settings` and `mail_days`, the trigger on `auth.users` that counts each auth mail as it goes, `mail_limit_reached`, the one question a guest asks, and the admin's warning with its schedule |
 | 15 | `migrations/20260902091400_names.sql` | #147's username and name: `username_fold` and the unique index over it, the made-up username, the guard that keeps a username from every write but `set_username`, `profiles_flag`, which writes file 12's `name_flags`, the trigger on `auth.users` that gives a new account its profile and the call that gives one to every account without it, `set_username` and `set_name`, and the admin's three acts on a listed name |
-| 16 | `migrations/20260902091500_website.sql` | #181's public website: `website_index`, `website_places`, `website_site`, `website_centre` and `website_search`, each run as the caller, open to a guest, and answering with public places alone |
+| 16 | `migrations/20260902091500_website.sql` | #181's public website: `website_index`, `website_places`, `website_site`, `website_centre`, `website_search` and `website_look` (#274), each run as the caller, open to a guest, and answering with public places alone |
 | 17 | `migrations/20260902091600_center_sites.sql` | #196's sites a dive centre goes to: the server-only `center_site_links`, `refresh_center_sites`, which makes a centre's `site_ids` from them, `set_center_site`, the owner's word on one link, and `move_center_site_links`, which a merge calls |
 | 18 | `migrations/20260902091700_site_pictures.sql` | #267's pictures of a dive site: the server-only `site_pictures`, `refresh_site_pictures`, which makes a site's `pictures` from them, `set_site_picture`, which takes one off a place or puts it back, and `move_site_pictures`, which a merge calls |
 
@@ -2307,6 +2309,28 @@ select s.name, public.set_site_picture(p.site_id, p.file, false)
 No later run of the loader brings it back. `true` in place of `false` does, for as long as the picture is on the
 loader's list. Its two files stay at ponor.app/photos until they are deleted from `website/public/photos/`, which
 comes last (`scripts/pictures/README.md`).
+
+### Applying #274 to a project that already has files 1–18
+
+\#274 puts a picture into *Worth a look*, the three places a day on the front page of ponor.app. File 16 gets one
+more function, `website_look`, which says for the places that list names where each one is now, should it have been
+merged, and which pictures it has. Nothing that exists changes, so no build of the app notices. One paste:
+
+```sql
+begin;
+-- the whole of migrations/20260902091500_website.sql (file 16), pasted here
+commit;
+```
+
+**Before the merge or after it.** Until the function is there the front page shows its three places in words alone,
+as before, and at most ten minutes after the paste it has the picture. A second paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select coalesce(has_function_privilege('anon', to_regprocedure('public.website_look(text[])'), 'execute'), false) as guest;
+-- expected: true
+```
 
 ### Marking a project as a test project
 

@@ -4,7 +4,7 @@ import { matchParen, parseFunctionSql, readMigrationFile, readMigrations, type P
 /**
  * **File 16 answers the public website, and says itself what is public** (#181).
  *
- * `supabase/migrations/20260902091500_website.sql` holds the five functions the website's pages ask.
+ * `supabase/migrations/20260902091500_website.sql` holds the six functions the website's pages ask.
  * Row-Level Security lets a guest read hidden and merged places, because a phone has to be told about
  * them; a page for everybody may not show them. So each read of a place there asks for itself whether
  * the place is public, and one read that forgets is a hidden place on a public page. The SQL tests
@@ -55,13 +55,14 @@ const CENTRE_KEYS = [
 ];
 
 describe('what the public website asks the server (#181)', () => {
-  it('is five functions that read as whoever asks, and write nothing', () => {
+  it('is six functions that read as whoever asks, and write nothing', () => {
     expect(functions.map((candidate) => candidate.name)).toEqual([
       'public.website_index',
       'public.website_places',
       'public.website_site',
       'public.website_centre',
       'public.website_search',
+      'public.website_look',
     ]);
     for (const candidate of functions) {
       expect(`${candidate.name}: ${candidate.attributes}`).toBe(
@@ -92,11 +93,13 @@ describe('what the public website asks the server (#181)', () => {
         const asked = select.includes(`${alias}.approved_at is not null and ${alias}.status = 'active' and ${alias}.deleted_at is null`);
         // The one other read finds a row by its end and then says what became of it.
         const byEnd = select.includes(`right(${alias}.id::text, 12) = p_end and ${alias}.approved_at is not null order by`);
-        expect(`${name} reads ${read[0]}: ${asked || byEnd}`).toBe(`${name} reads ${read[0]}: true`);
+        // And `website_look`'s, which only says whose place the end is now: `s` is asked in its stead.
+        const named = select.includes(`right(${alias}.id::text, 12) = a.an_end and ${alias}.approved_at is not null and ${alias}.deleted_at is null join public.dive_sites as s on`);
+        expect(`${name} reads ${read[0]}: ${asked || byEnd || named}`).toBe(`${name} reads ${read[0]}: true`);
         if (byEnd) expect(body).toContain("when f.status = 'active' and f.deleted_at is null then jsonb_build_object( 'state', 'active',");
       }
     }
-    expect(reads).toBe(16);
+    expect(reads).toBe(18);
   });
 
   it('compares with the words the app knows', () => {

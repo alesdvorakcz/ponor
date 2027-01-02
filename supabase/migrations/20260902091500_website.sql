@@ -11,6 +11,7 @@
 --                                  centres that go there
 --   website_centre(end)            one dive centre, the sites it goes to and the six nearest to it
 --   website_search(text)           the places whose name holds the text
+--   website_look(ends)             what the front page needs of the places it names itself
 --
 -- An `end` is the last twelve characters of a place's id, which is how a page's address names it.
 --
@@ -356,6 +357,27 @@ as $$
 $$;
 
 
+-- ─── website_look — the places the front page names ─────────────────────────────────────
+--
+-- The places worth a look are a list in the website's own code (#181), and `website_places` has what they are
+-- called. This says the rest (#274), for each of the first hundred ends asked: `[end, pictures]` under it. The end
+-- is the place's own, or its survivor's when it was merged, so the list outlives a merge. An end nobody has, or
+-- whose place is not public, is not in the answer. Should two rows share an end, the older one answers.
+create or replace function public.website_look(p_ends text[])
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+as $$
+  select coalesce(jsonb_object_agg(a.an_end, jsonb_build_array(right(s.id::text, 12), s.pictures) order by f.created_at desc, f.id desc), '{}'::jsonb)
+    from (select distinct unnest(p_ends[1:100]) as an_end) as a
+    join public.dive_sites as f on right(f.id::text, 12) = a.an_end and f.approved_at is not null and f.deleted_at is null
+    join public.dive_sites as s on s.id = case when f.status = 'merged' then f.merged_into else f.id end
+   where s.approved_at is not null and s.status = 'active' and s.deleted_at is null;
+$$;
+
+
 -- ─── Who may ask ─────────────────────────────────────────────────────────────────────────
 --
 -- Everybody: the website asks with the publishable key and no session. Revoked from all three by name
@@ -366,9 +388,11 @@ revoke all on function public.website_places(uuid, text) from public, anon, auth
 revoke all on function public.website_site(text) from public, anon, authenticated;
 revoke all on function public.website_centre(text) from public, anon, authenticated;
 revoke all on function public.website_search(text) from public, anon, authenticated;
+revoke all on function public.website_look(text[]) from public, anon, authenticated;
 
 grant execute on function public.website_index() to anon, authenticated;
 grant execute on function public.website_places(uuid, text) to anon, authenticated;
 grant execute on function public.website_site(text) to anon, authenticated;
 grant execute on function public.website_centre(text) to anon, authenticated;
 grant execute on function public.website_search(text) to anon, authenticated;
+grant execute on function public.website_look(text[]) to anon, authenticated;

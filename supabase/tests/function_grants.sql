@@ -31,7 +31,7 @@ create function test.guest_calls() returns text[] language sql as $$
   select array['alt_name_similarity', 'alt_names_fold', 'best_alt_name', 'folded_names', 'iso_z',
                'mail_limit_reached', 'name_fold', 'name_match_floor', 'pull_catalogue', 'search_centers', 'search_sites',
                'similar_sites', 'site_details', 'sync_row', 'sync_site',
-               'website_centre', 'website_index', 'website_places', 'website_search', 'website_site']
+               'website_centre', 'website_index', 'website_look', 'website_places', 'website_search', 'website_site']
 $$;
 create function test.diver_calls() returns text[] language sql as $$
   select array['cap_text_set', 'caller_is_admin', 'caller_is_trusted', 'delete_account', 'file_late_edit',
@@ -121,6 +121,7 @@ do $$ declare answer jsonb; begin
   perform public.website_site('0000000060b1');
   perform public.website_centre('0000000060b1');
   perform public.website_search('reef');
+  perform public.website_look(array['0000000060b1']);
   perform test.as_owner();
 end $$;
 
