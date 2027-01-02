@@ -236,3 +236,47 @@ describe('WaitingList: names', () => {
     expect(screen.queryByText('ana@example.com')).toBeNull();
   });
 });
+
+describe('a review in the list (#43)', () => {
+  const reported = aQueueItem({
+    item: 'review', editId: 'r1', name: 'Rt Example', createdAt: agoIso(3 * HOUR), origin: 'report', reason: 'other', approvals: 2, flagged: true, diverUsername: 'pat.b', placeStatus: 'active',
+  });
+  const word = aQueueItem({ item: 'review', kind: 'center', editId: 'r2', name: 'A centre', createdAt: agoIso(2 * HOUR), origin: 'word', flagged: true, diverUsername: 'ana.m', placeStatus: 'active' });
+  const update = aQueueItem({ item: 'review', editId: 'r3', name: 'Third', createdAt: agoIso(HOUR), origin: 'update', flagged: true, diverUsername: 'ana.m', placeStatus: 'active' });
+
+  it('says why it waits, and who reported or wrote it', async () => {
+    await render(list({ items: [reported, word, update] }).view);
+    expect(names().filter((label) => label.includes(' · '))).toEqual([
+      'Report · review · 3 hours, Rt Example',
+      'Review · a listed word · 2 hours, A centre',
+      'Review · an update · 1 hour, Third',
+    ]);
+
+    expect(screen.getByText('Reported by @pat.b')).toBeTruthy();
+    expect(screen.getAllByText('@ana.m')).toHaveLength(2);
+    await cleanup();
+    await render(list({ items: [{ ...word, origin: 'again', flagged: false }] }).view);
+    expect(names()).toContain('Review · written again · 2 hours, A centre');
+  });
+
+  it('has the reason and the number of reports as marks, and the listed word where the kicker does not say it', async () => {
+    await render(list({ items: [reported] }).view);
+    for (const mark of ['Other', '2 reports', 'Listed word']) expect(screen.getByText(mark)).toBeTruthy();
+    await cleanup();
+    await render(list({ items: [word, { ...update, flagged: false }] }).view);
+    for (const mark of ['Other', 'Listed word']) expect(screen.queryByText(mark)).toBeNull();
+    await cleanup();
+    await render(list({ items: [update] }).view);
+    expect(screen.getByText('Listed word')).toBeTruthy();
+  });
+
+  it('has a chip of its own, and opens by the review’s id', async () => {
+    const { props, view } = list({ items: [...MIX, word] });
+    await render(view);
+    expect(screen.getByLabelText('Reports, 1')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Reviews, 1'));
+    expect(props.onFilter).toHaveBeenCalledWith('reviews');
+    await fireEvent.press(screen.getByLabelText('Review · a listed word · 2 hours, A centre'));
+    expect(props.onSelect).toHaveBeenCalledWith({ kind: 'review', placeKind: 'center', id: 'r2' });
+  });
+});

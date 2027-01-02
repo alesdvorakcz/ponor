@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Nineteen files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Twenty files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -98,7 +98,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 9 | `migrations/20260902090800_site_research.sql` | #91's researched detail: `dive_site_details`, the server-only `catalogue_provenance`, `dive_site_facts` and `dive_site_review_notes`, the region index, and `site_details`, the one door a phone reads a site's detail through |
 | 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, and the admin's six functions; since #57 the suspension (`contributors.suspended_at`) and the word filter in the trigger, `is_trusted` and `my_standing` |
 | 11 | `migrations/20260902091000_place_versions.sql` | #55's own version of a place: `place_versions` and its policies, `place_value_equal` (the phone's comparison, in SQL), the helpers that mark, clear, write and move a version, and the triggers that fold a version away once the public place matches it, keep a version from ever storing the public value, and take a deleted suggestion's marks |
-| 12 | `migrations/20260902091100_moderation.sql` | #57's moderation: `reports` and `flagged_words`, the `moderation` schema (the word filter and the suspension check the trigger calls), `report_place`, `review_queue` (moved here from file 10), the admin's six new functions (hide, unhide and clean a place, close a report, suspend and reinstate a diver), and the daily summary with its schedule |
+| 12 | `migrations/20260902091100_moderation.sql` | #57's moderation: `reports` and `flagged_words`, the `moderation` schema (the word filter and the suspension check the trigger calls), `report_place`, the admin's six new functions (hide, unhide and clean a place, close a report, suspend and reinstate a diver), and the daily summary with its schedule |
 | 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search — newest first when nothing is typed — and divers, with a diver's own places and suggestions), and two indexes on `dives` |
 | 14 | `migrations/20260902091300_mail.sql` | #14's daily limit of mails: `mail_settings` and `mail_days`, the trigger on `auth.users` that counts each auth mail as it goes, `mail_limit_reached`, the one question a guest asks, and the admin's warning with its schedule |
 | 15 | `migrations/20260902091400_names.sql` | #147's username and name: `username_fold` and the unique index over it, the made-up username, the guard that keeps a username from every write but `set_username`, `profiles_flag`, which writes file 12's `name_flags`, the trigger on `auth.users` that gives a new account its profile and the call that gives one to every account without it, `set_username` and `set_name`, and the admin's three acts on a listed name |
@@ -106,8 +106,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 17 | `migrations/20260902091600_center_sites.sql` | #196's sites a dive centre goes to: the server-only `center_site_links`, `refresh_center_sites`, which makes a centre's `site_ids` from them, `set_center_site`, the owner's word on one link, and `move_center_site_links`, which a merge calls |
 | 18 | `migrations/20260902091700_site_pictures.sql` | #267's pictures of a dive site: the server-only `site_pictures`, `refresh_site_pictures`, which makes a site's `pictures` from them, `set_site_picture`, which takes one off a place or puts it back, and `move_site_pictures`, which a merge calls |
 | 19 | `migrations/20260902091800_reviews.sql` | #43's reviews of dive sites and centres: `reviews`, `review_updates` and `diver_blocks`, which no client reads, the two triggers on `dives` that make a site's review from the dive and take it back, and keep a dive's answer against a copy that was never asked, `set_sharing`, a centre's review and an update under either, the averages counted from shared dives, the three reads a guest has too (`place_reviews`, `review_list`, `diver_reviews`), blocking, and `move_reviews`, which a merge calls |
+| 20 | `migrations/20260902091900_review_moderation.sql` | #43's second part: `review_queue` (moved here from file 12, since it now lists reviews too), the trigger that answers a deleted review's reports, and the admin's `admin_review`, `admin_hide_review`, `admin_show_review` and `admin_dismiss_review` |
 
-Order matters eighteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters nineteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -117,9 +118,7 @@ tables reference `dive_sites`, its index reads `region_id` (file 2), and `site_d
 `public.iso_z` (file 4). File 10 puts its trigger on file 2's two community tables.
 File 11's table references only `auth.users`; its triggers go on file 2's two community tables, file
 5's two suggestion tables and its own table, and the one on its own table calls `sync_site` (file 4).
-File 12's `review_queue` view names file 5's two tables and calls `sync_site` (file 4) and file 10's
-`approvals_through_review` when it is created, and its `caller_suspended` names file 10's
-`contributors.suspended_at`.
+File 12's `caller_suspended` names file 10's `contributors.suspended_at`.
 File 13's wrappers call file 10's and file 12's functions, its reads name their tables, and its indexes name
 `dives`, so it comes after them. File 14's trigger is on Supabase's own `auth.users`, its warning calls file
 12's `send_admin_mail`, and file 12's `admin_summary` reads file 14's `mail_days`, each only when it runs.
@@ -132,6 +131,8 @@ File 17's table references file 2's `dive_centers` and `dive_sites`, and its fun
 File 18's table references `dive_sites`, and its functions write `dive_sites.pictures`, which file 16 reads (file 2 has it).
 File 19's `reviews` references file 2's `dives` and its two triggers and an index go on them, its `diver_signature` reads
 `profiles` and file 12's `name_flags`, its view reads file 10's `contributors`, and its texts go through file 12's filter.
+File 20's `review_queue` view names tables of files 2, 5, 12 and 19 and calls `sync_site` (file 4) and file 10's
+`approvals_through_review` when it is created, so it comes last; files 12 and 13 read it only when they run.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
 **File 4 depends on files 6, 7, 10, 11 and 19 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12, 15, 17, 18 and 19: the backward arrows here.**
@@ -2397,6 +2398,42 @@ run `notify pgrst, 'reload schema';` once.
 The sixteen pictures that came with #274 are not in this paste: `scripts/pictures/load.mjs --write` gives them to their
 places once the website is out (`scripts/pictures/README.md`), and until then the eleven places that had one have it.
 
+### Applying #43b to a project that already has files 1–19
+
+The second part of #43 gives the admin their say over reviews. A diver can report one (file 12's `report_place`
+takes `review`), the morning mail counts them, a diver's page in the admin area lists theirs (file 13), an update
+can be hidden with a reason of its own, and what its writer says next then waits (file 19, and a column for each), and file 20 is new: the queue, which moves
+there from file 12, and the four calls. One paste:
+
+```sql
+begin;
+alter table public.review_updates
+  add column if not exists hidden_reason text;
+alter table public.reviews
+  add column if not exists watched boolean not null default false;
+-- the whole of migrations/20260902091100_moderation.sql (file 12), pasted here
+-- the whole of migrations/20260902091200_admin.sql (file 13), pasted here
+-- the whole of migrations/20260902091800_reviews.sql (file 19), pasted here
+-- the whole of migrations/20260902091900_review_moderation.sql (file 20), pasted here
+commit;
+```
+
+**Paste it any time after the merge, and before the pull request that lets a diver write reviews is merged.** Until a
+diver can write one, none waits and none can be reported. The admin area of today leaves out an item it does not
+know, and the new one shows no review until the paste. A second paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select position('''review''' in pg_get_functiondef('public.report_place(uuid, text, uuid, text, text)'::regprocedure)) > 0 as reported,
+       position('reviews_total' in pg_get_functiondef('public.admin_diver(uuid)'::regprocedure)) > 0 as listed,
+       position('hidden_reason' in pg_get_functiondef('public.review_json(public.reviews, boolean)'::regprocedure)) > 0
+         and position('u.hidden_reason' in pg_get_functiondef('public.review_json(public.reviews, boolean)'::regprocedure)) > 0 as told,
+       position('review_updates' in pg_get_viewdef('public.review_queue'::regclass)) > 0 as queued,
+       to_regprocedure('public.admin_hide_review(uuid, text, text, uuid, jsonb)') is not null as hidden;
+-- expected: true, true, true, true, true
+```
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -3117,3 +3154,7 @@ pasted by the owner; the loader wrote the first pictures after it.
 **The thirtieth run, 2027-01-02 (#274).** [Applying #274](#applying-274-to-a-project-that-already-has-files-119),
 pasted by the owner before its PR merged: file 16 in one transaction, built from the PR's branch. The check answered
 as the section says: **true**.
+
+**The thirty-first run, 2027-01-02 (#43).** [Applying #43](#applying-43-to-a-project-that-already-has-files-118),
+pasted by the owner after its PR merged: the `alter`s and files 4, 10 and 19 in one transaction, built from `main`.
+The check answered as the section says: **6, true, true, true, true, false**.

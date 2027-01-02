@@ -569,7 +569,7 @@ end $$;
 \echo case: an unknown kind: 22023
 do $$ declare s uuid := '00000000-0000-0000-0000-000000005771'; k text; refused int := 0; begin
   perform test.as_user('00000000-0000-0000-0000-0000000057d3');
-  foreach k in array array['center', 'review', '', 'SITE'] loop
+  foreach k in array array['center', 'reviews', '', 'SITE'] loop
     begin perform public.report_place(gen_random_uuid(), k, s, 'spam');
     exception when invalid_parameter_value then refused := refused + 1; end;
   end loop;

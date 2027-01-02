@@ -9,6 +9,7 @@ import { PlaceReview } from './PlaceReview';
 import { PlacesListView } from './PlacesList';
 import { ReportReview } from './ReportReview';
 import { ResearchListView } from './ResearchList';
+import { ReviewDecision } from './ReviewDecision';
 import { ResearchNoteReview } from './ResearchNote';
 import { SuggestionReview } from './SuggestionReview';
 import { WaitingListView } from './WaitingList';
@@ -61,6 +62,15 @@ describe('the area’s panes', () => {
     const waiting = renderAdminItem(ctx({ view: 'waiting', item: { kind: 'diver', id: 'x' } }));
     expect(isValidElement(waiting) && waiting.type).toBe(DiverPage);
     expect(renderAdminItem(ctx({ view: 'places', item: { kind: 'diver', id: 'x' } }))).toBeNull();
+  });
+  it('mounts a review (#43) where it waits and from its writer’s page, and nowhere else', () => {
+    const item = { kind: 'review', placeKind: 'site', id: 'x' } as const;
+    for (const view of ['waiting', 'divers'] as const) {
+      const pane = renderAdminItem(ctx({ view, item }));
+      expect(isValidElement(pane) && pane.type).toBe(ReviewDecision);
+    }
+    expect(renderAdminItem(ctx({ view: 'places', item }))).toBeNull();
+    expect(renderAdminItem(ctx({ view: 'research', item }))).toBeNull();
   });
   it('mounts nothing for an item that has no pane', () => {
     expect(renderAdminItem(ctx({}))).toBeNull();

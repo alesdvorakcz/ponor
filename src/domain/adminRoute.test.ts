@@ -7,6 +7,7 @@ const ITEMS: [AdminItemRef, string][] = [
   [{ kind: 'place', placeKind: 'site', id: A }, `place:site:${A}`],
   [{ kind: 'suggestion', placeKind: 'center', id: A }, `suggestion:center:${A}`],
   [{ kind: 'report', placeKind: 'site', id: A }, `report:site:${A}`],
+  [{ kind: 'review', placeKind: 'center', id: A }, `review:center:${A}`],
   [{ kind: 'note', siteId: A, id: B }, `note:${A}:${B}`],
   [{ kind: 'diver', id: A }, `diver:${A}`],
   [{ kind: 'place-page', placeKind: 'site', id: A }, `page:site:${A}`],

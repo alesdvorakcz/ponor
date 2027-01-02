@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View, useColorScheme } from 'react-native';
 
-import type { AdminDiverDetail, DiverPlace, DiverSuggestion } from '../../cloud/admin';
+import type { AdminDiverDetail, DiverPlace, DiverReview, DiverSuggestion } from '../../cloud/admin';
 import type { AdminItemRef } from '../../domain/adminRoute';
 import type { PlaceKind } from '../../domain/placePicker';
 import { compareRows, shortDate } from '../../format/adminFormat';
-import { METADATA_SEPARATOR, unnamedCenter, unnamedSite } from '../../format/display';
+import { formatDiveDate, formatRating, METADATA_SEPARATOR, unnamedCenter, unnamedSite } from '../../format/display';
 import { t, useT, type TranslationKey } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { pressedStyle } from '../../theme/pressed';
@@ -60,7 +60,11 @@ function MiniRow({
     <View style={styles.adminMiniRowText}>
       <Text style={styles.adminRowKicker}>{kicker}</Text>
       <Text style={styles.adminRowName}>{name}</Text>
-      {sub !== '' && <Text style={styles.adminMiniRowSub}>{sub}</Text>}
+      {sub !== '' && (
+        <Text style={styles.adminMiniRowSub} numberOfLines={2}>
+          {sub}
+        </Text>
+      )}
     </View>
   );
   if (onOpen === null) return <View style={styles.adminMiniRow}>{text}</View>;
@@ -121,7 +125,8 @@ const placePage = (placeKind: PlaceKind, id: string): AdminItemRef => ({ kind: '
 
 /**
  * **What a diver added** (#56), under the record on their page: the places they put in the community
- * and the suggestions they sent, newest first, five of each and *Show all N*. A place opens in
+ * the suggestions they sent and, since #43, the reviews they wrote, newest first, five of each and *Show all N*.
+ * A review opens under Divers whatever it stands at, which is how a hidden one is found and shown again. A place opens in
  * *Places*, a waiting suggestion in *Waiting* (where it is acted on), a decided one as its place — each
  * with a history entry (`ctx.goTo`), so Back returns to the diver. A place the admin turned down, and a
  * suggestion whose place is gone, cannot be opened (the server shows neither), and carry no mark. An
@@ -176,6 +181,29 @@ export function DiverContributions({ diver, ctx, busy }: { diver: AdminDiverDeta
               sub={fieldsLine(edit.placeKind, edit.fields)}
               spoken={t('admin.places.rowSpoken', { kicker: head, name })}
               onOpen={opens}
+            />
+          );
+        }}
+      />
+      <Section
+        label={t('admin.divers.reviewsWritten')}
+        total={diver.reviewsTotal}
+        items={diver.reviews}
+        busy={busy}
+        render={(review: DiverReview) => {
+          const head = [
+            t(`admin.divers.reviewKicker.${review.placeKind === 'center' ? 'centre' : 'site'}` as TranslationKey),
+            ...(review.state === 'public' ? [] : [t(`admin.divers.reviewState.${review.state}` as TranslationKey)]),
+          ].join(METADATA_SEPARATOR);
+          const name = nameOf(review.placeName, review.placeKind);
+          return (
+            <MiniRow
+              key={review.id}
+              kicker={review.day === null ? head : [head, formatDiveDate(review.day)].join(METADATA_SEPARATOR)}
+              name={name}
+              sub={[formatRating(review.rating), review.words].filter((part) => part !== null).join(METADATA_SEPARATOR)}
+              spoken={t('admin.places.rowSpoken', { kicker: head, name })}
+              onOpen={() => ctx.goTo('divers', { kind: 'review', placeKind: review.placeKind, id: review.id })}
             />
           );
         }}

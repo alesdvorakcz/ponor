@@ -1720,6 +1720,18 @@ function build(scheme: ColorScheme) {
     adminClusterCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
     adminClusterTotal: { fontFamily: fonts.mono, fontSize: 12, color: theme.fgMuted },
     adminShowAll: { alignSelf: 'flex-start' },
+    // A review as its page draws it (#43): who and when, the words, and one mono line of facts whose depth
+    // takes its band. `adminReviewCard` is the surface it stands on in the admin area.
+    reviewBody: { gap: 6 },
+    reviewSigned: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+    reviewName: { fontFamily: fonts['sans-medium'], fontSize: 15, lineHeight: 20, color: theme.fg },
+    reviewRated: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
+    reviewMeta: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 17, color: theme.fgMuted },
+    reviewDepth: { fontFamily: fonts['mono-medium'] },
+    reviewWords: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 21, color: theme.fg },
+    reviewUpdate: { gap: 6, marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: theme.border },
+    adminReviewCard: { backgroundColor: theme.surface, borderRadius: 8, padding: 16 },
+    adminUpdateActs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     adminRowPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 4 },
     adminPane: { flex: 1 },
     adminPaneBody: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 24, gap: 14 },

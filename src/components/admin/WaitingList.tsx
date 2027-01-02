@@ -16,12 +16,13 @@ import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminPill } from './AdminRows';
 
-export type WaitingFilter = 'all' | 'places' | 'suggestions' | 'reports' | 'names';
+export type WaitingFilter = 'all' | 'places' | 'suggestions' | 'reports' | 'reviews' | 'names';
 
 const FILTER_OF: Record<QueueItem['item'], Exclude<WaitingFilter, 'all'>> = {
   place: 'places',
   suggestion: 'suggestions',
   report: 'reports',
+  review: 'reviews',
   name: 'names',
 };
 
@@ -29,8 +30,8 @@ const FILTER_OF: Record<QueueItem['item'], Exclude<WaitingFilter, 'all'>> = {
 export type QueueRef = { kind: Exclude<QueueItem['item'], 'name'>; placeKind: PlaceKind; id: string } | { kind: 'diver'; id: string };
 
 /**
- * **The address of a queue row.** A new place is its own id; a suggestion and a report are their
- * `editId`, since one place can have several of either and each is its own pane (the server's row
+ * **The address of a queue row.** A new place is its own id; a suggestion, a report and a review are their
+ * `editId`, since one place can have several of each and each is its own pane (the server's row
  * always carries it — a row without one falls back to the place, which still opens that place's pane).
  */
 export function queueRef(item: QueueItem): QueueRef {
@@ -54,6 +55,10 @@ export function oldestFirst(items: readonly QueueItem[]): QueueItem[] {
 }
 
 function kickerOf(item: QueueItem): string {
+  // A review's says why it waits (#43): the kind of place is in its name, and a report or a word is not.
+  if (item.item === 'review') {
+    return t(`admin.waiting.kicker.${item.origin === 'report' ? 'reportReview' : item.origin === 'update' ? 'reviewUpdate' : item.origin === 'again' ? 'reviewAgain' : 'reviewWord'}`);
+  }
   if (item.item === 'name') return t(item.which === 'username' ? 'names.username' : 'names.name');
   const centre = item.kind === 'center';
   const key =
@@ -76,14 +81,16 @@ const REASONS = ['offensive', 'spam', 'personal', 'other'] as const;
 /** The marks of one row, in words: what the server flagged, what it knows of the place's past. */
 export function marksOf(item: QueueItem): string[] {
   const marks: string[] = [];
-  if (item.flagged) marks.push(t('admin.pill.listed'));
+  // A review held by a listed word says so in its kicker; one that waits for something else carries the mark.
+  if (item.flagged && (item.item !== 'review' || item.origin !== 'word')) marks.push(t('admin.pill.listed'));
   if (item.item === 'place' && item.rejectedAt !== null) marks.push(t('admin.pill.notAddedBefore'));
   if (item.item === 'suggestion' && item.origin === 'late edit') marks.push(t('admin.pill.lateEdit'));
   if (item.item === 'suggestion' && item.origin === 'import') marks.push(t('admin.pill.import'));
   if (item.item !== 'place' && item.placeStatus === 'merged') marks.push(t('admin.pill.placeMerged'));
   if (item.item !== 'place' && item.placeStatus === 'hidden') marks.push(t('admin.pill.placeHidden'));
   if (item.item === 'place' && item.researchRequestedAt !== null) marks.push(t('admin.pill.marked'));
-  if (item.item === 'report') {
+  if (item.item === 'review' && item.approvals > 1) marks.push(t('admin.pill.reports', { count: item.approvals }));
+  if (item.item === 'report' || (item.item === 'review' && item.origin === 'report')) {
     const reason = REASONS.find((candidate) => candidate === item.reason) ?? 'other';
     marks.push(t(`admin.pill.${reason}`));
   }
@@ -99,7 +106,7 @@ export interface WaitingListProps {
 }
 
 /**
- * **The *Waiting* list as the board draws it** (#56): places in review, suggestions and reports in
+ * **The *Waiting* list as the board draws it** (#56): places in review, suggestions, reports and, since #43, reviews in
  * one list, oldest first, under chips that narrow it (each with its count of the whole queue). A row
  * is the kicker *New site · 3 days*, the name, who it is from (*OpenStreetMap* when nobody), and its
  * marks. Everything about a row that a diver put there is shown as the text it is; nothing here
@@ -109,7 +116,7 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
   useT();
   const styles = useStyles(resolveScheme(useColorScheme()));
   const sorted = useMemo(() => oldestFirst(items), [items]);
-  const counts: Record<WaitingFilter, number> = { all: items.length, places: 0, suggestions: 0, reports: 0, names: 0 };
+  const counts: Record<WaitingFilter, number> = { all: items.length, places: 0, suggestions: 0, reports: 0, reviews: 0, names: 0 };
   for (const item of items) counts[FILTER_OF[item.item]] += 1;
   const shown = filter === 'all' ? sorted : sorted.filter((item) => FILTER_OF[item.item] === filter);
   const oldest = ageText(sorted[0]?.createdAt ?? null) ?? '—';
@@ -119,6 +126,7 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
     { key: 'places', label: t('admin.waiting.chipPlaces') },
     { key: 'suggestions', label: t('admin.waiting.chipSuggestions') },
     { key: 'reports', label: t('admin.waiting.chipReports') },
+    { key: 'reviews', label: t('admin.waiting.chipReviews') },
     // A name waits only because of a word from the list (#147), so its chip is there while one waits, or
     // while it is the chip chosen.
     ...(counts.names > 0 || filter === 'names' ? [{ key: 'names' as const, label: t('admin.waiting.chipNames') }] : []),
@@ -173,7 +181,9 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
             const from =
               item.item === 'name' && item.which === 'username'
                 ? item.diverName
-                : (diverWord(item.diverUsername, item.diverEmail) ?? t(item.origin === 'import' ? 'admin.waiting.osm' : 'admin.place.fromUnknown'));
+                : item.item === 'review' && item.origin === 'report'
+                  ? t('admin.waiting.reportedBy', { who: diverWord(item.diverUsername, item.diverEmail) ?? t('review.aDiver') })
+                  : (diverWord(item.diverUsername, item.diverEmail) ?? t(item.origin === 'import' ? 'admin.waiting.osm' : 'admin.place.fromUnknown'));
             const age = ageText(item.createdAt);
             const kicker = age === null ? kickerOf(item) : [kickerOf(item), age].join(METADATA_SEPARATOR);
             const marks = marksOf(item);

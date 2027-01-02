@@ -16,7 +16,7 @@ import { setActiveLanguage } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { doubleTap } from '../../testing/doubleTap';
 import { shortDate } from '../../format/adminFormat';
-import { aDiver, aDiverPage, aDiverPlace, aDiverSuggestion, DIVER_ID, OTHER_ID, PUBLIC_ID } from './adminFixtures';
+import { aDiver, aDiverPage, aDiverPlace, aDiverReview, aDiverSuggestion, DIVER_ID, EDIT_ID, OTHER_ID, PUBLIC_ID } from './adminFixtures';
 import { DiverPage } from './DiverPage';
 
 jest.mock('../../cloud/supabase', () => ({ cloud: { configured: true, client: {} } }));
@@ -215,7 +215,7 @@ describe('DiverPage', () => {
       expect(screen.getByText('Suspend ana.marin@example.com?')).toBeTruthy();
       expect(
         screen.getByText(
-          'They keep their logbook, their own places and their versions, and publish nothing more. Their 1 place in review becomes Not added. Their 1 open suggestion is rejected. Their reports close. What is public stays.',
+          'They keep their logbook, their own places and their versions, and publish nothing more. Their 1 place in review becomes Not added. Their 1 open suggestion is rejected. Their reports close. Their public places stay.',
         ),
       ).toBeTruthy();
       expect(suspendDiver).not.toHaveBeenCalled();
@@ -255,6 +255,19 @@ describe('DiverPage', () => {
       expect(screen.queryByLabelText('Suspend…')).toBeNull();
       expect(screen.queryByText('Suspend ana.marin@example.com?')).toBeNull();
       expect(ctx.changed).toHaveBeenCalled();
+    });
+
+    it('keeps the dialog and the note when the server cannot be reached (#43)', async () => {
+      (suspendDiver as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+      await open();
+      await fireEvent.press(screen.getByLabelText('Suspend…'));
+      await fireEvent.changeText(screen.getByLabelText('Your note · optional · only you read it'), 'Third time.');
+      await fireEvent.press(screen.getByLabelText('Suspend'));
+      await waitFor(() => expect(screen.getByText(/Couldn’t reach|could not be reached/iu)).toBeTruthy());
+      expect(screen.getByDisplayValue('Third time.')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Cancel'));
+      await fireEvent.press(screen.getByLabelText('Suspend…'));
+      expect(screen.queryByText(/Couldn’t reach|could not be reached/iu)).toBeNull();
     });
 
     it('sends no note when none was typed', async () => {
@@ -483,6 +496,40 @@ describe('DiverPage · what the diver added', () => {
     expect(ctx.goTo).toHaveBeenLastCalledWith('waiting', { kind: 'suggestion', placeKind: 'site', id: OTHER_ID });
     await fireEvent.press(screen.getByLabelText(/Done one/u));
     expect(ctx.goTo).toHaveBeenLastCalledWith('places', { kind: 'place-page', placeKind: 'center', id: PUBLIC_ID });
+  });
+
+  it('lists the reviews they wrote (#43) with where each stands, and opens one under Divers', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(
+      aDiver({
+        reviews: [
+          aDiverReview({ state: 'hidden' }),
+          aDiverReview({ id: OTHER_ID, placeKind: 'center', placeName: null, words: null, rating: 2, state: 'held', day: null }),
+          aDiverReview({ id: PUBLIC_ID, placeName: 'Third' }),
+        ],
+        reviewsTotal: 3,
+      }),
+    );
+    const ctx = await open();
+    expect(screen.getByText('Reviews they wrote')).toBeTruthy();
+    expect(screen.getByText('Review · site · hidden · 20 May 2026')).toBeTruthy();
+    expect(screen.getAllByText('4 / 5 · A fine wall.')).toHaveLength(2);
+    expect(screen.getByText('Review · centre · waiting')).toBeTruthy();
+    expect(screen.getByText('2 / 5')).toBeTruthy();
+    expect(screen.getByText('Review · site · 20 May 2026')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/Stončica/u));
+    expect(ctx.goTo).toHaveBeenLastCalledWith('divers', { kind: 'review', placeKind: 'site', id: EDIT_ID });
+  });
+
+  it('tells of the reviews before a suspension only when there are some', async () => {
+    const sentence = /Nobody reads their reviews until you reinstate them\./u;
+    await open();
+    await fireEvent.press(screen.getByLabelText('Suspend…'));
+    expect(screen.queryByText(sentence)).toBeNull();
+    await cleanup();
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ reviews: [aDiverReview()], reviewsTotal: 1 }));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Suspend…'));
+    expect(screen.getByText(sentence)).toBeTruthy();
   });
 
   it('does not open a suggestion whose place is gone, and it carries no mark', async () => {
