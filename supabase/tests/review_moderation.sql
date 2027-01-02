@@ -221,6 +221,21 @@ do $$ declare rid uuid := test.review_of(2); v jsonb; q jsonb; begin
   assert (select state = 'public' and hidden_reason is null from public.review_updates where id = test.upd(1)), 'the update is not shown';
 end $$;
 
+\echo case: an update under a hidden review waits for nobody, until the review is shown again
+do $$ declare rid uuid := test.review_of(2); begin
+  update public.review_updates set state = 'held' where id = test.upd(1);
+  assert exists (select 1 from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid), 'a held update does not wait';
+  perform test.as_user(test.diver(9));
+  perform public.admin_hide_review(rid, 'No.', test.said(rid));
+  perform test.as_owner();
+  assert not exists (select 1 from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid), 'a hidden review waits for its update';
+  perform test.as_user(test.diver(9));
+  perform public.admin_show_review(rid, test.said(rid));
+  perform test.as_owner();
+  assert exists (select 1 from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid), 'shown, and its update is forgotten';
+  update public.review_updates set state = 'public' where id = test.upd(1);
+end $$;
+
 \echo case: a review taken back answers its reports, and a hidden one cannot be shown when nothing is left of it
 do $$ declare rid uuid := test.review_of(1); begin
   perform test.as_user(test.diver(6));
@@ -276,6 +291,14 @@ do $$ declare v jsonb; begin
   v := public.admin_summary();
   assert v ->> 'text' ~ '- 1 review waiting, 1 flagged', format('mail: %s', v ->> 'text');
   assert v ->> 'subject' ~ '^Ponor: 1 waiting for review, 1 flagged$', format('subject: %s', v ->> 'subject');
+  perform test.as_user(test.diver(6));
+  perform public.report_place(test.rep(9), 'review', test.review_of(2), 'spam');
+  perform test.as_owner();
+  v := public.admin_summary();
+  assert v ->> 'text' ~ '- 2 reviews waiting, 1 flagged', format('mail: %s', v ->> 'text');
+  perform test.as_user(test.diver(9));
+  perform public.admin_dismiss_review(test.review_of(2));
+  perform test.as_owner();
   perform test.as_user(test.diver(9));
   perform public.admin_show_review(test.review_of(3), test.said(test.review_of(3)));
   perform test.as_owner();
