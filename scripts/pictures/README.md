@@ -38,7 +38,7 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
 
 ## Another picture, or the file made anew
 
-Change `commons` and what belongs to it, or run `make.mjs --again <slug>`. The new file has a new name, and the phones
+Change `commons`, or `page` and `original`, and what belongs to it, or run `make.mjs --again <slug>`. The new file has a new name, and the phones
 know the old one until the loader has run and they have synced. So the old file stays, named in `was`: merge, load, and
 take the name out of `was` and its two files out of `website/public/photos` in a later change.
 
@@ -49,4 +49,5 @@ name for it, since whoever has seen it keeps it for a year.
 
 1. In the SQL editor, off every place that has it (`supabase/README.md`, *Applying #267*). It is gone from the phones with
    their next sync, and no later run brings it back.
-2. Its entry leaves the list, and its two files `website/public/photos`.
+2. Its entry leaves the list, and its two files `website/public/photos`. Until it does, leave its source as it is: a picture
+   that is off is known by its page and by its file, and with both new it would be another one.

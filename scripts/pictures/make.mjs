@@ -68,6 +68,7 @@ async function download({ one, url, isReady }) {
 }
 
 const list = readList();
+for (const one of list) if (pictureOf(one) === undefined) throw new Error(`${one.slug}: say which picture it is, by \`commons\`, or by \`page\` and \`original\``);
 const isMade = (one) => one.made?.of === pictureOf(one) && [one.made.file, plainOf(one.made.file)].every((file) => existsSync(join(FILES, file))) && !again.includes(one.slug) && !again.includes('all');
 const toMake = list.filter((one) => !isMade(one));
 

@@ -213,6 +213,19 @@ test('what an admin took off stays off, made anew under another name too', () =>
   }
 });
 
+test('a picture from elsewhere leads to its page, and stays off when that page moves', () => {
+  const original = 'https://example.org/files/cave.jpg';
+  const cave = (page) => entry({ commons: undefined, page, original, made: { ...entry().made, of: original } });
+  const places = [site('osm:node/1', 's1')];
+  const [row] = planPictures([cave('https://example.org/cave/')], { places, pictures: [] }).upserts;
+  assert.equal(row.source, 'https://example.org/cave/');
+  const pictures = [rowOf({ source: row.source, removed_at: new Date() })];
+  for (const page of ['https://example.org/cave/', 'https://example.org/cave']) {
+    const plan = planPictures([cave(page)], { places, pictures });
+    assert.deepEqual([plan.upserts, plan.deletes, plan.listed.takenOff], [[], [], ['yongala (Site s1)']], page);
+  }
+});
+
 test('a merged place’s picture comes after the survivor’s own, and one both have comes once', () => {
   const own = entry({ slug: 'zulu', places: ['osm:node/2'], commons: 'Zulu.jpg', made: { ...entry().made, file: 'zulu-aaaaaaaa.webp' } });
   const both = entry({ places: ['osm:node/1', 'osm:node/3'] });
