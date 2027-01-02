@@ -116,6 +116,7 @@ create table if not exists public.review_updates (
   -- A centre's may bring a new rating, which the average then counts; a site's rating is its dive's.
   rating integer,
   state text not null default 'public',
+  hidden_reason text,
   editable_until timestamptz not null default now() + interval '7 days',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -292,7 +293,7 @@ as $$
     || jsonb_build_object('updates', (
          select coalesce(jsonb_agg(
                   jsonb_build_object('day', u.day, 'words', u.words, 'rating', u.rating)
-                  || case when p_own then jsonb_build_object('id', u.id, 'state', u.state, 'editable_until', public.iso_z(u.editable_until)) else '{}'::jsonb end
+                  || case when p_own then jsonb_build_object('id', u.id, 'state', u.state, 'hidden_reason', u.hidden_reason, 'editable_until', public.iso_z(u.editable_until)) else '{}'::jsonb end
                   order by u.created_at, u.id), '[]'::jsonb)
            from public.review_updates as u
           where u.review_id = r.id and (p_own or u.state = 'public')))

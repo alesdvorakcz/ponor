@@ -8,6 +8,7 @@ import { PlaceReview } from './PlaceReview';
 import { PlacesListView } from './PlacesList';
 import { ReportReview } from './ReportReview';
 import { ResearchListView } from './ResearchList';
+import { ReviewDecision } from './ReviewDecision';
 import { ResearchNoteReview } from './ResearchNote';
 import { SuggestionReview } from './SuggestionReview';
 import { WaitingListView } from './WaitingList';
@@ -40,6 +41,8 @@ export function renderAdminItem(ctx: AdminSlotContext): ReactNode {
   if (item.kind === 'place-page') return ctx.view === 'places' ? <PlacePage item={item} ctx={ctx} /> : null;
   // A diver's page (`diver:<id>`) is Divers': the list opens it, and so does a name waiting in *Waiting* (#147).
   if (item.kind === 'diver') return ctx.view === 'divers' || ctx.view === 'waiting' ? <DiverPage item={item} ctx={ctx} /> : null;
+  // A review (`review:<kind>:<id>`, #43) waits in *Waiting*, and its writer's page opens it under Divers.
+  if (item.kind === 'review') return ctx.view === 'waiting' || ctx.view === 'divers' ? <ReviewDecision key={item.id} item={item} ctx={ctx} /> : null;
   if (ctx.view === 'research') return item.kind === 'note' ? <ResearchNoteReview item={item} ctx={ctx} /> : null;
   if (ctx.view !== 'waiting') return null;
   // A suggestion's or report's id is its edit id (`queueRef`); the panes find their queue row by it.

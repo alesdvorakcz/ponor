@@ -1052,6 +1052,23 @@ begin
                         'created_at', public.iso_z(x.created_at))
                       order by x.created_at desc, x.kind, x.id), '[]'::jsonb) from shown as x))
     into v_result;
+
+  -- #43: their reviews, hidden and held ones too, each opened by its id (`admin_review`, file 20).
+  with written as (
+    select r.id, r.kind, r.place_id, r.day, r.rating, r.words, r.state, r.created_at,
+           case r.kind when 'site' then (select s.name from public.dive_sites as s where s.id = r.place_id)
+                       else (select c.name from public.dive_centers as c where c.id = r.place_id) end as place_name
+      from public.reviews as r
+     where r.user_id = p_user and not r.taken_back
+  ),
+  shown as (select * from written order by day desc, created_at desc, id limit 200)
+  select v_result || jsonb_build_object(
+           'reviews_total', (select count(*) from written),
+           'reviews', (select coalesce(jsonb_agg(jsonb_build_object(
+                         'id', w.id, 'kind', w.kind, 'place_id', w.place_id, 'place_name', w.place_name, 'day', w.day,
+                         'rating', w.rating, 'words', w.words, 'state', w.state)
+                       order by w.day desc, w.created_at desc, w.id), '[]'::jsonb) from shown as w))
+    into v_result;
   return v_result;
 end;
 $$;

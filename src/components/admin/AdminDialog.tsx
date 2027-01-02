@@ -15,6 +15,8 @@ export interface AdminDialogProps {
   onConfirm(): void;
   onCancel(): void;
   busy: boolean;
+  /** What the act needs is not there yet (a reason to give): the confirm dims and takes no press. */
+  unavailable?: boolean;
 }
 
 /**
@@ -42,7 +44,7 @@ export function AdminDialog(props: AdminDialogProps) {
   return store === null ? body : null;
 }
 
-function DialogBody({ title, text, children, confirm, onConfirm, onCancel, busy }: AdminDialogProps) {
+function DialogBody({ title, text, children, confirm, onConfirm, onCancel, busy, unavailable = false }: AdminDialogProps) {
   useT();
   const styles = makeStyles(resolveScheme(useColorScheme()));
   return (
@@ -53,7 +55,7 @@ function DialogBody({ title, text, children, confirm, onConfirm, onCancel, busy 
         {children}
         <View style={styles.adminDialogActions}>
           <ActionButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
-          <ActionButton kind="primary" label={confirm} onPress={onConfirm} busy={busy} running={busy} />
+          <ActionButton kind="primary" label={confirm} onPress={onConfirm} busy={busy} running={busy} unavailable={unavailable} />
         </View>
       </View>
     </View>

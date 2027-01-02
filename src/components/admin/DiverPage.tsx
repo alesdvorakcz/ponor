@@ -33,11 +33,9 @@ import { ActionButton } from '../ActionButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
 import { DiverContributions } from './DiverContributions';
-import { AdminNoteField, ClusterLabel, FieldRows, PaneHead } from './AdminRows';
+import { ClusterLabel, FieldRows, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
-
-/** The most characters a note on a diver takes (the server's limit; `22001` past it). */
-export const NOTE_MAX = 1000;
+import { DIVER_NOTE_MAX, SuspendDialog } from './SuspendDialog';
 
 type DiverRef = Extract<AdminItemRef, { kind: 'diver' }>;
 
@@ -111,7 +109,7 @@ function DiverNote({
       <TextInput
         style={styles.adminNoteInput}
         value={text}
-        onChangeText={(next) => setText(next.slice(0, NOTE_MAX))}
+        onChangeText={(next) => setText(next.slice(0, DIVER_NOTE_MAX))}
         onBlur={() => {
           const next = norm(text);
           if (next === saved.current) return;
@@ -120,25 +118,14 @@ function DiverNote({
           });
         }}
         multiline
-        maxLength={NOTE_MAX}
+        maxLength={DIVER_NOTE_MAX}
         accessibilityLabel={label}
       />
-      <Text style={styles.adminNoteCount}>{t('admin.dialog.count', { count: text.length, max: NOTE_MAX })}</Text>
+      <Text style={styles.adminNoteCount}>{t('admin.dialog.count', { count: text.length, max: DIVER_NOTE_MAX })}</Text>
       {state === 'saved' && <Text style={styles.adminNoteLabel}>{t('admin.divers.noteSaved')}</Text>}
       {state === 'failed' && <Text style={styles.adminNoteLabel}>{t('admin.divers.noteNotSaved')}</Text>}
     </View>
   );
-}
-
-/** The sentence a suspension's dialog says: what it does with this diver's own counts. */
-function suspendText(diver: Diver): string {
-  return [
-    t('admin.divers.suspendKeep'),
-    ...(diver.inReview > 0 ? [t('admin.divers.suspendReview', { count: diver.inReview })] : []),
-    ...(diver.suggestionsOpen > 0 ? [t('admin.divers.suspendOpen', { count: diver.suggestionsOpen })] : []),
-    t('admin.divers.suspendReports'),
-    t('admin.divers.suspendPublic'),
-  ].join(' ');
 }
 
 /** What a suspension did, in the server's counts (*1 place became Not added, …*). */
@@ -175,7 +162,6 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   const [line, setLine] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
   const [suspending, setSuspending] = useState(false);
-  const [suspendNote, setSuspendNote] = useState('');
   const [result, setResult] = useState<SuspendResult | null>(null);
   const [noteState, setNoteState] = useState<NoteState>('idle');
   /** Which question about their words is open (#147), and the words it was opened on, which the act is for. */
@@ -240,9 +226,9 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
     return false;
   }
 
-  async function suspend() {
+  async function suspend(text: string) {
     setLine(null);
-    const outcome = await attempt(act, (client) => suspendDiver(client, item.id, norm(suspendNote)), 'suspend');
+    const outcome = await attempt(act, (client) => suspendDiver(client, item.id, norm(text)), 'suspend');
     if (outcome.kind === 'done') {
       setResult(outcome.value ?? null);
       done(null);
@@ -412,7 +398,6 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
               kind="secondary"
               label={t('admin.divers.suspendDots')}
               onPress={() => {
-                setSuspendNote('');
                 setSuspending(true);
               }}
               busy={act.busy}
@@ -442,16 +427,13 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
         />
       )}
       {suspending && !gone && !suspended && (
-        <AdminDialog
-          title={t('admin.divers.suspendTitle', { who })}
-          text={suspendText(diver)}
-          confirm={t('admin.divers.suspend')}
-          onConfirm={() => void suspend()}
-          onCancel={() => setSuspending(false)}
+        <SuspendDialog
+          diver={diver}
+          who={who}
           busy={act.busy}
-        >
-          <AdminNoteField label={t('admin.divers.suspendNote')} max={NOTE_MAX} onChange={setSuspendNote} />
-        </AdminDialog>
+          onSuspend={(text) => void suspend(text)}
+          onCancel={() => setSuspending(false)}
+        />
       )}
     </View>
   );

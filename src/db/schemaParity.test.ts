@@ -613,7 +613,8 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // id or a timestamp (supabase/tests/names.sql). #43's two on `dives`:
     // `dive_share_kept`, a BEFORE trigger that puts back what the dive gives others when a copy from before the
     // question would clear it, and `dive_review`, an AFTER trigger that writes the public copy in `reviews` and
-    // nothing on the dive (supabase/tests/reviews.sql). Any other
+    // nothing on the dive (supabase/tests/reviews.sql); and `review_gone` on `reviews`, which answers a deleted
+    // review's reports. Any other
     // trigger is refused here by name.
     expect(
       postgres.statements
@@ -635,6 +636,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'give_new_account_a_profile',
       'dive_share_kept',
       'dive_review',
+      'review_gone',
     ]);
     const atWrite = postgres.statements.find((statement) =>
       statement.startsWith('create or replace function public.fold_version_at_write('),

@@ -553,15 +553,16 @@ describe("the admin's functions (Studio's, wrapped by #56)", () => {
 
 describe('the review queue (#54)', () => {
   const views = everywhere.filter((statement) => /^create (or replace )?view\b/.test(statement));
-  const view = views[0] ?? '';
+  const view = views.find((statement) => statement.startsWith('create or replace view public.review_queue ')) ?? '';
 
   it('is the only view but #43\'s, reads as whoever reads it, and is closed to every client', () => {
     // A view runs as its owner unless told otherwise, past RLS: `security_invoker` is the second
     // guard behind the revoke (#60), and no grant names it.
     expect(views.map((statement) => /^create (?:or replace )?view (\S+)/.exec(statement)?.[1])).toEqual([
-      'public.review_queue',
       // File 19's: it filters for the caller and is read by that file's functions alone (reviewsParity.test.ts).
       'public.visible_reviews',
+      // File 20's since #43, which gave it reviews: a view binds its tables when it is created.
+      'public.review_queue',
     ]);
     expect(view).toMatch(/^create or replace view public\.review_queue with \(security_invoker = true\) as /);
     expect(everywhere).toContain('revoke all on table public.review_queue from anon, authenticated');
@@ -585,6 +586,30 @@ describe('the review queue (#54)', () => {
       expect(view).toContain(`from public.${edits} as e join public.${table} as ${alias} on ${alias}.id = e.${key} where e.status = 'open'`);
       expect(view).toContain(`jsonb_object_agg(k.key, public.sync_site(to_jsonb(${alias}), ${alias}.location) -> k.key)`);
     }
+  });
+});
+
+describe('a review in the queue (#43)', () => {
+  const view = everywhere.find((statement) => statement.startsWith('create or replace view public.review_queue ')) ?? '';
+
+  it('is there once, however many reports it has, and not when it is hidden, taken back or a suspended diver\'s', () => {
+    expect(view).toContain("where not r.taken_back and r.state <> 'hidden' and not exists (select 1 from public.contributors as s where s.user_id = r.user_id and s.suspended_at is not null)");
+    expect(view).toContain("where o.kind = 'review' and o.target_id = w.id and o.status = 'open' order by o.created_at, o.id limit 1");
+    expect(view).toContain("where w.reports > 0 or w.state = 'held' or w.update_held_at is not null");
+  });
+
+  it('is counted in the morning mail as it is listed', () => {
+    expect(moderationFn('public.admin_summary').body).toContain("count(*) filter (where q.item = 'review'), count(*) filter (where q.item = 'review' and q.flagged)");
+  });
+
+  it('is hidden only with a reason, and every call asks who is calling first', () => {
+    const file = parseFunctionSql(readMigrationFile('20260902091900_review_moderation.sql')).functions.filter((declared) => declared.name.startsWith('public.admin_'));
+    expect(file.map((declared) => declared.name)).toEqual(['public.admin_review', 'public.admin_hide_review', 'public.admin_show_review', 'public.admin_dismiss_review']);
+    for (const declared of file) {
+      expect(`${declared.name}: ${declared.attributes}`).toContain('security definer');
+      expect(declared.body).toMatch(/^(declare .*? )?begin perform public\.require_admin\(\);/);
+    }
+    expect(file[1]?.body).toContain("if v_reason is null then raise exception 'admin_hide_review: its writer is told why' using errcode = '22023'; end if;");
   });
 });
 

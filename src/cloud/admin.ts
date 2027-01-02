@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { MapPoint } from '../domain/mapSites';
 import type { PlaceKind } from '../domain/placePicker';
+import { reviewOf, type Review, type ReviewState } from './reviews';
 
 /**
  * **The admin's calls (#56): the app's typed layer over the admin's server functions.**
@@ -49,6 +50,10 @@ export const ADMIN_RPC = {
   keepName: 'admin_keep_name',
   removeName: 'admin_remove_name',
   newUsername: 'admin_new_username',
+  review: 'admin_review',
+  hideReview: 'admin_hide_review',
+  showReview: 'admin_show_review',
+  dismissReview: 'admin_dismiss_review',
 } as const;
 
 /** What a refused call comes to for the screen (spec, *What a refusal says*). */
@@ -106,7 +111,7 @@ export interface NearbyPlace {
   position: MapPoint | null;
 }
 
-export type QueueItemKind = 'place' | 'suggestion' | 'report' | 'name';
+export type QueueItemKind = 'place' | 'suggestion' | 'report' | 'name' | 'review';
 
 /** Which of a diver's two a name item (#147) is about. */
 export type NameWhich = 'name' | 'username';
@@ -115,7 +120,7 @@ export interface QueueItem {
   item: QueueItemKind;
   kind: PlaceKind;
   placeId: string;
-  /** The suggestion's or report's id; null for a place. */
+  /** The suggestion's, report's or review's id; null for a place. */
   editId: string | null;
   name: string | null;
   diver: string | null;
@@ -125,11 +130,13 @@ export interface QueueItem {
   diverName: string | null;
   /** A name item's: which of the two holds the listed word; null for any other item. */
   which: NameWhich | null;
+  /** Of a place, how many of its maker's were approved before; of a review (#43), how many reports are open. */
   approvals: number;
   createdAt: string | null;
   rejectedAt: string | null;
   rejectionNote: string | null;
   nearby: NearbyPlace[];
+  /** Where a suggestion came from; of a review, why it waits (`report`, `word` or `update`). */
   origin: string | null;
   note: string | null;
   /** A suggestion's fields as the diver sent them; null unless an object. */
@@ -276,6 +283,47 @@ export interface DiverSuggestion {
   createdAt: string | null;
 }
 
+/** A review a diver wrote (#43), as their page lists it, whatever it stands at. */
+export interface DiverReview {
+  placeKind: PlaceKind;
+  id: string;
+  placeId: string;
+  placeName: string | null;
+  day: string | null;
+  rating: number | null;
+  words: string | null;
+  state: ReviewState;
+}
+
+/** One open report on a review, with who sent it. */
+export interface ReviewReport {
+  id: string;
+  reason: string | null;
+  note: string | null;
+  createdAt: string | null;
+  username: string | null;
+  email: string | null;
+}
+
+/** A review as the admin opens it (#43): itself with its updates, its place, its writer's record and the open reports. */
+export interface AdminReview {
+  review: Review;
+  /** When it came to where it stands. */
+  since: string | null;
+  /** `status` is null when the place is gone. */
+  place: { name: string | null; status: string | null };
+  writer: {
+    userId: string;
+    username: string | null;
+    email: string | null;
+    suspendedAt: string | null;
+    /** How many they have written, and how many others of theirs are hidden. */
+    reviews: number;
+    hidden: number;
+  } | null;
+  reports: ReviewReport[];
+}
+
 /**
  * One diver's page: the `Diver` and what they added — the newest 200 of each list, with the totals
  * (more than the lists hold when a diver added more). The server names the suggestions `edits`, since
@@ -286,6 +334,8 @@ export interface AdminDiverDetail extends Diver {
   placesTotal: number;
   edits: DiverSuggestion[];
   editsTotal: number;
+  reviews: DiverReview[];
+  reviewsTotal: number;
 }
 
 export interface DiverPage {
@@ -336,7 +386,7 @@ function queueItem(row: Json): QueueItem[] {
   const placeId = str(row.place_id);
   // A name item (#147) is about an account, not a place: its `edit_id` is the account, and stands in.
   const at = item === 'name' ? str(row.edit_id) : placeId;
-  if ((item !== 'place' && item !== 'suggestion' && item !== 'report' && item !== 'name') || at === null) return [];
+  if ((item !== 'place' && item !== 'suggestion' && item !== 'report' && item !== 'name' && item !== 'review') || at === null) return [];
   return [
     {
       item,
@@ -521,6 +571,26 @@ function diverSuggestion(row: Json): DiverSuggestion[] {
   ];
 }
 
+const REVIEW_STATE = ['public', 'held', 'hidden'] as const;
+
+function diverReview(row: Json): DiverReview[] {
+  const id = str(row.id);
+  const placeId = str(row.place_id);
+  if (id === null || placeId === null) return [];
+  return [
+    {
+      placeKind: kindOf(row.kind),
+      id,
+      placeId,
+      placeName: str(row.place_name),
+      day: str(row.day),
+      rating: typeof row.rating === 'number' ? row.rating : null,
+      words: str(row.words),
+      state: REVIEW_STATE.find((state) => state === row.state) ?? 'held',
+    },
+  ];
+}
+
 function diverOf(row: Json): Diver {
   return {
     userId: str(row.user_id) ?? '',
@@ -633,12 +703,15 @@ export async function fetchDiver(client: SupabaseClient, userId: string): Promis
   const row = asObject(await call(client, ADMIN_RPC.diver, { p_user: userId })) ?? {};
   const places = list(row.places).flatMap(diverPlace);
   const edits = list(row.edits).flatMap(diverSuggestion);
+  const reviews = list(row.reviews).flatMap(diverReview);
   return {
     ...diverOf(row),
     places,
     placesTotal: typeof row.places_total === 'number' ? Math.max(num(row.places_total), places.length) : places.length,
     edits,
     editsTotal: typeof row.edits_total === 'number' ? Math.max(num(row.edits_total), edits.length) : edits.length,
+    reviews,
+    reviewsTotal: typeof row.reviews_total === 'number' ? Math.max(num(row.reviews_total), reviews.length) : reviews.length,
   };
 }
 
@@ -746,4 +819,63 @@ export async function removeName(client: SupabaseClient, userId: string, words: 
 /** A made-up username in place of `words`, the one the admin was asked about (#147); answers it. */
 export async function newUsername(client: SupabaseClient, userId: string, words: string): Promise<string | null> {
   return str(await call(client, ADMIN_RPC.newUsername, { p_user: userId, p_words: words }));
+}
+
+/** One review with everything the admin decides by (#43). An answer without a review in it is one that is gone. */
+export async function fetchReview(client: SupabaseClient, id: string): Promise<AdminReview> {
+  const root = asObject(await call(client, ADMIN_RPC.review, { p_id: id })) ?? {};
+  const review = reviewOf(root.review);
+  if (review === null) throw new AdminCallError(ADMIN_RPC.review, { code: 'P0002' });
+  const place = asObject(root.place) ?? {};
+  const writer = asObject(root.writer);
+  const userId = writer === null ? null : str(writer.user_id);
+  return {
+    review,
+    since: str(root.since),
+    place: { name: str(place.name), status: str(place.status) },
+    writer:
+      writer === null || userId === null
+        ? null
+        : {
+            userId,
+            username: str(writer.username),
+            email: str(writer.email),
+            suspendedAt: str(writer.suspended_at),
+            reviews: num(writer.reviews),
+            hidden: num(writer.hidden),
+          },
+    reports: list(root.reports).flatMap((row) => {
+      const reportId = str(row.id);
+      return reportId === null
+        ? []
+        : [
+            {
+              id: reportId,
+              reason: str(row.reason),
+              note: str(row.note),
+              createdAt: str(row.created_at),
+              username: str(row.username),
+              email: str(row.email),
+            },
+          ];
+    }),
+  };
+}
+
+/**
+ * Hidden from everybody, with the reason its writer reads; `update` hides that one alone. `words` are the
+ * ones the admin looked at, as `keepName`'s: the server answers words saved since as a change.
+ */
+export async function hideReview(client: SupabaseClient, id: string, reason: string, words: string | null, update?: string): Promise<void> {
+  await call(client, ADMIN_RPC.hideReview, { p_id: id, p_reason: reason, p_words: words, p_update: update ?? null });
+}
+
+/** Public, whether a listed word held it or the admin had hidden it. `words` as `hideReview`'s. */
+export async function showReview(client: SupabaseClient, id: string, words: string | null, update?: string): Promise<void> {
+  await call(client, ADMIN_RPC.showReview, { p_id: id, p_words: words, p_update: update ?? null });
+}
+
+/** Every open report of the review is answered and it stays. */
+export async function dismissReview(client: SupabaseClient, id: string): Promise<void> {
+  await call(client, ADMIN_RPC.dismissReview, { p_id: id });
 }

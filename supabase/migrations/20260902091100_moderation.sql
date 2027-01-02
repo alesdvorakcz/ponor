@@ -15,10 +15,8 @@
 --                          the same over every text a place has
 --   moderation.caller_suspended()
 --                          the caller's own suspension (`contributors.suspended_at`, file 10)
---   report_place(...)      the diver's one new call: report a public place
---   review_queue           the admin's view, moved here from file 10 (a view binds its tables when it
---                          is created, and this file creates `reports`): places in review, open
---                          suggestions and open reports, with the filter's `flagged`
+--   report_place(...)      the diver's one new call: report a public place or, since #43, a review
+--   (`review_queue`, the admin's view, was here until #43 gave it reviews: file 20)
 --   hide_place, unhide_place, edit_place, close_report, suspend_diver, reinstate_diver
 --                          the admin's six new actions, run in Studio and, since #56, through file 13's wrappers — granted to nobody;
 --                          `edit_place` is also the write file 10's `apply_place_edit` goes through
@@ -259,7 +257,8 @@ grant execute on function moderation.caller_suspended() to authenticated;
 
 -- ─── report_place — a diver tells the admin a public place should not be there ───────────
 --
--- `kind` is `site` or `centre` (the phone's `center` is mapped at the call, as for a suggestion);
+-- Or, since #43, a review: `kind` is then `review` and the target one others can read, by somebody else.
+-- `kind` is otherwise `site` or `centre` (the phone's `center` is mapped at the call, as for a suggestion);
 -- the place is a public one, read as the owner but only where file 3's SELECT policy would let the
 -- caller look, and a merged one is followed one hop to its survivor, as `suggest_site_edit` does.
 -- The order is the suggestions' (file 6): session, then kind, then a suspended caller (answered as
@@ -294,7 +293,7 @@ begin
     raise exception 'report_place: no authenticated user' using errcode = '28000';
   end if;
 
-  if p_kind is null or p_kind not in ('site', 'centre') then
+  if p_kind is null or p_kind not in ('site', 'centre', 'review') then
     raise exception 'report_place: unknown kind %', p_kind using errcode = '22023';
   end if;
 
@@ -312,6 +311,13 @@ begin
       select 1 from public.dive_sites as s
        where s.id = v_target and s.approved_at is not null and s.status = 'active' and s.deleted_at is null)
       into v_live;
+  elsif p_kind = 'review' then
+    -- #43 (file 19): one others can read, by somebody else. Asked of the table and not of what the caller
+    -- reads, since a diver may block first and send the report after.
+    select r.id into v_target
+      from public.reviews as r
+     where r.id = p_target_id and r.state = 'public' and not r.taken_back and r.user_id <> v_uid;
+    v_live := found;
   else
     select case when c.status = 'merged' then c.merged_into else c.id end
       into v_target
@@ -358,122 +364,9 @@ end;
 $$;
 
 
--- ─── review_queue — what the admin works from ────────────────────────────────────────────
---
--- One list, read in Studio. `item` says what a row is:
---   place       a place in review (not deleted), oldest first: who made it (`diver`, null once
---               their account is gone) and how many of their places he approved before
---               (`approvals`), when it was rejected before (`rejected_at`, null if never) and
---               with what note, and `nearby`: the public places and the others in review of
---               the same kind within 2 km, nearest first, as `{id, name, status, distance_m}`;
---   suggestion  an open suggestion, oldest first: who sent it (`diver`), where it came from
---               (`origin`: null for a diver's, `late edit` from the push, `import`), its note,
---               and `proposed` beside `current`, the place's values for the same keys as
---               `sync_site` renders them (a position as its pair);
---   report      an open report (#57), oldest first: `place_id` is what it points at (after a merge,
---               the survivor), `edit_id` the report's own id, `name` the place's (null once the
---               place is gone), `diver` who reported, and `reason` and `note` as sent;
---   name        a name or a username with a word from the list (#147, file 15), oldest first: `kind`
---               says which (`name` or `username`), `edit_id` and `diver` are the account, `name` the
---               words as saved, `created_at` when they were saved. It is there until the admin keeps
---               or replaces them, and its `flagged` is always true.
--- `reason` and `flagged` come last, because a view can only grow at its end. `reason` is a
--- report's alone. `flagged` is the word filter's verdict: of a place in review, of the row; of a
--- suggestion, of its fields or its note; of a report, of its note.
--- `security_invoker`, so a client role that reached it would read through RLS; it is revoked
--- from both anyway (#60), and the owner reads everything.
-create or replace view public.review_queue with (security_invoker = true) as
-select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.rejected_at, q.rejection_note,
-       q.nearby, q.origin, q.note, q.proposed, q.current, q.created_at, q.reason, q.flagged
-  from (
-    select 'place'::text as item, 'site'::text as kind, s.id as place_id, null::uuid as edit_id, s.name,
-           s.created_by as diver, public.approvals_through_review(s.created_by) as approvals,
-           s.rejected_at, s.rejection_note,
-           (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'name', n.name, 'status', n.status,
-                                                         'distance_m', round(extensions.st_distance(n.location, s.location)))
-                                      order by extensions.st_distance(n.location, s.location)), '[]'::jsonb)
-              from public.dive_sites as n
-             where n.id <> s.id and n.deleted_at is null
-               and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null)
-               and extensions.st_dwithin(n.location, s.location, 2000)) as nearby,
-           null::text as origin, null::text as note, null::jsonb as proposed, null::jsonb as current, s.created_at,
-           null::text as reason, moderation.place_flagged(to_jsonb(s)) as flagged
-      from public.dive_sites as s
-     where s.status = 'pending' and s.approved_at is null and s.deleted_at is null
-    union all
-    select 'place', 'centre', c.id, null, c.name,
-           c.created_by, public.approvals_through_review(c.created_by),
-           c.rejected_at, c.rejection_note,
-           (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'name', n.name, 'status', n.status,
-                                                         'distance_m', round(extensions.st_distance(n.location, c.location)))
-                                      order by extensions.st_distance(n.location, c.location)), '[]'::jsonb)
-              from public.dive_centers as n
-             where n.id <> c.id and n.deleted_at is null
-               and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null)
-               and extensions.st_dwithin(n.location, c.location, 2000)),
-           null, null, null, null, c.created_at,
-           null, moderation.place_flagged(to_jsonb(c))
-      from public.dive_centers as c
-     where c.status = 'pending' and c.approved_at is null and c.deleted_at is null
-    union all
-    -- `fields` is an object whenever a suggest function or the push filed it; anything else
-    -- (an insert by hand) shows no current values rather than failing the whole queue.
-    select 'suggestion', 'site', e.site_id, e.id, s.name, e.suggested_by, null, null, null, null,
-           e.origin, e.note, e.fields,
-           (select jsonb_object_agg(k.key, public.sync_site(to_jsonb(s), s.location) -> k.key)
-              from jsonb_object_keys(case when jsonb_typeof(e.fields) = 'object' then e.fields else '{}'::jsonb end) as k(key)),
-           e.created_at,
-           null, moderation.place_flagged(e.fields) or moderation.text_flagged(e.note)
-      from public.site_edits as e
-      join public.dive_sites as s on s.id = e.site_id
-     where e.status = 'open'
-    union all
-    select 'suggestion', 'centre', e.center_id, e.id, c.name, e.suggested_by, null, null, null, null,
-           e.origin, e.note, e.fields,
-           (select jsonb_object_agg(k.key, public.sync_site(to_jsonb(c), c.location) -> k.key)
-              from jsonb_object_keys(case when jsonb_typeof(e.fields) = 'object' then e.fields else '{}'::jsonb end) as k(key)),
-           e.created_at,
-           null, moderation.place_flagged(e.fields) or moderation.text_flagged(e.note)
-      from public.center_edits as e
-      join public.dive_centers as c on c.id = e.center_id
-     where e.status = 'open'
-    union all
-    -- A report names its place by kind, and the place may be gone: the name is then null.
-    select 'report', r.kind, r.target_id, r.id, s.name, r.reported_by, null, null, null, null,
-           null, r.note, null, null, r.created_at,
-           r.reason, moderation.text_flagged(r.note)
-      from public.reports as r
-      left join public.dive_sites as s on s.id = r.target_id
-     where r.status = 'open' and r.kind = 'site'
-    union all
-    select 'report', r.kind, r.target_id, r.id, c.name, r.reported_by, null, null, null, null,
-           null, r.note, null, null, r.created_at,
-           r.reason, moderation.text_flagged(r.note)
-      from public.reports as r
-      left join public.dive_centers as c on c.id = r.target_id
-     where r.status = 'open' and r.kind = 'centre'
-    union all
-    select 'name', 'name', null, p.id, p.display_name, p.id, null, null, null, null,
-           null, null, null, null, f.name_flagged_at,
-           null, true
-      from public.name_flags as f
-      join public.profiles as p on p.id = f.user_id
-     where f.name_flagged_at is not null and p.display_name is not null
-    union all
-    select 'name', 'username', null, p.id, p.username, p.id, null, null, null, null,
-           null, null, null, null, f.username_flagged_at,
-           null, true
-      from public.name_flags as f
-      join public.profiles as p on p.id = f.user_id
-     where f.username_flagged_at is not null and p.username is not null
-  ) as q
- order by q.item, q.created_at, q.kind, q.place_id;
-
-
 -- ─── Who may call what (the report, the queue) ───────────────────────────────────────────
 
 revoke all on function public.report_place(uuid, text, uuid, text, text) from public, anon, authenticated;
-revoke all on table public.review_queue from anon, authenticated;
 
 grant execute on function public.report_place(uuid, text, uuid, text, text) to authenticated;
 
@@ -835,6 +728,8 @@ declare
   v_suggestions integer;
   v_suggestions_flagged integer;
   v_names integer;
+  v_reviews integer;
+  v_reviews_flagged integer;
   v_oldest_item text;
   v_oldest_at timestamptz;
   v_hours integer;
@@ -864,10 +759,13 @@ begin
          count(*) filter (where q.item = 'place' and q.flagged),
          count(*) filter (where q.item = 'suggestion'),
          count(*) filter (where q.item = 'suggestion' and q.flagged),
-         count(*) filter (where q.item = 'name')
-    into v_reports, v_reports_flagged, v_places, v_places_flagged, v_suggestions, v_suggestions_flagged, v_names
+         count(*) filter (where q.item = 'name'),
+         count(*) filter (where q.item = 'review'),
+         count(*) filter (where q.item = 'review' and q.flagged)
+    into v_reports, v_reports_flagged, v_places, v_places_flagged, v_suggestions, v_suggestions_flagged, v_names,
+         v_reviews, v_reviews_flagged
     from public.review_queue as q;
-  if v_reports + v_places + v_suggestions + v_names = 0 then
+  if v_reports + v_places + v_suggestions + v_names + v_reviews = 0 then
     if v_held and v_sent >= ceil(v_limit * 0.6) then
       return jsonb_build_object(
         'subject', format('Ponor: %s of %s mails sent yesterday', v_sent, v_limit),
@@ -890,9 +788,9 @@ begin
   end;
 
   return jsonb_build_object(
-    'subject', format('Ponor: %s waiting for review%s', v_reports + v_places + v_suggestions + v_names,
-                      case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
-                           then format(', %s flagged', v_reports_flagged + v_places_flagged + v_suggestions_flagged)
+    'subject', format('Ponor: %s waiting for review%s', v_reports + v_places + v_suggestions + v_names + v_reviews,
+                      case when v_reports_flagged + v_places_flagged + v_suggestions_flagged + v_reviews_flagged > 0
+                           then format(', %s flagged', v_reports_flagged + v_places_flagged + v_suggestions_flagged + v_reviews_flagged)
                            else '' end),
     'text', concat_ws(chr(10),
       'Waiting in Ponor''s review queue:',
@@ -906,13 +804,15 @@ begin
       -- A name is there only because of a word from the list, so it has a line only when one waits (#147).
       case v_names when 0 then null when 1 then '- 1 name with a word from your list'
                    else '- ' || v_names || ' names with a word from your list' end,
+      case when v_reviews > 0 then '- ' || case v_reviews when 1 then '1 review waiting' else v_reviews || ' reviews waiting' end
+           || case when v_reviews_flagged > 0 then format(', %s flagged', v_reviews_flagged) else '' end end,
       '',
       format('The oldest, %s, has waited %s.',
              case v_oldest_item when 'report' then 'a report' when 'place' then 'a place in review'
-                                when 'name' then 'a name' else 'a suggestion' end,
+                                when 'name' then 'a name' when 'review' then 'a review' else 'a suggestion' end,
              v_wait),
       -- concat_ws skips a null: the line is there only when something is flagged.
-      case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
+      case when v_reports_flagged + v_places_flagged + v_suggestions_flagged + v_reviews_flagged > 0
            then 'Flagged: a word from the list is in its text.' end,
       case when v_mails is not null then concat(chr(10), v_mails) end,
       '',

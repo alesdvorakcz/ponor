@@ -1,14 +1,17 @@
 import type {
   AdminDiverDetail,
   AdminPlace,
+  AdminReview,
   DiverPage,
   DiverPlace,
+  DiverReview,
   DiverSuggestion,
   PlaceHit,
   QueueItem,
   ResearchNote,
   ResearchPage,
 } from '../../cloud/admin';
+import type { Review } from '../../cloud/reviews';
 
 /** Test fixtures for the admin panes: invented places, divers and addresses only. */
 
@@ -196,10 +199,67 @@ export function aDiver(over: Partial<AdminDiverDetail> = {}): AdminDiverDetail {
     placesTotal: 0,
     edits: [],
     editsTotal: 0,
+    reviews: [],
+    reviewsTotal: 0,
     ...over,
   };
 }
 
 export function aDiverPage(over: Partial<DiverPage> = {}): DiverPage {
   return { total: 214, trusted: 9, suspended: 1, threshold: 3, items: [aDiver()], ...over };
+}
+
+/** #43: a review of a site, as its writer and the admin are told of it. */
+export function aReview(over: Partial<Review> = {}): Review {
+  return {
+    id: EDIT_ID,
+    name: 'Ana M.',
+    username: 'ana.m',
+    day: '2026-05-20',
+    rating: 4,
+    words: 'A fine wall, with a current on the outer side.',
+    maxDepthM: 33.8,
+    waterTempC: 19,
+    visibility: 'high',
+    visibilityM: null,
+    waves: null,
+    current: 2,
+    surge: null,
+    weather: null,
+    boat: null,
+    guides: null,
+    safety: null,
+    value: null,
+    divesWith: null,
+    updates: [],
+    standing: { state: 'public', hiddenReason: null, editableUntil: '2026-05-27T10:00:00.000Z' },
+    ...over,
+  };
+}
+
+export function anAdminReview(over: Partial<AdminReview> = {}): AdminReview {
+  return {
+    review: aReview(),
+    since: agoIso(3 * HOUR),
+    place: { name: 'Rt Example', status: 'active' },
+    writer: { userId: DIVER_ID, username: 'ana.m', email: 'ana.marin@example.com', suspendedAt: null, reviews: 7, hidden: 1 },
+    reports: [
+      { id: NOTE_ID, reason: 'other', note: 'This is about another wreck.', createdAt: agoIso(3 * HOUR), username: 'pat.b', email: 'pat@example.net' },
+    ],
+    ...over,
+  };
+}
+
+export function aDiverReview(over: Partial<DiverReview> = {}): DiverReview {
+  return {
+    placeKind: 'site',
+    id: EDIT_ID,
+    placeId: PUBLIC_ID,
+    placeName: 'Stončica',
+    day: '2026-05-20',
+    rating: 4,
+    words: 'A fine wall.',
+    state: 'public',
+    ...over,
+  };
 }

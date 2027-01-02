@@ -8,33 +8,37 @@ import {
   AdminCallError,
   applyEdit,
   approvePlace,
-  closeResearchNote,
-  editPlace,
-  hidePlace,
-  markResearch,
-  reinstateDiver,
-  rejectEdit,
-  rejectPlace,
-  setDiverNote,
-  setTrust,
-  setTrustedAfter,
-  unhidePlace,
-  unmarkResearch,
-  keepName,
-  removeName,
-  newUsername,
-  diverWord,
   closeReport,
+  closeResearchNote,
+  dismissReview,
+  diverWord,
+  editPlace,
   fetchDiver,
   fetchDivers,
   fetchPlace,
   fetchQueue,
   fetchResearchNotes,
+  fetchReview,
+  hidePlace,
+  hideReview,
   isAdmin,
+  keepName,
+  markResearch,
   mergePlace,
+  newUsername,
   refusalOf,
+  reinstateDiver,
+  rejectEdit,
+  rejectPlace,
+  removeName,
   searchPlaces,
+  setDiverNote,
+  setTrust,
+  setTrustedAfter,
+  showReview,
   suspendDiver,
+  unhidePlace,
+  unmarkResearch,
 } from './admin';
 
 /**
@@ -332,6 +336,52 @@ describe('the calls', () => {
     expect(items[1]).toMatchObject({ item: 'report', which: null, diverUsername: 'petr_d', diverName: 'Petr' });
   });
 
+  it('parses a review item (#43) with the review as its id and why it waits', async () => {
+    const { client } = scripted([{ data: [{ item: 'review', kind: 'centre', place_id: ID, edit_id: OTHER, origin: 'report', reason: 'spam', approvals: 2, flagged: true }] }]);
+    expect(await fetchQueue(client)).toEqual([
+      expect.objectContaining({ item: 'review', kind: 'center', placeId: ID, editId: OTHER, origin: 'report', reason: 'spam', approvals: 2, flagged: true, which: null }),
+    ]);
+  });
+
+  it('parses a review as the admin opens it, and answers one without a review as gone', async () => {
+    const { client, calls } = scripted([
+      {
+        data: {
+          review: { id: ID, rating: 4, words: 'A wall.', state: 'held' },
+          since: '2027-01-02T10:00:00.000Z',
+          place: { kind: 'site', id: OTHER, name: 'Blue', status: null },
+          writer: { user_id: OTHER, username: 'ana.m', email: 'ana@example.com', reviews: 7, hidden: 1 },
+          reports: [{ id: OTHER, reason: 'other', note: 'x', created_at: '2027-01-02T11:00:00.000Z', username: 'pat.b', email: null }, { reason: 'spam' }, 'odd'],
+        },
+      },
+      { data: { place: {} } },
+      { data: { review: { id: ID, rating: 4 }, writer: { username: 'x' } } },
+    ]);
+    const opened = await fetchReview(client, ID);
+    expect(calls).toEqual([{ rpc: 'admin_review', args: { p_id: ID } }]);
+    expect(opened.review).toMatchObject({ id: ID, words: 'A wall.', standing: { state: 'held' } });
+    expect({ ...opened, review: null }).toEqual({
+      review: null,
+      since: '2027-01-02T10:00:00.000Z',
+      place: { name: 'Blue', status: null },
+      writer: { userId: OTHER, username: 'ana.m', email: 'ana@example.com', suspendedAt: null, reviews: 7, hidden: 1 },
+      reports: [{ id: OTHER, reason: 'other', note: 'x', createdAt: '2027-01-02T11:00:00.000Z', username: 'pat.b', email: null }],
+    });
+    await expect(fetchReview(client, ID)).rejects.toMatchObject({ refusal: 'gone' });
+    expect(await fetchReview(client, ID)).toMatchObject({ writer: null, reports: [], since: null });
+  });
+
+  it('parses the reviews a diver wrote, and has none from a server that does not send them', async () => {
+    const { client } = scripted([
+      { data: { user_id: OTHER, reviews_total: 9, reviews: [{ id: ID, kind: 'centre', place_id: OTHER, place_name: 'Blue', day: '2026-05-20', rating: 4, words: null, state: 'hidden' }, { id: ID }] } },
+      { data: { user_id: OTHER } },
+    ]);
+    const diver = await fetchDiver(client, OTHER);
+    expect(diver.reviewsTotal).toBe(9);
+    expect(diver.reviews).toEqual([{ placeKind: 'center', id: ID, placeId: OTHER, placeName: 'Blue', day: '2026-05-20', rating: 4, words: null, state: 'hidden' }]);
+    expect(await fetchDiver(client, OTHER)).toMatchObject({ reviews: [], reviewsTotal: 0 });
+  });
+
   it('says a diver in one word: the username with its @, else the address', () => {
     expect(diverWord('ana.marin', 'a@example.com')).toBe('@ana.marin');
     expect(diverWord(null, 'a@example.com')).toBe('a@example.com');
@@ -428,6 +478,11 @@ describe('every call, by server name and exact arguments', () => {
     ['keepName name', (c) => keepName(c, ID, 'name', 'Ana'), 'admin_keep_name', { p_user: ID, p_which: 'name', p_words: 'Ana' }],
     ['keepName username', (c) => keepName(c, ID, 'username', 'ana.m'), 'admin_keep_name', { p_user: ID, p_which: 'username', p_words: 'ana.m' }],
     ['removeName', (c) => removeName(c, ID, 'Ana'), 'admin_remove_name', { p_user: ID, p_words: 'Ana' }],
+    ['hideReview', (c) => hideReview(c, ID, 'why', 'words'), 'admin_hide_review', { p_id: ID, p_reason: 'why', p_words: 'words', p_update: null }],
+    ['hideReview an update', (c) => hideReview(c, ID, 'why', null, OTHER), 'admin_hide_review', { p_id: ID, p_reason: 'why', p_words: null, p_update: OTHER }],
+    ['showReview', (c) => showReview(c, ID, null), 'admin_show_review', { p_id: ID, p_words: null, p_update: null }],
+    ['showReview an update', (c) => showReview(c, ID, 'words', OTHER), 'admin_show_review', { p_id: ID, p_words: 'words', p_update: OTHER }],
+    ['dismissReview', (c) => dismissReview(c, ID), 'admin_dismiss_review', { p_id: ID }],
     ['newUsername', (c) => newUsername(c, ID, 'ana.m'), 'admin_new_username', { p_user: ID, p_words: 'ana.m' }],
   ];
 
@@ -438,8 +493,8 @@ describe('every call, by server name and exact arguments', () => {
   });
 
   it('names only functions the migration declares', () => {
-    // File 13, and file 15's three acts on a listed name (#147).
-    const sql = ['20260902091200_admin.sql', '20260902091400_names.sql']
+    // File 13, file 15's three acts on a listed name (#147) and file 20's on a review (#43).
+    const sql = ['20260902091200_admin.sql', '20260902091400_names.sql', '20260902091900_review_moderation.sql']
       .map((file) => readFileSync(path.join(__dirname, '../../supabase/migrations', file), 'utf8'))
       .join('\n');
     const declared = new Set([...sql.matchAll(/^create or replace function public\.(\w+)\(/gm)].map((m) => m[1]));

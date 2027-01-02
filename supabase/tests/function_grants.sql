@@ -51,7 +51,8 @@ create function test.admin_calls() returns text[] language sql as $$
                'admin_close_review_note', 'admin_set_trust', 'admin_set_diver_note', 'admin_set_trusted_after',
                'admin_mark_research', 'admin_unmark_research',
                'admin_queue', 'admin_research_notes', 'admin_place', 'admin_search_places', 'admin_divers', 'admin_diver',
-               'admin_keep_name', 'admin_remove_name', 'admin_new_username']
+               'admin_keep_name', 'admin_remove_name', 'admin_new_username',
+               'admin_review', 'admin_hide_review', 'admin_show_review', 'admin_dismiss_review']
 $$;
 
 \echo case: the shim reproduces the leak: a revoke from public leaves anon EXECUTE
@@ -72,9 +73,9 @@ do $$ declare f record; begin
     assert has_function_privilege('authenticated', f.oid, 'execute') = (f.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())),
       format('authenticated on %s', f.oid::regprocedure);
   end loop;
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 138,
-    format('%s functions in public, not the 138 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 81,
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 143,
+    format('%s functions in public, not the 143 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 85,
     'a name on the two lists is not a function in public';
 end $$;
 

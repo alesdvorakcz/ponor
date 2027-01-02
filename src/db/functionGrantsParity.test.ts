@@ -159,6 +159,11 @@ const ADMIN_CALLABLE: string[] = [
   'public.admin_remove_name',
   'public.admin_new_username',
   'public.admin_diver',
+  // #43: a review opened, hidden with a reason, shown, and its reports answered (file 20).
+  'public.admin_review',
+  'public.admin_hide_review',
+  'public.admin_show_review',
+  'public.admin_dismiss_review',
 ];
 
 const declared: Declared[] = [];
