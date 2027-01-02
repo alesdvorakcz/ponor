@@ -3110,3 +3110,10 @@ PR's branch. The check answered as the section says: **'[]'::jsonb, true, true, 
 **The twenty-eighth run, 2026-12-31 (#181).** [Applying #181b](#applying-181b-to-a-project-that-already-has-files-117),
 pasted by the owner before its PR was opened: file 16 in one transaction, built from the PR's branch. The check
 answered as the section says: **true, true, true, true**.
+
+**The twenty-ninth run, 2027-01-02 (#267).** [Applying #267](#applying-267-to-a-project-that-already-has-files-117),
+pasted by the owner; the loader wrote the first pictures after it.
+
+**The thirtieth run, 2027-01-02 (#274).** [Applying #274](#applying-274-to-a-project-that-already-has-files-119),
+pasted by the owner before its PR merged: file 16 in one transaction, built from the PR's branch. The check answered
+as the section says: **true**.
