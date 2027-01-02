@@ -31,6 +31,7 @@ import { beginLogbookAct, useLogbookAct, type LogbookAct } from '../db/logbookAc
 import { useProfileNames } from '../db/useProfileNames';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { importerLabels } from '../domain/import/registry';
+import { useBlocks } from '../hooks/useReviews';
 import { t, useT } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { pickImportFiles } from '../platform/pickImportFiles';
@@ -228,6 +229,9 @@ export function AccountDataPage({ authSession, onDeleting, onBack }: AccountData
    * The read itself is whoever draws the page's (`AccountDataPageProps.authSession`).
    */
   const { session, resolved: sessionResolved } = authSession;
+  // Whom the diver blocks (#43), for the row that undoes it: none is drawn while there is nobody, or no answer.
+  const blocks = useBlocks(session !== null);
+  const blocked = blocks.kind === 'ready' ? blocks.data.length : 0;
   // Issue #24: a guest's page opens with the offer card, where an account's block would be.
   // Asked of the one read above, never of a second subscription (§4.1, the review of PR #52):
   // two reads could disagree for a moment and draw both the card and the row, or neither.
@@ -641,6 +645,18 @@ export function AccountDataPage({ authSession, onDeleting, onBack }: AccountData
               mono
               announce={t('names.openUsername')}
               onPress={() => router.push('/username')}
+              styles={styles}
+              scheme={scheme}
+            />
+          )}
+
+          {blocked > 0 && (
+            <NameRow
+              label={t('review.blocked.title')}
+              value={String(blocked)}
+              mono
+              announce={t('review.blocked.open')}
+              onPress={() => router.push('/blocked')}
               styles={styles}
               scheme={scheme}
             />

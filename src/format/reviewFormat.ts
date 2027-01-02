@@ -37,7 +37,8 @@ export function reviewFacts(review: Review, system: UnitSystem): string[] {
     level('surge', review.surge),
     sky === undefined ? null : t(`review.facts.weather.${sky}`),
     ...rated,
-    review.divesWith === null || review.divesWith === 0 ? null : t('review.facts.divesWith', { count: review.divesWith }),
+    // A centre can be reviewed without a logged dive, and then its review says so (#43, the owner's call).
+    review.divesWith === null ? null : review.divesWith === 0 ? t('review.facts.noDivesWith') : t('review.facts.divesWith', { count: review.divesWith }),
   ].filter((part): part is string => part !== null);
 }
 

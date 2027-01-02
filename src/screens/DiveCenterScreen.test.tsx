@@ -40,12 +40,16 @@ import { setTextSize } from '../testing/textSize';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL, screenBottomInset } from '../theme/styles';
+import { usePlaceReviews } from '../hooks/useReviews';
+import { placeReviews, someonesReview } from '../testing/reviewFixtures';
 import DiveCenterScreen from './DiveCenterScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 // #54: who is looking, whether the server trusts them and the one write the card's *Share* asks for,
 // each at its own seam — `usePlaceViewer`, `useTrusted` and `setPlaceSharing` have suites of their own.
 jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
+// #43: what other divers say, at its own seam (`useReviews.test.tsx`).
+jest.mock('../hooks/useReviews', () => ({ usePlaceReviews: jest.fn(() => ({ kind: 'failed', again: jest.fn() })) }));
 jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn() }));
 jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
 jest.mock('../db/catalogue', () => ({ setPlaceSharing: jest.fn() }));
@@ -1609,4 +1613,23 @@ it('keeps a link’s ↗ with its value at a large text size', async () => {
     const end = allNodes(t).find((n) => n.parent === row && n.props?.style === large.formFieldEnd);
     expect(end?.queryAll((n) => n.props?.testID === 'row-mark-out')).toHaveLength(1);
   }
+});
+
+describe('what other divers say (#43)', () => {
+  it('stands after the services and before where the centre goes', async () => {
+    (usePlaceReviews as jest.Mock).mockReturnValue({
+      kind: 'ready',
+      data: placeReviews({ rating: { average: 4.4, divers: 11 }, counts: { words: 1, stars: 0 }, reviews: [someonesReview({ divesWith: 4 })] }),
+      again: jest.fn(),
+    });
+    mockUseDiveCenters.mockReturnValue(catalogueState([nautica()]));
+    await render(<DiveCenterScreen />);
+    expect(usePlaceReviews).toHaveBeenLastCalledWith('center', 'c1');
+    const headings = ['Services', 'Reviews · 1', /^Each one says how many dives/u].map((text) => screen.getAllByText(text)[0]);
+    expect(headings.every((node) => node !== undefined)).toBe(true);
+    const all = screen.getAllByText(/./u);
+    const at = headings.map((node) => all.indexOf(node!));
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    (usePlaceReviews as jest.Mock).mockReturnValue({ kind: 'failed', again: jest.fn() });
+  });
 });

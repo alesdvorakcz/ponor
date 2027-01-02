@@ -22,6 +22,7 @@ import { SITE_DEFAULT_FIELDS, type SiteDefaultField } from '../domain/siteDefaul
 import { parseSiteDetails, type SiteDetails } from '../domain/siteDetails';
 import { type SiteDetailsState } from '../domain/sitePage';
 import { type Dive, type DiveRegion, type DiveSite, type OwnVersion } from '../domain/types';
+import { usePlaceReviews } from '../hooks/useReviews';
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { openWebsite } from '../platform/openWebsite';
 import { en } from '../i18n/en';
@@ -37,6 +38,7 @@ import { fieldStates, overlaySite } from '../domain/ownVersion';
 import { useTrusted } from '../db/useTrusted';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { unnamedSite } from '../format/display';
+import { NO_FIGURES, placeReviews, someonesReview } from '../testing/reviewFixtures';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL, screenBottomInset } from '../theme/styles';
@@ -68,6 +70,8 @@ jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric')
 // #93: the rich document and the region list are reads of their own, each at its own seam —
 // `useSiteDetails.test.tsx` and `useDiveRegions.test.ts` prove the reads.
 jest.mock('../hooks/useSiteDetails', () => ({ useSiteDetails: jest.fn() }));
+// #43: what other divers say, at its own seam (`useReviews.test.tsx`).
+jest.mock('../hooks/useReviews', () => ({ usePlaceReviews: jest.fn() }));
 jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn() }));
 jest.mock('../platform/openWebsite', () => ({
   ...jest.requireActual('../platform/openWebsite'),
@@ -190,6 +194,7 @@ beforeEach(() => {
   // A place research has not reached, the server answered and has nothing: the page as it was
   // before #93, which every test below that is not about research reads.
   mockUseSiteDetails.mockReturnValue({ kind: 'fresh', details: null });
+  (usePlaceReviews as jest.Mock).mockReturnValue({ kind: 'failed', again: jest.fn() });
   mockUseDiveRegions.mockReturnValue(regionsState([]));
   mockOpenWebsite.mockReset();
   mockViewer.mockReturnValue(GUEST);
@@ -1566,6 +1571,69 @@ describe('a researched place', () => {
     expect(unexpectedGraphics(await show(), 'light')).toEqual([]);
     await cleanup();
     expect(unexpectedGraphics(await render(<DiveSiteScreen />), 'light')).toEqual([]);
+  });
+});
+
+describe('what other divers say (#43)', () => {
+  const said = (over: Parameters<typeof placeReviews>[0]) => (usePlaceReviews as jest.Mock).mockReturnValue({ kind: 'ready', data: placeReviews(over), again: jest.fn() });
+  const FIGURES = {
+    visibilityM: { low: 8, high: 30, dives: 58 },
+    visibility: null,
+    current: { value: 1, dives: 61 },
+    waterTempC: { low: 14, high: 26, dives: 74 },
+    waterByMonth: [null, null, null, { average: 15.2, dives: 4 }, null, null, { average: 23.6, dives: 70 }, null, null, null, null, null],
+  };
+
+  it('stands after the hazards and before the site, and its figures inside Conditions under the sources’', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([liberty()]));
+    mockUseDiveRegions.mockReturnValue(regionsState([BALI]));
+    mockUseSiteDetails.mockReturnValue(fresh(libertyDetails({ variants: [{ field: 'visibility_max_m', values: [{ value: 40, sources: [2] }, { value: 25, sources: [3] }] }] })));
+    said({ site: FIGURES, counts: { words: 1, stars: 0 }, reviews: [someonesReview()] });
+    const t = await show();
+    const lines = textIn(t);
+    const at = ['Conditions', 'Water by month', 'Best months', 'What to expect', 'Hazards', 'Reviews · 1', 'The site'].map((line) => lines.indexOf(line));
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    // The sources' own disagreement first, then the divers, each on its own line of the one note.
+    expect(textsIn(t, 'variantLine')).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^sources give .*\ndivers: 8–30 m · 58 dives$/u), 'divers: mostly light · 61 dives', 'divers: 14–26 °C · 74 dives', '°C · 74 dives']),
+    );
+    expect(t.getByLabelText('April 15 °C, July 24 °C')).toBeTruthy();
+  });
+
+  it('makes the section from divers alone at a site research has not reached', async () => {
+    said({ site: FIGURES });
+    const t = await show();
+    const lines = textIn(t);
+    for (const line of ['Conditions', '8–30 m', 'from divers · 58 dives', 'Mostly light', '14–26 °C']) expect(lines).toContain(line);
+    expect(textsIn(t, 'sectionSources')).toEqual([]);
+    expect(lines).not.toContain('Reviews');
+  });
+
+  it('draws neither where there is nothing, or where nothing came', async () => {
+    said({ site: NO_FIGURES });
+    for (const line of ['Conditions', 'Reviews']) expect(textIn(await show())).not.toContain(line);
+    await cleanup();
+    (usePlaceReviews as jest.Mock).mockReturnValue({ kind: 'failed', again: jest.fn() });
+    for (const line of ['Conditions', 'Reviews']) expect(textIn(await show())).not.toContain(line);
+  });
+
+  it('says that what stood here was lost, when the read after a block failed', async () => {
+    const again = jest.fn();
+    (usePlaceReviews as jest.Mock).mockReturnValue({ kind: 'failed', lost: true, again });
+    const t = await show();
+    expect(textIn(t)).toContain('The reviews couldn’t be loaded.');
+    await fireEvent.press(t.getByLabelText('Try again'));
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks only about a place everybody sees', async () => {
+    await show();
+    expect(usePlaceReviews).toHaveBeenLastCalledWith('site', 's1');
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ status: 'private', createdBy: 'u1' })]));
+    await show();
+    expect(usePlaceReviews).toHaveBeenLastCalledWith('site', undefined);
   });
 });
 

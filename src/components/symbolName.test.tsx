@@ -8,6 +8,7 @@ import * as ts from 'typescript';
 
 import { jsTabItems, nativeTabItems, TAB_ROUTES } from '../navigation/tabs';
 import { REPORT_GLYPH, SUGGEST_GLYPH } from './place/PlaceTopWord';
+import { BLOCK_GLYPH } from './review/useReviewActions';
 import { SUGGESTION_SENT_GLYPH } from './place/SuggestionSentLine';
 import { PAIRING_CHOSEN_GLYPH } from '../screens/AddProfileGas';
 import { PROFILE_NOTICE_GLYPH } from '../screens/AddProfileScreen';
@@ -265,6 +266,8 @@ const NAMED_GLYPHS = [
   ['record sheet’s delete', DELETE_DIVE_GLYPH, 'delete'],
   ['place sheet’s suggest a correction', SUGGEST_GLYPH, 'edit'],
   ['place sheet’s report', REPORT_GLYPH, 'flag'],
+  // #43: *Block this diver* in a review's ⋯ sheet.
+  ['review sheet’s block', BLOCK_GLYPH, 'cancel'],
   // Issue #25's *Add profile from a file*, above Delete: the built stand-in for the canvas's
   // file-with-a-line glyph.
   ['record sheet’s add profile', ADD_PROFILE_GLYPH, 'show_chart'],

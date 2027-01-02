@@ -8,6 +8,8 @@ import { conditionIconFor } from '../components/ConditionIcon';
 import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles';
 import { PlaceDivesSection } from '../components/place/PlaceDivesSection';
 import { MapCard } from '../components/MapCard';
+import { ReviewsSection } from '../components/review/ReviewsSection';
+import { useReviewActions } from '../components/review/useReviewActions';
 import { ConditionsSection } from '../components/site/ConditionsSection';
 import { FactRow } from '../components/site/FactRow';
 import { NoticeCard, type PlaceMark } from '../components/site/NoticeCard';
@@ -73,6 +75,7 @@ import {
   unnamedSite,
 } from '../format/display';
 import { placeFigures } from '../format/placeFigures';
+import { usePlaceReviews } from '../hooks/useReviews';
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { useSitePicture } from '../hooks/useSitePicture';
 import { t, useT } from '../i18n';
@@ -179,6 +182,12 @@ import { useStyles } from '../theme/useStyles';
  * page still never does. **Every section with nothing in it is absent, heading and all**, so a
  * thin OpenStreetMap place is a short page — its line, the map, *The site*, the credit — rather
  * than a broken one, and a place a diver added carries no credit at all.
+ *
+ * ── What other divers say (#43) ─────────────────────────────────────────────────────────────
+ *
+ * Their reviews stand after *Hazards* and before *The site*, and what their dives came to inside *Conditions*,
+ * so a site research has not reached can have that section from divers alone. Both are asked of the server on
+ * every open and never kept on the phone. A place that is not public has none to ask for.
  */
 
 /** What this page calls the site it is showing — its name, or `unnamedSite`.
@@ -449,6 +458,10 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   const detailsState = useSiteDetails(site?.id);
   // #267: the place's own picture, the file this phone kept or the one on its way.
   const shown = useSitePicture(site?.pictures);
+  // #43: what divers say, at a place they can all see. The ⋯ on a review opens the page's one sheet.
+  const reviews = usePlaceReviews('site', site !== undefined && placeStateOf(site, viewer) === 'public' ? site.id : undefined);
+  const fromDivers = reviews.kind === 'ready' ? reviews.data : null;
+  const reviewActions = useReviewActions({ scheme, place: site === undefined ? '' : siteLabel(site) });
   const regions = useDiveRegions();
   // #55: the place as held beside the diver's version of it, and which of its fields are theirs.
   const own = usePlaceVersion('site', id ?? null);
@@ -652,13 +665,14 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           no cause: a failed fetch cannot tell a phone offline from a paused server (§10's rule from
           #8, which the board's *…when you're online* gave way to). */}
       {showsQuietLine(site, detailsState) && <Text style={styles.quietLine}>{t('site.quietLine')}</Text>}
+      <ConditionsSection details={details} divers={fromDivers?.site ?? null} listed={listed} units={units} styles={styles} scheme={scheme} />
       {details !== null && (
         <>
-          <ConditionsSection details={details} listed={listed} units={units} styles={styles} scheme={scheme} />
           <TextListSection title={t('site.expect')} items={details.highlights} listed={listed} styles={styles} />
           <TextListSection title={t('site.hazards')} items={details.hazards} listed={listed} styles={styles} />
         </>
       )}
+      <ReviewsSection kind="site" id={site.id} data={fromDivers} scheme={scheme} units={units} onMore={reviewActions.open} onAgain={reviews.kind === 'failed' && reviews.lost ? reviews.again : undefined} />
       <SiteFacts
         site={site}
         details={details}
@@ -734,6 +748,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       }
     >
       {header}
+      {reviewActions.sheets}
     </PicturePage>
   );
 }

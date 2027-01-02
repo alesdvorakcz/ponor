@@ -37,6 +37,7 @@ import {
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer, type ProtocolClient } from '../testing/fakeSyncServer';
 import { claimLogbook, eraseLocalLogbook } from './claim';
+import { aboutToReport, reviewReported, reviewToReport } from './reviewReports';
 import { queueReport } from '../db/reportQueue';
 import { countUnsyncedRows, pullChanges, pushPendingRows, syncNow } from './sync';
 
@@ -248,6 +249,13 @@ describe('a guest’s logbook met by a sync cycle before the sign-in claimed it'
 });
 
 describe('the erase', () => {
+  it('takes what was reported with it (#43): the next diver must not read that a report of theirs went', async () => {
+    aboutToReport({ id: 'r1', name: 'Luca', username: null }, 'Teti');
+    reviewReported('r1');
+    await eraseLocalLogbook(db);
+    expect(reviewToReport('r1')).toBeNull();
+  });
+
   it('forgets the owner with the rest of sync_state', async () => {
     await recordLogbookOwner(db, JANA);
     await recordPull(db, '2026-09-02T08:59:00.000Z');

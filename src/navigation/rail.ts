@@ -39,6 +39,10 @@ const FAMILY: Readonly<Record<string, TabName>> = {
   certifications: 'settings',
   account: 'settings',
   'account-data': 'settings',
+  // #43: the divers one blocks, from Account & data. A diver's page and a review's report come from a place's.
+  blocked: 'settings',
+  diver: 'map',
+  review: 'map',
   name: 'settings',
   username: 'settings',
   gear: 'settings',

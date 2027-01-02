@@ -102,6 +102,13 @@ export const CHANGES: { readonly [K in keyof Styles]?: ViewStyle | TextStyle } =
   factLabel: { flexShrink: 1 },
   variantLine: { ...leading, paddingLeft: 0 },
   centerLinkRow: stacked,
+  // *Water by month* (#43): a figure is wider than a twelfth of the line, so six months take one each.
+  monthStripHead: { flexDirection: 'column', alignItems: 'flex-start', gap: LINE_GAP },
+  monthStripLabelUnled: { paddingLeft: 0 },
+  waterMonthCells: { flexWrap: 'wrap', gap: 0, rowGap: ROW_AIR },
+  waterMonthCell: { flex: 0, width: '16.66%' },
+  // *Blocked divers* (#43): who, then *Unblock* under them.
+  blockedRow: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 8 },
   centerLinkMark: { alignSelf: 'center' },
   newPlacePositionValue: { justifyContent: 'space-between' },
   newPlacePositionCoords: value,
@@ -190,6 +197,8 @@ const HEADER_MOST = 28;
 /** A place's name on the Map's sheet and on the picker's card, which share their line with *Close*. */
 const MAP_NAME_MOST = 40;
 const MOST: { readonly [K in keyof Styles]?: number } = {
+  // Two digits in a sixth of the narrowest phone's line, 48 wide (#43).
+  monthStripFigure: 38,
   depthValueHero: DEPTH_MOST,
   // A page with nothing on it says so in one sentence, which is its title: *Zaznamenejte* broke in it.
   messageText: TITLE_MOST,

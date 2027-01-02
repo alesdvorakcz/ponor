@@ -93,6 +93,7 @@ jest.mock('../platform/shareFile', () => ({ shareTextFile: jest.fn(), SHARING_CO
  */
 jest.mock('../platform/pickImportFiles', () => ({ pickImportFiles: jest.fn() }));
 jest.mock('../db/importDives', () => ({ importFiles: jest.fn() }));
+jest.mock('../hooks/useReviews', () => ({ useBlocks: jest.fn(() => ({ kind: 'loading', again: jest.fn() })) }));
 jest.mock('../db/useProfileNames', () => ({ useProfileNames: jest.fn(() => ({ username: null, name: null, namePending: false })) }));
 /**
  * §7.4's three destructive acts: the two Settings had (M3j), and since #163 sign-out, which came
@@ -2459,6 +2460,32 @@ describe('the acts as pills (#5)', () => {
   });
 });
 
+
+/** #43: whom the diver blocks, a row only while there is somebody. */
+describe('blocked divers', () => {
+  const mockBlocks = jest.requireMock('../hooks/useReviews').useBlocks as jest.Mock;
+  afterEach(() => mockBlocks.mockImplementation(() => ({ kind: 'loading', again: jest.fn() })));
+
+  it('has the row with how many, and opens the list', async () => {
+    mockBlocks.mockImplementation(() => ({ kind: 'ready', data: [{ id: 'b1' }, { id: 'b2' }], again: jest.fn() }));
+    stubUnits();
+    stubSession();
+    const t = await render(<AccountDataScreen />);
+    await act(async () => fireEvent.press(t.getByLabelText('Blocked divers, 2')));
+    expect(mockPush).toHaveBeenCalledWith('/blocked');
+  });
+
+  it.each([
+    ['nobody', { kind: 'ready', data: [] }],
+    ['no answer', { kind: 'failed' }],
+  ])('has none for %s', async (_what, answer) => {
+    mockBlocks.mockImplementation(() => ({ ...answer, again: jest.fn() }));
+    stubUnits();
+    stubSession();
+    const t = await render(<AccountDataScreen />);
+    expect(t.queryByLabelText(/^Blocked divers/u)).toBeNull();
+  });
+});
 
 /** #147: who the diver is to others, two rows under the address. */
 describe('the name and the username', () => {

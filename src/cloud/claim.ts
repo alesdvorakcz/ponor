@@ -21,6 +21,7 @@ import {
 } from '../db/syncState';
 import type { Db } from '../db/types';
 import { logbookChanged } from '../db/importNotice';
+import { forgetReviewReports } from './reviewReports';
 import { countUnsyncedRows } from './sync';
 
 /**
@@ -172,6 +173,7 @@ export async function eraseLocalLogbook(db: Db, { keepNames = false }: { keepNam
     wipeQueuedReports(tx);
   });
   logbookChanged();
+  forgetReviewReports();
   try {
     wipeDiveSites(db);
     wipeDiveCenters(db);

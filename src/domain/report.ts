@@ -1,3 +1,8 @@
+import type { PlaceKind } from './placePicker';
+
+/** What a report can be about: a public place (#57), or since #43 a review. */
+export type ReportKind = PlaceKind | 'review';
+
 /**
  * **Why a diver reports a public place (#57).** The four words the server stores in `reports.reason`
  * (`report_place` stores any other as `other`, never refusing it, since a later build may know more), in

@@ -1,8 +1,7 @@
 import { and, asc, eq, ne } from 'drizzle-orm';
 
 import { newId } from '../domain/ids';
-import type { PlaceKind } from '../domain/placePicker';
-import { isReportReason, type ReportReason } from '../domain/report';
+import { isReportReason, type ReportKind, type ReportReason } from '../domain/report';
 import { announceLocalWrite } from './dirty';
 import { queuedReports as queue } from './schema';
 import type { Db } from './types';
@@ -21,7 +20,8 @@ import { EVERY_ROW } from './wipe';
 
 export interface QueuedReport {
   readonly id: string;
-  readonly kind: PlaceKind;
+  readonly kind: ReportKind;
+  /** What is reported: the place's id, or a review's (#43). */
   readonly placeId: string;
   readonly reason: ReportReason;
   readonly note: string | null;
@@ -29,7 +29,8 @@ export interface QueuedReport {
 }
 
 export interface NewReport {
-  readonly kind: PlaceKind;
+  readonly kind: ReportKind;
+  /** What is reported: the place's id, or a review's (#43). */
   readonly placeId: string;
   readonly reason: ReportReason;
   readonly note: string | null;
@@ -66,13 +67,13 @@ export async function queueReport(db: Db, report: NewReport): Promise<string> {
 
 /**
  * What is waiting, oldest first. A reason this build does not know (a later build wrote it) reads as
- * `other`; a row of an unknown kind is skipped, since there is no place it could name.
+ * `other`; a row of an unknown kind is skipped, since there is nothing it could name.
  */
 export async function queuedReports(db: Db): Promise<QueuedReport[]> {
   const rows = await db.select().from(queue).orderBy(asc(queue.createdAt), asc(queue.id));
   const reports: QueuedReport[] = [];
   for (const row of rows) {
-    if (row.kind !== 'site' && row.kind !== 'center') continue;
+    if (row.kind !== 'site' && row.kind !== 'center' && row.kind !== 'review') continue;
     reports.push({
       id: row.id,
       kind: row.kind,

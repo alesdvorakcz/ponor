@@ -14,6 +14,7 @@ import {
   screenTopInset,
   OWN_VERSION_HIT_SLOP,
   OWN_VERSION_HIT_SLOP_UNDER_CONTROL,
+  REVIEW_LINE_HIT_SLOP,
   SITE_REGION_HIT_SLOP,
 } from './styles';
 import { depthScale } from './tokens';
@@ -301,6 +302,12 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     'part the name, the line and the summary the board sets 5 apart. The slop is required to still ' +
     'be there by the test below, and its arithmetic is asserted here and on the rendered node in ' +
     'DiveSiteScreen.test.tsx.',
+  reviewWriter:
+    'Who wrote a review (#43), pressed to their page: a name 20 tall at the head of a row padded 14 above and ' +
+    'below, so it reaches 48 through `REVIEW_LINE_HIT_SLOP` and no further than the row. A 48 pt line would ' +
+    'part the name from the rating and the words the board sets 6 apart. The slop is required by the test below.',
+  reviewPlaceRow:
+    'The place at the head of a review on its writer’s page (#43): the same line, the same slop.',
   ownVersionRow:
     'The line under a field that is the diver\'s own (#55), `yours · Public version`, which opens the ' +
     'public value in place: a 22 pt row that reaches 48 through `OWN_VERSION_HIT_SLOP` (all of it ' +
@@ -394,6 +401,22 @@ describe('every control the app can press', () => {
     const box =
       (sheet.siteRegionLine.paddingVertical as number) * 2 + (sheet.siteRegion.lineHeight as number);
     expect(box + SITE_REGION_HIT_SLOP.top + SITE_REGION_HIT_SLOP.bottom).toBeGreaterThanOrEqual(48);
+  });
+
+  // #43's two lines at the head of a review.
+  it.each(['reviewWriter', 'reviewPlaceRow'])('keeps the slop %s’s exemption is granted for, and it makes 48', (name) => {
+    const lines = PRESSABLES.filter((site) => site.styles[0] === name);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter((site) => !site.hitSlop).map((site) => site.where)).toEqual([]);
+    const sheet = makeStyles('light');
+    expect((sheet.reviewName.lineHeight as number) + REVIEW_LINE_HIT_SLOP.top + REVIEW_LINE_HIT_SLOP.bottom).toBeGreaterThanOrEqual(48);
+    expect(REVIEW_LINE_HIT_SLOP.top).toBeLessThanOrEqual(sheet.reviewItem.paddingVertical as number);
+  });
+
+  // A name of thirty letters wraps before the ⋯ instead of running under it, which a browser does by default.
+  it('lets who wrote a review give way to what stands after it', () => {
+    const sheet = makeStyles('light');
+    expect([sheet.reviewSigned.flexShrink, sheet.reviewWriter.flexShrink]).toEqual([1, 1]);
   });
 
   // The third (#55): the line under a field that is the diver's, and the slop has to make 48.
@@ -1260,6 +1283,8 @@ describe('the app content column', () => {
   // OUTER margin is the column, asserted below), a centred message's breathing room, the search
   // screen's bottom dock.
   const NOT_THE_COLUMN = [
+    // Inside the reader's own review: the ink behind *Your review* in the dark theme (#43).
+    'reviewOwnLabelInked',
     // The two rails (#143, #56): a column beside the page, not the page's. Their distances are inside
     // the rail's own width; a narrow rail's are what centres a 48 square in 72.
     'rail',

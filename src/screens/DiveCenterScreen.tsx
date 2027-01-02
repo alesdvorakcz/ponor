@@ -9,6 +9,8 @@ import { CreditLines } from '../components/site/CreditLines';
 import { OwnVersionLine, publicPositionLine, publicValueLine } from '../components/place/OwnVersionLine';
 import { CenterSitesSection } from '../components/place/CenterSitesSection';
 import { PlaceDivesSection } from '../components/place/PlaceDivesSection';
+import { ReviewsSection } from '../components/review/ReviewsSection';
+import { useReviewActions } from '../components/review/useReviewActions';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
 import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
@@ -33,6 +35,7 @@ import { heldEmpty, type OwnField } from '../domain/ownVersion';
 import { creditLines, diveSummaryShown } from '../domain/sitePage';
 import { type DiveCenter } from '../domain/types';
 import { formatCoordinates, formatPlaceTokens, formatRegionLine, formatSiteSummary, unnamedCenter } from '../format/display';
+import { usePlaceReviews } from '../hooks/useReviews';
 import { t, useT } from '../i18n';
 import { backToCenters } from '../navigation/leaveScreen';
 import { completePlacePick, depthParam, firstParam, placePickRequest } from '../navigation/placePick';
@@ -271,6 +274,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   const sites = useDiveSites();
 
   const center = catalogue.centers.find((row) => row.id === id);
+  // #43: what divers say, at a centre they can all see. The ⋯ on a review opens the page's one sheet.
+  const reviews = usePlaceReviews('center', center !== undefined && placeStateOf(center, viewer) === 'public' ? center.id : undefined);
+  const reviewActions = useReviewActions({ scheme, place: center === undefined ? '' : centerLabel(center) });
   const missing = useMissing('center', id ?? '', center === undefined && catalogue.resolved && download === 'done');
 
   if (center === undefined) {
@@ -560,6 +566,16 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
         contentContainerStyle={[styles.centerContent, { paddingBottom: footed ? 24 : screenBottomInset(insets.bottom) }]}
       >
         {header}
+        {/* **Reviews** (#43): after what the centre says of itself, before where it goes. */}
+        <ReviewsSection
+          kind="center"
+          id={center.id}
+          data={reviews.kind === 'ready' ? reviews.data : null}
+          scheme={scheme}
+          units={units}
+          onMore={reviewActions.open}
+          onAgain={reviews.kind === 'failed' && reviews.lost ? reviews.again : undefined}
+        />
         <CenterSitesSection rows={goesTo} units={units} styles={styles} />
         {/* **Your dives with them** (#166, the owner's call of 2026-12-15): as a site's page ends —
             the two latest and, from the third, a row to the page of them all. */}
@@ -581,6 +597,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             before it (#196), at any centre that has a list. */}
         <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null, listsSites: goesTo.length > 0 })} styles={styles} />
       </ScrollView>
+      {reviewActions.sheets}
       {/* **The one thing to do with the place** (#157), as at the foot of a site's page. */}
       {footed && (
         <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>

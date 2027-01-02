@@ -26,7 +26,7 @@ describe('reviewFacts', () => {
   it('gives a centre’s four ratings and the dives with them', () => {
     const centre = aReview({ maxDepthM: null, waterTempC: null, visibility: null, current: null, boat: 4, safety: 5, divesWith: 1 });
     expect(reviewFacts(centre, 'metric')).toEqual(['boat and gear 4', 'safety 5', 'after 1 dive with them']);
-    expect(reviewFacts({ ...centre, divesWith: 0 }, 'metric')).toEqual(['boat and gear 4', 'safety 5']);
+    expect(reviewFacts({ ...centre, divesWith: 0 }, 'metric')).toEqual(['boat and gear 4', 'safety 5', 'no dive logged with them']);
   });
 
   it('says it in Czech', () => {

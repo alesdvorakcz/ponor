@@ -16,6 +16,7 @@ import type {
   Weather,
   WeightsFeel,
 } from '../domain/types';
+import type { CentreAspect } from '../cloud/reviews';
 import type { Provenance } from '../domain/placePicker';
 import type { ListMark } from '../domain/sitePage';
 import type { InlineSuggestedField } from '../domain/suggest';
@@ -298,6 +299,69 @@ export const en = {
     review: {
       aDiver: 'A diver',
       update: 'Update',
+      updateOn: 'Update · {{day}}',
+      /** The section on a place's page and the page of them all. */
+      title: 'Reviews',
+      titleCount: 'Reviews · {{count, figure}}',
+      rating: 'Rating',
+      divers_one: '{{count, figure}} diver',
+      divers_other: '{{count, figure}} divers',
+      aspect: { boat: 'Boat and gear', guides: 'Guides', safety: 'Safety', value: 'For the money' } satisfies Record<CentreAspect, string>,
+      yours: 'Your review',
+      standing: {
+        held: 'In review. Others see it once it’s checked.',
+        heldUpdate: 'In review. Others see this update once it’s checked.',
+        hidden: 'Not shown to others: “{{reason}}”',
+        hiddenPlain: 'Not shown to others.',
+        hiddenUpdate: 'This update isn’t shown to others: “{{reason}}”',
+        hiddenUpdatePlain: 'This update isn’t shown to others.',
+      },
+      all_one: 'All {{count, figure}} review',
+      all_other: 'All {{count, figure}} reviews',
+      allWithWords: 'All {{count, figure}} with words',
+      withoutWords: 'Without words · {{count, figure}}',
+      allWithoutWords: 'All {{count, figure}} without words',
+      withWordsTitle: 'Reviews with words',
+      withoutWordsTitle: 'Reviews without words',
+      /** Under a centre's reviews: what the number of dives is, and that nobody checks it. */
+      centreNote: 'Each one says how many dives its writer logged with the centre. Ponor can’t check that they took place.',
+      failed: 'The reviews couldn’t be loaded.',
+      restFailed: 'The rest couldn’t be loaded.',
+      none: 'No reviews yet.',
+      openWriter: 'Opens what they have written',
+      openPlace: 'Opens its page',
+      moreActions: 'More about the review by {{who}}',
+      sent: 'Report sent. We’ll look at it.',
+      /** The page of a diver. */
+      diver: {
+        reviews_one: '{{count, figure}} review with words',
+        reviews_other: '{{count, figure}} reviews with words',
+        gone: 'There is nothing to read here any more.',
+        moreActions: 'More about this diver',
+      },
+      /** ⋯ on a review. */
+      act: {
+        report: 'Report this review',
+        reportMeta: 'Only Ponor reads it',
+        block: 'Block this diver',
+        blockMeta: 'You won’t see what they write any more',
+        blockLine: 'You won’t see what {{who}} writes any more. They aren’t told.',
+        blockGuest: 'Blocking a diver needs an account.',
+        blockFailed: 'The diver isn’t blocked: the server couldn’t be reached.',
+      },
+      /** The report's page after a reload: it knows a review only from the one it was opened from. */
+      reportGone: 'Open the report again from the review itself.',
+      reportHint: 'You only disagree with it? Write your own.',
+      blocked: {
+        title: 'Blocked divers',
+        line: 'You don’t see what they write. They aren’t told.',
+        unblock: 'Unblock',
+        unblockWho: 'Unblock {{who}}',
+        failed: 'Not unblocked: the server couldn’t be reached.',
+        none: 'You block nobody.',
+        notLoaded: 'The list couldn’t be loaded.',
+        open: 'Opens the divers you block',
+      },
       facts: {
         visibility: { high: 'visibility high', average: 'visibility average', low: 'visibility low' } satisfies Record<Visibility, string>,
         visibilityDistance: 'visibility {{distance}}',
@@ -316,6 +380,7 @@ export const en = {
         guides: 'guides {{rating, figure}}',
         safety: 'safety {{rating, figure}}',
         value: 'for the money {{rating, figure}}',
+        noDivesWith: 'no dive logged with them',
         divesWith_one: 'after {{count, figure}} dive with them',
         divesWith_other: 'after {{count, figure}} dives with them',
       },
@@ -1619,6 +1684,20 @@ export const en = {
       bestMonths: 'Best months',
       /** A place's current as research words it; a word this build does not know is shown as itself. */
       current: { none: 'None', mild: 'Mild', moderate: 'Moderate', strong: 'Strong', variable: 'Variable' },
+      /** What the divers' own dives come to (#43), under the sources' figure or in its place. */
+      divers: {
+        beside_one: 'divers: {{value}} · {{count, figure}} dive',
+        beside_other: 'divers: {{value}} · {{count, figure}} dives',
+        from_one: 'from divers · {{count, figure}} dive',
+        from_other: 'from divers · {{count, figure}} dives',
+        dives_one: '{{count, figure}} dive',
+        dives_other: '{{count, figure}} dives',
+        visibility: { high: 'mostly high', average: 'mostly average', low: 'mostly low' } satisfies Record<Visibility, string>,
+        visibilityAlone: { high: 'Mostly high', average: 'Mostly average', low: 'Mostly low' } satisfies Record<Visibility, string>,
+        current: { '0': 'mostly none', '1': 'mostly light', '2': 'mostly medium', '3': 'mostly strong' } satisfies Record<ConditionLevel, string>,
+        currentAlone: { '0': 'Mostly none', '1': 'Mostly light', '2': 'Mostly medium', '3': 'Mostly strong' } satisfies Record<ConditionLevel, string>,
+        waterByMonth: 'Water by month',
+      },
       /** The muted line under a disputed row: every figure the sources give, lowest to highest. */
       sourcesGive: 'sources give {{value}}',
       /** The *Best months* strip's twelve initials, January first, split on the spaces. */
