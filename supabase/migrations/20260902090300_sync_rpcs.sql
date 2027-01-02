@@ -418,7 +418,7 @@ begin
       max_depth_m, avg_depth_m, water_temp_c, air_temp_c,
       visibility, visibility_m, waves, current, surge, weather, tanks,
       suit, suit_thickness_mm, gear, features, weights_kg, weights_feel, buddy, guide, course,
-      import_source, import_id, import_device, created_at, updated_at, deleted_at
+      import_source, import_id, import_device, share, review, review_skips, created_at, updated_at, deleted_at
     )
     select
       incoming.id, v_uid, coalesce(incoming.status, 'logged'), incoming.date, incoming.time_in,
@@ -432,7 +432,8 @@ begin
       coalesce(incoming.gear, '[]'::jsonb), coalesce(incoming.features, '[]'::jsonb),
       incoming.weights_kg, incoming.weights_feel,
       incoming.buddy, incoming.guide, incoming.course, incoming.import_source, incoming.import_id,
-      incoming.import_device, coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
+      incoming.import_device, incoming.share, incoming.review, coalesce(incoming.review_skips, '[]'::jsonb),
+      coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
     from incoming
     on conflict (id) do update set
       status = excluded.status, date = excluded.date, time_in = excluded.time_in,
@@ -452,6 +453,7 @@ begin
       buddy = excluded.buddy, guide = excluded.guide, course = excluded.course,
       import_source = excluded.import_source, import_id = excluded.import_id,
       import_device = excluded.import_device,
+      share = excluded.share, review = excluded.review, review_skips = excluded.review_skips,
       updated_at = v_now, deleted_at = excluded.deleted_at
     returning t.*
   )
@@ -1451,6 +1453,9 @@ begin
    where user_id = v_uid and deleted_at is null;
   get diagnostics v_rows = row_count;
   v_tombstoned := v_tombstoned + v_rows;
+
+  -- #43: a tombstoned dive takes its review along (file 19's trigger); a centre's has no dive behind it.
+  perform public.delete_my_center_reviews();
 
   return jsonb_build_object('tombstoned', v_tombstoned);
 end;

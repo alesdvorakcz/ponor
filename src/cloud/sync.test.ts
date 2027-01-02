@@ -211,13 +211,24 @@ describe('the wire shape, against the server’s own column lists (§6, §7)', (
     const sent = Object.keys(toWireRow(dives, dive)).sort();
 
     // `user_id` is the server's and the device has no such column at all (§7.4); `dirty` is the
-    // device's and the server has no such column at all. Everything else must match.
+    // device's and the server has no such column at all. Everything else must match, but for what a dive
+    // gives others (#43): the server takes the three, and the phone gets them with the pull request that
+    // lets a diver choose.
+    const serverFirst = ['share', 'review', 'review_skips'];
+    expect(serverFirst.filter((column) => !wireColumnsOf('dives').includes(column))).toEqual([]);
     const expected = wireColumnsOf('dives')
-      .filter((column) => column !== 'user_id')
+      .filter((column) => column !== 'user_id' && !serverFirst.includes(column))
       .sort();
 
     expect(sent.length).toBeGreaterThan(35);
     expect(sent).toEqual(expected);
+  });
+
+  it('takes a dive that says what it gives others, and drops what it has no column for (#43)', () => {
+    const shared = wireRow('dives', { id: 'd1', date: '2026-08-16', share: 'review', review: 'Bring gloves.', review_skips: [] });
+    const row = fromWireRow(dives, shared);
+    expect(row.id).toBe('d1');
+    expect(Object.keys(row).filter((key) => /share|review/i.test(key))).toEqual([]);
   });
 
   it('sends the community tables as the pair, not as a point (§6)', async () => {

@@ -32,8 +32,9 @@ const REVOKED_FROM = 'from public, anon, authenticated';
  * **What a guest may call** (§5, #28 and #91), in file order: file 4's catalogue download and the
  * three functions it renders rows with, file 6's three catalogue reads and the six helpers they
  * call as the invoker, file 9's `site_details`, file 14's `mail_limit_reached` (#14): whoever
- * makes an account or asks for a new password is signed in to nothing yet, and file 16's six
- * `website_*` (#181), which the public website asks without a session. Everything else is a
+ * makes an account or asks for a new password is signed in to nothing yet, file 16's six
+ * `website_*` (#181), which the public website asks without a session, and file 19's three reads of
+ * reviews (#43): a guest reads what everybody reads. Everything else is a
  * signed-in diver's or the server's own.
  */
 const GUEST_CALLABLE = [
@@ -58,6 +59,9 @@ const GUEST_CALLABLE = [
   'public.website_centre',
   'public.website_search',
   'public.website_look',
+  'public.place_reviews',
+  'public.review_list',
+  'public.diver_reviews',
 ];
 
 interface Declared {
@@ -107,6 +111,17 @@ const DIVER_CALLABLE = [
   'public.set_username',
   'public.set_name',
   'public.username_fold',
+  // #43: what a diver shares and how they sign, a centre's review and an update, their own reviews, and
+  // whom they block; and what `start_over` calls as the diver (file 19).
+  'public.set_sharing',
+  'public.save_center_review',
+  'public.delete_center_review',
+  'public.delete_my_center_reviews',
+  'public.save_review_update',
+  'public.my_reviews',
+  'public.block_diver',
+  'public.unblock_diver',
+  'public.my_blocks',
 ];
 
 /**
@@ -240,7 +255,7 @@ describe('who may call each server function (#60)', () => {
     expect(grants.filter((g) => /\bto public\b/.test(g.statement))).toEqual([]);
   });
 
-  it('grants a signed-in diver the guest\'s functions and their own twenty-one, and the admin\'s, and nothing else (§5)', () => {
+  it('grants a signed-in diver the guest\'s functions and their own, and the admin\'s, and nothing else (§5)', () => {
     const toDiver = grants.filter((g) => /\bauthenticated\b/.test(g.statement)).flatMap((g) => grantedNames(g.statement));
     expect([...toDiver].sort()).toEqual([...GUEST_CALLABLE, ...DIVER_CALLABLE, ...ADMIN_CALLABLE].sort());
     expect(toDiver.length).toBe(new Set(toDiver).size);
