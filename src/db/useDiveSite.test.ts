@@ -129,6 +129,21 @@ describe('useDiveSiteRead', () => {
     mockVersionsQuery.mockImplementation(() => 'the versions query');
   });
 
+  // #267: a dive's page asks for no site until the dive itself is read, and that empty answer may come in the very
+  // render in which the dive's site is known. Taken for the site's own, it said that the site is not there.
+  it('does not take an answer for the id before for this one’s, when both come in one render', async () => {
+    stubQueries({ data: [] });
+    const { result, rerender } = await renderHook(({ id }: { id: string | null }) => useDiveSiteRead(id), { initialProps: { id: null as string | null } });
+    stubQueries({ data: [], updatedAt: ANSWERED });
+    await rerender({ id: 's1' });
+    expect(result.current).toEqual({ site: null, resolved: false });
+    await rerender({ id: 's1' });
+    expect(result.current.resolved).toBe(false);
+    stubQueries({ data: [row], updatedAt: new Date(ANSWERED.getTime() + 5) });
+    await rerender({ id: 's1' });
+    expect(result.current).toEqual({ site: row, resolved: true });
+  });
+
   it('is not resolved until the row and the diver’s versions have both answered', async () => {
     stubQueries({ data: [] }, { data: [] });
     expect((await renderHook(() => useDiveSiteRead('s1'))).result.current).toEqual({ site: null, resolved: false });

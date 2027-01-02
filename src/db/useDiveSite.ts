@@ -61,17 +61,18 @@ export function useDiveSite(id: string | null): DiveSite | null {
  * **For this id**, because `useLiveQuery` keeps the previous id's answer, `updatedAt` and all, until the
  * new query returns (the note above): read as an answer, it would say the new id's site is not there. So
  * the hook marks which id was asked when an answer last came in — `updatedAt` or the error changing —
- * and counts the read answered only while that is the id it is asked now. The mark is taken during
- * render, as `useCurrentError` (db/liveQuery.ts) takes its own: React renders again with it before
+ * and counts the read answered only while that is the id it is asked now. An answer that comes in the very
+ * render in which the id changes is the one before's (#267): the read it ended was started for that one. The
+ * mark is taken during render, as `useCurrentError` (db/liveQuery.ts) takes its own: React renders again with it before
  * committing anything.
  */
 export function useDiveSiteRead(id: string | null): { site: DiveSite | null; resolved: boolean } {
   const rows = useLiveQuery(diveSiteRowQuery(db, id ?? ''), [id]);
   const own = useOwnVersions();
-  const [mark, setMark] = useState(() => ({ id, at: rows.updatedAt, error: rows.error }));
+  const [mark, setMark] = useState(() => ({ asked: id, answeredFor: id, at: rows.updatedAt, error: rows.error }));
   const landed = mark.at !== rows.updatedAt || mark.error !== rows.error;
-  if (landed) setMark({ id, at: rows.updatedAt, error: rows.error });
-  const answeredFor = landed ? id : mark.id;
+  const answeredFor = landed ? mark.asked : mark.answeredFor;
+  if (landed || mark.asked !== id) setMark({ asked: id, answeredFor, at: rows.updatedAt, error: rows.error });
   const row = rows.data.at(0);
   const held = row !== undefined && row.id === id && own.resolved ? row : null;
   const version = held === null ? undefined : own.versions.get(held.id);
