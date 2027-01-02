@@ -13,6 +13,8 @@ A dive site's page shows a picture of the place, where a free one exists. DESIGN
 
 1. **Look at it.** It shows this very ship, its remains or this very water, and something can be made out on it. A
    model or a replica has its `kind`. The ship's own category on Commons often has a better one than Wikipedia's article.
+   A category may be called otherwise (*Elphinstone Reef (Red Sea, Egypt)*), and a web search over commons.wikimedia.org
+   finds files that Commons' own search, which soon makes one wait, does not.
 2. **Read its record on Commons.** `year` only if the picture was made in it: Commons often has the year of a scan.
    `author` as the licence asks for it; left out when nobody knows. The test refuses a licence we may not use.
 3. Add the entry, then make the file. `DIR` is a folder outside this repository for the originals.
