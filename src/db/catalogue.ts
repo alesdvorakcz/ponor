@@ -144,6 +144,7 @@ function newLocalRow() {
  *                              #91: research and the admin write them, and `push_changes`
  *                              leaves them alone, as it leaves `status`.
  *   · `source`                #93: the import writes where a place came from, `push_changes` leaves it alone.
+ *   · `pictures`              #267: the server renders a site's pictures, `push_changes` leaves them alone.
  *   · `siteIds`               #196: the server renders the sites a centre goes to, `push_changes` leaves them alone.
  *   · `rejectedAt` / `rejectionNote`
  *                              #54: an admin's rejection and the words given with it. The server
@@ -164,6 +165,7 @@ const SERVER_AUTHORED = [
   'research',
   'notice',
   'source',
+  'pictures',
   'siteIds',
   'rejectedAt',
   'rejectionNote',

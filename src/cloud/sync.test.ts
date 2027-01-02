@@ -178,7 +178,7 @@ const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
   gear_items: {},
   place_versions: { kind: 'site', fields: {}, waiting: {} },
   profiles: {},
-  dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [] },
+  dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [], pictures: [] },
   dive_centers: { status: 'active', services: [], agencies: [], site_ids: [] },
   dive_regions: { countries: [] },
 };
@@ -1788,6 +1788,15 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
     expect(await getDiveCenter(db, centre.id)).toMatchObject(centreSent);
   });
 
+  it('lands a pulled site’s pictures as the server wrote them, a picture of a later build too (#267)', async () => {
+    const pictures = [{ file: 'teti-1a2b3c.webp', licence: 'CC BY 4.0', licence_url: 'https://x.test', something: { new: 1 } }, 'neither'];
+    server.seed('dive_sites', wireRow('dive_sites', { id: 's7', name: 'Teti', pictures }));
+
+    await pullChanges(db, client);
+
+    expect(await getDiveSite(db, 's7')).toMatchObject({ pictures });
+  });
+
   it('lands a pulled site_ids in siteIds (#196)', async () => {
     server.seed('dive_centers', wireRow('dive_centers', { id: 'c7', name: 'Nautica Vis', site_ids: ['s1', 's2'] }));
 
@@ -2331,7 +2340,7 @@ describe('a merge arriving in a pull (§5, M2r)', () => {
         id: 'folded', name: 'Blue Hole', country: null, latitude: null, longitude: null,
         salinity: null, waterBody: null, entry: [], maxDepthM: null,
         siteTypes: [], suitableFor: null, altNames: [], description: null, wreckName: null,
-        wreckSunkYear: null, regionId: null, minDepthM: null, research: null, notice: null, source: null, rejectedAt: null, rejectionNote: null, altitudeM: null, createdBy: null,
+        wreckSunkYear: null, regionId: null, minDepthM: null, research: null, notice: null, source: null, pictures: [], rejectedAt: null, rejectionNote: null, altitudeM: null, createdBy: null,
         status: 'merged', mergedInto: 'survivor',
         createdAt: '2026-09-02T09:00:00.000Z', updatedAt: '2026-09-02T09:00:00.000Z',
         deletedAt: null,

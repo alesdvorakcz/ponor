@@ -49,7 +49,7 @@
 --    the two community tables those are granted column by column, exactly the push's two lists,
 --    not on the whole table. A table-level grant let a creator write their own place's
 --    server-authored columns straight through REST, around the push that leaves them alone:
---    `source`, `research`, `notice`, `region_id`, `status` and `merged_into`. Those are the
+--    `source`, `pictures`, `research`, `notice`, `region_id`, `status` and `merged_into`. Those are the
 --    import's and the admin's, who write as the owner and need no grant. Postgres refuses a
 --    client statement naming any other column (42501). A column added to either of the push's
 --    lists needs its grant here too, and src/db/syncRpcParity.test.ts fails until it has one —

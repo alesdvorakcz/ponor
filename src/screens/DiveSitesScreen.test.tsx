@@ -90,6 +90,7 @@ const rock = (over: Partial<DiveSite> = {}): DiveSite => ({
   research: null,
   notice: null,
   source: null,
+  pictures: [],
   rejectedAt: null,
   rejectionNote: null,
   altitudeM: null,

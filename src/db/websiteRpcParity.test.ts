@@ -47,7 +47,7 @@ function pairsOf(text: string): [string, string][] {
 
 const SITE_KEYS = [
   'id', 'name', 'country', 'latitude', 'longitude', 'salinity', 'water_body', 'entry', 'min_depth_m', 'max_depth_m', 'altitude_m',
-  'site_types', 'suitable_for', 'alt_names', 'description', 'wreck_name', 'wreck_sunk_year', 'research', 'notice', 'source', 'updated_at',
+  'site_types', 'suitable_for', 'alt_names', 'description', 'wreck_name', 'wreck_sunk_year', 'research', 'notice', 'source', 'pictures', 'updated_at',
 ];
 const CENTRE_KEYS = [
   'id', 'name', 'country', 'latitude', 'longitude', 'website', 'address', 'phone', 'email', 'opening_hours', 'services', 'agencies',

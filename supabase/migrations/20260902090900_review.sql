@@ -571,7 +571,8 @@ $$;
 -- (#55) moves to the survivor: theirs gains the fields it lacks, or becomes it. The merged place's
 -- open reports (#57, file 12) close as `acted`: no phone shows it any more, and a report sent after
 -- the merge lands on the survivor (`report_place` follows the one hop). The links between a centre and
--- the sites it goes to (#196, file 17) move to the survivor too, of a site and of a centre.
+-- the sites it goes to (#196, file 17) move to the survivor too, of a site and of a centre, and a site's
+-- pictures (#267, file 18).
 create or replace function public.merge_place(p_kind text, p_id uuid, p_into uuid)
   returns void
   language plpgsql
@@ -622,6 +623,11 @@ begin
 
   -- #196: and so do the links between centres and sites (file 17).
   perform public.move_center_site_links(p_kind, p_id, p_into);
+
+  -- #267: and a site's pictures (file 18).
+  if p_kind = 'site' then
+    perform public.move_site_pictures(p_id, p_into);
+  end if;
 end;
 $$;
 
@@ -795,11 +801,12 @@ begin
     delete from public.site_edits as e where e.site_id = p_id;
     delete from public.reports as r where r.kind = 'site' and r.target_id = p_id;
     delete from public.center_site_links as l where l.site_id = p_id;
+    delete from public.site_pictures as p where p.site_id = p_id;
     update public.dive_sites as p set
       name = null, country = null, location = null, salinity = null, water_body = null, entry = '[]'::jsonb,
       max_depth_m = null, altitude_m = null, site_types = '[]'::jsonb, suitable_for = null, alt_names = '[]'::jsonb,
       description = null, wreck_name = null, wreck_sunk_year = null, region_id = null, min_depth_m = null,
-      research = null, notice = null, source = null, approved_via = null, rejected_at = null, rejection_note = null,
+      research = null, notice = null, source = null, pictures = '[]'::jsonb, approved_via = null, rejected_at = null, rejection_note = null,
       updated_at = now(), deleted_at = now()
      where p.id = p_id;
   else

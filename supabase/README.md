@@ -71,6 +71,9 @@ per page; what to paste is [Applying #181](#applying-181-to-a-project-that-alrea
 from, and changes to files 8 and 10; what to paste is
 [Applying #196](#applying-196-to-a-project-that-already-has-files-116). **Paste it before the merge**: the web
 app goes out at the merge, and its pull refuses a centre without the column.
+\#267 gives a dive site pictures of its own: file 18, the column `dive_sites.pictures`, and changes to files 10 and 16;
+what to paste is [Applying #267](#applying-267-to-a-project-that-already-has-files-117). **Paste it before the merge**,
+for the same reason.
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -99,8 +102,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 15 | `migrations/20260902091400_names.sql` | #147's username and name: `username_fold` and the unique index over it, the made-up username, the guard that keeps a username from every write but `set_username`, `profiles_flag`, which writes file 12's `name_flags`, the trigger on `auth.users` that gives a new account its profile and the call that gives one to every account without it, `set_username` and `set_name`, and the admin's three acts on a listed name |
 | 16 | `migrations/20260902091500_website.sql` | #181's public website: `website_index`, `website_places`, `website_site`, `website_centre` and `website_search`, each run as the caller, open to a guest, and answering with public places alone |
 | 17 | `migrations/20260902091600_center_sites.sql` | #196's sites a dive centre goes to: the server-only `center_site_links`, `refresh_center_sites`, which makes a centre's `site_ids` from them, `set_center_site`, the owner's word on one link, and `move_center_site_links`, which a merge calls |
+| 18 | `migrations/20260902091700_site_pictures.sql` | #267's pictures of a dive site: the server-only `site_pictures`, `refresh_site_pictures`, which makes a site's `pictures` from them, `set_site_picture`, which takes one off a place or puts it back, and `move_site_pictures`, which a merge calls |
 
-Order matters sixteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters seventeen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -122,9 +126,10 @@ runs file 12's filter and writes its `name_flags`: so it comes after file 12.
 File 16's functions read file 2's catalogue and call `iso_z` (file 4), `name_fold` and `folded_names` (file 6)
 and `site_details` (file 9), and Postgres looks those up when it creates them.
 File 17's table references file 2's `dive_centers` and `dive_sites`, and its functions write `dive_centers.site_ids`.
+File 18's table references `dive_sites`, and its functions write `dive_sites.pictures`, which file 16 reads (file 2 has it).
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
-**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12, 15 and 17: the backward arrows here.**
+**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12, 15, 17 and 18: the backward arrows here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
 `site_duplicate_suspicions`. A `create or replace function` does not resolve those names, so file 4
 still applies on its own — but a push before file 7 exists would find the table missing,
@@ -2245,6 +2250,63 @@ select position('''goes''' in pg_get_functiondef('public.website_centre(text)'::
        position('c.country, c.services' in pg_get_functiondef('public.website_search(text)'::regprocedure)) > 0 as found;
 -- expected: true, true, true, true
 ```
+
+### Applying #267 to a project that already has files 1–17
+
+\#267 gives a dive site pictures of its own. The list a page draws is on the site, `dive_sites.pictures`, and
+every phone pulls it with the site. What it is made from, one row a picture with its author, its licence and who
+says so, is file 18's `site_pictures`, which no client can read. File 10's `merge_place` and `erase_place` take the
+pictures along, and file 16's `website_site` answers with them. `create table if not exists` does not alter a table
+that exists, so a project that already has `dive_sites` adds the column by hand, in one paste with the three files:
+
+```sql
+begin;
+alter table public.dive_sites
+  add column if not exists pictures jsonb not null default '[]'::jsonb;
+-- the whole of migrations/20260902090900_review.sql (file 10), pasted here
+-- the whole of migrations/20260902091500_website.sql (file 16), pasted here
+-- the whole of migrations/20260902091700_site_pictures.sql (file 18), pasted here
+commit;
+```
+
+**Paste it before the merge.** ponor.app/app goes out from `main` at the merge, and a build with #267, the web app
+first, refuses a pulled site without `pictures` (`fromWireRow`, src/cloud/sync.ts), so until the paste its sync
+fails. Paste it whole, in the one `begin … commit`.
+
+**A build from before #267 keeps syncing after the paste.** Its pull drops the key, as it drops any column it has
+no room for, and its push carries none. Every list is empty until `scripts/pictures/load.mjs` has written the
+pictures, so nothing is missing on a phone before then. The phone's migration 0024 moves its watermark back to
+2027-01-02, which this paste is not before, when a build with #267 is installed, and starts an unfinished download
+over, so one pull brings every site changed since. The website of today reads past what it does not know.
+
+The `alter`, `create table if not exists`, `create or replace` and the revokes can all be pasted again: a second
+paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select (select column_default from information_schema.columns
+         where table_schema = 'public' and table_name = 'dive_sites' and column_name = 'pictures') as list,
+       to_regclass('public.site_pictures') is not null as pictures,
+       position('move_site_pictures' in pg_get_functiondef('public.merge_place(text, uuid, uuid)'::regprocedure)) > 0 as merge_moves,
+       position('f.pictures' in pg_get_functiondef('public.website_site(text)'::regprocedure)) > 0 as website;
+-- expected: '[]'::jsonb, true, true, true
+```
+
+A `false`, or nothing under `list`, means the block did not go up whole: paste it again.
+
+**To take a picture down** until the admin area can, at its author's request say, run this in the SQL editor. One
+picture can stand at several places, a whole lake's at every site of the lake, and this takes it off them all:
+
+```text
+select s.name, public.set_site_picture(p.site_id, p.file, false)
+  from public.site_pictures as p join public.dive_sites as s on s.id = p.site_id
+ where p.file = '<file>.webp';
+```
+
+No later run of the loader brings it back. `true` in place of `false` does, for as long as the picture is on the
+loader's list. The file itself stays at ponor.app/photos until it is deleted from `website/public/photos/`, which
+comes last (`scripts/pictures/README.md`).
 
 ### Marking a project as a test project
 

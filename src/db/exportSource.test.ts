@@ -73,6 +73,7 @@ const pulledSite = (over: Partial<PulledSite>): PulledSite => ({
   research: null,
   notice: null,
   source: null,
+  pictures: [],
   rejectedAt: null,
   rejectionNote: null,
   altitudeM: null,

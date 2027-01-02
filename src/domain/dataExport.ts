@@ -502,8 +502,10 @@ const EXPORT_FORMAT = 'ponor-logbook-export';
  *    such key rather than a `true`: a device whose first download never began holds what was made on
  *    it, and cannot tell whether the account has more.
  * 8: a centre's `siteIds` arrive (#196), the sites it goes to. Most name a site the file does not carry,
- *    since `diveSites` holds only the diver's own. */
-const EXPORT_VERSION = 8;
+ *    since `diveSites` holds only the diver's own.
+ * 9: a site's `pictures` arrive (#267), each with its author and licence. The files themselves stand at
+ *    ponor.app/photos. */
+const EXPORT_VERSION = 9;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**

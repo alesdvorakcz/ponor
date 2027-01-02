@@ -1437,6 +1437,7 @@ describe('where the centre goes (#196)', () => {
     research: null,
     notice: null,
     source: null,
+    pictures: [],
     rejectedAt: null,
     rejectionNote: null,
     createdBy: null,

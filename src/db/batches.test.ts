@@ -42,6 +42,7 @@ function site(n: number): PulledSite {
     research: null,
     notice: null,
     source: null,
+    pictures: [],
     rejectedAt: null,
     rejectionNote: null,
     altitudeM: null,

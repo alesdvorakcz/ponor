@@ -16,8 +16,8 @@ import { matchPlaces } from './same-place.mjs';
 const isShown = (place) => place !== undefined && place.approved !== false && (place.deleted_at ?? null) === null && ['active', 'hidden'].includes(place.values.status);
 
 /**
- * The catalogue as it will be once `plan` is written: `idOf` a research key, the place that is by now, merges
- * followed, or null when there is none to see; `isActive` whether a place is shown; `sites`, every active one by
+ * The catalogue as it will be once `plan` is written: `placeOf` a research key, the place it was filed for; `idOf`,
+ * the place that is by now, merges followed, or null when there is none to see; `isActive` whether a place is shown; `sites`, every active one by
  * its names and position. `leftOut` are the sites that are another place by the owner's word, with that place's
  * id or key (one-place.mjs).
  */
@@ -39,8 +39,9 @@ export const catalogueAfter = (state, plan, leftOut = new Map()) => {
   }
   for (const [key, stays] of leftOut) keys.set(`dive_sites ${key}`, keys.get(`dive_sites ${stays}`) ?? stays);
 
+  const placeOf = (key, table) => keys.get(`${table} ${key}`) ?? (key.startsWith('site:') ? key.slice('site:'.length) : undefined);
   const idOf = (key, table) => {
-    let id = keys.get(`${table} ${key}`) ?? (key.startsWith('site:') ? key.slice('site:'.length) : undefined);
+    let id = placeOf(key, table);
     const seen = new Set();
     while (places.get(id)?.merged_into && !seen.has(id)) {
       seen.add(id);
@@ -50,6 +51,7 @@ export const catalogueAfter = (state, plan, leftOut = new Map()) => {
     return place?.table === table && isShown(place) ? id : null;
   };
   return {
+    placeOf,
     idOf,
     isActive: (id) => places.get(id)?.values.status === 'active',
     noticeOf: (id) => places.get(id)?.values.notice ?? null,

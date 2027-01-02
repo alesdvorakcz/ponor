@@ -179,6 +179,10 @@ create table if not exists public.dive_regions (
 -- the import's to write and never a phone's: `push_changes` leaves it out, and whoever writes it
 -- stamps `updated_at = now()` in the same update so every phone pulls it.
 --
+-- `pictures` (#267) are the place's own pictures as its page draws them, a list of objects. File 18 renders it
+-- from `site_pictures`, which stays on the server: like `source` it is never a phone's to write, and
+-- `push_changes` leaves it out.
+--
 -- `created_by` is this table's ownership column — it is what RLS keys on, and what makes
 -- "the creator edits its facts, everyone else suggests a correction" (§5) enforceable. It
 -- defaults to `auth.uid()` so a client need not send it, and it is nullable on purpose:
@@ -205,6 +209,7 @@ create table if not exists public.dive_sites (
   research text,
   notice text,
   source text,
+  pictures jsonb not null default '[]'::jsonb,
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   status text not null default 'active',
   merged_into uuid references public.dive_sites (id),

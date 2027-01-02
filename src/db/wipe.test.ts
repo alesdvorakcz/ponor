@@ -110,6 +110,7 @@ const pulledSite = (id: string, deletedAt: string | null): PulledSite => ({
   research: null,
   notice: null,
   source: null,
+  pictures: [],
   rejectedAt: null,
   rejectionNote: null,
   altitudeM: null,

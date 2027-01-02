@@ -547,6 +547,11 @@ export interface DiveSite {
   notice: SiteNotice | null;
   /** Where an imported place came from (#93): `osm`, or null for a diver's own. The import's, never this device's. */
   source: string | null;
+  /**
+   * The place's own pictures (#267) in the order to show them, `[]` when it has none. The server's, never
+   * this device's, and unchecked: `sitePicture` (domain/sitePictures.ts) is the one reader.
+   */
+  pictures: unknown[];
   /** #54: when an admin turned the place down, and the words they gave. They reach only the creator,
    * since approval clears both. This device never writes either (`SERVER_AUTHORED`); the time goes
    * back up with the row as the rejection this phone has seen, which a share of a rejected place
