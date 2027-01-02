@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Seventeen files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Nineteen files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -103,8 +103,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 16 | `migrations/20260902091500_website.sql` | #181's public website: `website_index`, `website_places`, `website_site`, `website_centre` and `website_search`, each run as the caller, open to a guest, and answering with public places alone |
 | 17 | `migrations/20260902091600_center_sites.sql` | #196's sites a dive centre goes to: the server-only `center_site_links`, `refresh_center_sites`, which makes a centre's `site_ids` from them, `set_center_site`, the owner's word on one link, and `move_center_site_links`, which a merge calls |
 | 18 | `migrations/20260902091700_site_pictures.sql` | #267's pictures of a dive site: the server-only `site_pictures`, `refresh_site_pictures`, which makes a site's `pictures` from them, `set_site_picture`, which takes one off a place or puts it back, and `move_site_pictures`, which a merge calls |
+| 19 | `migrations/20260902091800_reviews.sql` | #43's reviews of dive sites and centres: `reviews`, `review_updates` and `diver_blocks`, which no client reads, the trigger on `dives` that makes a site's review from the dive and takes it back, `set_sharing`, a centre's review and an update under either, the averages counted from shared dives, the three reads a guest has too (`place_reviews`, `review_list`, `diver_reviews`), blocking, and `move_reviews`, which a merge calls |
 
-Order matters seventeen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters eighteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -127,9 +128,11 @@ File 16's functions read file 2's catalogue and call `iso_z` (file 4), `name_fol
 and `site_details` (file 9), and Postgres looks those up when it creates them.
 File 17's table references file 2's `dive_centers` and `dive_sites`, and its functions write `dive_centers.site_ids`.
 File 18's table references `dive_sites`, and its functions write `dive_sites.pictures`, which file 16 reads (file 2 has it).
+File 19's `reviews` references file 2's `dives` and its trigger and an index go on them, its `diver_signature` reads
+`profiles` and file 12's `name_flags`, its view reads file 10's `contributors`, and its texts go through file 12's filter.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
-**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12, 15, 17 and 18: the backward arrows here.**
+**File 4 depends on files 6, 7, 10, 11 and 19 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11, 12, 15, 17, 18 and 19: the backward arrows here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
 `site_duplicate_suspicions`. A `create or replace function` does not resolve those names, so file 4
 still applies on its own — but a push before file 7 exists would find the table missing,
@@ -142,10 +145,12 @@ so file 11 is pasted first. Since #57 files 6 and 10 call file 12's `moderation`
 `reports`, so file 10 without file 12 fails every push, at the trigger. Since #147 file 10's `my_standing`
 gives an account without a profile one, through file 15's guard. Since #196 its `merge_place` and
 `erase_place` move and delete file 17's links, so without file 17 every merge fails, and so does an account's
-deletion that has a place nobody else ever saw to erase. On a fresh project the numbered
+deletion that has a place nobody else ever saw to erase. Since #43 file 4's `start_over` and file 10's
+`merge_place` call file 19, so without it a start over and every merge fail. On a fresh project the numbered
 order handles it; on the owner's, see below.
 
-**File 4 in this repository is always the newest one**, today #194's, which adds `start_over`; #55's
+**File 4 in this repository is always the newest one**, today #43's, which pushes what a dive shares and takes
+a diver's reviews of centres in `start_over` (#194's); #55's
 pushes and pulls a diver's `place_versions` (it still pushes `status` as the creator's wish and turns an edit of a public place
 into a suggestion, #54's; its two pulls still answer in pages, #76's; it still reads #91's
 `dive_regions`, writes `dive_sites.min_depth_m`, lays each pushed row over the held one, and reads and
@@ -2307,6 +2312,60 @@ select s.name, public.set_site_picture(p.site_id, p.file, false)
 No later run of the loader brings it back. `true` in place of `false` does, for as long as the picture is on the
 loader's list. Its two files stay at ponor.app/photos until they are deleted from `website/public/photos/`, which
 comes last (`scripts/pictures/README.md`).
+
+### Applying #43 to a project that already has files 1–18
+
+\#43 lets a dive say something to other divers: a review under its diver's name, or anonymous data that only count in
+a site's averages. What the dive may give is on the dive (`dives.share`, `review`, `review_skips`), what the diver
+chose last and how they sign is on the profile, and the public half is file 19. File 4 pushes the three new columns
+and `start_over` takes the reviews of centres, and file 10 tells the phone the choice (`my_standing`) and moves
+reviews in a merge. `create table if not exists` does not alter a table that exists, so a project that already has
+`dives` and `profiles` adds the columns by hand, in one paste with the three files:
+
+```sql
+begin;
+alter table public.dives
+  add column if not exists share text,
+  add column if not exists review text,
+  add column if not exists review_skips jsonb not null default '[]'::jsonb;
+alter table public.profiles
+  add column if not exists share text,
+  add column if not exists shows_name boolean not null default true,
+  add column if not exists shows_dives boolean not null default true;
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4), pasted here
+-- the whole of migrations/20260902090900_review.sql (file 10), pasted here
+-- the whole of migrations/20260902091800_reviews.sql (file 19), pasted here
+commit;
+```
+
+**Paste it after the merge of its own pull request, and before the merge of the one that reads reviews in the app.**
+The app of today neither sends nor shows any of this, so nothing waits for the paste and nothing breaks before it.
+Nothing is drawn after it either: no dive shares anything until a build lets a diver choose, and every dive logged
+before says nothing (`share` is null), which gives nothing.
+
+**A build from before #43 keeps syncing after the paste.** Its pull drops the new keys of a dive, as it drops any
+column it has no room for, and its push leaves the held values as they are (#91), so a dive changed on an old build
+keeps its review. Its `my_standing` reads past what it does not know.
+
+The `alter`s, `create table if not exists`, `create or replace` and the revokes can all be pasted again: a second
+paste changes nothing.
+
+One check, a query run on its own:
+
+```sql
+select (select count(*) from information_schema.columns
+         where table_schema = 'public' and (table_name, column_name) in
+               (('dives', 'share'), ('dives', 'review'), ('dives', 'review_skips'),
+                ('profiles', 'share'), ('profiles', 'shows_name'), ('profiles', 'shows_dives'))) as columns,
+       to_regclass('public.reviews') is not null as reviews,
+       exists (select 1 from pg_trigger where tgname = 'dive_review' and not tgisinternal) as made_from_dives,
+       position('review_skips' in pg_get_functiondef('public.push_changes(jsonb)'::regprocedure)) > 0 as push,
+       position('move_reviews' in pg_get_functiondef('public.merge_place(text, uuid, uuid)'::regprocedure)) > 0 as merge_moves,
+       has_table_privilege('anon', 'public.reviews', 'select') or has_table_privilege('authenticated', 'public.reviews', 'select') as open_to_clients;
+-- expected: 6, true, true, true, true, false
+```
+
+Any other answer means the block did not go up whole: paste it again.
 
 ### Marking a project as a test project
 

@@ -178,6 +178,9 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   mail_settings: '#14: how many mails a day the provider sends, the owner\'s one row. See UNSYNCED_TABLES.',
   mail_days: '#14: how many auth mails went out each day. See UNSYNCED_TABLES.',
   name_flags: "#147: whether a word from the admin's list is in a diver's name or username. See CLOSED_TABLES.",
+  reviews: '#43: the public copy of a shared dive, or a centre\'s review. See UNSYNCED_TABLES.',
+  review_updates: '#43: what a writer added under a review. See UNSYNCED_TABLES.',
+  diver_blocks: '#43: who does not want to read whom. See UNSYNCED_TABLES.',
 };
 
 /**
@@ -200,6 +203,9 @@ const CLOSED_TABLES: Record<string, string> = {
   mail_settings: '#14: the owner\'s, written in Studio; `mail_day_limit` (file 14) reads it as its owner, and no client learns the number.',
   mail_days: '#14: written by the trigger on `auth.users` as its owner; a client learns yes or no through `mail_limit_reached` (file 14) alone.',
   name_flags: "#147: written by file 15's `profiles_flag` as its owner and read by the admin's functions; a diver who read their own stamp would learn the list by trying words.",
+  reviews: "#43: written by file 19's trigger and `save_center_review`, and read only through its functions, which leave out the dive's id, the account's and when it was written.",
+  review_updates: "#43: written by `save_review_update`, and told to others without its id, which the writer's phone made and which carries its time.",
+  diver_blocks: "#43: written by `block_diver`; a diver reads whom they block through `my_blocks`, and nobody learns who blocks them.",
 };
 
 /**
@@ -297,6 +303,13 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
     why: "#55: a diver's own values for a public place are private to them, as their dives are, " +
       "and go with the account; other divers' versions of the same place are their own rows and stay.",
   },
+  'reviews.user_id': {
+    action: 'cascade',
+    why: '#43: a review is its writer\'s words under their name, and nothing of anybody else\'s points at it, so unlike ' +
+      'a place it goes with them, and its updates with it.',
+  },
+  'diver_blocks.blocker': { action: 'cascade', why: '#43: whom a diver does not want to read is about that diver alone.' },
+  'diver_blocks.blocked': { action: 'cascade', why: '#43: a block on an account that is gone blocks nobody.' },
 };
 
 const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
@@ -306,6 +319,11 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
       "diver's logbook, so ownership is the server's question alone — it is what RLS keys " +
       'on, and it arrives on a local row only at §7\'s guest-to-account migration, which ' +
       'writes it into the pushed payload rather than into SQLite.',
+    share:
+      '#43: what the dive gives others. The server takes it since file 19, and the phone gets the column with the ' +
+      'pull request that lets a diver choose; until then its pull drops the key and its push leaves the held value.',
+    review: '#43: the words of the dive\'s review. As share.',
+    review_skips: '#43: what the diver left out of the review. As share.',
   },
   certifications: {
     user_id:
@@ -592,7 +610,9 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // and keeps the username from a client's write, `profiles_flag`, an AFTER trigger that writes
     // `name_flags` as its owner, and `give_new_account_a_profile` on
     // `auth.users`, which writes a new account's profile row with a made-up username; neither assigns an
-    // id or a timestamp (supabase/tests/names.sql). Any other trigger is refused here by name.
+    // id or a timestamp (supabase/tests/names.sql). #43's one: `dive_review`, an AFTER trigger on `dives` that
+    // writes the public copy in `reviews` and nothing on the dive (supabase/tests/reviews.sql). Any other
+    // trigger is refused here by name.
     expect(
       postgres.statements
         .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
@@ -611,6 +631,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'profiles_guard',
       'profiles_flag',
       'give_new_account_a_profile',
+      'dive_review',
     ]);
     const atWrite = postgres.statements.find((statement) =>
       statement.startsWith('create or replace function public.fold_version_at_write('),
@@ -712,6 +733,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'dive_sites.site_types',
       'dives.features',
       'dives.gear',
+      'dives.review_skips',
       'dives.tanks',
     ];
     const arrays = columnDefinitions.filter((column) => SETS.includes(`${column.table}.${column.name}`));

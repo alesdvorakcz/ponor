@@ -115,6 +115,16 @@ export const UNSYNCED_TABLES: Record<string, string> = {
     "#147: whether a word from the admin's list is in a diver's name or username, written by file 15's " +
     "trigger as its owner and read by the admin's functions. Server-only, so a diver cannot learn the list " +
     'by reading their own stamp. No `deleted_at`: it goes with the account.',
+  reviews:
+    '#43: the public copy of what a dive or a diver says of a place, made by the trigger on `dives` or by ' +
+    '`save_center_review` and read through file 19\'s functions, one page at a time. A phone pushes the dive it ' +
+    'is made from and never the copy. No `deleted_at`: a review taken back is deleted, since its words must go.',
+  review_updates:
+    "#43: what a writer added under a review after its week, sent by `save_review_update` and read with the " +
+    'review. No `deleted_at`: it goes with the review.',
+  diver_blocks:
+    "#43: who does not want to read whom, set online by `block_diver` and applied to every read by the server, " +
+    'so no phone needs the list. No `deleted_at`: a block taken off is deleted.',
 };
 
 /**

@@ -174,6 +174,9 @@ const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
     username:
       "#147: the diver's username, unique by its fold. Only file 15's set_username writes it, online, so the " +
       'one-diver rule is checked in one place; the guard puts the held one back on a push.',
+    share: "#43: the diver's last choice of what a dive gives others. Only file 19's set_sharing writes it; a dive's own `share` is pushed.",
+    shows_name: '#43: whether the name is shown beside the username. As share.',
+    shows_dives: '#43: whether the number of dives is shown. As share.',
   },
   dive_sites: {
     // `status` is pushed since #54, as the creator's wish; file 10's trigger decides what is stored,
@@ -465,7 +468,8 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     );
     expect(unmentioned.length).toBeGreaterThan(0);
     for (const table of unmentioned) {
-      expect(rpc.statements.join(' ')).not.toContain(table);
+      // By the word: `delete_my_center_reviews` is file 19's function, not its table.
+      expect(rpc.statements.join(' ')).not.toMatch(new RegExp(`\\b${table}\\b`));
     }
   });
 
@@ -703,7 +707,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(22);
+    expect(reasons.length).toBe(25);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 });
@@ -1761,6 +1765,11 @@ describe('start_over — the account’s logbook, tombstoned (#194)', () => {
       expect(`${String(table)}: ${String(set).trim()}`).toBe(`${String(table)}: deleted_at = v_now, updated_at = v_now`);
       expect(`${String(table)}: ${String(where).trim()}`).toBe(`${String(table)}: user_id = v_uid and deleted_at is null`);
     }
+  });
+
+  it('takes the diver\'s reviews of centres too, which have no dive behind them (#43)', () => {
+    // A site's review goes with its dive, by file 19's trigger; a centre's would outlive the logbook.
+    expect(body).toMatch(/perform public\.delete_my_center_reviews\(\);\s*return jsonb_build_object/);
   });
 
   it('refuses a call with no account behind it', () => {
