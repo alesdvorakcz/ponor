@@ -3158,3 +3158,7 @@ as the section says: **true**.
 **The thirty-first run, 2027-01-02 (#43).** [Applying #43](#applying-43-to-a-project-that-already-has-files-118),
 pasted by the owner after its PR merged: the `alter`s and files 4, 10 and 19 in one transaction, built from `main`.
 The check answered as the section says: **6, true, true, true, true, false**.
+
+**The thirty-second run, 2027-01-02 (#43).** [Applying #43b](#applying-43b-to-a-project-that-already-has-files-119),
+pasted by the owner after its PR merged: the two `alter`s and files 12, 13, 19 and 20 in one transaction, built from
+`main`. The check answered as the section says: **true, true, true, true, true**.

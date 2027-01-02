@@ -1,27 +1,19 @@
-import { useRef, useState } from 'react';
 import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { useAuthSession } from '../cloud/useAuthSession';
-import { ActionButton } from '../components/ActionButton';
-import { FormField } from '../components/FormField';
-import { FormPage } from '../components/FormPage';
-import { OptionChips } from '../components/OptionChips';
+import { ReportForm } from '../components/ReportForm';
 import { db } from '../db/client';
 import { queueReport } from '../db/reportQueue';
 import { useDiveRegions } from '../db/useDiveRegions';
 import { usePlaceRow } from '../db/usePlaceRow';
-import { useSuspended } from '../db/useSuspended';
 import { type PlaceKind } from '../domain/placePicker';
 import { placeStateOf } from '../domain/placeState';
-import { REPORT_REASONS, type ReportReason } from '../domain/report';
 import { regionLineParts } from '../domain/sitePage';
 import { markSuggestionSent } from '../domain/suggestion';
-import { SUPPORT_EMAIL } from '../domain/support';
 import { ACTIVE_CATALOGUE_STATUS, type DiveSite } from '../domain/types';
 import { formatRegionLine, unnamedCenter, unnamedSite } from '../format/display';
-import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { t, useT } from '../i18n';
 import { backToPlace } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
@@ -29,15 +21,10 @@ import { resolveScheme } from '../theme/resolve';
 import { screenTopInset } from '../theme/styles';
 import { useStyles } from '../theme/useStyles';
 
-/** The longest note the server keeps (`report_place` cuts it there), so the field stops where the words would be lost. */
-const REPORT_NOTE_CAP = 1000;
-
 /**
  * **The report page** (#57, spec §6.4) — `/site/[id]/report` and `/center/[id]/report`, reached from a
- * public place's ⋯ sheet. It is the Suggest page's cousin and is drawn from the same parts: *Cancel*,
- * the title, the place's name and where it is, the head line; ***What's wrong*** as one choice of four
- * (`OptionChips`); the note; and the inverted ***Send report*** at the foot, quiet (the app's 0.35)
- * with its reason above it until it can send.
+ * public place's ⋯ sheet. It is the Suggest page's cousin: *Cancel*, the title, the place's name and where it
+ * is, and the form a review's report shares (`ReportForm`).
  *
  * Send writes one row into the phone's queue (`queueReport`, which never needs signal), marks the place
  * for the one-time *Report sent* line on its page, and goes back; the queue is sent with the next sync.
@@ -54,21 +41,10 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   const scheme = resolveScheme(useColorScheme());
   const styles = useStyles(scheme);
   const insets = useSafeAreaInsets();
-  const { session, resolved: authResolved } = useAuthSession();
+  const { resolved: authResolved } = useAuthSession();
   const viewer = usePlaceViewer();
-  const suspended = useSuspended();
   const regions = useDiveRegions();
   const { place, resolved } = usePlaceRow(kind, id);
-
-  const [reason, setReason] = useState<ReportReason | ''>('');
-  const [note, setNote] = useState('');
-  const [sending, setSending] = useState(false);
-  // Set and read in the press itself: `shut` comes from the render that drew the button, so two
-  // taps before the next render would each queue the report and go back, and the second back
-  // would pop the place's page (the final review). Cleared only when the write fails.
-  const inFlight = useRef(false);
-
-  const leaveFreely = useDiscardGuard({ dirty: reason !== '' || note.trim() !== '', subject: 'report' });
 
   const cancel = (
     <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={() => backToPlace(kind, id)} accessibilityRole="button" accessibilityLabel={t('back.cancelLabel')}>
@@ -89,21 +65,6 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
     );
   }
 
-  const guest = authResolved && session === null;
-  const noteText = note.trim();
-  const needsNote = reason === 'other' && noteText === '';
-  // Why Send is quiet, the first reason that holds: the account's, then the page's own.
-  const why = guest
-    ? t('report.guestLine')
-    : suspended
-      ? t('report.off', { address: SUPPORT_EMAIL })
-      : reason === ''
-        ? t('report.nothing')
-        : needsNote
-          ? t('report.needsNote')
-          : null;
-  const shut = why !== null || sending || !authResolved;
-
   const where =
     kind === 'site'
       ? (() => {
@@ -113,82 +74,19 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
       : formatRegionLine(place.country, null);
   const name = place.name ?? (kind === 'site' ? unnamedSite() : unnamedCenter());
 
-  const send = async () => {
-    if (shut || reason === '' || inFlight.current) return;
-    inFlight.current = true;
-    setSending(true);
-    try {
-      await queueReport(db, { kind, placeId: place.id, reason, note: noteText === '' ? null : noteText });
-    } catch {
-      // The write failed (a full disk): stay on the page with the choice kept, so Send can be pressed again.
-      inFlight.current = false;
-      setSending(false);
-      return;
-    }
-    markSuggestionSent(place.id, 'reported');
-    leaveFreely();
-    backToPlace(kind, id);
-  };
-
   return (
-    <FormPage
+    <ReportForm
+      title={t(`report.action.${kind}`)}
+      name={name}
+      where={where}
+      hint={t('report.factsHint')}
+      cancel={cancel}
+      onSend={(report) => queueReport(db, { kind, placeId: place.id, ...report })}
+      onSent={() => {
+        markSuggestionSent(place.id, 'reported');
+        backToPlace(kind, id);
+      }}
       scheme={scheme}
-      top={cancel}
-      scrollStyle={styles.newPlaceScroll}
-      contentStyle={styles.newPlaceContent}
-      footer={
-        <>
-          {why !== null && (
-            <View style={styles.newPlaceNote}>
-              <Text style={styles.newPlaceNoteInk}>{why}</Text>
-            </View>
-          )}
-          <ActionButton
-            kind="primary"
-            label={t('report.send')}
-            onPress={() => void send()}
-            // Written to the phone's queue, which the next sync sends: nothing to wait for, so no ring (#153).
-            running={false}
-            unavailable={why !== null}
-            disabled={shut}
-          />
-        </>
-      }
-    >
-        <View style={styles.newPlaceHeader}>
-          <Text style={styles.newPlaceHeading} accessibilityRole="header">
-            {t(`report.action.${kind}`)}
-          </Text>
-          <Text style={styles.formSuggestionText}>{name}</Text>
-          {where !== null && where !== '' && <Text style={styles.newPlaceHeaderNote}>{where}</Text>}
-          <Text style={styles.newPlaceHeaderNote}>{t('report.head')}</Text>
-        </View>
-        <OptionChips
-          label={t('report.whatsWrong')}
-          value={reason}
-          options={REPORT_REASONS}
-          displayLabel={(option) => t(`report.reason.${option}`)}
-          onChange={setReason}
-          scheme={scheme}
-          disabled={sending}
-        />
-        <View style={styles.newPlaceNote}>
-          <Text style={styles.newPlaceNoteText}>{t('report.factsHint')}</Text>
-        </View>
-        <FormField
-          label={t('suggest.note')}
-          value={note}
-          onChange={setNote}
-          scheme={scheme}
-          multiline
-          caption={t('suggest.noteHint')}
-          // Never an empty placeholder: an iOS multiline input that is typed into while it has none
-          // keeps its placeholder hidden when it is reused, and later report pages lost *optional*.
-          placeholder={reason === 'other' ? t('report.noteNeeded') : t('newPlace.optional')}
-          autoCapitalize="sentences"
-          editable={!sending}
-          maxLength={REPORT_NOTE_CAP}
-        />
-    </FormPage>
+    />
   );
 }

@@ -333,6 +333,8 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/screens/PlacePickerScreen.tsx': 'a list: a place’s row opens its card (#161), whose rows to a page are `MapPickCard`’s and marked there; the map row and the + row are the list’s own acts (pick 2 B)',
       'src/screens/PlacePickerMapScreen.tsx': 'the picker’s map page (#161): a mark’s card’s *See its page ›* is `MapPickCard`’s row and marked there, and a pin’s *Create a site here* is the card’s primary button',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
+      'src/components/review/useReviewActions.tsx': 'the ⋯ sheet’s act (Report this review) and the confirm sheet’s Make an account (#43)',
+      'src/screens/PlaceReviewsScreen.tsx': 'its rows to all of each part are `AllRow`s, which draw the › themselves (#43)',
       'src/components/place/PlaceStateSection.tsx': 'a sheet row: the confirm sheet’s Make an account',
       'src/components/place/ShareAll.tsx': 'a sheet row: the confirm sheet’s Make an account (#126)',
       'src/screens/SettingsScreen.tsx': 'the hub (#163): its rows are `SettingsHubRow`s, which draw the › themselves (pinned in its own suite); the account card’s button is a control on the card',
@@ -454,6 +456,10 @@ const MARK_HOSTS: readonly {
   { file: 'src/components/place/PictureSheet.tsx', row: 'pictureSheetRow', wrapper: 'pictureSheetMark', size: 'row', after: 10 },
   // *All N dives here* and, since #166, *All N dives with them*: one row for a site's page and a centre's.
   { file: 'src/components/place/PlaceDivesSection.tsx', row: 'allRow', size: 'row', after: 10, spread: 'ends' },
+  // #43: who wrote a review, the place on a diver's page, and *All 55 reviews*.
+  { file: 'src/components/review/ReviewRows.tsx', row: 'reviewWriter', size: 'line', after: 6 },
+  { file: 'src/components/review/ReviewRows.tsx', row: 'reviewPlaceRow', size: 'row', after: 10, spread: 'ends' },
+  { file: 'src/components/review/ReviewsSection.tsx', row: 'allRow', size: 'row', after: 10, spread: 'ends' },
   { file: 'src/screens/DiveFormScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: { grows: ['formFieldPlace'] } },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'formSuggestion', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'newPlacePositionRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },

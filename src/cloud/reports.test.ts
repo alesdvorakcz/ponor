@@ -53,6 +53,13 @@ describe('sendQueuedReports', () => {
     expect(await queuedReports(db)).toEqual([]);
   });
 
+  it('sends a review’s report (#43) by the review’s id', async () => {
+    const id = await queueReport(db, { kind: 'review', placeId: OTHER, reason: 'personal', note: null });
+    const { client, calls } = scripted();
+    await expect(sendQueuedReports(db, client)).resolves.toBe(1);
+    expect(calls[0]?.args).toEqual({ p_id: id, p_kind: 'review', p_target_id: OTHER, p_reason: 'personal', p_note: null });
+  });
+
   it('does nothing, and calls nothing, with an empty queue', async () => {
     const { client, calls } = scripted();
     await expect(sendQueuedReports(db, client)).resolves.toBe(0);

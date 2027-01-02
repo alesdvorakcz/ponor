@@ -34,7 +34,7 @@ describe('ReviewCard', () => {
       <ReviewCard review={aReview({ updates: [update] })} scheme="dark" units="metric" underUpdate={(one) => <Text>{`under ${one.id}`}</Text>} />,
     );
     expect(screen.getByText('Update · 1 Jun 2026')).toBeTruthy();
-    expect(screen.getByLabelText('5 / 5, Update, 1 Jun 2026')).toBeTruthy();
+    expect(screen.getByLabelText('5 / 5, Update · 1 Jun 2026')).toBeTruthy();
     expect(screen.getByText('The buoy is back.')).toBeTruthy();
     expect(screen.getByText('under u1')).toBeTruthy();
   });

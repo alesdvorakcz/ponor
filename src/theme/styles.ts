@@ -425,6 +425,9 @@ const SITE_REGION_PAD = 5;
 const SITE_REGION_SLOP = (48 - SITE_REGION_LINE - 2 * SITE_REGION_PAD) / 2;
 export const SITE_REGION_HIT_SLOP = { top: SITE_REGION_SLOP, bottom: SITE_REGION_SLOP } as const;
 
+/** A review's line that is pressed — its writer, or the place on a diver's page (#43): 20 tall, 48 with the slop, which the row's own 14 of padding holds. */
+export const REVIEW_LINE_HIT_SLOP = { top: 14, bottom: 14 } as const;
+
 /**
  * **The line under a field that is the diver's own** (#55, strip 3): a 22 pt row — the state, and
  * *Public version* with its chevron at the end — made §0.5's 48 by slop, as the region line is,
@@ -1729,7 +1732,62 @@ function build(scheme: ColorScheme) {
     reviewMeta: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 17, color: theme.fgMuted },
     reviewDepth: { fontFamily: fonts['mono-medium'] },
     reviewWords: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 21, color: theme.fg },
-    reviewUpdate: { gap: 6, marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: theme.border },
+    reviewUpdated: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 17, color: theme.fg },
+    reviewUpdate: { gap: 6, marginTop: 6 },
+    // A review as a row of a page (#43, strips 2, 7 and 8 of board b43): on the row hairline, its writer a
+    // press to their page and the ⋯ at the trailing edge. The line is 20 tall: the name is §0.5's 48 by slop
+    // (`REVIEW_LINE_HIT_SLOP`), and the ⋯'s own box stands in the row's padding.
+    reviewItem: { paddingHorizontal: CONTENT_INSET, paddingVertical: 14, borderTopWidth: 1, borderTopColor: theme.border },
+    reviewItemHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    // No gap in the two that end in a ›: the mark brings its own (`RowMark`).
+    reviewWriter: { flexShrink: 1, flexDirection: 'row', alignItems: 'center' },
+    reviewPlaceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    reviewItemMore: { marginVertical: -14, marginRight: -12 },
+    // On a diver's own page the place leads the row, and the whole line opens it.
+    reviewPlaceName: { flexShrink: 1 },
+    // Under a centre's reviews: what the number of dives is, and that nobody checks it.
+    reviewNote: { ...monoAside, paddingHorizontal: CONTENT_INSET, paddingVertical: 12, borderTopWidth: 1, borderTopColor: theme.border },
+    // Without words: two lines, the dots at the trailing edge of the first.
+    reviewStarRow: { paddingHorizontal: CONTENT_INSET, paddingVertical: 14, gap: 4, borderTopWidth: 1, borderTopColor: theme.border },
+    reviewSent: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 17, color: theme.fg, paddingTop: 6 },
+    // The reader's own among the others (strip 7): in the dark theme an ink frame and an ink label, in the
+    // light one a plain card, which white already sets apart (the owner's pick).
+    reviewOwnBox: { borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: CONTENT_INSET, paddingTop: 12, paddingBottom: 14 },
+    reviewOwn: { backgroundColor: theme.surface, borderRadius: 8, padding: 14, gap: 6 },
+    reviewOwnFramed: { borderWidth: 1.5, borderColor: theme.fg, padding: 12.5 },
+    reviewOwnLabel: { alignSelf: 'flex-start', fontFamily: fonts['sans-semibold'], fontSize: 15, lineHeight: 20, color: theme.fg },
+    reviewOwnLabelInked: {
+      fontSize: 12,
+      lineHeight: 16,
+      color: theme.bg,
+      backgroundColor: theme.fg,
+      borderRadius: 4,
+      overflow: 'hidden',
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+    },
+    // What could not be loaded, and the pill that asks again.
+    reviewFailed: { paddingVertical: 14, gap: 4, alignItems: 'flex-start', borderTopWidth: 1, borderTopColor: theme.border },
+    // *Blocked divers*: who, and *Unblock* at the trailing edge.
+    blockedRow: {
+      minHeight: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingLeft: CONTENT_INSET,
+      paddingVertical: 8,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    blockedWho: { flexShrink: 1 },
+    // A rating as a fact row ends: the dots and the average, how many divers under them.
+    ratingFigure: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    ratingFigureText: { fontFamily: fonts.mono, fontSize: 15, color: theme.fg },
+    // *Water by month*: the strip's cells with a figure where *Best months* has its bar.
+    monthStripHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    monthStripFigure: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 16, color: theme.fgMuted },
+    monthStripFigureOn: { color: theme.fg },
     adminReviewCard: { backgroundColor: theme.surface, borderRadius: 8, padding: 16 },
     adminUpdateActs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     adminRowPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 4 },

@@ -1,6 +1,6 @@
 import { dropQueuedReport, queuedReports } from '../db/reportQueue';
 import type { Db } from '../db/types';
-import type { PlaceKind } from '../domain/placePicker';
+import type { ReportKind } from '../domain/report';
 import type { AccountClient } from './accountClient';
 import { isPermanentRefusal } from './suggestions';
 
@@ -26,8 +26,8 @@ import { isPermanentRefusal } from './suggestions';
 /** The server's function that files a report. */
 export const REPORT_RPC = 'report_place';
 
-/** The words the server stores for each kind of place; the phone says `center`, the server `centre`. */
-const SERVER_KIND: Record<PlaceKind, string> = { site: 'site', center: 'centre' };
+/** The words the server stores for each kind; the phone says `center`, the server `centre`. */
+const SERVER_KIND: Record<ReportKind, string> = { site: 'site', center: 'centre', review: 'review' };
 
 /** How many reports the server took (a dropped one is not counted). Never throws. */
 export async function sendQueuedReports(db: Db, client: AccountClient): Promise<number> {
