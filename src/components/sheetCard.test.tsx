@@ -34,7 +34,7 @@ function Explained() {
 /** Every sheet the app has, open. */
 const SHEETS: [string, () => Promise<unknown>][] = [
   ['a record’s ⋯', async () => render(<ActionsSheet scheme="dark" visible title="Vis" actions={[{ key: 'a', label: 'Delete dive', glyph: { ios: 'trash', android: 'delete' }, onPress: nothing }]} onClose={nothing} />)],
-  ['whose a picture is', async () => render(<PictureSheet scheme="dark" visible picture={PICTURE} onClose={nothing} />)],
+  ['whose a picture is', async () => render(<PictureSheet scheme="dark" visible plain={false} picture={PICTURE} onClose={nothing} />)],
   ['a question with one act', async () => render(<ConfirmSheet scheme="dark" visible line="Divers will see it." actions={[{ key: 'share', label: 'Share', onAction: nothing }]} onClose={nothing} />)],
   ['what the map shows', async () => render(<MapLayersSheet scheme="dark" visible rows={[{ key: 'dives', glyph: <Text>g</Text>, name: 'Your dives', meta: null, label: 'Your dives', on: true, onPress: nothing } as never]} onClose={nothing} />)],
   ['the pairing of a gas', async () => render(<PairingSheet gas={0} tanks={[]} gases={[{} as never]} pairing={['leave' as never]} styles={styles} onPick={nothing} onClose={nothing} />)],
