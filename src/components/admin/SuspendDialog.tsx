@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { AdminDiverDetail } from '../../cloud/admin';
 import { t, useT } from '../../i18n';
 import { AdminDialog } from './AdminDialog';
+import { AdminLine } from './AdminLine';
 import { AdminNoteField } from './AdminRows';
 
 /** The most characters a note on a diver takes (the server's limit; `22001` past it). */
@@ -27,12 +28,15 @@ function suspendText(diver: AdminDiverDetail): string {
 export function SuspendDialog({
   diver,
   who,
+  line = null,
   busy,
   onSuspend,
   onCancel,
 }: {
   diver: AdminDiverDetail;
   who: string;
+  /** Why the last press did not go through; the dialog stays, with the note as typed. */
+  line?: string | null;
   busy: boolean;
   onSuspend(note: string): void;
   onCancel(): void;
@@ -48,6 +52,7 @@ export function SuspendDialog({
       onCancel={onCancel}
       busy={busy}
     >
+      {line !== null && <AdminLine text={line} />}
       <AdminNoteField label={t('admin.divers.suspendNote')} max={DIVER_NOTE_MAX} onChange={setNote} />
     </AdminDialog>
   );

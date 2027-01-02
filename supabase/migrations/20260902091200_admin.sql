@@ -1053,13 +1053,14 @@ begin
                       order by x.created_at desc, x.kind, x.id), '[]'::jsonb) from shown as x))
     into v_result;
 
-  -- #43: their reviews, hidden and held ones too, each opened by its id (`admin_review`, file 20).
+  -- #43: their reviews, hidden and held ones too, each opened by its id (`admin_review`, file 20). Never one
+  -- at a place that is its creator's alone, as with their places above (`admin_reviews`, file 20).
   with written as (
     select r.id, r.kind, r.place_id, r.day, r.rating, r.words, r.state, r.created_at,
            case r.kind when 'site' then (select s.name from public.dive_sites as s where s.id = r.place_id)
                        else (select c.name from public.dive_centers as c where c.id = r.place_id) end as place_name
-      from public.reviews as r
-     where r.user_id = p_user and not r.taken_back
+      from public.admin_reviews as r
+     where r.user_id = p_user
   ),
   shown as (select * from written order by day desc, created_at desc, id limit 200)
   select v_result || jsonb_build_object(

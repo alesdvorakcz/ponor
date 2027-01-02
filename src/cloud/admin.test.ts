@@ -482,7 +482,7 @@ describe('every call, by server name and exact arguments', () => {
     ['hideReview an update', (c) => hideReview(c, ID, 'why', null, OTHER), 'admin_hide_review', { p_id: ID, p_reason: 'why', p_words: null, p_update: OTHER }],
     ['showReview', (c) => showReview(c, ID, null), 'admin_show_review', { p_id: ID, p_words: null, p_update: null }],
     ['showReview an update', (c) => showReview(c, ID, 'words', OTHER), 'admin_show_review', { p_id: ID, p_words: 'words', p_update: OTHER }],
-    ['dismissReview', (c) => dismissReview(c, ID), 'admin_dismiss_review', { p_id: ID }],
+    ['dismissReview', (c) => dismissReview(c, ID, [OTHER], 'words'), 'admin_dismiss_review', { p_id: ID, p_reports: [OTHER], p_words: 'words' }],
     ['newUsername', (c) => newUsername(c, ID, 'ana.m'), 'admin_new_username', { p_user: ID, p_words: 'ana.m' }],
   ];
 

@@ -56,7 +56,9 @@
 --
 -- HIDDEN STAYS HIDDEN. Taking a review back deletes it, words and updates and all. A hidden one is emptied
 -- instead (`taken_back`) and its row stays, or its writer would bring it back by deleting it and writing it
--- again. Nothing of what it said is left, and it goes with the account.
+-- again. Nothing of what it said is left, and it goes with the account. So is one with an open report: written
+-- again it comes back to the admin, report and all. And once an admin has hidden an update, any other under
+-- the same review waits for them, or its words would be back in a new one.
 --
 -- ONLY WORDS WE KNOW. `visibility` and `weather` are text a client may push anything in (§10 stores what it
 -- does not know), and a phone draws a word it does not know as it is. So what goes to others is one of the
@@ -316,7 +318,7 @@ as $$
     'public', public.public_place(r.kind, r.place_id) is not null));
 $$;
 
--- Takes reviews back: gone, with everything under them. A hidden one is emptied and stays hidden (above).
+-- Takes reviews back: gone, with everything under them. A hidden or a reported one is emptied and kept (above).
 create or replace function public.take_back_reviews(p_ids uuid[])
   returns void
   language plpgsql
@@ -325,10 +327,12 @@ create or replace function public.take_back_reviews(p_ids uuid[])
   set search_path = ''
 as $$
 begin
-  delete from public.reviews as r where r.id = any (p_ids) and r.state <> 'hidden';
+  delete from public.reviews as r
+   where r.id = any (p_ids) and r.state <> 'hidden'
+     and not exists (select 1 from public.reports as o where o.kind = 'review' and o.target_id = r.id and o.status = 'open');
   delete from public.review_updates as u where u.review_id = any (p_ids);
   update public.reviews as r
-     set taken_back = true, words = null, max_depth_m = null, water_temp_c = null, visibility = null, visibility_m = null,
+     set taken_back = true, state = case r.state when 'hidden' then 'hidden' else 'public' end, words = null, max_depth_m = null, water_temp_c = null, visibility = null, visibility_m = null,
          waves = null, current = null, surge = null, weather = null, boat = null, guides = null, safety = null, value = null,
          dives_with = null, updated_at = now()
    where r.id = any (p_ids) and not r.taken_back;
@@ -430,7 +434,7 @@ begin
   begin
     if not v_open then
       if v_site <> v_held.place_id then
-        update public.reviews as r set place_id = v_site, updated_at = now() where r.id = v_held.id;
+        update public.reviews as r set place_id = v_site, updated_at = case r.state when 'held' then r.updated_at else now() end where r.id = v_held.id;
       end if;
       return null;
     end if;
@@ -462,7 +466,8 @@ begin
       max_depth_m = excluded.max_depth_m, water_temp_c = excluded.water_temp_c, visibility = excluded.visibility,
       visibility_m = excluded.visibility_m, waves = excluded.waves, current = excluded.current, surge = excluded.surge,
       weather = excluded.weather, state = excluded.state, taken_back = false, editable_until = excluded.editable_until,
-      updated_at = now();
+      -- A held one has waited since it was held, however often the dive is saved meanwhile.
+      updated_at = case when r.state = 'held' and excluded.state = 'held' then r.updated_at else now() end;
   exception
     when others then
       raise warning 'dive_review: % (%)', sqlerrm, sqlstate;
@@ -591,7 +596,8 @@ begin
          state = case when r.state = 'hidden' or r.words is not distinct from v_words then r.state
                       when v_words is not null and moderation.text_flagged(v_words) then 'held'
                       else 'public' end,
-         updated_at = now()
+         updated_at = case when r.state = 'held' and v_words is not null and (r.words = v_words or moderation.text_flagged(v_words))
+                           then r.updated_at else now() end
    where r.id = v_held.id;
   return jsonb_build_object('result', 'ok');
 end;
@@ -694,11 +700,13 @@ begin
 
   v_state := case when v_held.state = 'hidden' or v_held.words = v_words then v_held.state
                   when moderation.text_flagged(v_words) then 'held'
+                  when exists (select 1 from public.review_updates as h where h.review_id = p_review and h.state = 'hidden') then 'held'
                   else 'public' end;
   insert into public.review_updates as u (id, review_id, day, words, rating, state)
     values (p_id, p_review, v_day, v_words, case when v_review.kind = 'centre' then public.review_rating(p_rating) end, v_state)
   on conflict (id) do update
-     set words = excluded.words, rating = excluded.rating, state = excluded.state, updated_at = now();
+     set words = excluded.words, rating = excluded.rating, state = excluded.state,
+         updated_at = case when u.state = 'held' and excluded.state = 'held' then u.updated_at else now() end;
   return jsonb_build_object('result', 'ok');
 end;
 $$;
@@ -726,7 +734,7 @@ create or replace function public.move_reviews(p_kind text, p_id uuid, p_into uu
   set search_path = ''
 as $$
   update public.reviews as r
-     set place_id = p_into, updated_at = now(),
+     set place_id = p_into, updated_at = case r.state when 'held' then r.updated_at else now() end,
          -- One that waited for its site to be public is public from now on, and so is its week.
          editable_until = case when r.editable_until = 'infinity' then now() + interval '7 days' else r.editable_until end
    where r.kind = p_kind and r.place_id = p_id;
@@ -809,7 +817,7 @@ as $$
                       where u.review_id = r.id and u.rating is not null and u.state <> 'hidden'
                       order by u.created_at desc, u.id desc limit 1), r.rating) as rating
       from public.reviews as r
-     where r.kind = 'centre' and r.place_id = p_center and r.state <> 'hidden'
+     where r.kind = 'centre' and r.place_id = p_center and r.state <> 'hidden' and not r.taken_back
        and not exists (select 1 from public.contributors as c where c.user_id = r.user_id and c.suspended_at is not null)
      order by r.user_id, r.created_at desc, r.id desc
   )

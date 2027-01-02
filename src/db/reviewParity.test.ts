@@ -555,12 +555,14 @@ describe('the review queue (#54)', () => {
   const views = everywhere.filter((statement) => /^create (or replace )?view\b/.test(statement));
   const view = views.find((statement) => statement.startsWith('create or replace view public.review_queue ')) ?? '';
 
-  it('is the only view but #43\'s, reads as whoever reads it, and is closed to every client', () => {
+  it('is one of three views, reads as whoever reads it, and is closed to every client', () => {
     // A view runs as its owner unless told otherwise, past RLS: `security_invoker` is the second
     // guard behind the revoke (#60), and no grant names it.
     expect(views.map((statement) => /^create (?:or replace )?view (\S+)/.exec(statement)?.[1])).toEqual([
       // File 19's: it filters for the caller and is read by that file's functions alone (reviewsParity.test.ts).
       'public.visible_reviews',
+      // File 20's: the reviews an admin may read, never one at a place that is its creator's alone (#54).
+      'public.admin_reviews',
       // File 20's since #43, which gave it reviews: a view binds its tables when it is created.
       'public.review_queue',
     ]);
@@ -593,9 +595,21 @@ describe('a review in the queue (#43)', () => {
   const view = everywhere.find((statement) => statement.startsWith('create or replace view public.review_queue ')) ?? '';
 
   it('is there once, however many reports it has, and not when it is hidden, taken back or a suspended diver\'s', () => {
-    expect(view).toContain("where not r.taken_back and r.state <> 'hidden' and not exists (select 1 from public.contributors as s where s.user_id = r.user_id and s.suspended_at is not null)");
+    expect(view).toContain("from public.admin_reviews as r where r.state <> 'hidden' and not exists (select 1 from public.contributors as s where s.user_id = r.user_id and s.suspended_at is not null)");
     expect(view).toContain("where o.kind = 'review' and o.target_id = w.id and o.status = 'open' order by o.created_at, o.id limit 1");
     expect(view).toContain("where w.reports > 0 or w.state = 'held' or w.update_held_at is not null");
+  });
+
+  it('is never one its writer took back or one at a private place, wherever an admin reads it', () => {
+    const allowed = everywhere.find((statement) => statement.startsWith('create or replace view public.admin_reviews ')) ?? '';
+    expect(allowed).toMatch(/^create or replace view public\.admin_reviews with \(security_invoker = true\) as /);
+    expect(allowed).toContain('where not r.taken_back');
+    expect(allowed).toContain("s.id = r.place_id and s.status = 'private'");
+    expect(allowed).toContain("c.id = r.place_id and c.status = 'private'");
+    expect(everywhere).toContain('revoke all on table public.admin_reviews from anon, authenticated');
+    const reads = parseFunctionSql(readMigrationFile('20260902091200_admin.sql')).functions.find((declared) => declared.name === 'public.admin_diver');
+    expect(reads?.body).toContain('from public.admin_reviews as r where r.user_id = p_user');
+    expect(reads?.body).not.toContain('public.reviews');
   });
 
   it('is counted in the morning mail as it is listed', () => {

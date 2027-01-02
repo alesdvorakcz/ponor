@@ -2063,7 +2063,7 @@ export const en = {
           reportCentre: 'Report · centre',
           reportReview: 'Report · review',
           reviewWord: 'Review · a listed word',
-          reviewUpdate: 'Review · a listed word in an update',
+          reviewUpdate: 'Review · an update',
         },
       },
       pill: {
@@ -2262,7 +2262,7 @@ export const en = {
         kicker: {
           plain: 'Review',
           word: 'Review · a word from your list',
-          update: 'Review · a word from your list in an update',
+          update: 'Review · an update waits for you',
           hidden: 'Review · hidden',
         },
         reportedBy: 'Reported by {{who}} as {{reason}}',
@@ -2299,6 +2299,8 @@ export const en = {
         done: {
           shown: 'Shown. Everybody reads it now.',
           shownUpdate: 'The update is shown. Everybody reads it now.',
+          /** Shown while something else still keeps it from others; the page says what, right under this. */
+          shownOnly: 'Shown, but others can’t read it yet. The reason is below.',
           hidden: 'Hidden. {{who}} reads your reason at their review.',
           hiddenUpdate: 'The update is hidden. {{who}} reads your reason at it.',
           dismissed_one: 'Dismissed. The review stays and the report has closed.',
@@ -2312,6 +2314,7 @@ export const en = {
           suspend: 'Not suspended: {{why}}',
         },
         changedMeanwhile: 'it changed meanwhile. Look at it again, then decide.',
+        notRead: 'The server could not be reached again, so this may be out of date.',
       },
       report: {
         loading: 'Loading the report…',

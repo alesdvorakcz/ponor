@@ -61,7 +61,8 @@ const reasonOf = (reason: string | null): string => t(`report.reason.${REPORT_RE
  * is read again and stays open, so a mistake is taken back where it was made.
  *
  * Every act carries the words on this screen: the server answers words changed since as a change, and
- * nothing goes out, or disappears, unseen.
+ * nothing goes out, or disappears, unseen. *Dismiss* names the reports on the screen for the same reason. A
+ * press the server never heard leaves the dialog open with the reason as typed.
  */
 export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id: string }; ctx: AdminSlotContext }) {
   useT();
@@ -96,8 +97,12 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
     setLine(null);
     const outcome = await attempt(act, call, name);
     if (outcome.kind === 'ignored') return;
-    setHiding(null);
-    setSuspending(false);
+    // Nothing was decided about the review itself: whatever was typed stays, to be sent again.
+    const keepsDialog = outcome.kind === 'refused' && (outcome.refusal === 'unreachable' || outcome.refusal === 'invalid');
+    if (!keepsDialog) {
+      setHiding(null);
+      setSuspending(false);
+    }
     if (outcome.kind === 'done') setLine(done);
     else setLine(t(`admin.review.notDone.${notDone}`, { why: whyText(outcome.refusal) }));
     if (outcome.kind === 'done' || outcome.refusal === 'changed' || outcome.refusal === 'gone') {
@@ -107,6 +112,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
   }
 
   const askToHide = (next: Hiding) => {
+    setLine(null);
     setReason('');
     setHiding(next);
   };
@@ -131,6 +137,8 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
   const byline = loaded.writer === null ? null : diverWord(loaded.writer.username, loaded.writer.email);
   const who = byline ?? t('review.aDiver');
   const heldUpdate = review.updates.some((update) => update.standing?.state === 'held');
+  // Whether others read the review once it is public: what else can keep it from them is said on this page.
+  const readable = !suspended && place.status === 'active';
   const name = place.name ?? (item.placeKind === 'center' ? unnamedCenter() : unnamedSite());
 
   const about = reported
@@ -186,7 +194,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
           <ActionButton
             kind="secondary"
             label={t(at === 'held' ? 'admin.review.showIt' : 'admin.review.showAgain')}
-            onPress={() => void decide(`show:${id}`, t('admin.review.done.shownUpdate'), 'show', (client) => showReview(client, item.id, words, id))}
+            onPress={() => void decide(`show:${id}`, t(readable && state === 'public' ? 'admin.review.done.shownUpdate' : 'admin.review.done.shownOnly'), 'show', (client) => showReview(client, item.id, words, id))}
             busy={act.busy}
             running={act.running === `show:${id}`}
             accessibilityLabel={t('admin.review.showUpdate')}
@@ -202,7 +210,8 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
   return (
     <View style={styles.adminPane}>
       <ScrollView contentContainerStyle={styles.adminPaneBody}>
-        {line !== null && <AdminLine text={line} />}
+        {line !== null && hiding === null && !suspending && <AdminLine text={line} />}
+        {query.refusal !== null && <AdminLine text={t('admin.review.notRead')} onRetry={query.reload} />}
         {suspended && <AdminLine text={t('admin.review.writerSuspended', { date: shortDate(loaded.writer?.suspendedAt ?? null) })} />}
         {place.status !== 'active' && <AdminLine text={t('admin.review.placeNotPublic')} />}
         <PaneHead kicker={about} title={name} lines={head} />
@@ -228,7 +237,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
           <ActionButton
             kind="primary"
             label={t(state === 'held' ? 'admin.review.showIt' : 'admin.review.showAgain')}
-            onPress={() => void decide('show', t('admin.review.done.shown'), 'show', (client) => showReview(client, item.id, review.words))}
+            onPress={() => void decide('show', t(readable ? 'admin.review.done.shown' : 'admin.review.done.shownOnly'), 'show', (client) => showReview(client, item.id, review.words))}
             busy={act.busy}
             running={act.running === 'show'}
           />
@@ -246,13 +255,20 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
           <ActionButton
             kind="secondary"
             label={t('admin.review.dismiss', { count: reports.length })}
-            onPress={() => void decide('dismiss', t('admin.review.done.dismissed', { count: reports.length }), 'dismiss', (client) => dismissReview(client, item.id))}
+            onPress={() =>
+              void decide('dismiss', t('admin.review.done.dismissed', { count: reports.length }), 'dismiss', (client) =>
+                dismissReview(client, item.id, reports.map((report) => report.id), review.words),
+              )
+            }
             busy={act.busy}
             running={act.running === 'dismiss'}
           />
         )}
         {writer !== null && !suspended && (
-          <ActionButton kind="secondary" label={t('admin.review.suspendDots')} onPress={() => setSuspending(true)} busy={act.busy} running={false} />
+          <ActionButton kind="secondary" label={t('admin.review.suspendDots')} onPress={() => {
+              setLine(null);
+              setSuspending(true);
+            }} busy={act.busy} running={false} />
         )}
       </View>
       {hiding !== null && (
@@ -275,6 +291,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
           onCancel={() => setHiding(null)}
           busy={act.busy}
         >
+          {line !== null && <AdminLine text={line} />}
           <AdminNoteField label={t('admin.review.hide.reason', { who })} max={REASON_MAX} onChange={setReason} />
         </AdminDialog>
       )}
@@ -282,6 +299,7 @@ export function ReviewDecision({ item, ctx }: { item: { placeKind: PlaceKind; id
         <SuspendDialog
           diver={writer}
           who={writer.name ?? who}
+          line={line}
           busy={act.busy}
           onSuspend={(note) =>
             void decide('suspend', t('admin.review.done.suspended'), 'suspend', (client) =>

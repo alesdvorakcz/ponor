@@ -81,8 +81,8 @@ const REASONS = ['offensive', 'spam', 'personal', 'other'] as const;
 /** The marks of one row, in words: what the server flagged, what it knows of the place's past. */
 export function marksOf(item: QueueItem): string[] {
   const marks: string[] = [];
-  // A review that waits for a listed word says so in its kicker; one that is reported as well carries the mark.
-  if (item.flagged && (item.item !== 'review' || item.origin === 'report')) marks.push(t('admin.pill.listed'));
+  // A review held by a listed word says so in its kicker; one that waits for something else carries the mark.
+  if (item.flagged && (item.item !== 'review' || item.origin !== 'word')) marks.push(t('admin.pill.listed'));
   if (item.item === 'place' && item.rejectedAt !== null) marks.push(t('admin.pill.notAddedBefore'));
   if (item.item === 'suggestion' && item.origin === 'late edit') marks.push(t('admin.pill.lateEdit'));
   if (item.item === 'suggestion' && item.origin === 'import') marks.push(t('admin.pill.import'));

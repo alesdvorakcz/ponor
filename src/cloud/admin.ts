@@ -875,7 +875,7 @@ export async function showReview(client: SupabaseClient, id: string, words: stri
   await call(client, ADMIN_RPC.showReview, { p_id: id, p_words: words, p_update: update ?? null });
 }
 
-/** Every open report of the review is answered and it stays. */
-export async function dismissReview(client: SupabaseClient, id: string): Promise<void> {
-  await call(client, ADMIN_RPC.dismissReview, { p_id: id });
+/** The review stays and `reports`, the ones the admin has read, are answered: one sent meanwhile stays open. `words` as `hideReview`'s. */
+export async function dismissReview(client: SupabaseClient, id: string, reports: readonly string[], words: string | null): Promise<void> {
+  await call(client, ADMIN_RPC.dismissReview, { p_id: id, p_reports: reports, p_words: words });
 }

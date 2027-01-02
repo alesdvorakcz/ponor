@@ -56,6 +56,8 @@ begin
 end $$;
 create function test.said(p_id uuid) returns text language sql security definer as $$
   select words from public.reviews where id = p_id union all select words from public.review_updates where id = p_id $$;
+create function test.open_reports(p_id uuid) returns uuid[] language sql security definer as $$
+  select coalesce(array_agg(o.id), '{}') from public.reports as o where o.kind = 'review' and o.target_id = p_id and o.status = 'open' $$;
 grant execute on all functions in schema test to anon, authenticated;
 
 -- Jana (1), Petr (2), Luca (3), Tom (6); Eva (9) is the admin.
@@ -122,7 +124,7 @@ do $$ declare v jsonb; refused int := 0; begin
   begin perform public.admin_review(test.review_of(1)); exception when insufficient_privilege then refused := refused + 1; end;
   begin perform public.admin_hide_review(test.review_of(1), 'x', test.said(test.review_of(1))); exception when insufficient_privilege then refused := refused + 1; end;
   begin perform public.admin_show_review(test.review_of(1), test.said(test.review_of(1))); exception when insufficient_privilege then refused := refused + 1; end;
-  begin perform public.admin_dismiss_review(test.review_of(1)); exception when insufficient_privilege then refused := refused + 1; end;
+  begin perform public.admin_dismiss_review(test.review_of(1), test.open_reports(test.review_of(1)), test.said(test.review_of(1))); exception when insufficient_privilege then refused := refused + 1; end;
   assert refused = 4, format('%s of 4 refused', refused);
   perform test.as_user(test.diver(9));
   v := public.admin_review(test.review_of(1));
@@ -136,8 +138,8 @@ end $$;
 \echo case: dismissed, the reports are answered and the review stays
 do $$ begin
   perform test.as_user(test.diver(9));
-  perform public.admin_dismiss_review(test.review_of(1));
-  begin perform public.admin_dismiss_review(test.review_of(1)); assert false, 'dismissed twice'; exception when object_not_in_prerequisite_state then null; end;
+  perform public.admin_dismiss_review(test.review_of(1), test.open_reports(test.review_of(1)), test.said(test.review_of(1)));
+  begin perform public.admin_dismiss_review(test.review_of(1), test.open_reports(test.review_of(1)), test.said(test.review_of(1))); assert false, 'dismissed twice'; exception when object_not_in_prerequisite_state then null; end;
   perform test.as_owner();
   assert test.queue() = '[]'::jsonb and test.words() = 'About another wreck. | A fine wall.', 'dismissing did something else';
   assert (select bool_and(status = 'dismissed' and closed_at is not null) from public.reports where kind = 'review'), 'the reports are not dismissed';
@@ -236,15 +238,29 @@ do $$ declare rid uuid := test.review_of(2); begin
   update public.review_updates set state = 'public' where id = test.upd(1);
 end $$;
 
-\echo case: a review taken back answers its reports, and a hidden one cannot be shown when nothing is left of it
+\echo case: a review deleted for good answers its reports; one taken back keeps them, and comes back to the admin
 do $$ declare rid uuid := test.review_of(1); begin
   perform test.as_user(test.diver(6));
   perform public.report_place(test.rep(8), 'review', rid, 'spam');
   perform test.as_owner();
   perform test.push_dive(1, 1, '{"share": "anonymous"}');
+  assert (select taken_back and words is null and state = 'public' from public.reviews where id = rid), 'a reported one is not kept, or not emptied';
+  assert not exists (select 1 from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid), 'nothing is left of it, and it waits';
+  assert test.words() !~ 'another wreck', 'taken back, and read';
+  perform test.as_user(test.diver(1));
+  assert not exists (select 1 from jsonb_array_elements(public.my_reviews()) as m where (m ->> 'id')::uuid = rid), 'taken back, and its writer still has it';
+  perform test.as_user(test.diver(9));
+  begin perform public.admin_review(rid); assert false, 'the admin opened an emptied review'; exception when no_data_found then null; end;
+  perform test.as_owner();
+  perform test.push_dive(1, 1, '{"review": "About another wreck."}');
+  assert test.review_of(1) = rid and exists (select 1 from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid and x ->> 'origin' = 'report'), 'written again, and the report is forgotten';
+  delete from public.reviews where id = rid;
   assert (select status = 'closed' and closed_at is not null from public.reports where id = test.rep(8)), 'the report outlived its review';
-  perform test.push_dive(1, 1, '{}');
-  rid := test.review_of(1);
+  perform test.push_dive(1, 1, '{"review": "About another wreck."}');
+end $$;
+
+\echo case: a hidden one that was taken back cannot be shown, since nothing is left of it
+do $$ declare rid uuid := test.review_of(1); begin
   perform test.as_user(test.diver(9));
   perform public.admin_hide_review(rid, 'No.', test.said(rid));
   perform test.as_owner();
@@ -252,6 +268,83 @@ do $$ declare rid uuid := test.review_of(1); begin
   perform test.as_user(test.diver(9));
   begin perform public.admin_show_review(rid, test.said(rid)); assert false, 'an emptied review was shown'; exception when object_not_in_prerequisite_state then null; end;
   perform test.as_owner();
+end $$;
+
+\echo case: an update written again after one was hidden waits for the admin, and is not marked as a listed word
+do $$ declare rid uuid := test.review_of(2); q jsonb; begin
+  perform test.as_user(test.diver(9));
+  perform public.admin_hide_review(rid, 'Off topic.', test.said(test.upd(1)), test.upd(1));
+  perform test.as_user(test.diver(2));
+  perform public.save_review_update(test.upd(2), rid, 'The same again, in other words.');
+  perform test.as_owner();
+  assert (select state = 'held' from public.review_updates where id = test.upd(2)), 'the hidden update is back';
+  select x into q from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid;
+  assert q ->> 'origin' = 'update' and q ->> 'flagged' = 'false', format('queue: %s', q);
+  delete from public.review_updates where id = test.upd(2);
+  perform test.as_user(test.diver(9));
+  perform public.admin_show_review(rid, test.said(test.upd(1)), test.upd(1));
+  perform test.as_owner();
+end $$;
+
+\echo case: dismissing answers the reports the admin saw, about the words the admin saw
+do $$ declare rid uuid := test.review_of(2); v_seen uuid[]; begin
+  perform test.as_user(test.diver(6));
+  perform public.report_place(test.rep(20), 'review', rid, 'spam');
+  perform test.as_owner();
+  v_seen := test.open_reports(rid);
+  perform test.as_user(test.diver(1));
+  perform public.report_place(test.rep(21), 'review', rid, 'personal', 'That is my address.');
+  perform test.as_user(test.diver(9));
+  begin perform public.admin_dismiss_review(rid, v_seen, 'Other words.'); assert false, 'dismissed for words that are gone'; exception when object_not_in_prerequisite_state then null; end;
+  perform public.admin_dismiss_review(rid, v_seen, test.said(rid));
+  perform test.as_owner();
+  assert (select status from public.reports where id = test.rep(20)) = 'dismissed' and (select status from public.reports where id = test.rep(21)) = 'open', 'a report nobody read was dismissed';
+  perform test.as_user(test.diver(9));
+  begin perform public.admin_dismiss_review(rid, v_seen, test.said(rid)); assert false, 'dismissed twice'; exception when object_not_in_prerequisite_state then null; end;
+  perform public.admin_dismiss_review(rid, test.open_reports(rid), test.said(rid));
+  perform test.as_owner();
+end $$;
+
+\echo case: a reporter who deletes the account is nobody, and never the writer
+do $$ declare rid uuid := test.review_of(2); q jsonb; begin
+  insert into auth.users (id, email) values (test.diver(8), 'd8@example.com');
+  perform test.as_user(test.diver(8));
+  perform public.report_place(test.rep(22), 'review', rid, 'spam');
+  perform test.as_owner();
+  delete from auth.users where id = test.diver(8);
+  select x into q from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid;
+  assert q ->> 'origin' = 'report' and q -> 'diver' = 'null'::jsonb and q -> 'diver_username' = 'null'::jsonb and q -> 'diver_email' = 'null'::jsonb, format('queue: %s', q);
+  perform test.as_user(test.diver(9));
+  perform public.admin_dismiss_review(rid, test.open_reports(rid), test.said(rid));
+  perform test.as_owner();
+end $$;
+
+\echo case: a review at a place only its diver has is not the admin''s to read, until the place is shared
+do $$ declare rid uuid; begin
+  insert into public.dive_sites (id, name, location, status, created_by) values
+    (test.site(5), 'My secret quarry', extensions.st_setsrid(extensions.st_makepoint(16.5, 43.0), 4326), 'private', test.diver(3));
+  perform test.push_dive(3, 5, jsonb_build_object('site_id', test.site(5), 'review', 'Hookword at home.'));
+  rid := test.review_of(5);
+  assert (select state = 'held' from public.reviews where id = rid), 'no review was made';
+  assert not exists (select 1 from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid), 'a private place is in the queue';
+  perform test.as_user(test.diver(9));
+  assert public.admin_diver(test.diver(3))::text !~ 'secret quarry|at home', 'a private place is on the diver''s page';
+  begin perform public.admin_review(rid); assert false, 'a review at a private place was opened'; exception when no_data_found then null; end;
+  perform test.as_owner();
+  update public.dive_sites set status = 'pending' where id = test.site(5);
+  assert exists (select 1 from jsonb_array_elements(test.queue()) as x where (x ->> 'edit_id')::uuid = rid), 'shared, and its review does not wait';
+  delete from public.reviews where id = rid;
+  delete from public.dives where id = test.dive(5);
+  delete from public.dive_sites where id = test.site(5);
+end $$;
+
+\echo case: a held review waits from when it was held, however often its dive is saved
+do $$ declare rid uuid := test.review_of(3); v_since timestamptz := now() - interval '5 days'; begin
+  assert (select state = 'held' from public.reviews where id = rid), 'not held to begin with';
+  update public.reviews set updated_at = v_since where id = rid;
+  perform test.push_dive(3, 3, jsonb_build_object('review', test.said(rid), 'date', '2026-05-01', 'notes', 'A word for me.', 'rating', 3));
+  perform test.push_dive(3, 3, '{"review": "Hookword, once more.", "date": "2026-05-01"}');
+  assert (select updated_at = v_since from public.reviews where id = rid), 'saving the dive started the wait again';
 end $$;
 
 \echo case: a suspended diver''s reviews do not wait, since nobody reads them
@@ -297,7 +390,7 @@ do $$ declare v jsonb; begin
   v := public.admin_summary();
   assert v ->> 'text' ~ '- 2 reviews waiting, 1 flagged', format('mail: %s', v ->> 'text');
   perform test.as_user(test.diver(9));
-  perform public.admin_dismiss_review(test.review_of(2));
+  perform public.admin_dismiss_review(test.review_of(2), test.open_reports(test.review_of(2)), test.said(test.review_of(2)));
   perform test.as_owner();
   perform test.as_user(test.diver(9));
   perform public.admin_show_review(test.review_of(3), test.said(test.review_of(3)));

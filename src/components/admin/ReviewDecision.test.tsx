@@ -99,6 +99,7 @@ describe('ReviewDecision', () => {
     await doubleTap(screen.getByLabelText('Dismiss report'));
     await waitFor(() => expect(screen.getByText('Dismissed. The review stays and the report has closed.')).toBeTruthy());
     expect(dismissReview).toHaveBeenCalledTimes(1);
+    expect(dismissReview).toHaveBeenCalledWith({}, EDIT_ID, [NOTE_ID], WORDS);
     expect(ctx.changed).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(labels(...ALL)).toEqual(['Hide review…', 'Suspend diver…']));
   });
@@ -160,10 +161,68 @@ describe('ReviewDecision', () => {
     expect(ctx.changed).not.toHaveBeenCalled();
   });
 
+  it('keeps the dialog and the typed reason when the server cannot be reached, and sends it on the next press', async () => {
+    (hideReview as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Hide review…'));
+    await fireEvent.changeText(screen.getByLabelText('Your reason · @ana.m reads it'), 'Another wreck.');
+    await fireEvent.press(screen.getByLabelText('Hide'));
+    await waitFor(() => expect(screen.getByText(/^Not hidden: /u)).toBeTruthy());
+    expect(screen.getByDisplayValue('Another wreck.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Hide'));
+    await waitFor(() => expect(hideReview).toHaveBeenCalledTimes(2));
+    expect(hideReview).toHaveBeenLastCalledWith({}, EDIT_ID, 'Another wreck.', WORDS, undefined);
+    await waitFor(() => expect(screen.queryByLabelText('Your reason · @ana.m reads it')).toBeNull());
+  });
+
+  it('closes the dialog when the review changed meanwhile, since the reason was for other words', async () => {
+    (hideReview as jest.Mock).mockRejectedValue(refused('55000'));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Hide review…'));
+    await fireEvent.changeText(screen.getByLabelText('Your reason · @ana.m reads it'), 'Another wreck.');
+    await fireEvent.press(screen.getByLabelText('Hide'));
+    await waitFor(() => expect(screen.getByText(/^Not hidden: it changed meanwhile/u)).toBeTruthy());
+    expect(screen.queryByLabelText('Your reason · @ana.m reads it')).toBeNull();
+  });
+
+  it('says so when it could not be read again after an act, and reads it on a press', async () => {
+    (fetchReview as jest.Mock).mockReset();
+    (fetchReview as jest.Mock)
+      .mockResolvedValueOnce(anAdminReview())
+      .mockRejectedValueOnce(new AdminCallError('admin_review', new Error('offline')))
+      .mockResolvedValue(anAdminReview({ reports: [] }));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Dismiss report'));
+    const stale = 'The server could not be reached again, so this may be out of date.';
+    await waitFor(() => expect(screen.getByText(stale)).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText('Try again'));
+    await waitFor(() => expect(screen.queryByText(stale)).toBeNull());
+    expect(screen.queryByLabelText('Dismiss report')).toBeNull();
+  });
+
+  it('never says that everybody reads what something else still keeps from them', async () => {
+    const only = 'Shown, but others can’t read it yet. The reason is below.';
+    const writer = { ...anAdminReview().writer!, suspendedAt: '2027-01-02T10:00:00Z' };
+    answers(held({ writer }));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Show it'));
+    await waitFor(() => expect(screen.getByText(only)).toBeTruthy());
+    await cleanup();
+    answers(held({ place: { name: 'Rt Example', status: 'pending' } }));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Show it'));
+    await waitFor(() => expect(screen.getByText(only)).toBeTruthy());
+    await cleanup();
+    answers(held({ review: aReview({ standing: at('held'), updates: [update('held')] }) }));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Show this update'));
+    await waitFor(() => expect(screen.getByText(only)).toBeTruthy());
+  });
+
   it('decides an update by itself, where it stands', async () => {
     answers(anAdminReview({ reports: [], review: aReview({ updates: [update('held')] }) }));
     await open();
-    expect(screen.getByText('Review · a word from your list in an update')).toBeTruthy();
+    expect(screen.getByText('Review · an update waits for you')).toBeTruthy();
     expect(screen.getByText('Nobody else sees this update until you decide.')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Show this update'));
     await waitFor(() => expect(showReview).toHaveBeenCalledWith({}, EDIT_ID, 'The buoy is back.', UPDATE_ID));

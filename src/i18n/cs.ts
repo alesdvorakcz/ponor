@@ -1707,7 +1707,7 @@ export const cs = {
           reportCentre: 'Nahlášení · centrum',
           reportReview: 'Nahlášení · recenze',
           reviewWord: 'Recenze · slovo ze seznamu',
-          reviewUpdate: 'Recenze · slovo ze seznamu v doplnění',
+          reviewUpdate: 'Recenze · doplnění',
         },
       },
       pill: {
@@ -1928,7 +1928,7 @@ export const cs = {
         kicker: {
           plain: 'Recenze',
           word: 'Recenze · slovo z vašeho seznamu',
-          update: 'Recenze · slovo z vašeho seznamu v doplnění',
+          update: 'Recenze · doplnění čeká na vás',
           hidden: 'Recenze · skrytá',
         },
         reportedBy: 'Nahlášeno od {{who}} jako {{reason}}',
@@ -1973,6 +1973,7 @@ export const cs = {
         done: {
           shown: 'Zobrazeno. Teď ji čtou všichni.',
           shownUpdate: 'Doplnění je zobrazené. Teď ho čtou všichni.',
+          shownOnly: 'Zobrazeno, ale ostatní to zatím číst nemůžou. Důvod je níže.',
           hidden: 'Skryto. {{who}} uvidí váš důvod u své recenze.',
           hiddenUpdate: 'Doplnění je skryté. {{who}} uvidí váš důvod přímo u něj.',
           dismissed_one: 'Zamítnuto. Recenze zůstává a nahlášení se uzavřelo.',
@@ -1988,6 +1989,7 @@ export const cs = {
           suspend: 'Nepozastaveno: {{why}}',
         },
         changedMeanwhile: 'mezitím se změnila. Podívejte se na ni znovu a pak rozhodněte.',
+        notRead: 'Server se nepodařilo znovu kontaktovat, takže tohle nemusí být aktuální.',
       },
       report: {
         loading: 'Načítám nahlášení…',

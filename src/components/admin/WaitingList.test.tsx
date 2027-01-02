@@ -249,18 +249,21 @@ describe('a review in the list (#43)', () => {
     expect(names().filter((label) => label.includes(' · '))).toEqual([
       'Report · review · 3 hours, Rt Example',
       'Review · a listed word · 2 hours, A centre',
-      'Review · a listed word in an update · 1 hour, Third',
+      'Review · an update · 1 hour, Third',
     ]);
     expect(screen.getByText('Reported by @pat.b')).toBeTruthy();
     expect(screen.getAllByText('@ana.m')).toHaveLength(2);
   });
 
-  it('has the reason, the number of reports and the word as marks of a reported one alone', async () => {
+  it('has the reason and the number of reports as marks, and the listed word where the kicker does not say it', async () => {
     await render(list({ items: [reported] }).view);
     for (const mark of ['Other', '2 reports', 'Listed word']) expect(screen.getByText(mark)).toBeTruthy();
     await cleanup();
-    await render(list({ items: [word, update] }).view);
+    await render(list({ items: [word, { ...update, flagged: false }] }).view);
     for (const mark of ['Other', 'Listed word']) expect(screen.queryByText(mark)).toBeNull();
+    await cleanup();
+    await render(list({ items: [update] }).view);
+    expect(screen.getByText('Listed word')).toBeTruthy();
   });
 
   it('has a chip of its own, and opens by the review’s id', async () => {
