@@ -5,7 +5,7 @@ import { Directory, File, Paths } from 'expo-file-system';
  * the files are and where they are kept.
  *
  * It is downloaded when a page that shows it is first opened, and stays in the **cache** folder: a page seen before
- * has its picture at sea. iOS may take a cache away when the phone is full, and then it is downloaded again; in
+ * has its picture at sea (in a window of another width the other of its two files, `hooks/useSitePicture.ts`). iOS may take a cache away when the phone is full, and then it is downloaded again; in
  * documents it would be in the diver's backup, which Apple asks for files nobody can download again.
  *
  * A file's name changes with what is in it, so a kept file is never out of date. It is downloaded under another name

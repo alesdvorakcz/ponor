@@ -1894,7 +1894,10 @@ a.list-link:hover span:first-child {
     column-gap: clamp(40px, 7vw, 88px);
     row-gap: 52px;
     padding: 64px var(--side);
-    /* The facts are often the longer: what they have to spare goes under the last of the texts, and not between them. */
+  }
+
+  /* The facts are often the longer: what they have to spare goes under the last of the texts, and not between them. */
+  .about:has(> .about-facts:not(:only-child)) {
     grid-template-rows: repeat(3, auto) 1fr;
   }
 

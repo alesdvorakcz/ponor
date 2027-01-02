@@ -45,7 +45,8 @@ it('knows the picture at once and has the file when it comes', async () => {
 });
 
 it('says that it could not be had, and tries again when the diver comes back to the app', async () => {
-  fetched.mockRejectedValueOnce(new Error('no network')).mockResolvedValueOnce('file:///came.webp');
+  // Neither of its two files.
+  fetched.mockRejectedValueOnce(new Error('no network')).mockRejectedValueOnce(new Error('no network')).mockResolvedValueOnce('file:///came.webp');
   const list = pictures();
   const { result } = await renderHook(() => useSitePicture(list));
   await settled();
@@ -56,13 +57,13 @@ it('says that it could not be had, and tries again when the diver comes back to 
   });
   await settled();
   expect(result.current).toMatchObject({ uri: 'file:///came.webp', failed: false });
-  expect(fetched).toHaveBeenCalledTimes(2);
+  expect(fetched).toHaveBeenCalledTimes(3);
 });
 
 /** The phone drops a download while the app is away, and may say so only once the diver is back. */
 it('tries once more when the download was cut off by leaving the app', async () => {
   let fail = (_error: Error) => {};
-  fetched.mockReturnValueOnce(new Promise<string>((_done, no) => (fail = no))).mockResolvedValueOnce('file:///came.webp');
+  fetched.mockReturnValueOnce(new Promise<string>((_done, no) => (fail = no))).mockRejectedValueOnce(new Error('suspended')).mockResolvedValueOnce('file:///came.webp');
   const list = pictures();
   const { result } = await renderHook(() => useSitePicture(list));
   await act(async () => {
@@ -72,25 +73,24 @@ it('tries once more when the download was cut off by leaving the app', async () 
   await act(async () => fail(new Error('suspended')));
   await settled();
   expect(result.current).toMatchObject({ uri: 'file:///came.webp', failed: false });
-  expect(fetched).toHaveBeenCalledTimes(2);
+  expect(fetched).toHaveBeenCalledTimes(3);
 });
 
 /** The two may come one right after the other, before the page has drawn the failure. */
 it('tries once more when the diver is back in the moment the download fails', async () => {
   let fail = (_error: Error) => {};
-  fetched.mockReturnValueOnce(new Promise<string>((_done, no) => (fail = no))).mockResolvedValueOnce('file:///came.webp');
+  fetched.mockReturnValueOnce(new Promise<string>((_done, no) => (fail = no))).mockRejectedValueOnce(new Error('suspended')).mockResolvedValueOnce('file:///came.webp');
   const list = pictures();
   const { result } = await renderHook(() => useSitePicture(list));
   await act(async () => {
     held.current?.('background');
     fail(new Error('suspended'));
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let turns = 0; turns < 12; turns += 1) await Promise.resolve();
     held.current?.('active');
   });
   await settled();
   expect(result.current).toMatchObject({ uri: 'file:///came.webp', failed: false });
-  expect(fetched).toHaveBeenCalledTimes(2);
+  expect(fetched).toHaveBeenCalledTimes(3);
 });
 
 it('drops a kept file that cannot be drawn, says so, and has it again after the return', async () => {
@@ -131,6 +131,40 @@ it('takes the plain file in a window with the rail, and the other when the windo
   await rerender(undefined);
   await settled();
   expect(result.current).toMatchObject({ plain: false, uri: 'file:///yongala.webp' });
+});
+
+/** At sea with the other one kept, and in the minutes in which the app is out and the website with the new file is not. */
+it.each([
+  ['a card the phone’s file', 'full', 'yongala-plain.webp', { plain: false, uri: 'file:///yongala.webp' }],
+  ['a phone’s page the plain file', 'none', 'yongala.webp', { plain: true, uri: 'file:///yongala-plain.webp' }],
+])('gives %s when its own cannot be had', async (_what, rail, own, given) => {
+  windowed.mockReturnValue({ wide: false, rail, pane: 800 });
+  fetched.mockImplementation((file: string) => (file === own ? Promise.reject(new Error('404')) : Promise.resolve(`file:///${file}`)));
+  const list = pictures();
+  const { result } = await renderHook(() => useSitePicture(list));
+  await settled();
+  expect(result.current).toMatchObject({ ...given, failed: false });
+  await act(async () => result.current?.onUnreadable());
+  expect(dropPicture).toHaveBeenLastCalledWith(given.uri.slice('file:///'.length));
+});
+
+it('forgets a failure with the window it was in', async () => {
+  const wide = { wide: true, rail: 'full', pane: 960 };
+  fetched.mockRejectedValue(new Error('no network'));
+  windowed.mockReturnValue(wide);
+  const list = pictures();
+  const { result, rerender } = await renderHook(() => useSitePicture(list));
+  await settled();
+  expect(result.current).toMatchObject({ failed: true });
+  // Both are kept by now: another page has brought them.
+  kept.mockImplementation((file: string) => `file:///${file}`);
+  windowed.mockReturnValue({ wide: false, rail: 'none', pane: 500 });
+  await rerender(undefined);
+  await settled();
+  windowed.mockReturnValue(wide);
+  await rerender(undefined);
+  await settled();
+  expect(result.current).toMatchObject({ plain: true, uri: 'file:///yongala-plain.webp', failed: false });
 });
 
 it('is nothing for a place without a picture, and asks for nothing', async () => {

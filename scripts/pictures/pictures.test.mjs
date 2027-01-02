@@ -44,6 +44,13 @@ test('each file is what the list says it is', async () => {
     assert.equal(made.file, `${slug}-${createHash('sha256').update(bytes).digest('hex').slice(0, 8)}.webp`);
     const plain = await sharp(join(FILES, plainOf(made.file))).metadata();
     assert.deepEqual([plain.format, plain.width, plain.height], ['webp', made.width, made.height - made.top], `${slug}, plain`);
+    // The same picture, looked at small and under the part that comes out of the blurred top.
+    const under = Math.ceil(made.width * 0.11);
+    const seen = (path, top) =>
+      sharp(path).extract({ left: 0, top: top + under, width: made.width, height: made.height - made.top - under }).resize(24, 16, { fit: 'fill' }).greyscale().raw().toBuffer();
+    const [one, other] = await Promise.all([seen(bytes, made.top), seen(join(FILES, plainOf(made.file)), 0)]);
+    const apart = one.reduce((sum, value, at) => sum + Math.abs(value - other[at]), 0) / one.length;
+    assert.ok(apart < 4, `${slug}'s plain file is another picture: ${apart.toFixed(1)}`);
     assert.ok(made.width <= WIDEST && made.top === Math.round(made.width * TOP), `${slug} has another shape`);
     assert.ok(made.preview.length < 600, `${slug}'s preview is ${made.preview.length} characters, on every phone`);
   }
