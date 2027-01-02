@@ -466,7 +466,7 @@ h1:focus-visible {
 }
 
 /* The dark theme's surface and ink in both themes, as in the app. The words are the picture's own, where it does not come. */
-.photo > img {
+.photo img {
   display: block;
   width: 100%;
   height: auto;
@@ -1121,6 +1121,17 @@ a.list-link:hover span:first-child {
 
 .look .button-outline {
   margin-top: 4px;
+}
+
+/* The one with the picture (#274): its picture's edge stands for the line over the others. */
+.look-lead .look-one {
+  padding-top: 16px;
+  border-top: 0;
+}
+
+.look-lead strong {
+  font-size: 30px;
+  line-height: 34px;
 }
 
 .look .button-outline:disabled {
@@ -1909,7 +1920,7 @@ a.list-link:hover span:first-child {
     margin: 0;
   }
 
-  .photo > img {
+  .photo img {
     border-radius: 12px;
   }
 
@@ -2260,6 +2271,29 @@ a.list-link:hover span:first-child {
 
   .look .button-outline {
     margin-top: 28px;
+  }
+
+  .look-led {
+    display: grid;
+    grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+    gap: 56px;
+  }
+
+  .look-lead .look-one {
+    height: auto;
+    padding-top: 18px;
+  }
+
+  .look-lead strong {
+    font-size: clamp(32px, 3.5vw, 44px);
+    line-height: 1.09;
+    letter-spacing: -0.034em;
+  }
+
+  .look-two {
+    display: flex;
+    flex-direction: column;
+    gap: 34px;
   }
 
   .front-lists {

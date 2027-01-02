@@ -1,3 +1,4 @@
+import { type SitePicture, sitePicture } from '@app/domain/sitePictures';
 import type { DiveCenter, DiveSite } from '@app/domain/types';
 
 import { placeEnd } from './address';
@@ -91,6 +92,19 @@ function shortCentre(row: unknown): ListedCentre[] {
 /** The dive centres of the same answer. */
 export function readCentres(value: unknown): ListedCentre[] {
   return listIn(isRow(value) ? value.centres : null, 'website_places').flatMap(shortCentre);
+}
+
+/** What a place the front page names is now: the end it answers to, and the picture it shows (#274). */
+export type NamedPlaces = ReadonlyMap<string, { end: string; picture: SitePicture | null }>;
+
+/** `website_look`, under each end that was asked. A server from before #274 has no such function, and then nothing is known. */
+export function readNamed(value: unknown): NamedPlaces {
+  const named = Object.entries(isRow(value) ? value : unreadable('website_look')).flatMap(([asked, said]) => {
+    const [now, pictures] = Array.isArray(said) ? (said as unknown[]) : [];
+    const [its, itsNow] = [end(asked), end(now)];
+    return its === null || itsNow === null ? [] : [[its, { end: itsNow, picture: sitePicture(pictures) }] as const];
+  });
+  return new Map(named);
 }
 
 /** `website_search` gives a hundred places at most, and says how many there are, centres among them. */

@@ -38,7 +38,7 @@ import {
   formatWreck,
   METADATA_SEPARATOR,
 } from '@app/format/display';
-import { pictureAuthor, pictureCredit, pictureKind, pictureLicence } from '@app/format/pictureCredit';
+import { pictureCredit } from '@app/format/pictureCredit';
 
 import { countryPath, photoPath, picturePath, placeEnd, regionPath, sitePath } from './address';
 import { appLinks } from './appLinks';
@@ -48,6 +48,7 @@ import { t } from './i18n';
 import { joined, listed, lower, orNull } from './joined';
 import { siteMapData, type SiteMapData } from './map/siteMapData';
 import { ORIGIN } from './origin';
+import { type PlacePhoto, photoOf } from './placePhoto';
 import { type Depth, depthOf, depthText, named, type PlaceLine, placeLine } from './placeWords';
 import type { SiteAnswer } from './siteAnswer';
 import { text } from './text';
@@ -61,19 +62,6 @@ export interface Fact {
   figure: boolean;
   /** What stands under it, smaller: the sources' other figures, or their own wording. */
   under: string[];
-}
-
-/** The place's own picture (#267), its plain file, and whose it is. */
-export interface PlacePhoto {
-  file: string;
-  width: number;
-  height: number;
-  shows: string;
-  /** What it is, when it was made and by whom, in the page's order. */
-  credit: string;
-  licence: { text: string; url: string | null };
-  /** The original. */
-  source: string | null;
 }
 
 export interface SitePageView {
@@ -288,18 +276,7 @@ export function sitePageView({ site, region, details, near, centres }: Extract<S
     position,
     map: siteMapData(site, near),
 
-    photo:
-      picture === null
-        ? null
-        : {
-            file: photoPath(plainFile(picture.file)),
-            width: picture.width,
-            height: picture.height - picture.top,
-            shows: t('picture.heard', { name, credit: pictureAuthor(picture) }),
-            credit: [pictureKind(picture), picture.year, pictureAuthor(picture)].filter((part) => part !== null).join(METADATA_SEPARATOR),
-            licence: { text: pictureLicence(picture), url: picture.licenceUrl },
-            source: picture.source,
-          },
+    photo: picture === null ? null : photoOf(name, picture),
     onlyPlace,
     description,
     highlights,

@@ -14,6 +14,7 @@ export interface MadeUpPlace {
   depth?: [least: number | null, greatest: number | null];
   research?: 'verified' | 'unclear' | null;
   notice?: 'sensitive' | 'prohibited' | null;
+  pictures?: object[];
 }
 
 const uuid = (end: string): string => `18100000-0000-4000-8000-${end}`;
@@ -53,7 +54,8 @@ export const PLACES: MadeUpPlace[] = [
   // The ends of these three are real ones, of places worth a look, so that the front page has its section.
   { end: '08ea91775f32', name: 'Lucky Reef', at: [13.9, -61], country: 'LC', region: null, research: 'verified' },
   { end: '994351fc0138', name: 'Blue Cave', at: [36, 30], country: 'TR', region: null, research: 'verified' },
-  { end: '42d4ef96207f', name: 'Åland Wreck', at: [60, 20], country: 'AX', region: null, kinds: ['wreck'], research: 'verified' },
+  { end: '42d4ef96207f', name: 'Åland Wreck', at: [60, 20], country: 'AX', region: null, kinds: ['wreck'], research: 'verified',
+    pictures: [{ file: 'aland-wreck-1a2b3c4d.webp', width: 1320, height: 1360, top: 370, kind: 'photo', year: 1918, author: 'A. Sailor', licence: 'CC BY 2.0', licence_url: 'https://creativecommons.org/licenses/by/2.0/', source: 'https://commons.wikimedia.org/wiki/File:Aland.jpg' }] },
   { end: ending('ee', 2), name: '100% <b>Bold</b> Reef', at: null, country: null, region: null, kinds: ['reef'], research: null },
 ];
 export const CENTRES = [
@@ -117,6 +119,11 @@ export const functions: Record<string, (asked: Asked) => unknown> = {
       centres: inOrder.flatMap((one) => (PLACES.includes(one as MadeUpPlace) ? [] : [shortCentre(one as (typeof CENTRES)[number])])),
     };
   },
+  website_look: ({ p_ends: ends }) =>
+    Object.fromEntries((ends as string[]).flatMap((asked) => {
+      const place = PLACES.find(({ end }) => end === asked);
+      return place === undefined ? [] : [[asked, [place.end, place.pictures ?? []]]];
+    })),
   // A name with a letter wrong: here, one that begins with the same three.
   search_sites: ({ p_query: query, p_limit: limit }) => {
     const wanted = fold(String(query)).slice(0, 3);
