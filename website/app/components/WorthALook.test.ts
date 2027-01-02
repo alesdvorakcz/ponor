@@ -5,9 +5,14 @@ import { renderToString } from 'react-dom/server';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { PlacePhoto } from '../placePhoto';
 import type { LookKind } from '../worthALookView';
 
-const place = (name: string) => ({ path: `/site/${name}`, name, where: 'Egypt', depth: null, hook: `Why ${name}.` });
+const place = (name: string) => ({ path: `/site/${name}`, name, where: 'Egypt', depth: null, hook: `Why ${name}.`, photo: null });
+const withPhoto = (name: string) => ({
+  ...place(name),
+  photo: { file: `/photos/${name}-plain.webp`, width: 1200, height: 800, shows: `Picture of ${name}`, credit: `1918 · ${name}'s author`, licence: { text: 'CC BY 2.0', url: 'https://example.com/by' }, source: 'https://example.com/file' } satisfies PlacePhoto,
+});
 const kinds: LookKind[] = [
   { title: 'A wreck', places: [place('W1'), place('W2')] },
   { title: 'For the animals', places: [place('A1'), place('A2'), place('A3')] },
@@ -18,7 +23,7 @@ describe('the places worth a look, on the page (#181)', () => {
   let ground: HTMLElement;
   let root: Root;
   let WorthALook: typeof import('./WorthALook').WorthALook;
-  const page = (its: LookKind[]) => createElement(RouterProvider, { router: createMemoryRouter([{ path: '*', element: createElement(WorthALook, { kinds: its }) }]) });
+  const page = (its: LookKind[]) => createElement(RouterProvider, { router: createMemoryRouter([{ path: '*', element: createElement(WorthALook, { look: { day: 0, kinds: its } }) }]) });
   const show = (its: LookKind[]) => act(async () => root.render(page(its)));
   const names = () => [...ground.querySelectorAll('strong')].map(({ textContent }) => textContent);
   const button = () => ground.querySelector('button');
@@ -77,5 +82,36 @@ describe('the places worth a look, on the page (#181)', () => {
   it('has none at all when there are no others', async () => {
     await show(kinds.map(({ title, places }) => ({ title, places: places.slice(0, 1) })));
     expect(button()).toBeNull();
+  });
+
+  it('puts the one with a picture first, with whose it is, and a press on the picture leads to the place', async () => {
+    await show([kinds[0]!, { title: 'For the animals', places: [withPhoto('A1'), place('A2')] }, kinds[2]!]);
+    expect(names()).toEqual(['A1', 'W1', 'U1']);
+    const figure = ground.querySelector('figure')!;
+    expect(figure.textContent).toContain('1918 · A1\'s author · CC BY 2.0 · Wikimedia Commons');
+    expect([...figure.querySelectorAll('a')].map((link) => [link.getAttribute('href'), link.tabIndex])).toEqual([['/site/A1', -1], ['https://example.com/by', 0], ['https://example.com/file', 0]]);
+    const image = figure.querySelector('img')!;
+    expect([image.getAttribute('width'), image.getAttribute('height'), image.alt, image.closest('a')?.getAttribute('href')]).toEqual(['1200', '800', 'Picture of A1', '/site/A1']);
+    expect([...ground.querySelectorAll('li')].map((one) => one.querySelector('.look-kind')?.textContent)).toEqual(['A wreck', 'Like nowhere else']);
+  });
+
+  it('brings a new image with the next place, and keeps the button somebody is pressing', async () => {
+    await show([{ title: 'A wreck', places: [withPhoto('W1'), withPhoto('W2')] }, kinds[1]!, kinds[2]!]);
+    const [image, pressing] = [ground.querySelector('img'), button()];
+    await press();
+    expect(ground.querySelector('img')?.getAttribute('src')).toBe('/photos/W2-plain.webp');
+    expect(ground.querySelector('img')).not.toBe(image);
+    expect(button()).toBe(pressing);
+  });
+
+  it('keeps the button too when the next three have no picture at all', async () => {
+    // As if the picture came to one place alone: the rule puts it into every three, so it is taken away by hand.
+    await show([{ title: 'A wreck', places: [withPhoto('W1')] }, { title: 'x', places: [place('A1'), place('A2')] }, { title: 'y', places: [place('U1'), place('U2')] }]);
+    expect(button()).toBeNull();
+    await show(kinds.map(({ title, places }, at) => ({ title, places: at === 0 ? [withPhoto('W1'), place('W2')] : places })));
+    const pressing = button();
+    await show(kinds);
+    expect(ground.querySelector('figure')).toBeNull();
+    expect(button()).toBe(pressing);
   });
 });

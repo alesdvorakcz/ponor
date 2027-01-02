@@ -7,7 +7,7 @@ import { foldForMatching } from '@app/domain/search';
 import { countryName } from '@app/format/display';
 
 import { countryPath, regionPath } from './address';
-import type { CatalogueIndex, ListedSite } from './catalogueLists';
+import type { CatalogueIndex, ListedSite, NamedPlaces } from './catalogueLists';
 import type { ListLink } from './listPage';
 import { text } from './text';
 import { marksOf, type WorldMarks } from './world/marks';
@@ -20,7 +20,9 @@ export interface HomeView {
   heading: string;
   about: string;
   world: WorldMarks | null;
+  /** The list alone, and the day beside it: a page opened before a deploy reads the new answer by the old rules. */
   look: LookKind[] | null;
+  day: number;
   regions: ListLink[];
   countries: ListLink[];
   allRegions: string;
@@ -41,14 +43,15 @@ const largest = (areas: readonly Area[]): ListLink[] =>
     .slice(0, LARGEST)
     .map(({ name, path, sites }) => ({ name, path, count: text.lists.count(sites) }));
 
-/** `day` counts days, for the places of that day. */
-export function homeView(index: CatalogueIndex, sites: readonly ListedSite[], day: number): HomeView {
+/** `day` counts days, for the places of that day, and `now` is what the server says of them. */
+export function homeView(index: CatalogueIndex, sites: readonly ListedSite[], day: number, now?: NamedPlaces): HomeView {
   const words = text.front;
   return {
     heading: words.heading(index.sites, index.countries.length),
     about: words.about(index.confirmed),
     world: marksOf(sites),
-    look: lookView(sites, index.regions, day),
+    look: lookView(sites, index.regions, day, now),
+    day,
     regions: largest(index.regions.map((region) => ({ name: region.name, path: regionPath(region.name), sites: region.sites }))),
     countries: largest(index.countries.map(({ code, sites: its }) => ({ name: countryName(code) ?? code, path: countryPath(code), sites: its }))),
     allRegions: words.allRegions(index.regions.length),

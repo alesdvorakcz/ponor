@@ -76,6 +76,16 @@ declare guest jsonb; diver jsonb; begin
   assert guest = diver, format('website_search(%s) answers a guest and a diver differently', p_text);
   return guest;
 end $$;
+create function test.look(p_ends text[]) returns jsonb language plpgsql as $$
+declare guest jsonb; diver jsonb; begin
+  perform test.as_guest();
+  guest := public.website_look(p_ends);
+  perform test.as_user('00000000-0000-0000-0000-000000018101');
+  diver := public.website_look(p_ends);
+  perform test.as_owner();
+  assert guest is not distinct from diver, format('website_look(%s) answers a guest %s and a diver %s', p_ends, guest, diver);
+  return guest;
+end $$;
 create function test.index() returns jsonb language plpgsql as $$
 declare guest jsonb; diver jsonb; begin
   perform test.as_guest();
@@ -354,9 +364,44 @@ do $$ declare a jsonb := test.search('reef'); begin
   assert test.ends(a -> 'sites') = array['0000000000b4', '0000000000a1'], format('reef: %s', test.ends(a -> 'sites'));
 end $$;
 
+\echo 'case: the places the front page names, as they are now, with their pictures'
+do $$ declare a jsonb; shown jsonb := '[{"file": "kelpstone-1a2b3c4d.webp", "licence": "CC0"}]'; begin
+  update public.dive_sites set pictures = shown where id = test.id('0000000000a1');
+  a := test.look(array['0000000000a1', '0000000000b1']);
+  assert a = jsonb_build_object('0000000000a1', jsonb_build_array('0000000000a1', shown), '0000000000b1', '["0000000000b1", []]'::jsonb), format('the two are %s', a);
+  -- A merged one is its survivor, under the end that was asked, and both may be asked at once.
+  a := test.look(array['0000000000f5', '0000000000a1', '0000000000a1']);
+  assert a = jsonb_build_object('0000000000f5', jsonb_build_array('0000000000a1', shown), '0000000000a1', jsonb_build_array('0000000000a1', shown)), format('merged: %s', a);
+  update public.dive_sites set pictures = '[]' where id = test.id('0000000000a1');
+end $$;
+
+\echo 'case: of a place that is not public the front page hears nothing'
+do $$ declare e record; begin
+  for e in select right(s.id::text, 12) as an_end from public.dive_sites as s
+            where (s.approved_at is null or s.status <> 'active' or s.deleted_at is not null) and s.id <> test.id('0000000000f5') loop
+    assert test.look(array[e.an_end]) = '{}', format('%s says %s', e.an_end, test.look(array[e.an_end]));
+  end loop;
+  assert test.look(array['nonsense', '', null, '0000000000ff']) = '{}' and test.look('{}') = '{}' and test.look(null) = '{}', 'an end nobody has';
+end $$;
+
+\echo 'case: a hundred ends are answered, and no more'
+do $$ begin
+  assert test.look(array_fill('0000000000ff'::text, array[99]) || '0000000000a1'::text) <> '{}', 'the hundredth';
+  assert test.look(array_fill('0000000000ff'::text, array[100]) || '0000000000a1'::text) = '{}', 'the one after';
+  assert test.look(array[array_fill('0000000000ff'::text, array[100]) || '0000000000a1'::text]) = '{}', 'the one after, in a list inside a list';
+end $$;
+
+\echo 'case: of two places with one end the older one answers the front page'
+do $$ begin
+  insert into public.dive_sites (id, name, status, approved_at, created_at, pictures) values
+    ('18100000-0000-4000-9000-0000000000a1', 'Younger', 'active', now(), now() + interval '1 day', '[{"file": "younger.webp"}]');
+  assert test.look(array['0000000000a1']) = '{"0000000000a1": ["0000000000a1", []]}', format('the two answer %s', test.look(array['0000000000a1']));
+  delete from public.dive_sites where id = '18100000-0000-4000-9000-0000000000a1';
+end $$;
+
 \echo 'case: no answer says who made a place, or how it was approved'
 do $$ declare everything text; word text; begin
-  everything := concat(test.index(), test.places(), test.search('e'), test.site('0000000000a1'), test.site('0000000000f1'), test.site('0000000000f5'), test.centre('0000000001a1'));
+  everything := concat(test.index(), test.places(), test.search('e'), test.look(array['0000000000a1', '0000000000f5']), test.site('0000000000a1'), test.site('0000000000f1'), test.site('0000000000f5'), test.centre('0000000001a1'));
   foreach word in array array['created_by', '00000000-0000-0000-0000-000000018101', 'approved', 'rejected', 'rejection', 'deleted_at', 'merged_into'] loop
     assert position(word in everything) = 0, format('an answer holds %s', word);
   end loop;

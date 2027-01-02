@@ -23,7 +23,7 @@ export const WORTH_A_LOOK = {
   ],
   animals: [
     ['kimud-shoal-08ea91775f32', 'Thresher sharks rise at dawn to be cleaned over this plateau, in every month of the year. One dive centre sees them on about 99 % of its trips.'],
-    ['manta-sandy-8eae2ed213b8', 'You kneel on the sand behind a line and wait for manta rays to come and be cleaned. Rangers watch over it and limit how many divers go in.'],
+    ['manta-sandy-8f90083b1b7b', 'You kneel on the sand behind a line and wait for manta rays to come and be cleaned. Rangers watch over it and limit how many divers go in.'],
     ['portsea-pier-12d8ca45794e', 'Weedy seadragons live under this old timber pier all year round. It is only 4 to 6 m deep, but the swell makes the dive harder than it sounds.'],
     ['blue-corner-c65d6596940c', 'You hook yourself to the edge of the reef and watch the sharks go by in the current, often 20 to 50 of them on one dive.'],
     ['cod-hole-42d988a04d6f', 'About a dozen potato cod live on this reef. They are huge, they are curious, and they come close to have a look at you.'],
@@ -45,7 +45,7 @@ export const WORTH_A_LOOK = {
     ['cristo-degli-abissi-996049839593', 'A bronze Christ with his arms raised, cast from medals, bells and parts of ships. His hands are about 10 m below the surface.'],
     ['yonaguni-monument-32ad9adcaf32', 'Giant steps, terraces and sharp right angles in the rock, as if somebody had cut them. A study found them natural, worn by erosion.'],
     ['stoney-cove-a73e8203906c', 'A flooded quarry with a bus, a helicopter, an aircraft’s cockpit and a model of Captain Nemo’s submarine in it.'],
-    ['devils-den-3247585cbf57', 'A cave whose roof fell in. You go down 56 steps, and when the sun shines through the hole, the water can turn bright blue.'],
+    ['devils-den-52c314e673a6', 'A cave whose roof fell in. You go down 56 steps, and when the sun shines through the hole, the water can turn bright blue.'],
     ['musa-cancun-underwater-museum-of-art-6ad42a26b559', 'More than 400 human figures stand together on the sand. Others are made after people who live here, and there is a Volkswagen Beetle too.'],
     ['xlendi-tunnel-cdb6449429b2', 'A tunnel through a headland, about 70 m long and nowhere deeper than 10 m. Daylight falls in through cracks in its roof.'],
     ['the-grotto-8f81df12a8df', 'A long flight of steps leads down to a pool in a fallen cave, where the sun makes the water glow blue. Outside, the sea has strong currents.'],

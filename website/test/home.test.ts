@@ -41,9 +41,10 @@ describe('the front page of ponor.app (#181)', () => {
     expect(home.words).toContain('Confirmed Not confirmed yet Open the map');
   });
 
-  it('has three places worth a look, each with why, between the world and the lists', () => {
-    expect(home.words).toMatch(/Open the map Worth a look A wreck Åland Wreck Åland Islands A British cargo ship[^.]*\.[^.]*\. For the animals Lucky Reef St\. Lucia Thresher sharks[^.]*\.[^.]*\. Like nowhere else Blue Cave Türkiye A crack [^.]*\.[^.]*\. Regions/);
+  it('has three places worth a look, each with why, between the world and the lists, and one of them leads with its picture', () => {
+    expect(home.words).toMatch(/Open the map Worth a look 1918 · A\. Sailor · CC BY 2\.0 · Wikimedia Commons · made smaller and trimmed where needed A wreck Åland Wreck Åland Islands A British cargo ship[^.]*\.[^.]*\. For the animals Lucky Reef St\. Lucia Thresher sharks[^.]*\.[^.]*\. Like nowhere else Blue Cave Türkiye A crack [^.]*\.[^.]*\. Regions/);
     expect(home.links).toEqual(expect.arrayContaining(['/site/aland-wreck-42d4ef96207f', '/site/lucky-reef-08ea91775f32', '/site/blue-cave-994351fc0138']));
+    expect(/<figure class="photo">[\s\S]*?<\/figure>/.exec(home.body)?.[0]).toMatch(/<a [^>]*href="\/site\/aland-wreck-42d4ef96207f"[^>]*><img src="\/photos\/aland-wreck-1a2b3c4d-plain\.webp" width="1320" height="990" alt="Picture of Åland Wreck\. A\. Sailor" loading="lazy"/);
   });
 
   it('has the regions and the countries with the most sites first, and the way to all of them', () => {
@@ -65,7 +66,7 @@ describe('the front page of ponor.app (#181)', () => {
   });
 
   it('shows two screens of the app, each with its size and a text for whoever does not see it', async () => {
-    const pictures = [...home.body.matchAll(/<img [^>]*>/g)].map(([tag]) => tag);
+    const pictures = [...home.body.matchAll(/<img [^>]*>/g)].map(([tag]) => tag).filter((tag) => !tag.includes('/photos/'));
     expect(pictures).toHaveLength(2);
     for (const tag of pictures) {
       expect(tag).toMatch(/alt="[^"]{15,}"/);

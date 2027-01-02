@@ -234,6 +234,25 @@
     }
   },
   {
+    "slug": "b-17-calvi",
+    "places": [
+      "osm:node/2950808499"
+    ],
+    "commons": "Wreck of a B-17 bomber (Calvi, Corsica).JPG",
+    "kind": "photo",
+    "year": 2014,
+    "author": "Arnaud Abadie",
+    "licence": "CC BY 4.0",
+    "made": {
+      "of": "Wreck of a B-17 bomber (Calvi, Corsica).JPG",
+      "file": "b-17-calvi-7feeaf1b.webp",
+      "width": 1320,
+      "height": 1250,
+      "top": 370,
+      "preview": "UklGRrYAAABXRUJQVlA4IKoAAABwBQCdASoYABcAPtFSo0uoJKMhsBgMAQAaCWoAnS+BqEAOMtTKy6mbvyDA8dnWFFTRbXXgAP7kGAAwKUzBdSt7iZjEQfhi9XXTvObNcqmk5BvOw3gnfUDBN6PB62HRjhdS41O3zpDFWxgZw4ITP8UuPVfTVR+d1uPmNGskpmdXsn8FZ2O+y6WsCqrhnrutjcoMS6w+me+HKkooeOUTdugLri1c2alBQldAAA=="
+    }
+  },
+  {
     "slug": "banter-see-uwc-heim",
     "places": [
       "osm:node/663870622"
@@ -304,6 +323,25 @@
       "height": 667,
       "top": 186,
       "preview": "UklGRsgAAABXRUJQVlA4ILwAAADQBACdASoYABgAPtFcp04oJSOiKAqpABoJZACdADTriwMSXHzyRiq1JGD5VHzuAAD+7t2L++WsqFvO90aPt/yZ1bMI4RfT/JkucsBNSSP1lwfs/VZ+jFkwCW4ALqVla0QkUHqsIp4Csc+RmvpnVhoPblMV2H34ndoJXCP3drgyqvC/Akj5yAr2OmZXBoT1cJ7sfSgPspq49aLxFjejNQSG+rr8Fj8DBhmTzh0RvbjelMaZuibnbQGltAAAAA=="
+    }
+  },
+  {
+    "slug": "blue-corner",
+    "places": [
+      "osm:node/4031041872"
+    ],
+    "commons": "Reef Shark at Blue Corner, Palau (9971847313).jpg",
+    "kind": "photo",
+    "year": 2013,
+    "author": "Matt Kieffer",
+    "licence": "CC BY-SA 2.0",
+    "made": {
+      "of": "Reef Shark at Blue Corner, Palau (9971847313).jpg",
+      "file": "blue-corner-c548c66b.webp",
+      "width": 1320,
+      "height": 1359,
+      "top": 370,
+      "preview": "UklGRqQAAABXRUJQVlA4IJgAAABQBQCdASoYABkAPs1OokunpCMht/VYAPAZiWoAnTM0PgBVR8vK9rWCzz5v4/oVDGSfYkAA/vhKNrhKWhSAnx74+FJrt3495GF3ZGXIKJRUFCC/xuUobP09tEtSgaRuTH4rcEBJDu2F4ENf2RAMbWEErkBiLrukpqo6am6sFxD8t+/+CObLqqMr0I8VVKn6bgDWIAm7AjOgAA=="
     }
   },
   {
@@ -496,6 +534,24 @@
     }
   },
   {
+    "slug": "cod-hole",
+    "places": [
+      "osm:node/270802348"
+    ],
+    "commons": "Cod Hole feeding.jpg",
+    "kind": "photo",
+    "author": "Toytown Mafia",
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Cod Hole feeding.jpg",
+      "file": "cod-hole-b33f1bd6.webp",
+      "width": 796,
+      "height": 852,
+      "top": 223,
+      "preview": "UklGRuAAAABXRUJQVlA4INQAAAAQBQCdASoYABoAPtFUokuoJKMhsAgBABoJQBbZMX1b7ulnkByjbHFeHlWi/Zwg+yNWAP7sPjP7G15q+3xJPtg4EoAd4vVz3DwxGalNqJVLAofpN2FvfCnN2INYmrawpU6+eIiOkDe8Dteglv5qGYLcdTwMV5GVH1xfmiuWUzl51a9u/0YdABuWBig8eDe6UaFJICjxIe5AZ7dTFft4MmjL2y3PyQsgu6aKVXFFxph/lpdAxWc3NW3/7UAvA+0Mm8AvN9o7kIRuzlB6hi8Y0R2UABgAAA=="
+    }
+  },
+  {
     "slug": "cromhall-quarry",
     "places": [
       "osm:way/3991768"
@@ -529,6 +585,44 @@
       "height": 561,
       "top": 182,
       "preview": "UklGRoIAAABXRUJQVlA4IHYAAACwBACdASoYABUAPslUpUunpKOhsBgMAPAZCWkAAC5pBBgucbinA+0/rpL4Op6YAP7j9BHEVyPZ0DHj7grKKV55mgG1lC1FbOHP+V3PyAG74WVtXPvrzpaXMs/+2CVMl1EkKY7S1/ga0TXRka6zFNZIFsIAAAAA"
+    }
+  },
+  {
+    "slug": "daedalus-reef",
+    "places": [
+      "osm:node/13044852766"
+    ],
+    "commons": "Daedalus Reef with its lighthouse (6166472704).jpg",
+    "kind": "photo",
+    "year": 2011,
+    "author": "Derek Keats",
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "Daedalus Reef with its lighthouse (6166472704).jpg",
+      "file": "daedalus-reef-8765d634.webp",
+      "width": 1024,
+      "height": 1055,
+      "top": 287,
+      "preview": "UklGRqAAAABXRUJQVlA4IJQAAAAwBQCdASoYABkAPtFapk0oJSOiMBgIAQAaCWIAnTKEgphBHfciUKV28DTnm1xIxrZ/AAD+8QkvEKH4ZjqAQGrKnUGYHOY3a5Naa2Vni9ahRBFi1wIsKVlRDwXR/vRozx2OJb+vBjMMrqO4xM8dJznwwzXfs1WFBTr+wgL0ldKo8pN9OCwYWgoKLngLIA6d2EJHAAAA"
+    }
+  },
+  {
+    "slug": "devils-den",
+    "places": [
+      "osm:way/318288655"
+    ],
+    "commons": "Devils-Den-Small.JPG",
+    "kind": "photo",
+    "year": 2007,
+    "author": "Eric Beach",
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Devils-Den-Small.JPG",
+      "file": "devils-den-45e6a9f7.webp",
+      "width": 640,
+      "height": 659,
+      "top": 179,
+      "preview": "UklGRs4AAABXRUJQVlA4IMIAAABwBQCdASoYABkAPtFao02oJSMiKA1RABoJZgCxHvIGzqzWZjOCOznHt8U3i7n7szMd9WQAAP77Zs4Tccha8q3vR7E7FZS/Ks9F1vVNFZ92dIeAvAVG8FDUFBnvs7cCVsG7Fdm1GSwSDpY9O6exXVlJ0c/9ng5lE6GsnJdrF+bCay13xmHKmJYhFO0AnhpEWPBY4sCWbuZcLwBh1eOEkzyuaFkBMXxtw7FnKKGe0/wvKStAHkHTLkASMH9nMiGCPcAAAA=="
     }
   },
   {
@@ -601,6 +695,25 @@
       "height": 1141,
       "top": 370,
       "preview": "UklGRqQAAABXRUJQVlA4IJgAAADQBACdASoYABUAPtFQoUwoJCMiMBgMAQAaCWUAxNgQ6wr9QiQkk/Er8IMwOsBqIAD+zTNlTgHmXHvIizzsCqhwJCIqn2Mrc0ky8YZc94W9hxHNMIO7+pfEQih59cSgjWF70xey1guqHn6dy1KgtPxw/SMz6hSRq3eNL4LYshTsmP94juUhrKL9T310VUigPVoPWmlW04AAAA=="
+    }
+  },
+  {
+    "slug": "elphinstone-reef",
+    "places": [
+      "osm:way/644356549"
+    ],
+    "commons": "Oceanic whitetip shark at Elphinstone Reef.jpg",
+    "kind": "photo",
+    "year": 2016,
+    "author": "Alexander Vasenin",
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Oceanic whitetip shark at Elphinstone Reef.jpg",
+      "file": "elphinstone-reef-ffab842b.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRtYAAABXRUJQVlA4IMoAAADQBQCdASoYABkAPsVSokunpKMhsAwA8BiJbACxHuOA2dDRBrivTcsDaftttbcUGsW/pz+aHpgAAP7aSiaLXzK9q0fmEQX9NkCXANioGY/1pxILytKifB3CPdjyXfuB8Riki1i+bL1S2Geow7EDvydr0a1NQYrq83hT7yDxKciw4FtEjSBnCCfmkayOKb2qT3O9FNQogHMsvt1HzZl6RdizogRin9urDVrzrHV827kWrmI0RJwEZDa4KuFyhln/3fJmP6cI8pkJTAAA"
     }
   },
   {
@@ -1459,6 +1572,25 @@
     }
   },
   {
+    "slug": "makassar-reef",
+    "places": [
+      "osm:node/10252897714"
+    ],
+    "commons": "A Flying Manta ray.jpg",
+    "kind": "photo",
+    "year": 2019,
+    "author": "Siharaditia",
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "A Flying Manta ray.jpg",
+      "file": "makassar-reef-7952b780.webp",
+      "width": 1320,
+      "height": 1225,
+      "top": 370,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAADQBACdASoYABYAPsVOoUunpCMhsAwA8BiJYgCdMoM34GN4RbwUOf9UUEtC0SumAAD+7+pj3z0Wr2kfnqZcZYnIovoXTIxE1Zh1IE65ThRut2BWg3p54919UlGckcXODckjawUiJ04nw7kKcwrF3k8Iu56fce65J/hbFhxEemEaRy3HOfw52XpmAAA="
+    }
+  },
+  {
     "slug": "meigs-shipwreck",
     "places": [
       "osm:node/4971124093"
@@ -1588,6 +1720,25 @@
       "height": 1435,
       "top": 370,
       "preview": "UklGRtgAAABXRUJQVlA4IMwAAACwBQCdASoYABoAPsVQokunpKMhsAwA8BiJagCxGziTo5+AE7D+XL98JVOaQBDNcjmHEXMOPIAA/vknA0djT4lDfH1cY9g8gJXriii3gH5d/wTjy+KdnJaB6x6WdFOlSbPqENG4oolxbl+DagWn5iQNNVUMzSKRWJE21xXlVAAjZI2qkbwjzUaj53TmzwamC57m636pPVCAXTQXzj2k1+iaVQ5F4zFl5sb4lbEdULf+3r6ashSk7LsH0dHI2esLJ7yZYCCpLq6O5mrwAAA="
+    }
+  },
+  {
+    "slug": "musa-cancun",
+    "places": [
+      "osm:way/708312807"
+    ],
+    "commons": "Volkswagen Underwater (21722501543).jpg",
+    "kind": "photo",
+    "year": 2015,
+    "author": "Andy Blackledge, sculpture by Jason deCaires Taylor",
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "Volkswagen Underwater (21722501543).jpg",
+      "file": "musa-cancun-f2c74541.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRoQAAABXRUJQVlA4IHgAAAAwBQCdASoYABkAPtFSpEuoJKOhsBgMAQAaCWQAsR7aQamJ3Xvuf8s4wS9UvUK/CXhFgAD+8p4BwBDZCLD1fNktfeHlwTcxPQpV3JJvt07ixdofSF7z8FXkgB1gWGol3YRFAV5JHCiL7F/QA/47iNoTYVwMxXjqAAA="
     }
   },
   {
@@ -1888,6 +2039,25 @@
     }
   },
   {
+    "slug": "portsea-pier",
+    "places": [
+      "osm:node/663869644"
+    ],
+    "commons": "Portsea pier Victoria.jpg",
+    "kind": "photo",
+    "year": 2006,
+    "author": "Aenneken",
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "Portsea pier Victoria.jpg",
+      "file": "portsea-pier-4e12c516.webp",
+      "width": 1280,
+      "height": 1318,
+      "top": 358,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAAAQBQCdASoYABkAPtFUpU2oJCMiMBgIAQAaCWMAuzLiPCBxxr2rpgEC/WvDRrGuH/AAAP70UQamcowdwFwVcY3ub9z6/kIjnMnJSz5SbPQvWBKHJF1zjDeIP7iQGAaSSAhArT5ma8wFbxpTqkjPBSjy9MQWpF0lXRkNUUsiLG8AAA=="
+    }
+  },
+  {
     "slug": "ps-cumberland",
     "places": [
       "osm:way/1075689292"
@@ -1941,6 +2111,25 @@
       "height": 1158,
       "top": 358,
       "preview": "UklGRoYAAABXRUJQVlA4IHoAAACwBACdASoYABYAPtFapk2oJSOiMBgIAQAaCWkAAC5pACKXIlIRsfNezU0XUEAAAP7pNCS4q0tes3v1BProCNfy/y3bTuRh62pJoSRzE1rZw+k7WBF44Wum2yuBLOw0TR2vRWbGbaTWUJfRDpP4wZ6ADyxrbECxb4AAAA=="
+    }
+  },
+  {
+    "slug": "richelieu-rock",
+    "places": [
+      "osm:node/270804074"
+    ],
+    "commons": "Richelieu Halequin.jpg",
+    "kind": "photo",
+    "year": 2021,
+    "author": "Supachaiv",
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Richelieu Halequin.jpg",
+      "file": "richelieu-rock-7a280f74.webp",
+      "width": 1320,
+      "height": 1251,
+      "top": 370,
+      "preview": "UklGRu4AAABXRUJQVlA4IOIAAABQBQCdASoYABcAPtFWokuoJKMhsAgBABoJQBgbsXSb7T/yNhLpDVhM/dFn7LZNY0TEqyAA/vVoT4JboglFd5YTikU2X/SBtV5ZTkod5iSmDUNa39M/fVyvprfWgwchZRwPufsJWz6/y6k+iiLhojiald3Y8urPVUSSGLGLNJYgiN/W//7f/JqRtdz6wip7kv9OqHp5s+hlQwewvPefybUzvk7esO/e9v08VnPAHRZO6bxc6AVmBv6kDuE3Xfs5NEturJ0xpWZvagaQywcBoGIc/HDdjE1YtwxYUUMKbVAIAYQA"
     }
   },
   {
@@ -2061,6 +2250,25 @@
     }
   },
   {
+    "slug": "salt-pier",
+    "places": [
+      "osm:node/663869401"
+    ],
+    "commons": "Salt Pier Pylons and Fish (7157424457).jpg",
+    "kind": "photo",
+    "year": 2012,
+    "author": "amanderson2",
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "Salt Pier Pylons and Fish (7157424457).jpg",
+      "file": "salt-pier-f98be584.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRuoAAABXRUJQVlA4IN4AAACwBQCdASoYABkAPtFWpE2oJCMiMBgIAQAaCWQAnTMJwakoHO/riuS9JBvbQ9vfzJdgdPIvqwAA/uxC3uIm4hcMX1nKocqlBj6av1mjG/N+s1Bw4aJ8BCQeRTUHmz3txplBt7MRQiuTvUKQGORtsXxyl/XXiZUX9yDdfzVROR+Z1ZghQKaoMkV65p62acULKSS5xs/yX7hIfBm3/j+N3+GdX8d3uaa3ZxgcQvwt5FNDNHzepc6O/6/A7HoxCyfENmGK31PhEVvs069yE14rNTYHi4FNZgOFiCMf92VagAA="
+    }
+  },
+  {
     "slug": "santa-fe",
     "places": [
       "osm:node/10176649391"
@@ -2156,6 +2364,44 @@
       "height": 1360,
       "top": 370,
       "preview": "UklGRqQAAABXRUJQVlA4IJgAAADQBACdASoYABkAPtFcpk6oJKMiKAqpABoJYwCsMtDKQw+WuqJDszK9pP3u2iImcAD+8ucjrrNcpYfu+357e/yYeuLoYQGJFB6aBHcpRtaHKd88nAgBx2Dmi7F4GaV1GyWy6LcawyNrSwhP0gsO0j45ITvmNSchTqZyvftB/DFZgg4MQnlB1519SlWP4FtzKw1phlWxRVCAAA=="
+    }
+  },
+  {
+    "slug": "shark-reef-marine-reserve",
+    "places": [
+      "osm:node/13769793344"
+    ],
+    "commons": "Bullshark Beqa Fiji 2007.jpg",
+    "kind": "photo",
+    "year": 2007,
+    "author": "Terry Goss (Pterantula)",
+    "licence": "CC BY 2.5",
+    "made": {
+      "of": "Bullshark Beqa Fiji 2007.jpg",
+      "file": "shark-reef-marine-reserve-7eff1053.webp",
+      "width": 567,
+      "height": 559,
+      "top": 159,
+      "preview": "UklGRooAAABXRUJQVlA4IH4AAABQBQCdASoYABgAPtFaqU2oJSQiKAqpABoJQBYj4wCk6qgQ+v4AzAjBDiNal7zbsxhIfYAA/vd3XP3704AM/VjHq7PtXO5wAOotS3OfYd4ccSIgdyjsugyjk470y5gde0XIuNUmaIajN5BabJ+P+jI+xaQKh951hsDZcrsAAAA="
+    }
+  },
+  {
+    "slug": "silfra",
+    "places": [
+      "osm:node/1817672135"
+    ],
+    "commons": "Silfra Fissure.jpg",
+    "kind": "photo",
+    "year": 2022,
+    "author": "Josephyoon4",
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Silfra Fissure.jpg",
+      "file": "silfra-50459acb.webp",
+      "width": 1320,
+      "height": 1435,
+      "top": 370,
+      "preview": "UklGRgwBAABXRUJQVlA4IAABAAAQBgCdASoYABoAPtFaqE2oJSQiKAqpABoJagCdMyX9CtXMr2p7NwvW9ncXuNgqnivouJa519F53IAA/vELsyDNSvpEVHkp/rU73y8ohSL923CzaYYaXdTRlfPOyaK8xDexXdrKBfpePOhGj/376kl+MYN/yb4e0gjTwi+k+vhEYiXNumGA1rFT0pwQ+CEwmzY3J93N8S/eete7kK+jHVgOhJpKfn4lU6xY9dU2GihhsT29X1h4A1Gx7PQvArr79/o4/ZOfKCGHLucX+u8QgKet/F1ha51WNiZhiuPG4/TZ27ayd9vIEgC3n413pqeIvN8aeqHZYc0Eaf5zyX5KogAA"
     }
   },
   {
@@ -2753,6 +2999,25 @@
       "height": 1214,
       "top": 370,
       "preview": "UklGRowAAABXRUJQVlA4IIAAAADwBACdASoYABYAPs1Oo0unpCMht/VYAPAZiWkAAC3o3wTBCnnDA3QpY7K5xMyY+8AA/tpCJzHUY1K0A/6b5jYfqYE7OnBsuzleAzBvSe40oFefQoKN0Uf99TjPcOgrSoYWyc+TfYy9np5ipaAKzd3kCQTk5JSfzOXUXvklQAAAAA=="
+    }
+  },
+  {
+    "slug": "the-grotto-saipan",
+    "places": [
+      "osm:node/1306235414"
+    ],
+    "commons": "Curtain Call (4570968992).jpg",
+    "kind": "photo",
+    "year": 2010,
+    "author": "tata_aka_T",
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "Curtain Call (4570968992).jpg",
+      "file": "the-grotto-saipan-deeabe99.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRuIAAABXRUJQVlA4INYAAACwBQCdASoYABkAPtFeqE4oJSQiKAqpABoJbACdMoR1B6MAlpCGBOpIm31ksnbfJ4gURUhFyAgA/vd8eVK1s0eV7mXCGFyrnAzXERmSK2Onv7WcDRB0q/piR9/GCIa9YAn9lWdRZuT7Agln6oxmYDOv0C5a7Z2TNpW41RQSXnVSiJQhlnKegq/y5WdsZsHeUDM9BEXHTkafI6Y0k1R/IawYPzTYYUpOraXcBOdnzXK1v5gxruIBnU5l8d/j9la+eJP337+39yHVn2k1Un7+qVmMaZJjM8AA"
     }
   },
   {
@@ -3540,6 +3805,25 @@
     }
   },
   {
+    "slug": "yonaguni-monument",
+    "places": [
+      "osm:node/3540325397"
+    ],
+    "commons": "Yonaguni Monument Main Terrace.jpg",
+    "kind": "photo",
+    "year": 2019,
+    "author": "Melkov",
+    "licence": "CC0",
+    "made": {
+      "of": "Yonaguni Monument Main Terrace.jpg",
+      "file": "yonaguni-monument-4df806b2.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRrAAAABXRUJQVlA4IKQAAACwBQCdASoYABkAPtFYokuoJSMhsBgMAQAaCWwAnTKEf3/73v4HVQbg8aMAPScouI2HITxRT4AA/u6JjvgeHgT8hy8yK/PTdL0XtggyeaF2Y+uyDUlLsPaeus+BN4XUqV/Bql++rbhqTbbBMHitFfqFnp9NkxFOxJGmi4OuIs1/zhrYlIgcoH4qG1ck9odDU9RWtZ8jBPLNJZ40GJwYoIKNDAAAAA=="
+    }
+  },
+  {
     "slug": "yugure",
     "places": [
       "osm:node/14492523826"
@@ -3554,6 +3838,25 @@
       "height": 1185,
       "top": 370,
       "preview": "UklGRpAAAABXRUJQVlA4IIQAAABwBACdASoYABYAPtFYpkuoJSOhsAgBABoJaQAAW9IAC/GylMhTU23VIfdHUAD+2jnhIsnRAGCx3Eq/Wcz2bifkavEKkXvo1UdML7BqCa7h+DwVhsF/wJbo5t2JbQqGnsNyNyfcmIfanRCz/hN6J8EasP+2PqdX6gL9c7mLtXb0Ynk/gAA="
+    }
+  },
+  {
+    "slug": "zenobia",
+    "places": [
+      "osm:node/5021578905"
+    ],
+    "commons": "Zenobia Wreck Diving Cyprus (43660166101).jpg",
+    "kind": "photo",
+    "year": 2018,
+    "author": "dronepicr",
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "Zenobia Wreck Diving Cyprus (43660166101).jpg",
+      "file": "zenobia-7b6d1448.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAAAQBQCdASoYABkAPs1WpEunpSOhsBgMAPAZiWoAnTKAAamKzR35NdrNTmOdM+IRS3jwAP7sN5tmHMuW71atinOJM25iZqg9YI6r8XZoaH9jLW3KaxHlZtYRfW2U7FT8X6Ef8jrw47GGOKeddlJMdY9yI5bUEa3gEon+W/nG+3AGzrbSmhgjup4AAAA="
     }
   }
 ]

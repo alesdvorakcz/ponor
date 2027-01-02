@@ -1,6 +1,8 @@
 import { data, Link } from 'react-router';
 
 import { answered } from '../answer';
+import { askCatalogue, type CatalogueEnv, SHORT_WAIT_MS } from '../catalogue';
+import { type NamedPlaces, readNamed } from '../catalogueLists';
 import { AppBand } from '../components/AppBand';
 import { DrawnWorld } from '../components/DrawnWorld';
 import { Footer } from '../components/Footer';
@@ -15,13 +17,23 @@ import { headTags } from '../head';
 import { homeView } from '../homePage';
 import { ORIGIN } from '../origin';
 import { text } from '../text';
-import { dayOf } from '../worthALookView';
+import { dayOf, endsNamed } from '../worthALookView';
 import type { Route } from './+types/home';
+
+/** Nothing of the page hangs on it, and it may not wait long for it: without an answer the three places are there in words alone. */
+const named = (env: CatalogueEnv): Promise<NamedPlaces | undefined> =>
+  askCatalogue(env, 'website_look', { p_ends: endsNamed() }, SHORT_WAIT_MS)
+    .then(readNamed)
+    .catch((error: unknown) => {
+      console.error(String(error));
+      return undefined;
+    });
 
 export function loader({ context }: Route.LoaderArgs) {
   return answered(async () => {
-    const { index, sites } = await everything(context.get(catalogueEnv));
-    return data({ kind: 'home' as const, view: homeView(index, sites, dayOf(Date.now())) });
+    const env = context.get(catalogueEnv);
+    const [{ index, sites }, now] = await Promise.all([everything(env), named(env)]);
+    return data({ kind: 'home' as const, view: homeView(index, sites, dayOf(Date.now()), now) });
   });
 }
 
@@ -59,7 +71,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
             </div>
           </>
         )}
-        {view.look !== null && <WorthALook kinds={view.look} />}
+        {view.look !== null && <WorthALook look={{ day: view.day, kinds: view.look }} />}
         <div className="front-lists">
           <section>
             <h2>{text.regions}</h2>

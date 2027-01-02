@@ -31,7 +31,7 @@ create function test.guest_calls() returns text[] language sql as $$
   select array['alt_name_similarity', 'alt_names_fold', 'best_alt_name', 'diver_reviews', 'folded_names', 'iso_z',
                'mail_limit_reached', 'name_fold', 'name_match_floor', 'place_reviews', 'pull_catalogue', 'review_list', 'search_centers', 'search_sites',
                'similar_sites', 'site_details', 'sync_row', 'sync_site',
-               'website_centre', 'website_index', 'website_places', 'website_search', 'website_site']
+               'website_centre', 'website_index', 'website_look', 'website_places', 'website_search', 'website_site']
 $$;
 create function test.diver_calls() returns text[] language sql as $$
   select array['block_diver', 'cap_text_set', 'caller_is_admin', 'caller_is_trusted', 'delete_account', 'delete_center_review',
@@ -72,9 +72,9 @@ do $$ declare f record; begin
     assert has_function_privilege('authenticated', f.oid, 'execute') = (f.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())),
       format('authenticated on %s', f.oid::regprocedure);
   end loop;
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 137,
-    format('%s functions in public, not the 137 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 80,
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 138,
+    format('%s functions in public, not the 138 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 81,
     'a name on the two lists is not a function in public';
 end $$;
 
@@ -122,6 +122,7 @@ do $$ declare answer jsonb; begin
   perform public.website_site('0000000060b1');
   perform public.website_centre('0000000060b1');
   perform public.website_search('reef');
+  perform public.website_look(array['0000000060b1']);
   perform test.as_owner();
 end $$;
 
