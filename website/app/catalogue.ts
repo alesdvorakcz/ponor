@@ -5,6 +5,8 @@ export interface CatalogueEnv {
 }
 
 const LONGEST_WAIT_MS = 8_000;
+/** For what a page can do without: it is shown without that rather than late. */
+export const SHORT_WAIT_MS = 2_000;
 
 /**
  * The catalogue gave no answer that can be shown: asleep, slow, broken, or answering something else.
@@ -20,9 +22,9 @@ export class CatalogueUnavailable extends Error {
  * supabase-js would ask it. The client itself is not here: it is ten times this website's own code, and
  * an answer without a session is all a public page needs.
  */
-export async function askCatalogue(env: CatalogueEnv, fn: string, args: object): Promise<unknown> {
+export async function askCatalogue(env: CatalogueEnv, fn: string, args: object, longest = LONGEST_WAIT_MS): Promise<unknown> {
   const waiting = new AbortController();
-  const timer = setTimeout(() => waiting.abort(), LONGEST_WAIT_MS);
+  const timer = setTimeout(() => waiting.abort(), longest);
   try {
     const response = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
       method: 'POST',
@@ -40,7 +42,7 @@ export async function askCatalogue(env: CatalogueEnv, fn: string, args: object):
   } catch (error) {
     if (error instanceof CatalogueUnavailable) throw error;
     // The error itself can hold the address, so only its kind is passed on.
-    const what = waiting.signal.aborted ? `took over ${LONGEST_WAIT_MS / 1000} s` : error instanceof Error ? error.name : 'failed';
+    const what = waiting.signal.aborted ? `took over ${longest / 1000} s` : error instanceof Error ? error.name : 'failed';
     throw new CatalogueUnavailable(`${fn}: ${what}`);
   } finally {
     clearTimeout(timer);

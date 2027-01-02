@@ -371,7 +371,7 @@ create or replace function public.website_look(p_ends text[])
   set search_path = ''
 as $$
   select coalesce(jsonb_object_agg(a.an_end, jsonb_build_array(right(s.id::text, 12), s.pictures) order by f.created_at desc, f.id desc), '{}'::jsonb)
-    from (select distinct unnest(p_ends[1:100]) as an_end) as a
+    from (select distinct u.an_end from unnest(p_ends) with ordinality as u (an_end, nth) where u.nth <= 100) as a
     join public.dive_sites as f on right(f.id::text, 12) = a.an_end and f.approved_at is not null and f.deleted_at is null
     join public.dive_sites as s on s.id = case when f.status = 'merged' then f.merged_into else f.id end
    where s.approved_at is not null and s.status = 'active' and s.deleted_at is null;

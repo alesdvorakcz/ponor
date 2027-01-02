@@ -36,4 +36,11 @@ describe('what the front page says (#181)', () => {
   it('has no world to draw when no site has a position', () => {
     expect(view.world).toBeNull();
   });
+
+  // A page opened before a deploy asks the new server and reads the answer by the old rules: `look` was the list alone.
+  it('keeps the places worth a look as a list, and says the day beside it', () => {
+    const sites = ['42d4ef96207f', '08ea91775f32', '994351fc0138'].map((end) => ({ ...nowhere, end, name: end, country: null, regionId: null, minDepthM: null, maxDepthM: null, notice: null }) as ListedSite);
+    const { look, day } = homeView(index, sites, 7);
+    expect([Array.isArray(look), look?.map(({ places }) => places.length), day]).toEqual([true, [1, 1, 1], 7]);
+  });
 });

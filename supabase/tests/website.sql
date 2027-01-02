@@ -388,6 +388,15 @@ end $$;
 do $$ begin
   assert test.look(array_fill('0000000000ff'::text, array[99]) || '0000000000a1'::text) <> '{}', 'the hundredth';
   assert test.look(array_fill('0000000000ff'::text, array[100]) || '0000000000a1'::text) = '{}', 'the one after';
+  assert test.look(array[array_fill('0000000000ff'::text, array[100]) || '0000000000a1'::text]) = '{}', 'the one after, in a list inside a list';
+end $$;
+
+\echo 'case: of two places with one end the older one answers the front page'
+do $$ begin
+  insert into public.dive_sites (id, name, status, approved_at, created_at, pictures) values
+    ('18100000-0000-4000-9000-0000000000a1', 'Younger', 'active', now(), now() + interval '1 day', '[{"file": "younger.webp"}]');
+  assert test.look(array['0000000000a1']) = '{"0000000000a1": ["0000000000a1", []]}', format('the two answer %s', test.look(array['0000000000a1']));
+  delete from public.dive_sites where id = '18100000-0000-4000-9000-0000000000a1';
 end $$;
 
 \echo 'case: no answer says who made a place, or how it was approved'

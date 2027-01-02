@@ -21,10 +21,6 @@ export interface LookKind {
   title: string;
   places: LookPlace[];
 }
-export interface LookView {
-  day: number;
-  kinds: LookKind[];
-}
 
 type Kind = keyof typeof WORTH_A_LOOK;
 type List = Record<Kind, readonly (readonly [address: string, why: string])[]>;
@@ -57,16 +53,21 @@ function startOf(day: number, length: number, behind: number): number {
  * nowhere else. **The same for everybody all day**, so the page can be kept. A place that left the
  * catalogue, is not confirmed any more or may not be dived is passed over, and moves no other; without one of
  * the three there is nothing. `now` is what the server says of each (`endsNamed`): a merged place is the one it was
- * merged into, and a place has its picture from there. Without that answer they are shown in words alone.
+ * merged into, unless that one is on the list as well, and a place has its picture from there. Without that answer they are shown in words alone.
  */
-export function lookView(sites: readonly ListedSite[], regions: readonly { id: string; name: string }[], day: number, now: NamedPlaces = new Map(), list: List = WORTH_A_LOOK): LookView | null {
+export function lookView(sites: readonly ListedSite[], regions: readonly { id: string; name: string }[], day: number, now: NamedPlaces = new Map(), list: List = WORTH_A_LOOK): LookKind[] | null {
   const found = new Map(sites.map((site) => [site.end, site]));
+  // The ends a place is shown under already, so that two merged into one are not it twice.
+  const shown = new Set(endsNamed(list));
   const regionNames = new Map(regions.map(({ id, name }) => [id, name]));
   const kinds = (Object.keys(list) as Kind[]).map((kind, at) => {
     const start = startOf(day, list[kind].length, at);
     const places = [...list[kind].slice(start), ...list[kind].slice(0, start)].flatMap(([address, hook]): LookPlace[] => {
       const asked = endFromParam(address) ?? '';
-      const site = found.get(now.get(asked)?.end ?? asked);
+      const its = now.get(asked)?.end ?? asked;
+      if (its !== asked && shown.has(its)) return [];
+      shown.add(its);
+      const site = found.get(its);
       if (site === undefined || site.research !== 'verified' || site.notice === 'prohibited') return [];
       const country = site.country === null ? null : (countryName(site.country) ?? site.country);
       const [name, picture] = [named(site.name), now.get(asked)?.picture ?? null];
@@ -74,5 +75,5 @@ export function lookView(sites: readonly ListedSite[], regions: readonly { id: s
     });
     return { title: text.front.look.kinds[kind], places };
   });
-  return kinds.every(({ places }) => places.length > 0) ? { day, kinds } : null;
+  return kinds.every(({ places }) => places.length > 0) ? kinds : null;
 }

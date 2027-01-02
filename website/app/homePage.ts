@@ -11,7 +11,7 @@ import type { CatalogueIndex, ListedSite, NamedPlaces } from './catalogueLists';
 import type { ListLink } from './listPage';
 import { text } from './text';
 import { marksOf, type WorldMarks } from './world/marks';
-import { lookView, type LookView } from './worthALookView';
+import { type LookKind, lookView } from './worthALookView';
 
 /** As many as a laptop shows of each. A phone shows half of them (the style sheet). */
 const LARGEST = 12;
@@ -20,7 +20,9 @@ export interface HomeView {
   heading: string;
   about: string;
   world: WorldMarks | null;
-  look: LookView | null;
+  /** The list alone, and the day beside it: a page opened before a deploy reads the new answer by the old rules. */
+  look: LookKind[] | null;
+  day: number;
   regions: ListLink[];
   countries: ListLink[];
   allRegions: string;
@@ -49,6 +51,7 @@ export function homeView(index: CatalogueIndex, sites: readonly ListedSite[], da
     about: words.about(index.confirmed),
     world: marksOf(sites),
     look: lookView(sites, index.regions, day, now),
+    day,
     regions: largest(index.regions.map((region) => ({ name: region.name, path: regionPath(region.name), sites: region.sites }))),
     countries: largest(index.countries.map(({ code, sites: its }) => ({ name: countryName(code) ?? code, path: countryPath(code), sites: its }))),
     allRegions: words.allRegions(index.regions.length),

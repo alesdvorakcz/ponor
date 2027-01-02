@@ -1,4 +1,10 @@
-import type { LookPlace, LookView } from './worthALookView';
+import type { LookKind, LookPlace } from './worthALookView';
+
+/** The places worth a look on one day. */
+export interface Look {
+  day: number;
+  kinds: LookKind[];
+}
 
 export interface Shown extends LookPlace {
   kind: string;
@@ -9,10 +15,10 @@ export interface Shown extends LookPlace {
  * owner's picks 1 B and 2 A). The browser works it out, so nothing of the app's words may come in here.
  *
  * The three are each kind's next one. Where none of them has a picture, a place that has one takes its own kind's
- * turn: the wrecks', as long as a wreck has any. It is taken from half their list away, so that it is neither what the
- * next press shows nor tomorrow's. When two or three have a picture they take turns, from day to day and from press to press.
+ * turn: the wrecks', as long as a wreck has any. It is taken from half their list away, which for the list as it is makes
+ * it neither what the next press shows nor tomorrow's (a test goes through a year). When two or three have a picture they take turns, from day to day and from press to press.
  */
-export function threeAt({ day, kinds }: LookView, step: number): { lead: Shown | null; rest: Shown[] } {
+export function threeAt({ day, kinds }: Look, step: number): { lead: Shown | null; rest: Shown[] } {
   const three = kinds.flatMap(({ title, places }) => {
     const place = places[step % places.length];
     return place === undefined ? [] : [{ ...place, kind: title }];

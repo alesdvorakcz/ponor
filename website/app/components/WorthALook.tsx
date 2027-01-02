@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
-import { type Shown, threeAt } from '../threeAt';
+import { type Look, type Shown, threeAt } from '../threeAt';
 import { text } from '../text';
-import type { LookView } from '../worthALookView';
 import { PlacePhoto } from './PlacePhoto';
 
 const words = text.front.look;
@@ -27,7 +26,7 @@ const Words = ({ place }: { place: Shown }) => (
  * Three places for somebody who is not looking for any (#181, board b181 strip 8 A), and others at a press. One of them
  * leads with its picture (#274). Without any picture the three stand beside each other, in words.
  */
-export function WorthALook({ look }: { look: LookView }) {
+export function WorthALook({ look }: { look: Look }) {
   const [step, setStep] = useState(() => pressed);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -57,7 +56,10 @@ export function WorthALook({ look }: { look: LookView }) {
         {lead !== null && lead.photo !== null && (
           // By its place, or the last one's picture would stand over the new one's author until the new file is there.
           <div key={lead.path} className="look-lead">
-            <PlacePhoto photo={lead.photo} to={lead.path} />
+            {/* Not read out at a press: the author and the licence would come before the place. */}
+            <div aria-live="off">
+              <PlacePhoto photo={lead.photo} to={lead.path} />
+            </div>
             <Words place={lead} />
           </div>
         )}

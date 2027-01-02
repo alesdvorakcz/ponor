@@ -1,7 +1,7 @@
 import { data, Link } from 'react-router';
 
 import { answered } from '../answer';
-import { askCatalogue, type CatalogueEnv } from '../catalogue';
+import { askCatalogue, type CatalogueEnv, SHORT_WAIT_MS } from '../catalogue';
 import { type NamedPlaces, readNamed } from '../catalogueLists';
 import { AppBand } from '../components/AppBand';
 import { DrawnWorld } from '../components/DrawnWorld';
@@ -20,9 +20,9 @@ import { text } from '../text';
 import { dayOf, endsNamed } from '../worthALookView';
 import type { Route } from './+types/home';
 
-/** Nothing of the page hangs on it: without an answer the three places are there in words alone. */
+/** Nothing of the page hangs on it, and it may not wait long for it: without an answer the three places are there in words alone. */
 const named = (env: CatalogueEnv): Promise<NamedPlaces | undefined> =>
-  askCatalogue(env, 'website_look', { p_ends: endsNamed() })
+  askCatalogue(env, 'website_look', { p_ends: endsNamed() }, SHORT_WAIT_MS)
     .then(readNamed)
     .catch((error: unknown) => {
       console.error(String(error));
@@ -71,7 +71,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
             </div>
           </>
         )}
-        {view.look !== null && <WorthALook look={view.look} />}
+        {view.look !== null && <WorthALook look={{ day: view.day, kinds: view.look }} />}
         <div className="front-lists">
           <section>
             <h2>{text.regions}</h2>

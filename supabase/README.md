@@ -2332,6 +2332,12 @@ select coalesce(has_function_privilege('anon', to_regprocedure('public.website_l
 -- expected: true
 ```
 
+Supabase tells its API about new functions by itself. If the front page is still without a picture ten minutes later,
+run `notify pgrst, 'reload schema';` once.
+
+The sixteen pictures that came with #274 are not in this paste: `scripts/pictures/load.mjs --write` gives them to their
+places once the website is out (`scripts/pictures/README.md`), and until then the eleven places that had one have it.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
