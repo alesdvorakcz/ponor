@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useIsFocused } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,7 +9,7 @@ import { useWindowLayout } from '../../hooks/useWideLayout';
 import { PAGE_BAR, screenTopInset } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
 import { useStyles } from '../../theme/useStyles';
-import { PlacePicture } from './PlacePicture';
+import { PictureLayers, PlacePicture } from './PlacePicture';
 
 /** What the bar stands on: the page, or a picture, where its words are light in both themes. */
 export interface BarGround {
@@ -27,8 +27,9 @@ function LightStatusBar() {
  * at it. It owns what the two share, the bar, the scroll and the foot, and where the picture stands.
  *
  * **On a phone the picture runs on behind the bar**, to the top of the screen. The bar's words are light on it, in the
- * light theme too, and so are the phone's own. Once the picture has gone from under the bar, the bar gets the page's
- * ground and the page's ink, so that no words run through it.
+ * light theme too, and so are the phone's own. **What they stand on stands still**: the bar has the picture's own dark
+ * top for its ground, and the picture goes under it, since a bare sky is no ground for light words. Once the picture
+ * has gone from under the bar, the bar gets the page's ground and the page's ink.
  *
  * **In a window with the rail** the picture is a card in the page's column, under a bar that is the page's own. **A
  * page without a picture** is laid out as it always was.
@@ -56,14 +57,24 @@ export function PicturePage({
   const styles = useStyles(scheme);
   const top = screenTopInset(useSafeAreaInsets().top);
   const onPhone = useWindowLayout().rail === 'none';
-  const [pictureEnds, setPictureEnds] = useState<number | null>(null);
+  const room = top + PAGE_BAR;
+  // Kept in both layouts: a window made narrow under a scrolled page opens this one in the middle of the page.
+  const at = useRef<{ offset: number; ends: number | null }>({ offset: 0, ends: null });
   const [past, setPast] = useState(false);
+  const moved = (now: Partial<typeof at.current>) => {
+    at.current = { ...at.current, ...now };
+    setPast(at.current.ends !== null && at.current.offset > at.current.ends - room);
+  };
+  const scroll = {
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => moved({ offset: nativeEvent.contentOffset.y }),
+    scrollEventThrottle: 16,
+  };
 
   if (shown === null || !onPhone) {
     return (
       <View style={[styles.screen, { paddingTop: top }]}>
         {bar({ scheme, overPicture: false })}
-        <ScrollView style={scrollStyle} contentContainerStyle={contentStyle}>
+        <ScrollView key="page" style={scrollStyle} contentContainerStyle={contentStyle} {...scroll}>
           {shown !== null && <PlacePicture shown={shown} name={name} scheme={scheme} behind={null} />}
           {children}
         </ScrollView>
@@ -72,20 +83,22 @@ export function PicturePage({
     );
   }
 
-  const room = top + PAGE_BAR;
-  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setPast(pictureEnds !== null && nativeEvent.contentOffset.y > pictureEnds - room);
-  };
   return (
     <View style={styles.screen}>
       {!past && <LightStatusBar />}
-      <ScrollView style={scrollStyle} contentContainerStyle={[contentStyle, { paddingTop: 0, gap: 0 }]} onScroll={onScroll} scrollEventThrottle={16}>
-        <PlacePicture shown={shown} name={name} scheme={scheme} behind={room} onEnd={setPictureEnds} />
-        {children}
-      </ScrollView>
+      {/* Before the page in the order it is read and tabbed through, as on every page; over it by its zIndex. */}
       <View style={[styles.pictureBar, past && styles.pictureBarSolid, { paddingTop: top }]}>
+        {!past && (
+          <View style={[styles.pictureBarGround, { paddingTop: room }]}>
+            <PictureLayers shown={shown} scheme={scheme} />
+          </View>
+        )}
         {bar({ scheme: past ? scheme : 'dark', overPicture: !past })}
       </View>
+      <ScrollView key="page" style={scrollStyle} contentContainerStyle={[contentStyle, { paddingTop: 0, gap: 0 }]} {...scroll}>
+        <PlacePicture shown={shown} name={name} scheme={scheme} behind={room} onEnd={(ends) => moved({ ends })} />
+        {children}
+      </ScrollView>
       {foot}
     </View>
   );

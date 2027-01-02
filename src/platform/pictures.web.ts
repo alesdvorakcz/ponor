@@ -9,6 +9,9 @@ export function keptPicture(_file: string): string | null {
   return null;
 }
 
+/** Nor does it let a page take anything out of what it keeps. */
+export function dropPicture(_file: string): void {}
+
 export async function fetchPicture(file: string): Promise<string> {
   const address = `${PICTURES_AT}/${file}`;
   const image = new window.Image();

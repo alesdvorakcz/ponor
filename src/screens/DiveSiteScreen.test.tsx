@@ -25,6 +25,7 @@ import { type Dive, type DiveRegion, type DiveSite, type OwnVersion } from '../d
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { openWebsite } from '../platform/openWebsite';
 import { en } from '../i18n/en';
+import * as wideLayout from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
 import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
@@ -91,7 +92,7 @@ jest.mock('expo-router', () => ({
   useRoute: () => ({ key: 'here' }),
   useIsFocused: () => true,
 }));
-jest.mock('../platform/pictures', () => ({ keptPicture: jest.fn(() => 'file:///cache/photos/teti.webp'), fetchPicture: jest.fn() }));
+jest.mock('../platform/pictures', () => ({ keptPicture: jest.fn(() => 'file:///cache/photos/teti.webp'), fetchPicture: jest.fn(), dropPicture: jest.fn() }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
 const mockViewer = usePlaceViewer as jest.MockedFunction<typeof usePlaceViewer>;
@@ -2406,6 +2407,17 @@ describe('the place’s own picture and figures', () => {
     expect(lines.indexOf('1930 · A. Photographer · CC BY 4.0')).toBeLessThan(lines.indexOf('Kotelna'));
     await fireEvent.press(screen.getByLabelText('Picture of Kotelna. 1930 · A. Photographer · CC BY 4.0'));
     expect(textIn(t)).toContain('Wikimedia Commons');
+  });
+
+  it('has the bar’s words light over it in the light theme too, and in the page’s ink without it', async () => {
+    const back = (tree: RenderResult) => StyleSheet.flatten(tree.root!.queryAll((n) => n.type === 'Text' && n.children[0] === '‹ Back')[0]!.props.style).color;
+    // A phone: in a wider window the picture is a card under a bar of the page's own.
+    const layout = jest.spyOn(wideLayout, 'useWindowLayout').mockReturnValue({ wide: false, rail: 'none', pane: 393 });
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ pictures: [PICTURE] })]));
+    expect(back(await show())).toBe(themeFor('dark').fg);
+    mockUseDiveSites.mockReturnValue(catalogueState([rock()]));
+    expect(back(await show())).toBe(themeFor('light').fgMuted);
+    layout.mockRestore();
   });
 
   it('has no frame and no credit at a place without a picture', async () => {

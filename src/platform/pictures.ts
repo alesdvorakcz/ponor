@@ -26,8 +26,23 @@ export function keptPicture(file: string): string | null {
 
 const onTheWay = new Map<string, Promise<string>>();
 
-/** The picture, downloaded and kept. Rejects when it cannot be had. Asked twice at once it is downloaded once. */
+/** The kept file turned out to be no picture, or is gone: it is downloaded when it is asked for next. */
+export function dropPicture(file: string): void {
+  try {
+    const held = kept(file);
+    if (held.exists) held.delete();
+  } catch {
+    // What cannot be deleted is written over by the next download.
+  }
+}
+
+/**
+ * The picture, downloaded and kept. Rejects when it cannot be had. Asked twice at once it is downloaded once, and not
+ * at all when another page has brought it meanwhile: a whole lake's picture is one file for all its sites.
+ */
 export function fetchPicture(file: string): Promise<string> {
+  const here = keptPicture(file);
+  if (here !== null) return Promise.resolve(here);
   const asked = onTheWay.get(file);
   if (asked !== undefined) return asked;
   const download = (async () => {

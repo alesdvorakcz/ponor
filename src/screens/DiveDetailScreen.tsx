@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { Pressable, Text, View, useColorScheme, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, Text, View, useColorScheme, useWindowDimensions, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionsSheet, useActionsSheet } from '../components/ActionsSheet';
@@ -23,7 +23,7 @@ import { db } from '../db/client';
 import { softDeleteDive } from '../db/dives';
 import { useDives } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
-import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSiteRead } from '../db/useDiveSite';
 import { useGearItems } from '../db/useGearItems';
 import { useMissing } from '../db/useMissing';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -44,6 +44,7 @@ import { openAddProfile } from '../navigation/profilePick';
 import {
   countryName,
   diveSiteLabel,
+  formatDepthParts,
   // The three 0–3 condition scales, in the words the form's chips offer (M1h).
   formatWaves,
   formatCurrent,
@@ -76,6 +77,7 @@ import {
   formatWeightsFeel,
   METADATA_SEPARATOR,
 } from '../format/display';
+import { depthUnderName } from '../format/diveHead';
 import { type UnitSystem } from '../format/units';
 import {
   gasUsedWorking,
@@ -87,7 +89,7 @@ import {
   type Working,
 } from '../format/working';
 import { useSitePicture } from '../hooks/useSitePicture';
-import { fitsTwoColumns, useWindowLayout } from '../hooks/useWideLayout';
+import { fitsTwoColumns, LIST_WIDTH, PAGE_COLUMN, useWindowLayout } from '../hooks/useWideLayout';
 import { t, useT, type TranslationKey } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { notify } from '../platform/notify';
@@ -1091,10 +1093,13 @@ function DiveDetailScreenBody({
   const dive = dives.find((d) => d.id === id);
   // The dive's site, read live for its *Show on map* card (see `mapCardTarget`): a dive's place is
   // its site since #39. Above the not-found return, as every hook here is.
-  const site = useDiveSite(dive?.siteId ?? null);
+  const { site, resolved: siteRead } = useDiveSiteRead(dive?.siteId ?? null);
   const shown = useSitePicture(site?.pictures);
+  const { fontScale } = useWindowDimensions();
 
-  if (dive === undefined) {
+  // **The dive waits for its site's row** (#267), which says whether a picture opens the page: drawn without it first,
+  // the whole page would drop by the picture's height a moment later.
+  if (dive === undefined || (dive.siteId !== null && !siteRead)) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
         {showBackButton && (
@@ -1117,7 +1122,7 @@ function DiveDetailScreenBody({
               BOTH branches and in both states (§0.6 — "a form with no visible way out was
               shipped once and only found by using the app"), and nothing moves when the sentence
               or the dive arrives under it. */}
-          {resolved && <WhyNoDive styles={styles} id={id ?? ''} />}
+          {resolved && dive === undefined && <WhyNoDive styles={styles} id={id ?? ''} />}
         </View>
       </View>
     );
@@ -1557,6 +1562,8 @@ function DiveDetailScreenBody({
     places.map(({ key, draw }, index) => <Fragment key={key}>{draw(index === 0 && importedFrom === null)}</Fragment>);
   // The page's own measure, and wider when two columns stand in it.
   const measure = two ? styles.detailWide : undefined;
+  const headWidth = Math.min(layout.pane - (besideList ? LIST_WIDTH : 0), PAGE_COLUMN);
+  const under = depthUnderName({ name: diveSiteLabel(dive), depth: formatDepthParts(dive.maxDepthM, units), width: headWidth, fontScale });
 
   return (
     <>
@@ -1582,8 +1589,8 @@ function DiveDetailScreenBody({
         scrollStyle={styles.detailScroll}
         contentStyle={[styles.pageColumn, measure]}
       >
-        <View style={[styles.detailHero, shown !== null && styles.detailHeroUnderPicture]}>
-          <View style={styles.detailHeroMain}>
+        <View style={[styles.detailHero, under && styles.detailHeroStacked, shown !== null && styles.detailHeroUnderPicture]}>
+          <View style={[styles.detailHeroMain, under && styles.detailHeroMainStacked]}>
             {number !== undefined && <Text style={styles.detailHeroNumber}>{`#${number}`}</Text>}
             {/* Unconditional, and `diveSiteLabel` rather than `dive.siteName`: this screen
                 used to render a heading only `if (dive.siteName !== null)`, so a dive the

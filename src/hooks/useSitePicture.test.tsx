@@ -1,10 +1,10 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { fetchPicture, keptPicture } from '../platform/pictures';
+import { dropPicture, fetchPicture, keptPicture } from '../platform/pictures';
 import { useSitePicture } from './useSitePicture';
 
-jest.mock('../platform/pictures', () => ({ keptPicture: jest.fn(), fetchPicture: jest.fn() }));
+jest.mock('../platform/pictures', () => ({ keptPicture: jest.fn(), fetchPicture: jest.fn(), dropPicture: jest.fn() }));
 const kept = keptPicture as jest.Mock;
 const fetched = fetchPicture as jest.Mock;
 
@@ -53,6 +53,38 @@ it('says that it could not be had, and tries again when the diver comes back to 
   await settled();
   expect(result.current).toMatchObject({ uri: 'file:///came.webp', failed: false });
   expect(fetched).toHaveBeenCalledTimes(2);
+});
+
+/** The phone drops a download while the app is away, and may say so only once the diver is back. */
+it('tries once more when the download was cut off by leaving the app', async () => {
+  let fail = (_error: Error) => {};
+  fetched.mockReturnValueOnce(new Promise<string>((_done, no) => (fail = no))).mockResolvedValueOnce('file:///came.webp');
+  const list = pictures();
+  const { result } = await renderHook(() => useSitePicture(list));
+  await act(async () => {
+    held.current?.('background');
+    held.current?.('active');
+  });
+  await act(async () => fail(new Error('suspended')));
+  await settled();
+  expect(result.current).toMatchObject({ uri: 'file:///came.webp', failed: false });
+  expect(fetched).toHaveBeenCalledTimes(2);
+});
+
+it('drops a kept file that cannot be drawn, says so, and has it again after the return', async () => {
+  kept.mockReturnValue('file:///yongala.webp');
+  fetched.mockResolvedValueOnce('file:///again.webp');
+  const list = pictures();
+  const { result } = await renderHook(() => useSitePicture(list));
+  await act(async () => result.current?.onUnreadable());
+  expect(dropPicture).toHaveBeenCalledWith('yongala.webp');
+  expect(result.current).toMatchObject({ uri: null, failed: true });
+  await act(async () => {
+    held.current?.('background');
+    held.current?.('active');
+  });
+  await settled();
+  expect(result.current).toMatchObject({ uri: 'file:///again.webp', failed: false });
 });
 
 it('never shows one place’s picture at another', async () => {

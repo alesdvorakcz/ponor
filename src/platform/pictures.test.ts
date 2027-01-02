@@ -1,4 +1,4 @@
-import { fetchPicture, keptPicture } from './pictures';
+import { dropPicture, fetchPicture, keptPicture } from './pictures';
 
 /** A folder of files by their paths, which is all the module asks of `expo-file-system`. */
 const mockFiles = new Map<string, string>();
@@ -47,6 +47,17 @@ it('has nothing until the picture was downloaded, and then the file by its own n
   expect(mockDownload).toHaveBeenCalledWith('https://ponor.app/photos/teti.webp', expect.objectContaining({ path: '/cache/photos/teti.webp.part' }), { idempotent: true });
   expect(keptPicture('teti.webp')).toBe('file:///cache/photos/teti.webp');
   expect([...mockFiles.keys()]).toEqual(['/cache/photos/teti.webp']);
+});
+
+it('is not downloaded when another page has brought it, and is when it was dropped', async () => {
+  mockFiles.set('/cache/photos/teti.webp', 'picture');
+  await expect(fetchPicture('teti.webp')).resolves.toBe('file:///cache/photos/teti.webp');
+  expect(mockDownload).not.toHaveBeenCalled();
+  dropPicture('teti.webp');
+  expect(keptPicture('teti.webp')).toBeNull();
+  mockDownload.mockImplementation(async (_url, to) => to);
+  await fetchPicture('teti.webp');
+  expect(mockDownload).toHaveBeenCalledTimes(1);
 });
 
 it('is downloaded once when two pages ask for it, and again after a failure', async () => {

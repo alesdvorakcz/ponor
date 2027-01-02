@@ -3773,6 +3773,10 @@ function build(scheme: ColorScheme) {
       paddingBottom: 18,
     },
     detailHeroUnderPicture: { paddingTop: 14 },
+    // Under each other, at the leading edge: a name with a word too long for what the depth leaves it
+    // (`format/diveHead.ts`).
+    detailHeroStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
+    detailHeroMainStacked: { flex: 0 },
     // The number, the site and the sub-line stacked, `flex: 1` so the column takes the hero's
     // width apart from what the depth needs — the role `diveRowMain` plays in a row. The canvas's
     // 5 between the three lines is a `gap` rather than three margins, so a hero with no number
@@ -6854,7 +6858,10 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
     },
     // The page's bar over the picture, and the ground it gets once the picture has gone from under it.
-    pictureBar: { position: 'absolute', top: 0, left: 0, right: 0 },
+    pictureBar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, overflow: 'hidden' },
+    // The picture's own blurred top, standing still while the picture goes under the bar: laid out as the picture is,
+    // and cut off at the bar's lower edge.
+    pictureBarGround: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: themeFor('dark').surface },
     pictureBarSolid: { backgroundColor: theme.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border },
     // *Back* is muted on a page. Over a picture it needs the full ink; the sheet it is read from is the dark one.
     backOverPicture: { color: theme.fg },

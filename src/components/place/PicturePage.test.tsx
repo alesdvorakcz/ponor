@@ -29,10 +29,10 @@ const shown = (over: Partial<ShownPicture> = {}): ShownPicture => ({
   },
   uri: 'file:///buffalo.webp',
   failed: false,
+  onUnreadable: jest.fn(),
   ...over,
 });
-const page = (picture: ShownPicture | null) =>
-  render(
+const pageOf = (picture: ShownPicture | null) => (
     <PicturePage
       shown={picture}
       name="HMS Buffalo"
@@ -43,8 +43,12 @@ const page = (picture: ShownPicture | null) =>
       foot={<Text>foot</Text>}
     >
       <Text>HMS Buffalo</Text>
-    </PicturePage>,
-  );
+    </PicturePage>
+);
+const page = (picture: ShownPicture | null) => render(pageOf(picture));
+const PREVIEW = 'data:image/webp;base64,UklGRg==';
+const barGround = () => screen.container.queryAll((node) => [node.props.style].flat(3).includes(styles.pictureBarGround));
+/** Every picture drawn, the bar's ground first and then the page's own. */
 const images = () => screen.container.queryAll((node) => node.type === 'Image').map((node) => node.props.source.uri ?? node.props.source[0]?.uri);
 
 beforeEach(() => {
@@ -56,7 +60,8 @@ beforeEach(() => {
 describe('a page with a picture (#267)', () => {
   it('draws the kept file with its credit, the bar and the phone’s clock light over it', async () => {
     await page(shown());
-    expect(images()).toEqual(['file:///buffalo.webp']);
+    // The preview stays under the file, which the phone still has to read and draw.
+    expect(images()).toEqual([PREVIEW, 'file:///buffalo.webp', PREVIEW, 'file:///buffalo.webp']);
     expect(screen.getByText('Model of the ship · 2007 · Peripitus · CC BY-SA 4.0')).toBeTruthy();
     expect(screen.getByText('bar dark over the picture')).toBeTruthy();
     expect(StatusBar).toHaveBeenCalledWith(expect.objectContaining({ style: 'light' }), undefined);
@@ -70,7 +75,7 @@ describe('a page with a picture (#267)', () => {
 
   it('keeps the whole picture’s height before the file is there, with the preview in it', async () => {
     await page(shown({ uri: null }));
-    expect(images()).toEqual(['data:image/webp;base64,UklGRg==']);
+    expect(images()).toEqual([PREVIEW, PREVIEW]);
     const ratios = screen.container.queryAll((node) => node.type === 'View').map((node) => (StyleSheet.flatten(node.props.style) as { aspectRatio?: number } | undefined)?.aspectRatio);
     expect(ratios).toContain(1320 / (1360 - 370));
     expect(screen.queryByText(/couldn’t be loaded/)).toBeNull();
@@ -79,27 +84,56 @@ describe('a page with a picture (#267)', () => {
   it('says so when it cannot be had, and keeps the preview and the credit', async () => {
     await page(shown({ uri: null, failed: true }));
     expect(screen.getByText('The picture couldn’t be loaded right now.')).toBeTruthy();
-    expect(images()).toEqual(['data:image/webp;base64,UklGRg==']);
+    expect(images()).toEqual([PREVIEW, PREVIEW]);
     expect(screen.getByText(/Peripitus/)).toBeTruthy();
+    // A label takes the place of every word inside what it names, so the sentence is in it.
+    expect(screen.getByRole('button', { name: /CC BY-SA 4\.0\. The picture couldn’t be loaded right now\.$/ })).toBeTruthy();
+  });
+
+  it('hands back a file it cannot draw', async () => {
+    const onUnreadable = jest.fn();
+    await page(shown({ onUnreadable }));
+    await fireEvent(screen.container.queryAll((node) => node.type === 'Image').at(-1)!, 'error');
+    expect(onUnreadable).toHaveBeenCalled();
+  });
+
+  it('comes after the bar in the order it is read', async () => {
+    await page(shown());
+    expect(screen.container.queryAll((node) => node.type === 'Text').map((node) => node.children[0])).toEqual(['bar dark over the picture', 'Model of the ship · 2007 · Peripitus · CC BY-SA 4.0', 'HMS Buffalo', 'foot']);
   });
 
   it('gives the bar the page’s ground once the picture has gone from under it, and takes it back', async () => {
     await page(shown());
-    const [ground] = screen.container.queryAll((node) => (StyleSheet.flatten(node.props.style) as { backgroundColor?: string } | undefined)?.backgroundColor === styles.picture.backgroundColor);
+    const [ground] = screen.container.queryAll((node) => [node.props.style].flat(3).includes(styles.picture));
     await fireEvent(ground!, 'layout', { nativeEvent: { layout: { height: 400 } } });
     const scrolled = (y: number) => fireEvent.scroll(screen.container.queryAll((node) => node.type === 'RCTScrollView')[0]!, { nativeEvent: { contentOffset: { x: 0, y } } });
     await scrolled(200);
     expect(screen.getByText('bar dark over the picture')).toBeTruthy();
+    // The dark top stands still behind the bar while there is a picture under it, and goes with it.
+    expect(barGround()).toHaveLength(1);
     await scrolled(390);
     expect(screen.getByText('bar light on the page')).toBeTruthy();
+    expect(barGround()).toHaveLength(0);
     await scrolled(0);
     expect(screen.getByText('bar dark over the picture')).toBeTruthy();
+  });
+
+  it('knows where the page stands when a window is made narrow under it', async () => {
+    const scrolled = (y: number) => fireEvent.scroll(screen.container.queryAll((node) => node.type === 'RCTScrollView')[0]!, { nativeEvent: { contentOffset: { x: 0, y } } });
+    windowed.mockReturnValue(TABLET);
+    const { rerender } = await page(shown());
+    await scrolled(2000);
+    windowed.mockReturnValue(PHONE);
+    await rerender(pageOf(shown()));
+    const [ground] = screen.container.queryAll((node) => [node.props.style].flat(3).includes(styles.picture));
+    await fireEvent(ground!, 'layout', { nativeEvent: { layout: { height: 400 } } });
+    expect(screen.getByText('bar light on the page')).toBeTruthy();
   });
 
   it('says whose it is, with the licence and the original as links', async () => {
     await page(shown());
     await fireEvent.press(screen.getByLabelText('Picture of HMS Buffalo. Model of the ship · 2007 · Peripitus · CC BY-SA 4.0'));
-    for (const line of ['Model of the ship', 'Peripitus', 'author · 2007', 'Ponor made it smaller and continued its top edge under the bar.']) expect(screen.getByText(line)).toBeTruthy();
+    for (const line of ['Model of the ship', 'Peripitus', 'author · 2007', 'Ponor made it smaller, trimmed its edges where needed and continued its top edge under the bar.']) expect(screen.getByText(line)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('CC BY-SA 4.0, licence'));
     expect(openWebsite).toHaveBeenLastCalledWith('https://creativecommons.org/licenses/by-sa/4.0/');
     await fireEvent.press(screen.getByLabelText('Wikimedia Commons, the original, in full size'));

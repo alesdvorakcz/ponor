@@ -29,7 +29,7 @@ import { softDeleteDive } from '../db/dives';
 import { type DiveSample } from '../db/schema';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
-import { useDiveSite } from '../db/useDiveSite';
+import { useDiveSite, useDiveSiteRead } from '../db/useDiveSite';
 import { useGearItems } from '../db/useGearItems';
 import { useMissing } from '../db/useMissing';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -57,6 +57,8 @@ import { makeStyles } from '../theme/styles';
 import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import DiveDetailScreen, { conditionTiles } from './DiveDetailScreen';
+
+jest.mock('../platform/pictures', () => ({ keptPicture: jest.fn(() => 'file:///cache/photos/blue.webp'), fetchPicture: jest.fn(), dropPicture: jest.fn() }));
 
 // Same two mocks every test in this file needs: the one read (useDives, per db/useDives.ts's
 // own docblock: "the one read every screen uses") and the route param expo-router hands the
@@ -105,7 +107,10 @@ jest.mock('../db/useDiveSamples', () => ({
 jest.mock('../db/dives', () => ({ softDeleteDive: jest.fn() }));
 // *Show on map* reads the dive's one site live (#27's two reviews; every dive's since #39, when a
 // dive's place became its site); no site unless a test hands one over.
-jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
+jest.mock('../db/useDiveSite', () => {
+  const useDiveSite = jest.fn((_id: string | null): unknown => null);
+  return { useDiveSite, useDiveSiteRead: jest.fn((id: string | null) => ({ site: useDiveSite(id), resolved: true })) };
+});
 // The diver's own gear (#58), which the dive's gear ids resolve against: a live read, mocked per
 // module for the reason `useDives` is. Its default is a diver who owns nothing, read and answered
 // (the factory returns a fresh object per call, as `useDiveSamples`' does); `stubGear` says more.
@@ -116,6 +121,7 @@ jest.mock('../db/useGearItems', () => ({
   useGearItems: jest.fn(() => ({ items: [], resolved: true, error: undefined })),
 }));
 jest.mock('expo-router', () => ({
+  useIsFocused: jest.fn(() => true),
   useLocalSearchParams: jest.fn(),
   router: { back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), push: jest.fn() },
 }));
@@ -2532,7 +2538,49 @@ describe('brought to the design canvas', () => {
     return render(<DiveDetailScreen id={d.id} />);
   }
 
+  /** #267, board b267. What the picture itself draws is `PicturePage.test.tsx`'s. */
+  describe('the site’s own picture', () => {
+    const PICTURE = { file: 'blue.webp', width: 1320, height: 1152, top: 370, preview: null, kind: 'photo', year: 1930, author: 'A. Photographer', licence: 'CC BY 4.0', licence_url: 'https://creativecommons.org/licenses/by/4.0/', source: 'https://commons.wikimedia.org/wiki/File:Blue.jpg' };
+    afterEach(() => (useDiveSite as jest.Mock).mockReturnValue(null));
+    const back = (tree: RenderResult) => worn(textNodesOf(tree).find((n) => n.children[0] === t('back.any')));
+
+    it('opens the page with it and its credit, the bar’s words light on it in the light theme too', async () => {
+      (useDiveSite as jest.Mock).mockReturnValue({ id: 'blue', name: 'Blue Hole', pictures: [PICTURE] });
+      const tree = await renderNumbered(placed, 6);
+      const lines = textIn(tree);
+      expect(lines).toContain('1930 · A. Photographer · CC BY 4.0');
+      expect(lines.indexOf('1930 · A. Photographer · CC BY 4.0')).toBeLessThan(lines.indexOf('Blue Hole'));
+      expect(back(tree).color).toBe(themeFor('dark').fg);
+    });
+
+    it('has neither at a site without one, and the bar its own ink', async () => {
+      (useDiveSite as jest.Mock).mockReturnValue({ id: 'blue', name: 'Blue Hole', pictures: [] });
+      const tree = await renderNumbered(placed, 6);
+      expect(textIn(tree).join(' ')).not.toContain('CC BY');
+      expect(back(tree).color).toBe(themeFor('light').fgMuted);
+    });
+
+    // Drawn without the picture first, the whole page would drop by its height a moment later.
+    it('draws nothing of the dive before its site has been read, and does not call it missing', async () => {
+      (useDiveSiteRead as jest.Mock).mockReturnValueOnce({ site: null, resolved: false });
+      const lines = textIn(await renderNumbered(placed, 6));
+      expect(lines).toEqual([t('back.any')]);
+      (useDiveSiteRead as jest.Mock).mockReturnValueOnce({ site: null, resolved: false });
+      expect(textIn(await renderNumbered({ ...placed, siteId: null }, 6))).toContain('Blue Hole');
+    });
+  });
+
   describe('the hero', () => {
+    // At 54 points the depth leaves a name less than half the line (#267).
+    it.each([
+      ['beside a name whose words fit there', 'Ambassador', false],
+      ['under one with a word that would break', 'Hohenwarte Eichenwäldchen', true],
+    ] as const)('stands the depth %s', async (_case, siteName, under) => {
+      const tree = await renderNumbered(dive({ id: 'h', siteName, maxDepthM: 32.4 }), 6);
+      const stacked = tree.root!.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').detailHeroStacked));
+      expect(stacked).toHaveLength(under ? 1 : 0);
+    });
+
     it('gives the dive number a line of its own above the site, as a dive row does', async () => {
       const screen = await renderNumbered(placed, 6);
       const lines = textIn(screen);
