@@ -8,7 +8,15 @@
     "kind": "photo",
     "year": 1936,
     "author": "Bundesarchiv, DVM 10 Bild-23-63-06",
-    "licence": "CC BY-SA 3.0 de"
+    "licence": "CC BY-SA 3.0 de",
+    "made": {
+      "of": "Bundesarchiv DVM 10 Bild-23-63-06, Panzerschiff \"Admiral Graf Spee\".jpg",
+      "file": "admiral-graf-spee-ddf6906d.webp",
+      "width": 800,
+      "height": 752,
+      "top": 224,
+      "preview": "UklGRq4AAABXRUJQVlA4IKIAAACwBACdASoYABcAPtFcqU4oJSQiKAqpABoJaQAAj+lZefUFi2rwF77oUD4+R8ugAP7N5U3FEGFTtHbFjhPH4bGtAgLrP8YzqTDPY6yX+3NCcq7Zjts0mfyyxZVN7e/Oc688wM7Al0pPx6Cd3umTgqaJMtTVeBXrqyVeuTw3OlSvwOeUrvT9pbFlV69LuMq2EQl8EsttALmg8slTMUcbFbfAAAA="
+    }
   },
   {
     "slug": "aeolus",
@@ -24,7 +32,15 @@
       1.5
     ],
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Aeolus (ARC-3) underway at sea, circa in the 1960s.jpg",
+      "file": "aeolus-cba3ca4f.webp",
+      "width": 755,
+      "height": 705,
+      "top": 211,
+      "preview": "UklGRqAAAABXRUJQVlA4IJQAAABQBQCdASoYABYAPtFWokuoJKMhsAgBABoJaQATgAE0Lsa1/44LvQsOnKkK9nOl6kGOeAAA/rxxFfC3JclXuRCujrCh5lYTttZZO+QvEoPxDUuQbKnrgGVz9ZWcHM4PYcHWwO+y+tixntRvW+dUYyWEf0v545BGpbHZLdE6pnaIRfoXI89amYN/Ii7P3AqqqxZkAAAA"
+    }
   },
   {
     "slug": "akitsushima",
@@ -34,7 +50,15 @@
     "commons": "Japanese seaplane carrier Akitsushima.jpg",
     "kind": "photo",
     "year": 1942,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Japanese seaplane carrier Akitsushima.jpg",
+      "file": "akitsushima-d0ac1d96.webp",
+      "width": 1320,
+      "height": 973,
+      "top": 370,
+      "preview": "UklGRmQAAABXRUJQVlA4IFgAAADQAwCdASoYABIAPtFWpEuoJKOisAgBABoJaQAAW9GJNLr6btEtRAAA/rxxLQhD585g9Mo4ANM+FJZqR/JhbcZTQi8gAWU8eRSs47N5AJoYyc+JjAofyhwA"
+    }
   },
   {
     "slug": "alaunia",
@@ -44,7 +68,15 @@
     "commons": "RMS Alaunia (1).jpg",
     "kind": "photo",
     "year": 1914,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "RMS Alaunia (1).jpg",
+      "file": "alaunia-3bd98a3d.webp",
+      "width": 1320,
+      "height": 1070,
+      "top": 370,
+      "preview": "UklGRpAAAABXRUJQVlA4IIQAAAAQBQCdASoYABMAPtFao00oJSMiKA1RABoJaQATiU2T5CsFR52an17FgP2fgoElIXhAAP54vAv009VujEl2Xw/2gjr0zGlxjpjzZZ2pmy6pwjnH8tQycv2aQPoxUmHHX65lzai9Z6hLw7YMv0kFQyURMItc6Td+Ixhg7I5fCNLTx7MAAAA="
+    }
   },
   {
     "slug": "algoma",
@@ -54,7 +86,15 @@
     ],
     "commons": "Algoma.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Algoma.jpg",
+      "file": "algoma-ab007643.webp",
+      "width": 1320,
+      "height": 1216,
+      "top": 370,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAADQBACdASoYABYAPtFYpEuoJSOhsAgBABoJaQAAW9GEGPjtarln7+Avxj3w7ZvXoAD+zUL4LrjKUW339BEO3ZVz5vS7v3Y+OKNGdRLceYRUlrMsT8aTMHnaWzQLn22B22zMGwzxecyFLmm4wX4mXXpf4qdMq3RdqB7xDQgzh58QAA=="
+    }
   },
   {
     "slug": "ambassador",
@@ -63,7 +103,15 @@
     ],
     "commons": "StateLibQld 1 125739 British Ambassador (ship).jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "StateLibQld 1 125739 British Ambassador (ship).jpg",
+      "file": "ambassador-18b8d482.webp",
+      "width": 1000,
+      "height": 894,
+      "top": 280,
+      "preview": "UklGRn4AAABXRUJQVlA4IHIAAACQBACdASoYABUAPtFUpU2oJCMiMBgIAQAaCWkAAI9o1yhiRMvNMZ7d5ERI2oAA/tq+Bn/Z/tcJAk4If2H1eGj1I5Y8KsD76NezIbno6gFWFSZjsXiNq2xPABglCS/4bwMjprsde0fejS+pQ5o8IR+AAAA="
+    }
   },
   {
     "slug": "amesbury",
@@ -75,7 +123,15 @@
     "kind": "photo",
     "year": 1945,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Amesbury (APD-46) at anchor in 1945.jpg",
+      "file": "amesbury-6c447af3.webp",
+      "width": 595,
+      "height": 410,
+      "top": 167,
+      "preview": "UklGRoIAAABXRUJQVlA4IHYAAAAwBACdASoYABEAPtFSo0woJCMiMBgMAQAaCWkAAC5ovF5Nc3+jaX/MdIAA/qMxF2DOKOdWQ3eTikRoiFLY6lrAcgIrXJZgxnbtLW1QdpPsypjOZ0uN5jk5d34Qf5YGw8IWzLJVHTIhIFjkAl1H6fjintZnAAAA"
+    }
   },
   {
     "slug": "ammersee-wrack-bojenfeld-stegen",
@@ -86,7 +142,15 @@
     "kind": "lake",
     "year": 2021,
     "author": "Carsten Steger",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Aerial image of the Ammersee (view from the south).jpg",
+      "file": "ammersee-wrack-bojenfeld-stegen-16ad18ec.webp",
+      "width": 1320,
+      "height": 1186,
+      "top": 370,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAADwBACdASoYABYAPslSoUunpKMht/VYAPAZCWoAv2d/g7ZalL8+OGgRAmAq62eb5+oA/u7uRCrv+ZD3NFYu7yLURD4j2+dMpmpSG41RQSVYX48UvlYWr07s9jCtB9ajjGO6mcPv7zoYDJd4VFxv0ZHMaZGS8gCPZSeqlp0NJkBBe6zUXbAcy4WYAAA="
+    }
   },
   {
     "slug": "anne-mildred-brovig",
@@ -97,7 +161,15 @@
     "kind": "photo",
     "year": 1966,
     "author": "Frila",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Anne Mildred Brovig, Kopie.jpg",
+      "file": "anne-mildred-brovig-3a9eada6.webp",
+      "width": 744,
+      "height": 710,
+      "top": 208,
+      "preview": "UklGRrgAAABXRUJQVlA4IKwAAADwBACdASoYABcAPtFUpk2oJCOiMBgIAQAaCWkAAI9ovGzkAO5mSnYMuxaQJQ2UBAAA/rxxpXTDOm13fCdDhellqy/uoTtRKhWqpZi1wgdDjl0OdaclBYmLsr8hVmovzykuAIEK8pnFxyK3LtbqyZj+x2+6XtF25yTpkLbrX7ANPmA7ikRWoXimQTdigEWXdB4dE80bM8vEVrE80smccD+cfgr9BGVW5c4IwAAA"
+    }
   },
   {
     "slug": "antonio-lopez",
@@ -112,7 +184,15 @@
       2,
       1
     ],
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Antonio López (ship) in Log of the USS Yosemite.jpg",
+      "file": "antonio-lopez-fc11d011.webp",
+      "width": 636,
+      "height": 539,
+      "top": 178,
+      "preview": "UklGRooAAABXRUJQVlA4IH4AAACQBACdASoYABQAPtFapE2oJSMiKA1RABoJaQAALmj01VR0+jBik5ykJ2AemAAA/rxxheRIq+m8TwHJ8IpibI2t1d0ccL6NJJEzG6atNLnQ8LbF1GvMCQ/pvnNbvoUK9Y8Jz+pT8LhQjHgYa/ffKkOcpR6cBfBV0Rp4ts0AAAA="
+    }
   },
   {
     "slug": "astron",
@@ -124,7 +204,15 @@
     "kind": "photo",
     "year": 2008,
     "author": "CT Cooper",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Punta Cana Astron shipwreck 2.jpg",
+      "file": "astron-017e2aa3.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRngAAABXRUJQVlA4IGwAAABwBACdASoYABkAPtFWpk2oJCOiMBgIAQAaCWMAqPQ0a2/FfXzrZBMVfE+BgAD+7DYOXbfQ6v82knN3QNPcE5UxVnwxY+GVknFYqXYwwPd8udsdJ0pdRHKFrpzr5+N/dmRVWjYyvM9gXtCAAAA="
+    }
   },
   {
     "slug": "atlantic",
@@ -135,7 +223,15 @@
     "kind": "drawing",
     "year": 1895,
     "author": "Samuel Ward Stanton",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Atlantic (steamboat 1848) 01.jpg",
+      "file": "atlantic-23d17f55.webp",
+      "width": 1320,
+      "height": 831,
+      "top": 370,
+      "preview": "UklGRm4AAABXRUJQVlA4IGIAAACwAwCdASoYAA8APtFYpEuoJSOhsAgBABoJZwC+SCHVksDBsWHaAAD+vHEtCEFciky0ypvTVpQPMNL7EvrLrlo+uIT+l6kd/lim9VKX+Ixuw+N+5bQ9ExDraumc9toDUxwAAA=="
+    }
   },
   {
     "slug": "banter-see-uwc-heim",
@@ -146,7 +242,15 @@
     "kind": "lake",
     "year": 2012,
     "author": "Ra Boe / Wikipedia",
-    "licence": "CC BY-SA 3.0 de"
+    "licence": "CC BY-SA 3.0 de",
+    "made": {
+      "of": "Luftaufnahmen Nordseekueste 2012 05 D90 by-RaBoe 133.jpg",
+      "file": "banter-see-uwc-heim-a7ba08af.webp",
+      "width": 1320,
+      "height": 1247,
+      "top": 370,
+      "preview": "UklGRqYAAABXRUJQVlA4IJoAAABwBACdASoYABcAPtFco02oJSMiKA1RABoJQArEUfP7NotzE28zlb6oGqZ6AAD+8ucazIeH6kGHly+bGOPsw8hjB535v7ZQEPjN1WfqA6ABS9oF6t5iQ2NKSTPZcK+jTG04TWzwOyKgIKUaCm5OSemJCiA+/oiW+ENObOqH/2DqKjJ7vP2MZSz0M2MbGwzbz3WaZFED+KG32gAA"
+    }
   },
   {
     "slug": "baron-gautsch",
@@ -155,7 +259,15 @@
     ],
     "commons": "BaronGautsch.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "BaronGautsch.jpg",
+      "file": "baron-gautsch-d58833bc.webp",
+      "width": 648,
+      "height": 553,
+      "top": 181,
+      "preview": "UklGRpwAAABXRUJQVlA4IJAAAABQBACdASoYABQAPtFao00oJSMiKA1RABoJaQAALmgr55dDoe1ditMlFUyAAP54ursUhM2RdmJuA4GMcd0TLn9JafcRpThfqvN4p7XrI1PFaoDr67TrL28h11REZ82fJaLcCQARRnIyRyNRmTKSg5kD5CTiWr5feaUQ2A+Ailvuppny9AzHszkXmZM1q5tMAAA="
+    }
   },
   {
     "slug": "benwood",
@@ -166,7 +278,15 @@
     "kind": "photo",
     "year": 2010,
     "author": "Elkman",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Benwood-28.JPG",
+      "file": "benwood-6a9720f3.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRrQAAABXRUJQVlA4IKgAAACQBQCdASoYABkAPtFUpE2oJCMiMBgIAQAaCWYAnTMhgaoAqjUnUvVtFrIVLQcir0J0LYKZ4AD+7tV8scsTqyA8VvjbwZotM43QdujcNF/E9ZcAeb60PXht3NluBJliC+83yOyZQiGQ8Z7pSfhbeTMTw9/wKPa9/b3X+es/B34z1CsIrGF3ZS4yh0eUTvXiAGi+hkiii58cKhFsT1NVDPT8KSdKmX4AAAA="
+    }
   },
   {
     "slug": "bibb",
@@ -176,7 +296,15 @@
     "commons": "USCGC Bibb WPG-31.jpg",
     "kind": "photo",
     "author": "U.S. Coast Guard Historian’s Office",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USCGC Bibb WPG-31.jpg",
+      "file": "bibb-2d421c87.webp",
+      "width": 663,
+      "height": 667,
+      "top": 186,
+      "preview": "UklGRsgAAABXRUJQVlA4ILwAAADwBACdASoYABgAPtFepk6oJSMiKAqpABoJZACdL9SC0JtSmVQ8NTKiNFbzaclK0UAA/ulYnLV+FmS+fNI8BIo0W2aU5BHxC8r8sjswzwfndDV32PrNstSa/vuXmNokPGaEHV51vGf8mQzPY/HL6cx8XUxXYfugBypveVBH4G8T1pR5KjT/TrHLvWqDCCWhU3w0APrNiUU8wkz7mkxi2yzhWevzlkP782cJPtA0/gxJMikEDG0n4GG0BaQQAA=="
+    }
   },
   {
     "slug": "bos-400-shipwreck",
@@ -187,7 +315,15 @@
     "kind": "photo",
     "year": 2006,
     "author": "Timothy Haig-Smith",
-    "licence": "CC BY 2.5"
+    "licence": "CC BY 2.5",
+    "made": {
+      "of": "BOS 400 2006-02-05.JPG",
+      "file": "bos-400-shipwreck-9d81120c.webp",
+      "width": 1280,
+      "height": 1318,
+      "top": 358,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAADwBACdASoYABkAPtFYpk2oJKOiMBgIAQAaCUATplvgpDHB7Dvw8fSXsmCn9W+4GFAA/uw1Jo0QV2q7TaTlX16tfNkqCiZ2YsOuGzKDzyjlG8OYkOPIIKald39HGHx0ppTHRd+MYDYmkK/hhwf2BnAgzia27DVmdcKz+zL3aAAAAA=="
+    }
   },
   {
     "slug": "bostalsee",
@@ -198,7 +334,15 @@
     "kind": "lake",
     "year": 2024,
     "author": "Carsten Steger",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Aerial image of Bostalsee (view from the southwest).jpg",
+      "file": "bostalsee-dc3fe894.webp",
+      "width": 1320,
+      "height": 1242,
+      "top": 370,
+      "preview": "UklGRsoAAABXRUJQVlA4IL4AAAAwBQCdASoYABcAPtFYpUwoJSOiKA1RABoJaACdMuI0bJeKz0JO4LCyGPcTK6abmDyVwAD+7tOQoNrny2kIKtzBgMoCU6vP1+b+PDHzhKnbelnL5WBjgICD5HWTzB8wE9pV0gPqtTJkifMcZ95JGZA+BC+HplygTSLTQgMj+EaedvSuCG7bhO3iou6PeAyHcp8CBsMFc/PJFcNCIMUe9Yyohb1eUQqbqWM4cYXETDnKCOHfvhW8LGhJJBFBjAAA"
+    }
   },
   {
     "slug": "bremen",
@@ -209,7 +353,15 @@
     "kind": "photo",
     "year": 1929,
     "author": "Georg Pahl, Bundesarchiv, Bild 102-11081",
-    "licence": "CC BY-SA 3.0 de"
+    "licence": "CC BY-SA 3.0 de",
+    "made": {
+      "of": "Bundesarchiv Bild 102-11081, Schnelldamper \"Bremen\".jpg",
+      "file": "bremen-17090d02.webp",
+      "width": 800,
+      "height": 756,
+      "top": 224,
+      "preview": "UklGRqYAAABXRUJQVlA4IJoAAADwBACdASoYABcAPtFcpE0oJSOiMBgIAQAaCWkAAI9q1sxkbhBavwolkPPCWuN0q8AA/s3kXV7bHFo0wa27EQ5ww7l8aGxfuPjPoX3N0JDy2Yi53XeXoYWyqeQ8fvrK9jRj3dvBXlfabCwk5kHRB1pzT2M5XtCMTDglVV6TlDvx7/hR7jpP6aXy6Luuv7nttIjchl2D9CzgYAAA"
+    }
   },
   {
     "slug": "bull-of-the-woods-logging",
@@ -219,7 +371,15 @@
     "commons": "\"Bull of the Woods\" on Birch Lake. St. Croix Logging and Milling Company (5187332113).jpg",
     "kind": "photo",
     "author": "Superior National Forest",
-    "licence": "CC BY 2.0"
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "\"Bull of the Woods\" on Birch Lake. St. Croix Logging and Milling Company (5187332113).jpg",
+      "file": "bull-of-the-woods-logging-3078b4d1.webp",
+      "width": 1320,
+      "height": 1102,
+      "top": 370,
+      "preview": "UklGRqoAAABXRUJQVlA4IJ4AAAAQBQCdASoYABQAPslOokunpCMht/VYAPAZCWcAzuwQ63ONLgduDqC40nedO4tWIu/AAP6jMRdhjg07RyEMEF7FneR0wCfE8bRnDQav7bMzFGWtl5Qrgjz1Hno1w6tffuEGEyC6f9ycZBledmR+LaAz1nV58s2rEzK2rekNSZy/whv5kgUrko8ugYMhC8/sFUdOyGEMvFygBSsZSAAAAA=="
+    }
   },
   {
     "slug": "bungsberg",
@@ -229,7 +389,15 @@
     "commons": "Eva 1924 China Reederei.jpg",
     "kind": "photo",
     "author": "Deutsche Digitale Bibliothek",
-    "licence": "CC BY 4.0"
+    "licence": "CC BY 4.0",
+    "made": {
+      "of": "Eva 1924 China Reederei.jpg",
+      "file": "bungsberg-441edd29.webp",
+      "width": 1320,
+      "height": 1294,
+      "top": 370,
+      "preview": "UklGRoYAAABXRUJQVlA4IHoAAABQBACdASoYABgAPtFcpEwoJaOiMAgBABoJaQAAW9M9HC/JRvAUd+xJfixgAP7NUhv+22sw+qBKu4daBaLSDLbssay8iK/v4alQakve+Xnu/87OgrbsfoRsaSED86E0ExIm6MJ+dyN90xhMWg455M6KA0TUzypOPoAAAA=="
+    }
   },
   {
     "slug": "carnatic",
@@ -238,7 +406,15 @@
     ],
     "commons": "Carnatic ss.jpg",
     "kind": "painting",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Carnatic ss.jpg",
+      "file": "carnatic-e36b6fd0.webp",
+      "width": 600,
+      "height": 617,
+      "top": 168,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAADQBACdASoYABkAPtFYoEwoJSMiMBgMAQAaCWMAvkg0a26UaWIgTADXHFs7Ecx7xAD+7tFZMX3EjVs26sLkMakybjX1a50Y0uEBwWzr0jQLAEtwZDcU7nBqA1mn0K45NC5/mUV0tDAECup2u8jYJ+JGSsJFZEbQ8pH61yuX1w1AAA=="
+    }
   },
   {
     "slug": "cedarville",
@@ -248,7 +424,15 @@
     "commons": "Cedarville.jpg",
     "kind": "photo",
     "author": "Gotanero",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Cedarville.jpg",
+      "file": "cedarville-c6b24f02.webp",
+      "width": 1320,
+      "height": 1218,
+      "top": 370,
+      "preview": "UklGRqIAAABXRUJQVlA4IJYAAAAQBQCdASoYABYAPslaoEunpaMhsAwA8BkJaQAD5MoNbyBI7xkol/spKVLzd96f3MGAAP7N5DYnw6+QziKzYXLZwh4KZIqoOILePyMdvfebywBoZDiN1eSM7uW1C9NxDC/aXSmfmCpFatzTV5INcdff7aaqZKok2UaUJf2gv+rSBWRjvJh3OU2NaN/PLwBNoo3x1QAAAAA="
+    }
   },
   {
     "slug": "champlain-ii",
@@ -258,7 +442,15 @@
     "commons": "The Steamboat 'Oakes Ames', ca. 1868.jpg",
     "kind": "painting",
     "author": "James Bard",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "The Steamboat 'Oakes Ames', ca. 1868.jpg",
+      "file": "champlain-ii-3be6a791.webp",
+      "width": 447,
+      "height": 347,
+      "top": 125,
+      "preview": "UklGRoYAAABXRUJQVlA4IHoAAACwBACdASoYABMAPtFao00oJSMiKA1RABoJaQAALmoC1yFSJCGGmXFcrI4ufogAAP7N5DGo0/8zAmS06/m31INsyXxpz9cwrj4kVcqv+AZNSJSF3N3zKtgFr/AhhdRx6wDDIbeNksh83r2EkVdCqpJvB9OooLAnwAAAAA=="
+    }
   },
   {
     "slug": "cimbria",
@@ -275,7 +467,15 @@
     ],
     "year": 1867,
     "author": "A. Scherzer",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Cimbria 1867 engraving.jpg",
+      "file": "cimbria-e62c58d4.webp",
+      "width": 1320,
+      "height": 1301,
+      "top": 370,
+      "preview": "UklGRqYAAABXRUJQVlA4IJoAAABQBQCdASoYABgAPtFepkyoJaOiMBgIAQAaCWcAwN2MRVmUWGFyCvybqoYrcfzySExKL0AA/uw24sI7XMuycJt2y6lWYLJkfEmOEgINHXZGrJJGjQJMQ7q4Mt7QL2SEP4aMQdG2Y/VEJJdiTr/I+c+8iD5A9EOLtbbaCY6QLlD9Iwl1yLTnCfl3psZ+dg52+UgMZoW+3gK+CpgA"
+    }
   },
   {
     "slug": "city-of-york",
@@ -285,7 +485,15 @@
     "commons": "City of York 010.jpg",
     "kind": "painting",
     "author": "David Mitchinson",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "City of York 010.jpg",
+      "file": "city-of-york-4205b19a.webp",
+      "width": 1320,
+      "height": 1204,
+      "top": 370,
+      "preview": "UklGRrAAAABXRUJQVlA4IKQAAABQBQCdASoYABYAPtFYpk2oJKOiMBgIAQAaCUAWHYIdggRYT/vTqxDoUkPEB4ldFKfZfQAA/uk6zYPKhWAOW2Eri6exi6yXRDZ8Lknz7NYCInHhBapYtr9hHOUfez6iucpEtntYH3ye/FaN9zaksr7prus9wr4KPRhaNO+B92ZHCPMkZ07vWh7dpOQUdU99UF+PEEmyFLRN8o/bkFkSUDNqDyYAAA=="
+    }
   },
   {
     "slug": "cromhall-quarry",
@@ -296,7 +504,15 @@
     "kind": "photo",
     "year": 2007,
     "author": "Roger Cornfoot",
-    "licence": "CC BY-SA 2.0"
+    "licence": "CC BY-SA 2.0",
+    "made": {
+      "of": "Cromhall quarry.jpg",
+      "file": "cromhall-quarry-0c49fadf.webp",
+      "width": 640,
+      "height": 646,
+      "top": 179,
+      "preview": "UklGRqwAAABXRUJQVlA4IKAAAAAQBQCdASoYABgAPtFapE0oJSOiKA1RABoJQBhQCLq/zW6TknCWfa4PeJ92Zv15/mdgAP7kZpWZNk2tXHJSE/QGCuqqz+R4YuN2R40KsLKFrztk/HBPejIuGvfAZCdSrnzM5+XnMwgxeiuf+OPs/fGir2wqOzOZQoFvZ5e2BMwPN6rFnJHQTs6cOOFieblcZzjPKZGCj/vkcAM8mFWQAAAA"
+    }
   },
   {
     "slug": "d1",
@@ -305,7 +521,15 @@
     ],
     "commons": "HMS D1 (WWI).jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMS D1 (WWI).jpg",
+      "file": "d1-3f2bff8e.webp",
+      "width": 650,
+      "height": 561,
+      "top": 182,
+      "preview": "UklGRn4AAABXRUJQVlA4IHIAAABwBACdASoYABUAPsFQokunpSOhsAwA8BgJaQAAW9KsRqbcxDnweoKKuOGuAAD+zWtCneZnpFOgswZ0A0EPgCccCEhe+GyJSWXh67J6dVvjdoQLxDNiHSEaYD3q38uK33feVkseT3DZ9ruaTA6avfAAAAA="
+    }
   },
   {
     "slug": "dry-tortugas-national-park",
@@ -315,7 +539,15 @@
     "commons": "Fort-Jefferson Dry-Tortugas.jpg",
     "kind": "area",
     "author": "U.S. National Park Service",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Fort-Jefferson Dry-Tortugas.jpg",
+      "file": "dry-tortugas-national-park-750ba79d.webp",
+      "width": 1200,
+      "height": 1132,
+      "top": 336,
+      "preview": "UklGRswAAABXRUJQVlA4IMAAAACQBQCdASoYABcAPtFcqU2oJSQiKAqpABoJbACdMoR/UEElIVo0n99z/bN3dy+DQa3/CKBygAD+9opQEOjDxRCNY423s0T9Q63FrnAlrLKHMtdoFlExtC7KpiH8Ph2hWYI4cCNeKYP72+qsoEuCIpeSZ7b399GvT7N0GbRgfJpWjGn2Wz7ipnNMohpJwjBz+FH3VOpmyDFC1b9tfC6xNGOxnGE0rN4jXJ0P3XeN9BLGmb0/0wEzcpxLINJwH7UoAAA="
+    }
   },
   {
     "slug": "duane",
@@ -324,7 +556,15 @@
     ],
     "commons": "Duane33.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Duane33.jpg",
+      "file": "duane-4bcabb70.webp",
+      "width": 795,
+      "height": 789,
+      "top": 223,
+      "preview": "UklGRpIAAABXRUJQVlA4IIYAAACwBACdASoYABgAPr1SnkunJSKht/qoAOAXiWkAAFuz8NFUVTO/2cUIPozbVUAAAP71aLHdgFmwHciimfsDweIc9b75ZpoxkEy+1AJw7/H/EBawwb9Qgvlszdf0ILT057aVuvvrXqPAgemqynIXv6WoyTZk8y2q9yLcX9BW6Ktrvg4qqAAAAA=="
+    }
   },
   {
     "slug": "eagle",
@@ -334,7 +574,15 @@
     "commons": "Raila Dan (IMO 5289340) Sjöhistoriska museet Fo16831.jpg",
     "kind": "photo",
     "year": 1963,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Raila Dan (IMO 5289340) Sjöhistoriska museet Fo16831.jpg",
+      "file": "eagle-d1d8d6c8.webp",
+      "width": 1320,
+      "height": 1252,
+      "top": 370,
+      "preview": "UklGRqoAAABXRUJQVlA4IJ4AAABQBQCdASoYABcAPtFcpU0oJSOiMBgIAQAaCWkAzFgQ6wQF0afODPgnqo2JAhCFr3gMtyAA/rxxJxu6N7jer0RM+o+ofAwAq4+uvGvJtHb98u1NFO2Tl1Vl0s6qzMlc7fQ/+Z4YyGzFs4HZxk8hDudINTq1GgumLWmogPxOngCZZ5Yvasx1t8dp/TUTbRGKP2WEcdD1BFB+R3WPwAAAAA=="
+    }
   },
   {
     "slug": "edmund-fitzgerald",
@@ -345,7 +593,15 @@
     "kind": "photo",
     "year": 1971,
     "author": "Greenmars",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Edmund Fitzgerald, 1971, 3 of 4 (restored; cropped).jpg",
+      "file": "edmund-fitzgerald-d1e3ee6d.webp",
+      "width": 1320,
+      "height": 1141,
+      "top": 370,
+      "preview": "UklGRqQAAABXRUJQVlA4IJgAAADQBACdASoYABUAPtFapU2oJSMiKA1RABoJZQDE2BEX8fDIX0q59DpnCMJptXoVAAD+ozEXYNfR4+yjiXGzz3zoQ+lUJVIxYOzuQzT6k5wMNc3TF0vEp8QVXwxDAHBAA9I7531yfrazNMdB284lBBI8tdRT+mQuC0AEOcxm0Ts56VoUAsvb/AiXZy4aDXQxYaKy6dErLPwAAA=="
+    }
   },
   {
     "slug": "enchanted-capri",
@@ -356,7 +612,15 @@
     "kind": "photo",
     "year": 1981,
     "author": "Wolfgang Fricke",
-    "licence": "CC BY 3.0"
+    "licence": "CC BY 3.0",
+    "made": {
+      "of": "Azerbaidjan IMO 7359474 P Corfu 09-1981.jpg",
+      "file": "enchanted-capri-ea5e10e8.webp",
+      "width": 1320,
+      "height": 1156,
+      "top": 370,
+      "preview": "UklGRoYAAABXRUJQVlA4IHoAAABwBACdASoYABUAPr1On0unJKKht/qoAOAXiWUAsOwh1nklGTcA669UDV4bAAD+7DbiwjgAek3xWdxQY6Fi6ucE2tAl0aXoGiwbFwt+3TOyi0lKF/cLK7FLENgj5yZLDRgNUvc4nmboEjWF+RpY/8owxbvDnrz+VigAAA=="
+    }
   },
   {
     "slug": "epave-afrique",
@@ -366,7 +630,15 @@
     "commons": "Paquebot afrique.jpg",
     "kind": "photo",
     "author": "Marcel Delboy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Paquebot afrique.jpg",
+      "file": "epave-afrique-60ec3ab2.webp",
+      "width": 1320,
+      "height": 1203,
+      "top": 370,
+      "preview": "UklGRqAAAABXRUJQVlA4IJQAAAAQBQCdASoYABYAPtFepEyoJaOiMBgIAQAaCWkAz6A0bDwbnEKHvtB9Y1fGBkxKWtVgAP7pO1b+XuHcdeaJDNDuWOFH1Ymafbd1VweMSpDISqmNPVakNPtjyJDlsTREYj6QSGDlUemh6SInJsL+TFaRkxQ9coqFFOFzSsaO105cxV+YFof2tAJCH6Yotj1ITlVFVAAA"
+    }
   },
   {
     "slug": "french-battleship-france",
@@ -377,7 +649,15 @@
     "kind": "photo",
     "year": 1914,
     "author": "Agence Rol",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "France in Toulon-Agence Rol-1.jpeg",
+      "file": "french-battleship-france-82e69f6c.webp",
+      "width": 1320,
+      "height": 1334,
+      "top": 370,
+      "preview": "UklGRooAAABXRUJQVlA4IH4AAADQBACdASoYABgAPslUoUunpKMhsAwA8BkJaQAAW9I4ANl+4rDkLA7k0HhdKtDgAAD+6TQkZRO/bEZ1n6YzpLt38YCBDOHQ9/hNbx/ZEjzRSicbwl3UHigcdQzyV+IV6+Gtyf13QJ3ar0o4AaPcbOHZUPNbP4uVFr2PvGugAAA="
+    }
   },
   {
     "slug": "fujikawa-maru",
@@ -388,7 +668,15 @@
     "kind": "photo",
     "year": 2018,
     "author": "Motoki Kurabayashi",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Fujikawa maru.jpg",
+      "file": "fujikawa-maru-b0381ce9.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAAAQBQCdASoYABkAPtFcpk6oJSMiKAqpABoJZAC7M0xBqYZpWisb4swmxQCgXsaMXTiAAP7sN5KqZllJMEBRRGvnB6zVhfrbIBzzXrN42M8PPU38JmWuNeZziaiqisoOrJng6FxXkIkEj2FASOXDmTxm9xLdDCC+pY2ZgAAA"
+    }
   },
   {
     "slug": "geffrard",
@@ -399,7 +687,15 @@
     "kind": "bell",
     "year": 2012,
     "author": "Julia Denton-Barker",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Geffrard bell.jpg",
+      "file": "geffrard-795abf84.webp",
+      "width": 1320,
+      "height": 1354,
+      "top": 370,
+      "preview": "UklGRuwAAABXRUJQVlA4IOAAAABQBQCdASoYABkAPtFWpEuoJKOhsAgBABoJZQC7EcwAPQp1PJ7aKTytS59qw6IrmX4LuCwA/uQOZTzuxiH7mXmGPacz2wmLI1yV3Hp6zNPTT5HkhOfUercVLebzlF9mylnCAwMJEEnw5VbjD/Riihp0ztY2k8s4Vjymi+fUE8uXJu6dyAc4S//OkZobkAcYS8LgkzawFqEXt8xpI/BAPcYcJv5ahILwjyx8FkbzZ1Rh/mvzSFg9gDBaOV4+4wBDfYQwIwaboqoKf3ARd229bu/UIm2QX2jnH2zaxHzTdrsAAA=="
+    }
   },
   {
     "slug": "general-grant",
@@ -410,7 +706,15 @@
     "kind": "print",
     "year": 1868,
     "author": "William Tibbits",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Wreck of the American Ship General Grant.jpg",
+      "file": "general-grant-e6dcbbb9.webp",
+      "width": 881,
+      "height": 865,
+      "top": 247,
+      "preview": "UklGRsYAAABXRUJQVlA4ILoAAABwBQCdASoYABgAPtFWpEuoJKOhsAgBABoJaQAFEALc+pnECXkxHxeeeZe5rIE6ihRgTVSwAP7Nbx2/9eYilIFzxMPXbE50Yn/vVJxOaarIGjXAUHYXSOhsps9rHcndbIHIahza/D+YFOzi6MqaKHe8UL7OAdns1mShn12FQ48LHPUAtl2aKxObm1TXJt8//+CQALA458DZ6vCpueuhypzskM9XPqwQh3CPzL4O1kTeOGGzOURGSsAAAAA="
+    }
   },
   {
     "slug": "george-a-marsh",
@@ -421,7 +725,15 @@
     "kind": "drawing",
     "year": 1929,
     "author": "North Bay Nugget",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "George A. Marsh.jpg",
+      "file": "george-a-marsh-392d0d06.webp",
+      "width": 1280,
+      "height": 1338,
+      "top": 358,
+      "preview": "UklGRroAAABXRUJQVlA4IK4AAABQBQCdASoYABkAPtFapE0oJSOiMBgIAQAaCWkAEUAdP5l1tJDl4oQTacTFYwzyC+FqqAAA/s3kN+vNXm4LX7zQ7mlUKCwDMS2J3klmZlmIzU+xJsdQZoUYZs3zDDP97gUE93d9WjKC8iUQ0XLAXy3uyUC44ZrHmftl3++P5pVmLTkGSBGzUOqyD5iYfiJT+WsOZ7PH0uPm2rZcblJJ4OqeS0m8HciFEzjkCKUAAAA="
+    }
   },
   {
     "slug": "glenlyon",
@@ -432,7 +744,15 @@
     "commons": "Glenyon vessel.jpg",
     "kind": "drawing",
     "author": "U.S. National Park Service",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Glenyon vessel.jpg",
+      "file": "glenlyon-8f617c38.webp",
+      "width": 1320,
+      "height": 1140,
+      "top": 370,
+      "preview": "UklGRpoAAABXRUJQVlA4II4AAACQBACdASoYABUAPsFUoEunpSMht/qoAPAYCWkAAFucuoSNTd/PhyFLG838gAAA/qMxGRe168WOeD6AU+slCH8W/fP9WWAqVvlxnt3eLj7yo+GHlRBDTmzyy1EhGEONQ+epQW8q/RkP1ArSXWoKkw70pwkPdYKAPvzY0afoPPQL5SzHlJnArgscmGuAAAAA"
+    }
   },
   {
     "slug": "guns-of-plavnik",
@@ -443,7 +763,15 @@
     "kind": "area",
     "year": 2026,
     "author": "Carsten Steger",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Aerial image of Plavnik (view from the south).jpg",
+      "file": "guns-of-plavnik-980f4a2b.webp",
+      "width": 1320,
+      "height": 1201,
+      "top": 370,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAACQBACdASoYABYAPtFWpUuoJKOhqA1RABoJagCxHzLulCUE4xkYH/9PvWKxdQAA/to51rdp0cn+bh3gP+ryKCQtuOgs29CIQsaQRysnD00Pd0PcTKXX8p8IKxRi7sUobDyPE/KyYENTQGRjqJZ9HyzOpujH42Rndambi/ZHzC9UPDzZRUkWe0YAAAA="
+    }
   },
   {
     "slug": "h-m-h-s-britannic",
@@ -453,7 +781,15 @@
     "commons": "HMHS Britannic.jpg",
     "kind": "photo",
     "author": "Allan C. Green",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMHS Britannic.jpg",
+      "file": "h-m-h-s-britannic-f4d0578c.webp",
+      "width": 1320,
+      "height": 1130,
+      "top": 370,
+      "preview": "UklGRnAAAABXRUJQVlA4IGQAAABwBACdASoYABUAPsVSoEunpSMht/VYAPAYiWkAAC3ovitZUsL1dgCkT8JIAAD+zeQ2J7t9gmX9RojbRGW3g8tAlX7mVrgK7haxYswrC8bFCLFolBICuws8reemI7mAJ/ZMsgAA"
+    }
   },
   {
     "slug": "heian-maru",
@@ -462,7 +798,15 @@
     ],
     "commons": "Heian Maru.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Heian Maru.jpg",
+      "file": "heian-maru-7aba63e9.webp",
+      "width": 600,
+      "height": 642,
+      "top": 168,
+      "preview": "UklGRsIAAABXRUJQVlA4ILYAAADQBACdASoYABoAPtFco02oJSMiKA1RABoJaQAAvdW3OJe6jHrQHs7XFMsn6IB9AAD+6VhXmPK3DsFBme0wzqgS95G+ryOyoU7KyPFoEaMDE9DPudo7ONF0wafeh43t9l3e/cO6JQDrr/1g1RR/TzcS/yxfVOSwrK2brv7K9e7YvJ6/NK3cUsBLd6q79SBm7WxXyBvTyOiAwpeDsEXX/h787XdNTu10ZJ/7DkKFPuIaVtpSTgQAAA=="
+    }
   },
   {
     "slug": "hilma-hooker",
@@ -473,7 +817,15 @@
     "kind": "photo",
     "year": 2019,
     "author": "Purpleshepp",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Hilma hooker.jpg",
+      "file": "hilma-hooker-0866410b.webp",
+      "width": 1149,
+      "height": 1088,
+      "top": 322,
+      "preview": "UklGRmQAAABXRUJQVlA4IFgAAADQBACdASoYABcAPtFapEuoJaOhsAgBABoJaQAAW+s2GOsRh3tD/qXFC1gjOSqEAAD+9oH1b/QxGqRv6iynp6digUHilSeRO2Yadg3SA3fIumF61eLiKAAA"
+    }
   },
   {
     "slug": "hmas-hobart",
@@ -482,7 +834,15 @@
     ],
     "commons": "HMAS Hobart (D39).jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMAS Hobart (D39).jpg",
+      "file": "hmas-hobart-33db3b62.webp",
+      "width": 1320,
+      "height": 1247,
+      "top": 370,
+      "preview": "UklGRnwAAABXRUJQVlA4IHAAAADQBACdASoYABcAPtFYpk2oJKOiMBgIAQAaCWUAwoAQ68hM/VKuZ6FlACBtKBCWAAD+zVIb/ttrZPvhjoxAWugPv5mnjpeQ7inI59yn0Blcsa94pOoxadUJb72TYDPJHLM+sbNCjudLP3aY26JYUAAA"
+    }
   },
   {
     "slug": "hmas-perth",
@@ -492,7 +852,15 @@
     "commons": "Australische kruiser HMAS Perth, (1936-1942) (2158 072435).jpg",
     "kind": "photo",
     "author": "Koninklijke Marine",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Australische kruiser HMAS Perth, (1936-1942) (2158 072435).jpg",
+      "file": "hmas-perth-7f0e0772.webp",
+      "width": 1320,
+      "height": 1258,
+      "top": 370,
+      "preview": "UklGRnYAAABXRUJQVlA4IGoAAACQBACdASoYABcAPtFgqU+oJSOiKAgBABoJaQAA7L9GhDuWY5BU07WWhp+OSgAA/uxVgkjph0abR+xmg3639dDpTb4Bix/YTQCo2I64fxnA8x2kfdiJnAGgVcKYBQvtL2gwHCDqn0AAAAAA"
+    }
   },
   {
     "slug": "hmcs-annapolis",
@@ -501,9 +869,23 @@
     ],
     "commons": "HMCS Annapolis DDH-265.jpg",
     "kind": "photo",
+    "edges": [
+      0,
+      0.5,
+      1.5,
+      0.5
+    ],
     "year": 1995,
     "author": "Bbaumgardner",
-    "licence": "CC BY 3.0"
+    "licence": "CC BY 3.0",
+    "made": {
+      "of": "HMCS Annapolis DDH-265.jpg",
+      "file": "hmcs-annapolis-3255af0f.webp",
+      "width": 1181,
+      "height": 1106,
+      "top": 331,
+      "preview": "UklGRoYAAABXRUJQVlA4IHoAAABQBACdASoYABYAPtFYpU0oJKOisBgIAQAaCUAYZo0q1ZO3psIb2BKLNqdAAP7kZo86b3rx75Wl4XmHq4RmrTcVDe5R9CXtvmNoYXMI4g9O0N0L2Ju7WmhIIq+f/g99HMTXkZsR1IpUO9rsBRkwEIJeEnz41Dgt7MgAAA=="
+    }
   },
   {
     "slug": "hmcs-lasalle",
@@ -512,7 +894,21 @@
     ],
     "commons": "HMCSLasalle.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "edges": [
+      1,
+      0.5,
+      1,
+      1
+    ],
+    "licence": "public_domain",
+    "made": {
+      "of": "HMCSLasalle.jpg",
+      "file": "hmcs-lasalle-20fc741e.webp",
+      "width": 463,
+      "height": 402,
+      "top": 130,
+      "preview": "UklGRoYAAABXRUJQVlA4IHoAAACQBACdASoYABUAPtFMo0uoI6Mht/VYAQAaCWkAAC3pWRYJkUB8qF4GbZWPYOYA/s1rQp3mNeDoML5hZCKakuVofSVo4z1P4oiKjiI4fxmFF/d29HrXopBdEwgQVuN/L55lXMWvmAMyGQbtxmxaIi5Ek804iW41uAAAAA=="
+    }
   },
   {
     "slug": "hmcs-runnymede",
@@ -521,7 +917,15 @@
     ],
     "commons": "Runnymederiverclassfrigate.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Runnymederiverclassfrigate.jpg",
+      "file": "hmcs-runnymede-3ff8acca.webp",
+      "width": 470,
+      "height": 367,
+      "top": 132,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAACwBACdASoYABMAPtFepE6oJSMiKAqpABoJaQAALmkAm0QCed2cA7vBELO9Sm4AAP6jMRdgzTMmTOFspeBQvoTsQFH2FoxQjVPl6m5xHjtwBB+tvJSxWd2ijN013NGhrvHQprujaeNq2fBbJzIkfI3wsyUjNwm2SrqgAAAA"
+    }
   },
   {
     "slug": "hmcs-yukon",
@@ -532,7 +936,15 @@
     "kind": "photo",
     "year": 1963,
     "author": "Royal Canadian Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMCS Yukon Crowsnest Jun 1963.jpg",
+      "file": "hmcs-yukon-240c89fa.webp",
+      "width": 1320,
+      "height": 1388,
+      "top": 370,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAACQBACdASoYABkAPtFcpk4oJSOiKAqpABoJaQAAj+lPXYcbSjQH/DfYYVpVuQAA/uRYRNq22sqrhsfPqZLPOc7SDgPLG957fXhwZB4ki5PAN2zJg5TdBZkCt7BASJx7aQlg8jOdbtJukB0qGdB0iDK/U8s8lrtyG7kLx6tsMIdXy7/U51hX2WOgAAA="
+    }
   },
   {
     "slug": "hmnzs-canterbury",
@@ -542,7 +954,15 @@
     "commons": "HMNZS Canterbury (F421) underway at sea, circa in 1996.jpg",
     "kind": "photo",
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMNZS Canterbury (F421) underway at sea, circa in 1996.jpg",
+      "file": "hmnzs-canterbury-3d3bdd60.webp",
+      "width": 709,
+      "height": 536,
+      "top": 199,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAAAQBACdASoYABIAPtFcqU4oJSQiKAqpABoJaQAALmYrQKYZgbfZ+FtgAAD+zUuhyoZk8Lv0c/zcgG/EyyOtmrN6pxR7/vi8SYXdHpmjrO7Fz4z4F6X/lyD/U+nUPV+BlKh6qgqCWy1N42Q6pNmZ3Is5lnEj+900St5YAAAA"
+    }
   },
   {
     "slug": "hmnzs-puriri",
@@ -552,7 +972,15 @@
     "commons": "HMS 'Puriri', minesweeper sunk in 1941 (17120216187).jpg",
     "kind": "photo",
     "author": "Archives New Zealand",
-    "licence": "CC BY-SA 2.0"
+    "licence": "CC BY-SA 2.0",
+    "made": {
+      "of": "HMS 'Puriri', minesweeper sunk in 1941 (17120216187).jpg",
+      "file": "hmnzs-puriri-47a547cc.webp",
+      "width": 1320,
+      "height": 1167,
+      "top": 370,
+      "preview": "UklGRpgAAABXRUJQVlA4IIwAAADwBACdASoYABUAPtFYpEuoJSOhsAgBABoJZQC+SCHZm+Gz5nDOswfk6PKlbV2eLAAA/tpCJvVq6dzn8Ernt29pvS0csnOUjPVsP68Q3Y2ubktfb9e6ARaWsbn+LqoZ36EEzz5bhjhbzO1odxQaztGiGkdqWFa4+OBKH84a3lXj+TEIu9lGkvU2gNAAAA=="
+    }
   },
   {
     "slug": "hms-ariadne",
@@ -562,7 +990,15 @@
     "commons": "HMS Ariadne.jpg",
     "kind": "photo",
     "author": "Symonds & Co",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMS Ariadne.jpg",
+      "file": "hms-ariadne-37220bf4.webp",
+      "width": 800,
+      "height": 836,
+      "top": 224,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAABQBACdASoYABkAPtFcpk4oJSOiKAqpABoJaQABHtGuHmpkk88VyWQ0kRm4AP7sWi3tdTrd/m+tCssonoowRPVHcOTN5hr0KRjkI5MeEyq0BrQaKlhBdrfliDc4dLRFw5ZtUlYnvNN4T48HGEp+BUrw7Dgzpw34mLF8QAAA"
+    }
   },
   {
     "slug": "hms-buffalo",
@@ -573,7 +1009,15 @@
     "kind": "model",
     "year": 2007,
     "author": "Peripitus",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "HMS Buffalo 1813 model.jpg",
+      "file": "hms-buffalo-0eb88f25.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRvgAAABXRUJQVlA4IOwAAADwBQCdASoYABkAPsVQo0unpKMhsAwA8BiJQBbfUAS14v9l8TfpUk57SmsP0hLed5MoNAnQSUi0AAD+9og6VzURW+xP+sB+9LPeoIaZTYc74OzMRnjOmCDSKxqQ6SKjj8bY5tTEjFMPGwYFD6R2F6Y3m4hvr3zmkClpKl8XpzdBxVp1QuLEG6adq5/cQlXtIg3BtyLuwcdi5kFbshlP6dI4sxE0jhaxKFnJq6j1+tFifOS6ssorjybUKXgcQPXWiGAsskgtgBgamu/ow5idIyUoR9p5r8hcv+NN5T8cpoPZvswJzOVeJXxfHIFAAA=="
+    }
   },
   {
     "slug": "hms-erebus",
@@ -583,7 +1027,15 @@
     "commons": "François Etienne Musin (1820-1888) - HMS 'Erebus' in the Ice, 1846 - BHC3325 - Royal Museums Greenwich.jpg",
     "kind": "painting",
     "author": "François Musin",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "François Etienne Musin (1820-1888) - HMS 'Erebus' in the Ice, 1846 - BHC3325 - Royal Museums Greenwich.jpg",
+      "file": "hms-erebus-fec846c7.webp",
+      "width": 1200,
+      "height": 1116,
+      "top": 336,
+      "preview": "UklGRqIAAABXRUJQVlA4IJYAAABQBQCdASoYABYAPtFapU0oJSOiMBgIAQAaCWcAAI9pmbX0nMnTkinh8vD0/9NHtnH/eAAA/uw65cXZ9YrXDuAs3vrDC5kNsmhyz1tsffD4m7QA0P0IbKaRFn9oT7JiDZeI4arkkGwtOpRpFRfPpz27HfFcf/Y1t1/E/qBxrPkj3ZegspO3mRAGZQsDOpOpFDO/NEZL4AA="
+    }
   },
   {
     "slug": "hms-hermes",
@@ -593,7 +1045,15 @@
     "commons": "HMS Hermes (95) off Yantai China c1931.jpeg",
     "kind": "photo",
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMS Hermes (95) off Yantai China c1931.jpeg",
+      "file": "hms-hermes-7bed23c3.webp",
+      "width": 1280,
+      "height": 1263,
+      "top": 358,
+      "preview": "UklGRpoAAABXRUJQVlA4II4AAAAwBQCdASoYABgAPtFWpk0oJKOiMBgIAQAaCWkAAI9pdUMaJlUmcKWOPpLVu+E6dswQAAD+zeSR0rKvBRhPf+ZHsWmKWQ5tO4WvPEhc0yNs7o2gBwMQidaRoTLWO2PowbgHtrkZ4GlUb+k9vs6JTrPoZjOqCO1TW8C5xcmYjOoXvdGoSOfZ/2wfIgnAAAAA"
+    }
   },
   {
     "slug": "hms-investigator",
@@ -603,7 +1063,15 @@
     "commons": "HMS Investigator stuck in ice (cropped).jpg",
     "kind": "print",
     "author": "Samuel Gurney Cresswell",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMS Investigator stuck in ice (cropped).jpg",
+      "file": "hms-investigator-6cf383f8.webp",
+      "width": 818,
+      "height": 828,
+      "top": 229,
+      "preview": "UklGRqwAAABXRUJQVlA4IKAAAAAQBQCdASoYABgAPtFapEyoJSOiKA1RABoJZQAFEAXc8IeXswM3BIGjKUuJePYYiPAAAP7sVYB5RwwLQj3oVFMynQXzUOuEMdwNRNEuqrjQNu2J4SfmcpAut3ITV7P56WTxH4BkflbNtVhakyX5YEWtK/TKgdZlj1iucV4nqkInXn0FcLIgyy/gpTt/b/MupeNjvUlEgyt7lgYJgViNecAA"
+    }
   },
   {
     "slug": "hms-maori",
@@ -613,7 +1081,15 @@
     "commons": "HMS Maori (F24).jpg",
     "kind": "photo",
     "author": "Royal Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMS Maori (F24).jpg",
+      "file": "hms-maori-b1388ac2.webp",
+      "width": 792,
+      "height": 644,
+      "top": 222,
+      "preview": "UklGRnwAAABXRUJQVlA4IHAAAADQBACdASoYABQAPtFUo0uoJKMhsBgMAQAaCWkAAC5pUtNJiR0v+XKjSWGnMH9YAAD+5A5xEsEmN3DWZ28traCQTOWNseE8oEK/ly7WQkdQ8gU199KlOPIn7Jtdj2FVUQ79LsAdM31zJNDV9TiAAAAA"
+    }
   },
   {
     "slug": "hms-minion",
@@ -622,8 +1098,22 @@
     ],
     "commons": "HMS Minion (1915) IWM SP 1399.jpg",
     "kind": "photo",
+    "edges": [
+      1,
+      1,
+      1.5,
+      2
+    ],
     "author": "Oscar Parkes",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMS Minion (1915) IWM SP 1399.jpg",
+      "file": "hms-minion-6155585b.webp",
+      "width": 776,
+      "height": 669,
+      "top": 217,
+      "preview": "UklGRnwAAABXRUJQVlA4IHAAAABwBACdASoYABUAPs1WpEunpKOhsBgMAPAZiWkAAC5otn4LYPboExf8CUgnMAD+5AyIkneO5XiL+OkrlNU1cjHDFnCiUCRCuAfId4nIITSQok97P38MSBB0mJoePpri6NVdtroEj/UyoFsyjBlSyAAA"
+    }
   },
   {
     "slug": "hms-moldavia",
@@ -632,7 +1122,15 @@
     ],
     "commons": "RMS Moldavia.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "RMS Moldavia.jpg",
+      "file": "hms-moldavia-182a6291.webp",
+      "width": 500,
+      "height": 390,
+      "top": 140,
+      "preview": "UklGRnoAAABXRUJQVlA4IG4AAAAwBACdASoYABMAPtFWpkuoJKOhqA1RABoJZwDNwBEX3t/i3enO0AR3vEAA/uP25xH6nbULP4CnJ1yE0KsmdNF2+fT59Ax9qFEtJHu2wccDpNZ+eKqp9KAgqFIF1mRdkY9c0VSM/5+kQKRgNt3wAA=="
+    }
   },
   {
     "slug": "hms-port-napier",
@@ -643,7 +1141,15 @@
     "kind": "photo",
     "year": 2010,
     "author": "Mike Peel (www.mikepeel.net)",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "HMS Port Napier wreck 17.jpg",
+      "file": "hms-port-napier-caf35bc0.webp",
+      "width": 1320,
+      "height": 1250,
+      "top": 370,
+      "preview": "UklGRqIAAABXRUJQVlA4IJYAAABQBQCdASoYABcAPtFaqU2oJSQiKAqpABoJZQC2yDTrjlkt0mmLNfifhBh79ArRzrdhFgAA/ulYV5Le0Od/dT+piQhtqg3a2H0ul7SMXxY+8ll4tV6bTuS2mxT3s9n01xWkkU7xvQveajkhEhaErhyVsg1NmtBvo8OSLL4JDy6hC2pTV5BGaVABI877vPq37ywblC9AAAA="
+    }
   },
   {
     "slug": "hms-prince-george",
@@ -652,9 +1158,18 @@
     ],
     "commons": "Present - 1897. Her Majesty's Ship Prince George. First Class Battleship RMG PU0294 (cropped).jpg",
     "kind": "print",
+    "focus": 0.62,
     "year": 1897,
     "author": "William Frederick Mitchell",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Present - 1897. Her Majesty's Ship Prince George. First Class Battleship RMG PU0294 (cropped).jpg",
+      "file": "hms-prince-george-e1ad2edc.webp",
+      "width": 796,
+      "height": 865,
+      "top": 223,
+      "preview": "UklGRrwAAABXRUJQVlA4ILAAAAAwBQCdASoYABoAPtFco02oJSMiKA1RABoJZAC7AEXV3zaDLK0eBc1RGFIHp6aFzdx6AAD+8uchW63aoGOAe3pMYRA7xnTpCKLpMkHCWlqmPo/vPyCzO9c4BDqzZ45jZJgNZhbx+D8hDVcse7kqhPl0nVwKkYKsWnzkHeHHIANYrUYUdm974YQvYVAeLGFAkweaC50CYDym43IB9JtZ4x+nx1yihueLKC2RswqTKzPAAA=="
+    }
   },
   {
     "slug": "hms-scylla",
@@ -664,7 +1179,15 @@
     "commons": "HMS Scylla (F71) underway in the Persian Gulf c1988.jpg",
     "kind": "photo",
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMS Scylla (F71) underway in the Persian Gulf c1988.jpg",
+      "file": "hms-scylla-d068938a.webp",
+      "width": 826,
+      "height": 886,
+      "top": 231,
+      "preview": "UklGRpIAAABXRUJQVlA4IIYAAABwBACdASoYABoAPtFco02oJSMiKA1RABoJaQAAvdFM3TzGi+3gLyyJ2M6+AAD+7FWBTSmOZck4q/uLcj+fbILuDgQzwIhn7xk3g73k87l330KIms4/aFSOdG3cLwFxspFoDG8kFHX74b8qcS3sPVDQgrzoHsS9MzvG3Nqpu+BhpBOjCEcAAA=="
+    }
   },
   {
     "slug": "hms-thrush",
@@ -674,7 +1197,15 @@
     "commons": "HMS Thrush.jpg",
     "kind": "painting",
     "author": "William Frederick Mitchell",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "HMS Thrush.jpg",
+      "file": "hms-thrush-a2c03b4d.webp",
+      "width": 784,
+      "height": 794,
+      "top": 220,
+      "preview": "UklGRpwAAABXRUJQVlA4IJAAAAAQBQCdASoYABgAPtFapU0oJSOiMBgIAQAaCUATpmMApDHEXJsFnOrzkyJfrPoIMRfsAP7j/2xiAib8krOzJkWePJnRDrlNEtcuOYvUHsSR6bGu+hv9qnXbVi4fm0YhhUY5AZi3cfRRdJdBkoh0kJfRjS3CHD2HBQJ6DNvl6ONEKm/Q/PejfSQh0CzNQasBQAA="
+    }
   },
   {
     "slug": "hohenwarte-stausee-eichenwaldchen",
@@ -690,7 +1221,15 @@
     "kind": "lake",
     "year": 2008,
     "author": "Steffen Löwe",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Hohenwarte.JPG",
+      "file": "hohenwarte-stausee-eichenwaldchen-a2b9c18a.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRpoAAABXRUJQVlA4II4AAABQBQCdASoYABkAPsFUoEunpSMht/qoAPAYCUAXZmaH6gUnhrEoKs3JmJZYu+DQIZcSNAAA/uP6WzHZTOTQnGAHm/rD3dADzJvy4x0nMW7T+Xf5kOcfLHTtFF85WwAuNyur4qjuCZJ31WqvkQhNq3+aqNVDubdEziC6yfgHiraSn9lfqEqzXfA2WQgCCUAA"
+    }
   },
   {
     "slug": "huaguangjiao-shipwreck-site",
@@ -701,7 +1240,15 @@
     "kind": "replica",
     "year": 2021,
     "author": "STW932",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "South China Sea Museum 28.jpg",
+      "file": "huaguangjiao-shipwreck-site-f0a03b44.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRtIAAABXRUJQVlA4IMYAAAAwBQCdASoYABkAPtFcpU0oJSOiMBgIAQAaCWUAvgLyBSGQfzda8HlM9TbMxppiCmzsAAD+6TaOv5T9o2deqcb5riUVu+Do+qc1Kb/ya2v131MnxUHYDdGmnMMzxW3EzeaSuWQA/kgbtwctxZnjvxfH5g+EFLVtGlqxIuxlMHCBrj1bQErgyRy95Vii6Zej1KJQaYxjYc5+o/lansEcnBGw5CjWbPmXHceNyIBwqKU55X9cphOY27HwCF2HOZaX5u2JoNkAAAA="
+    }
   },
   {
     "slug": "indra",
@@ -711,7 +1258,15 @@
     "commons": "USS Indra (ARL-37) underway, circa 1967-1969 (NH 97353).jpg",
     "kind": "photo",
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Indra (ARL-37) underway, circa 1967-1969 (NH 97353).jpg",
+      "file": "indra-e037f9ee.webp",
+      "width": 740,
+      "height": 796,
+      "top": 207,
+      "preview": "UklGRpoAAABXRUJQVlA4II4AAACwBACdASoYABoAPtFgpE8oJSMiKAqpABoJaQABHtFeySEqDaCTA6+Dd9CJvgAAAP70XO1WVjQohIMyzj/oE5/V0IJebrqclPwG3SdeOyT7JaWFK3cghJ5Dj3prL0c6ncKFOLiUXa2kls5CvdneuO+ZpXZIdl5yD8eEN4Xo2bywNU41cE1AHCpPeWnK7QAA"
+    }
   },
   {
     "slug": "irako",
@@ -721,7 +1276,15 @@
     "commons": "Japanese supply ship Irako 1944.jpg",
     "kind": "photo",
     "year": 1944,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Japanese supply ship Irako 1944.jpg",
+      "file": "irako-69e5e0d1.webp",
+      "width": 1320,
+      "height": 1266,
+      "top": 370,
+      "preview": "UklGRqYAAABXRUJQVlA4IJoAAAAQBQCdASoYABcAPtFYqE2oJKQiMBgIAQAaCWkAAC5okcxKiwIrVp2n8iC1Apvs9KgAAP670/dRTvd2yOzcHGeA06kaaOemPg7aHHQ82FHIXjtp01EjyvbARjnyrPfp5OuTu/Zp2RRaT7YpFdq01uRqhSnJmkBboZZxAY63BeaMvDryL4iJnXu5aOxCbNMLV0wpG5C9irvrAAAA"
+    }
   },
   {
     "slug": "jan-heweliusz",
@@ -732,7 +1295,15 @@
     "kind": "photo",
     "year": 1986,
     "author": "Balcer",
-    "licence": "CC BY 2.5"
+    "licence": "CC BY 2.5",
+    "made": {
+      "of": "Jan Heweliusz 1986.jpg",
+      "file": "jan-heweliusz-cccf79bf.webp",
+      "width": 912,
+      "height": 834,
+      "top": 255,
+      "preview": "UklGRpwAAABXRUJQVlA4IJAAAADwBACdASoYABYAPtFgpk6oJaMiKAqpABoJZQDDcDTrWB6tzLS8beVuEY15yUxnsAAA/tq+FHV3rV3k6Bt0V/dMHL4VjhojoqOhiktMT+U9Xmlc6x+VXCu2a98OZqzWPLfIDADZuBuye+E0/hMdBTlcUCUomYVGUEMgg9mE4eRSP13tk5/Og6TUg1qHaaIAAAA="
+    }
   },
   {
     "slug": "king-philip",
@@ -743,7 +1314,15 @@
     "kind": "photo",
     "year": 2011,
     "author": "Brocken Inaglory",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "King Philip stern at Ocena Beach.jpg",
+      "file": "king-philip-ce9bb162.webp",
+      "width": 1320,
+      "height": 1192,
+      "top": 370,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAACwBACdASoYABYAPtFYpkwoJSOiKA1RABoJZwDE2BEXrpECg9Tfy/4Jeb3HYUoAAP67knkSBaRGI4JvSFvaDbNTJmPLg/MDobK0dSEKv301drrBkv5XPXzPW66DtkUJIVBaoywwXMtMelroOS4Vvho3kicv31QBAWaAEKb1mJIAAA=="
+    }
   },
   {
     "slug": "kreisera-bremen-vraks",
@@ -753,7 +1332,15 @@
     "commons": "SMS Bremen LOC ggbain 09545.jpg",
     "kind": "photo",
     "author": "Bain News Service",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SMS Bremen LOC ggbain 09545.jpg",
+      "file": "kreisera-bremen-vraks-918d6997.webp",
+      "width": 1320,
+      "height": 957,
+      "top": 370,
+      "preview": "UklGRnQAAABXRUJQVlA4IGgAAACwBACdASoYABEAPsFIn0unpCKht/qoAPAYCWkAAFudG3Qhjd2cew/o1ZlwJeoAAP7N5DYnvBEmFQksN+A2A21LGNidFtdAaHss4fZij566ILVGK4nXzRWGxVC9UMUtagBKdVzJ9QAAAA=="
+    }
   },
   {
     "slug": "la-zelee",
@@ -763,7 +1350,15 @@
     "commons": "Zelee.jpg",
     "kind": "photo",
     "year": 1911,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Zelee.jpg",
+      "file": "la-zelee-d084a875.webp",
+      "width": 800,
+      "height": 756,
+      "top": 224,
+      "preview": "UklGRooAAABXRUJQVlA4IH4AAAAwBQCdASoYABcAPtFcpk4oJSOiKAqpABoJZwDM0YuvWuIgPwS93qnDNGWk4dQ8bY/XYAD+zeQ5KDlsnQmxwAP2iiGVenX9uS8olDs6TvOE846GanHbxayLBwOs3IK5uRxU96v+K8AT0zBhxANhwm5WUnY4okHLtHONQ+LXAAA="
+    }
   },
   {
     "slug": "lady-elizabeth",
@@ -772,7 +1367,15 @@
     ],
     "commons": "Sailors Art Diorama Full Rigged Ship Lady Elizabeth.jpg",
     "kind": "model",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Sailors Art Diorama Full Rigged Ship Lady Elizabeth.jpg",
+      "file": "lady-elizabeth-8790214f.webp",
+      "width": 1000,
+      "height": 809,
+      "top": 280,
+      "preview": "UklGRqwAAABXRUJQVlA4IKAAAAAwBQCdASoYABMAPtFUoUwoJKMiMBgMAQAaCWcAy6QQ6spMcc5jsPAJYHXsI6vXrVluAAD+8RBRmWiSCvkdKpb6odInTFIlASr2TfqZ452695UFhE/Dy3px+DwRMAjclkh2Nm9FimrMDegaHGKyPNphDzv8pDqfvRfZcD9IL9vsIrMv949bZaQfdI3ytmWBn98sJ8f0AmA6QkghGtvzAAAA"
+    }
   },
   {
     "slug": "laje-de-santos",
@@ -785,7 +1388,15 @@
     "kind": "area",
     "year": 2013,
     "author": "Anael Ferraz de Carvalho",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Laje de Santos.jpg",
+      "file": "laje-de-santos-2118ebbf.webp",
+      "width": 1320,
+      "height": 1245,
+      "top": 370,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAAAQBQCdASoYABcAPrlMnkunJKMht+gA4BcJQBOmZfichzsdGFeE9ynLiwqbIvmGNdsAAP7sPZYWl8mg4q+B3i8iNZ0AmPvEqvxGCx1jXB8FXWSJYeSZA2CDeQinoVA/Yos0AIab4DvqsiBqWfsY4rrEtntnW0xlBaud49AA"
+    }
   },
   {
     "slug": "loch-sloy",
@@ -794,7 +1405,21 @@
     ],
     "commons": "Loch Sloy 1.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "edges": [
+      9,
+      8,
+      9,
+      9.5
+    ],
+    "licence": "public_domain",
+    "made": {
+      "of": "Loch Sloy 1.jpg",
+      "file": "loch-sloy-84e0f9be.webp",
+      "width": 581,
+      "height": 595,
+      "top": 163,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAADwBACdASoYABkAPtFYoEuoJSMhsBgMAQAaCWkAAI9pWkY1/jgbjNTJM/GvIT8sGAAA/uRYO475B8efKb3S51c0N+lcV5g97xrL/mwQuYS0nU2btweoDVHYtNOGcYvfuGNOkH321U+nx1YxbmjYf0DXkeIMVNNmXGejo5qtZX1Zy/bXTZq3DT3jAAA="
+    }
   },
   {
     "slug": "louis-sheid",
@@ -804,7 +1429,15 @@
     "commons": "Louis Sheid (1920) river Scheldt AS.1968.001.2331.jpg",
     "kind": "photo",
     "author": "Louis Claes",
-    "licence": "CC0"
+    "licence": "CC0",
+    "made": {
+      "of": "Louis Sheid (1920) river Scheldt AS.1968.001.2331.jpg",
+      "file": "louis-sheid-39e898a9.webp",
+      "width": 1320,
+      "height": 1248,
+      "top": 370,
+      "preview": "UklGRoQAAABXRUJQVlA4IHgAAACQBACdASoYABcAPtFYpk2oJKOiMBgIAQAaCWkAAI9oixHSOpY3QBLTDbGO0AAA/rxxMFZVB+T97URXQ2w1G2xkbU1ZfGzhKYQ9aojl6p29ngUje3iEKmxY6ek78xIvBiUmV2nXDg/nZzxyWlwaD1e5pq5sRsoAAAA="
+    }
   },
   {
     "slug": "m-v-kowloon-bridge",
@@ -815,7 +1448,15 @@
     "kind": "model",
     "year": 2014,
     "author": "Mike Peel (www.mikepeel.net)",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Model of the M.V. English Bridge.jpg",
+      "file": "m-v-kowloon-bridge-15169346.webp",
+      "width": 1320,
+      "height": 1178,
+      "top": 370,
+      "preview": "UklGRsAAAABXRUJQVlA4ILQAAACQBQCdASoYABUAPtFUoUuoJKMhsAgBABoJZACdMuN2f0eDqm5l+O5pITPoSn5zFzyRVzYRAAD+u+p6wWwXhAF73BwtYpHyTCdwSkjrjVwjarPmCRHnFOQzmdA2J07HVd+qWhj6jWuOoSSof9tsA61vMVTthWmHq12U5OrXMn0PGWhJEGvwozAk2CQKSYd+C1LG2OyG2ikSV32c66xZt4Kv07yhGx5CeqrV57Wb6eoJIVhcAAA="
+    }
   },
   {
     "slug": "meigs-shipwreck",
@@ -826,7 +1467,15 @@
     "kind": "photo",
     "year": 1944,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS General M. C. Meigs (AP-116) underway in Hampton Roads, Virginia (USA), on 4 July 1944 (80-G-235158).jpg",
+      "file": "meigs-shipwreck-0d761b33.webp",
+      "width": 710,
+      "height": 772,
+      "top": 199,
+      "preview": "UklGRooAAABXRUJQVlA4IH4AAAAwBQCdASoYABoAPr1Qn0unJSMht/qoAOAXiWkAAFusBcw9Xlo5yyWyjXRpGsSr/lPQAAD+vHGlZE1OQKWf1fzEpC/7770XB3UTxRVF1+9vc/x9PLApmo7aJdRBGKmjTeov6/PM8MyP8oLKDu43ghItE33JlpXEyfMaqrUAAAA="
+    }
   },
   {
     "slug": "millstatter-see-bucht-von-dobriach",
@@ -837,7 +1486,15 @@
     "kind": "lake",
     "year": 2026,
     "author": "Carsten Steger",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Aerial image of Millstätter See (view from the south).jpg",
+      "file": "millstatter-see-bucht-von-dobriach-2c6c793d.webp",
+      "width": 1320,
+      "height": 1186,
+      "top": 370,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAADwBACdASoYABYAPtFUpk2oJCOiMBgIAQAaCWQAtRrogamIMVRzW2tvtFVPT5/r9EgA/uP6WzTdLUXKpL5eIzZCpb2Zz6YHYV4Tse+Q7/dUUsrbHCr1MSL9IPqDlzmbQk3nDwlMDxwNUvFD9EuGbx+5dqvyhU4Lhlh/JQMXEYOIq+y1E8OcG0AAAAA="
+    }
   },
   {
     "slug": "mohegan",
@@ -848,7 +1505,15 @@
     "kind": "photo",
     "year": 1898,
     "author": "Gibsons of Scilly",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Mohegan wrecked.jpg",
+      "file": "mohegan-fc09c327.webp",
+      "width": 630,
+      "height": 493,
+      "top": 176,
+      "preview": "UklGRm4AAABXRUJQVlA4IGIAAACQBACdASoYABMAPrFMmkunJKKht+gA4BYJZwABUGi9eLKjkGnZL9QeKXX/aoAA/vaz3rNuvmmN4ZlmfF4M3786bLoTOjLwikN0Y+w/rfSSH5U5wlrDCUpAyty/kK2OdKVkAA=="
+    }
   },
   {
     "slug": "motzener-see",
@@ -859,7 +1524,15 @@
     "kind": "lake",
     "year": 2025,
     "author": "Krib",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Motzener See, 2025.jpg",
+      "file": "motzener-see-fa3e34a7.webp",
+      "width": 1320,
+      "height": 1087,
+      "top": 370,
+      "preview": "UklGRq4AAABXRUJQVlA4IKIAAAAwBQCdASoYABQAPsFUo0unpSOhsAwA8BgJQBOmXRBpuhNOpK6cFJ8321K8twmMYSsRgAD+6Tt4VNqDLhvlga2zehP9j3GUVb/pdcLcSl77G1NYzVHWq2Df0sYJ7m66SaPR4ErY6Yz8rfU97J9kB2T5oRX4zT9NZxAlMx+MFXoxjaMrIB4lLYib79pxT5u23OeyMdHG0r5fCNNHXh8Ct8JPAAA="
+    }
   },
   {
     "slug": "ms-king-cruiser",
@@ -869,7 +1542,15 @@
     "commons": "Wrack of the King Cruiser - panoramio.jpg",
     "kind": "photo",
     "author": "Ralf Schmidt",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Wrack of the King Cruiser - panoramio.jpg",
+      "file": "ms-king-cruiser-4b36fd41.webp",
+      "width": 1200,
+      "height": 1136,
+      "top": 336,
+      "preview": "UklGRrwAAABXRUJQVlA4ILAAAADQBQCdASoYABcAPr1SnkunJSKht/qoAOAXiWoAnTLjf3K/0uAA77Iu/bvlT+nOAaoTinDQSlgIAP7ypO4niZQe2qQwpPbr5vAeyRmTZyOXaWvNyGNgYenup6L9FLN07JnZiNBqWg09ulAlew+/7+NAHmKeVsu3rz4CapcQcjysjLFlJ5IzptjZaSASRgyYxRepcQvIrCuc77YR6YFAwZdoC4+nuk/yDkRlJlBVAAAAAA=="
+    }
   },
   {
     "slug": "ms-mikhail-lermontov",
@@ -880,7 +1561,15 @@
     "kind": "photo",
     "year": 1983,
     "author": "John Rostron",
-    "licence": "CC BY-SA 2.0"
+    "licence": "CC BY-SA 2.0",
+    "made": {
+      "of": "Mikhail Lermontov at Tilbury - geograph.org.uk - 1548525.jpg",
+      "file": "ms-mikhail-lermontov-dffe6bb5.webp",
+      "width": 640,
+      "height": 600,
+      "top": 179,
+      "preview": "UklGRpoAAABXRUJQVlA4II4AAADQBACdASoYABcAPtFiqlAoJSOiqAgBABoJZQCsABEXO/KRxkGJ8txOcH+kAAr5gAD+2j2a/Vfhuq5P8HU0loIqVXGpmUOfELnNtXOWxoKg0Rj+KBzkp/9noaxfvNG+nXLnDwFl7oBINd2gsdbmINIjQYORKJigYPrEJ8AbepatI/0Yz72F/h6cNade7AAA"
+    }
   },
   {
     "slug": "mt-hephaestus",
@@ -891,7 +1580,15 @@
     "kind": "photo",
     "year": 2020,
     "author": "Pom’",
-    "licence": "CC BY-SA 2.0"
+    "licence": "CC BY-SA 2.0",
+    "made": {
+      "of": "Hephaestus, Marsa, Malta (50718005826).jpg",
+      "file": "mt-hephaestus-6bdf3cf0.webp",
+      "width": 1320,
+      "height": 1435,
+      "top": 370,
+      "preview": "UklGRtoAAABXRUJQVlA4IM4AAAAwBgCdASoYABoAPsVQo0unpKMhsAwA8BiJagCdMzQ+MNnxo5+AE6/ygYwAGKBjr/fzAPDi+NNx3XsAAP73lHlLA0RSN81ObEIlCXWLVdWXP3al+b/y7f12A4HEWZaE98iWOHWBmlM6BAR+Fz3TsGBx3ajMkr7pHLHr8LKjwCtBjf5EVZBigHMLWNQ5YQbBEPfsz3yMaG+bS1tr4e0tYd/vi1G2+hhYqxZPNZfHgRomnOSNwTGaFw6woVgFaH4EpSPl0hkxW0d+ri1OfeAAAA=="
+    }
   },
   {
     "slug": "mv-cita",
@@ -902,7 +1599,15 @@
     "kind": "photo",
     "year": 1997,
     "author": "Scillystuff",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "MV Cita wrecked on the Isles of Scilly.jpg",
+      "file": "mv-cita-73b3b683.webp",
+      "width": 444,
+      "height": 422,
+      "top": 124,
+      "preview": "UklGRqwAAABXRUJQVlA4IKAAAADQBACdASoYABcAPslWn0unpSKhsAwA8BkJYwCsMxgImYrdPNXS6m0VQfvUvv34QAD+6V3dGDvmn/6C2MPKbdGC08gmXfgzp690diWqO/c17m7wNjh0c7ZfnId+hbOkgB+H679x0p8qPEbwWMCCr9bmyBqNWkgJEGpSeynETJqJqH/+7TC+YlUK+ob1nQ3wxHZ4CNc0EMDRwhfbFdX+IAAA"
+    }
   },
   {
     "slug": "mv-goya",
@@ -912,7 +1617,15 @@
     "commons": "30130 300841 goya.jpg",
     "kind": "photo",
     "year": 1940,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "30130 300841 goya.jpg",
+      "file": "mv-goya-6eeda384.webp",
+      "width": 800,
+      "height": 764,
+      "top": 224,
+      "preview": "UklGRuYAAABXRUJQVlA4INoAAABwBQCdASoYABcAPtFco0yoJSMiMBgIAQAaCWcAyrWMRG+gx7wmCbDVMi1e/S0r8kpyJxgAAP6jMRkXtlr9ObvmdLWT1b9S2yKpho3rC5fgXNv4QsZiMsqiNVuSfeOYP5Jl7u1t0805wzVaQ8xknHG0d2DkNzcSEhUdHkyuQWSBcZQEpwGMI5FZckErWLE11zcFXyDuwxJKAAI9blGKCmEtfX4P89iyhXPiz7JnG45EQAj0H+JAxtPmSFNZSY+brGuedbLv0IPaEITEug9+xufH/MQhDqvuFQAAAA=="
+    }
   },
   {
     "slug": "mv-rena",
@@ -923,7 +1636,15 @@
     "kind": "photo",
     "year": 2011,
     "author": "New Zealand Defence Force",
-    "licence": "CC BY 2.0"
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "NZ Defence Force assistance to OP Rena.jpg",
+      "file": "mv-rena-63630fa7.webp",
+      "width": 1320,
+      "height": 1250,
+      "top": 370,
+      "preview": "UklGRswAAABXRUJQVlA4IMAAAADQBQCdASoYABcAPr1QnkunJSKht/qoAOAXiWoAsR6Edn6AK2+beN05EG2FRZsvJ0P8+Q+iPKogAP70IBxrfDqjd42MoiMNViNc7chzqHhAe6dYUSzvMWcSb+C3XzGzUKDXsf2Bu9hQplqMah2v/AGz97O57Hr4YliotAVNLoyfqa7igywzAJFqUsT6N5SzKoz/vW5qvKfh0WSmJYJUpUXUSmm7tY0SZIpncZ0TKsBthKCuc0p7EkIZik6SdswAAAA="
+    }
   },
   {
     "slug": "mv-rozi",
@@ -934,7 +1655,15 @@
     "kind": "photo",
     "year": 2011,
     "author": "Richard Kingfelt",
-    "licence": "CC0"
+    "licence": "CC0",
+    "made": {
+      "of": "MV Rozi 01.jpg",
+      "file": "mv-rozi-f9a0c6d1.webp",
+      "width": 720,
+      "height": 682,
+      "top": 202,
+      "preview": "UklGRsIAAABXRUJQVlA4ILYAAADwBQCdASoYABcAPtFepk4oJSOiKAqpABoJbACdMuNiXh/0qgRWdGt7loiSWN5Q3tuZVRWWFN0+gAD+7tSHsfDE6ycb8+mqKbcks5uBWnAX9c9XP8CdMQT//h5uxXp/wz10qSASMz4Fryu7KwbkEs8R7WKNrq1hSEUFowS61hN//JXO4xesoQxTlLoIuCM0lAh4/H1qV7j+VgqWN15lgcchLYsQjMP8hbp+DlVpAbjPxAGV3TgAAA=="
+    }
   },
   {
     "slug": "nagara",
@@ -944,7 +1673,15 @@
     "commons": "Nagara.jpg",
     "kind": "photo",
     "year": 1932,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Nagara.jpg",
+      "file": "nagara-6fcf0e8f.webp",
+      "width": 518,
+      "height": 327,
+      "top": 145,
+      "preview": "UklGRl4AAABXRUJQVlA4IFIAAABQAwCdASoYAA8APtFUo0uoJKMhsAgBABoJaQAAW9FL06Rz/AD+zVIdnQ1W0Uzz7gz7/JsJIYBe47FuIe5OtGPJVHerl0BIvfh76gx0uDwhAAAA"
+    }
   },
   {
     "slug": "nisshin",
@@ -955,7 +1692,15 @@
     "kind": "photo",
     "year": 1942,
     "author": "Kure Naval Arsenal",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Japanese seaplane tender Nisshin 1942.jpg",
+      "file": "nisshin-929804aa.webp",
+      "width": 1280,
+      "height": 904,
+      "top": 358,
+      "preview": "UklGRnQAAABXRUJQVlA4IGgAAAAwBACdASoYABEAPtFapE0oJSOosBgIARAaCWkAAC5oJLQ9uFoM6SqsUAAA/qMxE2kOHobUo38unGfL6whflkgI+cuJnw5YrGUlNmzQYdx/xxyLhvv9AR2UPp96Gp0E7hjEqD4gt8wAAA=="
+    }
   },
   {
     "slug": "northern-pacific",
@@ -964,7 +1709,15 @@
     ],
     "commons": "SS Northern Pacific.jpeg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Northern Pacific.jpeg",
+      "file": "northern-pacific-fbb38173.webp",
+      "width": 740,
+      "height": 762,
+      "top": 207,
+      "preview": "UklGRpAAAABXRUJQVlA4IIQAAADQBACdASoYABkAPtFapUyoJSOiMBgIAQAaCWkAAI9ovAotzpHxV0YeQRXWmNk2AAD+vHKfiHqnl4q/Isz/qoBe2s/FUDt5JAAvYF6xLUErWLWIzHbDMd2cHe7J7ijcSpKDlaqUziTsBWnr5PfYczv51Ms2gXkp/yDRyhC3qFXt82zAAAA="
+    }
   },
   {
     "slug": "oceana",
@@ -981,7 +1734,15 @@
     ],
     "year": 1910,
     "author": "Bain News Service",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "OCEANA (P. & O.) LCCN2014690211.jpg",
+      "file": "oceana-18b22945.webp",
+      "width": 1320,
+      "height": 1210,
+      "top": 370,
+      "preview": "UklGRngAAABXRUJQVlA4IGwAAACQBACdASoYABYAPtFirFAoJSQiqAgBABoJaQAALmn+sv4v7wyt00mFaW19MAAA/tpNpyp7loUoUj+YuN677WqaFjqHqOeliNquG8lodkm3BUqNbcXmDfLsPXgfQ5vg0cEwfY6c/ABXMCUAAAA="
+    }
   },
   {
     "slug": "ohioan",
@@ -991,7 +1752,15 @@
     "commons": "SS Ohioan.jpg",
     "kind": "photo",
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Ohioan.jpg",
+      "file": "ohioan-ce7a0273.webp",
+      "width": 740,
+      "height": 677,
+      "top": 207,
+      "preview": "UklGRooAAABXRUJQVlA4IH4AAACQBACdASoYABYAPs1SpUunpKOhsBgMAPAZiWkAAC5nhJe8smHD9BcvN+ssLAAA/rxyn2qmUU8l3Nfg5zn2QgKEEYkNV7IhuqvZ3PKmZ20o4Ti/iAOqJswRRhpZUdFCqKdTIVALQWDdvENqiZU+/jG+8cahn9GZ8RH4xAYAAAA="
+    }
   },
   {
     "slug": "orp-grom-ii",
@@ -1000,7 +1769,15 @@
     ],
     "commons": "ORP Grom(1950) po1960.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "ORP Grom(1950) po1960.jpg",
+      "file": "orp-grom-ii-51d191a7.webp",
+      "width": 1320,
+      "height": 984,
+      "top": 370,
+      "preview": "UklGRoIAAABXRUJQVlA4IHYAAADwBACdASoYABIAPtFcqU2oJSQiKAqpABoJaQAALmmfHJurXBSVSom0/tRY3LYRqwAA/to9oXn/wXO1PX18gcpXXUyBfI+UuCnxp/iFZiIUoTdU4m6/GxTxLxSHHxn/eTQvZjptHIcYbjyYmoUPy8fAwSu6AAAA"
+    }
   },
   {
     "slug": "orp-gryf",
@@ -1009,7 +1786,15 @@
     ],
     "commons": "ORP Gryf.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "ORP Gryf.jpg",
+      "file": "orp-gryf-00cb9c5e.webp",
+      "width": 900,
+      "height": 708,
+      "top": 252,
+      "preview": "UklGRmoAAABXRUJQVlA4IF4AAABwBACdASoYABMAPtFYo0uoJSMhsAgBABoJaQAAW9F+YKMjrIZSJ56s7K7OcAD+zVIb/ttrLZ27/FDNk44mmpivJOgpYW9hXVbYlAkTpw3pX6iYNlcGljfna7aeAAAA"
+    }
   },
   {
     "slug": "orp-kujawiak",
@@ -1018,7 +1803,15 @@
     ],
     "commons": "Polskie op typu M.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Polskie op typu M.jpg",
+      "file": "orp-kujawiak-4540de75.webp",
+      "width": 1280,
+      "height": 1309,
+      "top": 358,
+      "preview": "UklGRtoAAABXRUJQVlA4IM4AAADwBACdASoYABkAPtFWo0uoJKMhsAgBABoJaQAD5YoNcUAhJwb9OyZVvi0+Qc1gPEAA/rxxLQhBXLs/i4kXoLPBgDuFehKU5DncKpRkpaCAk2MlURomyPTujFGYuolpPTtQrpxdEay0RkYXmiA7jg+DcBD6tp/7bmTYm6wN9etAAOi1U5YCOfQHnqB4v58neci0WVoZQP8fMqYM5DIfn8X3pCm3E5UXcn7hJWUjjsAbqSeASdlfdYzoTvkQ4ZP3yCVY4+saPxtIJjzkTgAAAA=="
+    }
   },
   {
     "slug": "orp-wicher-ii",
@@ -1027,7 +1820,15 @@
     ],
     "commons": "ORP wicher2.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "ORP wicher2.jpg",
+      "file": "orp-wicher-ii-ecb301f9.webp",
+      "width": 650,
+      "height": 482,
+      "top": 182,
+      "preview": "UklGRnAAAABXRUJQVlA4IGQAAACwBACdASoYABIAPtFWpU0oJKOiMBgIAQAaCWkAAC5o6g9iuwaXkIidTsG2eZtAAP68cp5ceHG5bsARRCUuSMopic3s/JU9WxJyZCUZQ9uDrpFH/GtfzQm8MlaEtH7sv0YkwAAA"
+    }
   },
   {
     "slug": "p29-patrol-boat",
@@ -1038,7 +1839,15 @@
     "kind": "photo",
     "year": 2014,
     "author": "Pstraudo",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Malte P29 09.jpg",
+      "file": "p29-patrol-boat-1e6cd404.webp",
+      "width": 1280,
+      "height": 1078,
+      "top": 358,
+      "preview": "UklGRn4AAABXRUJQVlA4IHIAAADQBACdASoYABQAPs1OokunpCMht/VYAPAZiUATpmmINNo4LV2UDkSsC1ZBL6jsAAD+4/QJVuFFYCNYceI07zbMOtihUxUbw1Am1gE+WPHqEzeiKl6kw7LRo7cpqzxyl9XKlIgHzeP4zZnoLQAiciBAAAA="
+    }
   },
   {
     "slug": "p31",
@@ -1049,7 +1858,15 @@
     "commons": "Mal P31.jpg",
     "kind": "photo",
     "author": "Eugenio Castillo Pert",
-    "licence": "CC BY 3.0"
+    "licence": "CC BY 3.0",
+    "made": {
+      "of": "Mal P31.jpg",
+      "file": "p31-bbe393a5.webp",
+      "width": 880,
+      "height": 830,
+      "top": 246,
+      "preview": "UklGRtAAAABXRUJQVlA4IMQAAACQBQCdASoYABcAPslQnkunpKKhsAwA8BkJYwC1GvIluRf0+dwq57JjCrYI5VuaeioCJ/Z6wAD+7D1E3/AT7V4SfpyQ13+osEFQI0WiYKLJodvBBem+bVd8GLM3a9VT3ySo2p57QcbauN2bvuc86DJsdNBEm+lTGHfpoLYE2GRDLcK/qpgefmu8f11ae94BHpmc1kgIlYdCGFZe8jvLsZYRlPa7ORnRxxOvGV6K8d0yG3re1xLV3LT2Gt575zYYgAKzzoAA"
+    }
   },
   {
     "slug": "pickles-reef",
@@ -1060,7 +1877,15 @@
     "kind": "photo",
     "year": 2014,
     "author": "Matt Kieffer",
-    "licence": "CC BY-SA 2.0"
+    "licence": "CC BY-SA 2.0",
+    "made": {
+      "of": "School of Gruntfish and Sergeant Majors on Pickles Reef, Key Largo (15275816787).jpg",
+      "file": "pickles-reef-5ca6dfe3.webp",
+      "width": 1320,
+      "height": 1435,
+      "top": 370,
+      "preview": "UklGRgIBAABXRUJQVlA4IPYAAACwBQCdASoYABoAPslWpUunpSOhsBgMAPAZCWIArAGL/1nvFyNPXMQqt3BOP2Ku4KCrHrL1UAAA/vR6v5Sqv85XkmbVrVYXDS4bHvIOYn7O0AdYiVmP9Uc7cF+VC2CWYLWRFsgKnKaF5u45nqdA0ByMW3ANp5GnUkB14OBtYQ5+8P/Lyej9CJD38IWPLJO5Rnid3PYC9fblRR3IqNmKYs8AmpOHTFLhb4AZeC0i9BPKWX40j8JrcxZgGjif8LkgO+byok0RIFTjZZ9MnxIHJ9tb1xgqIpEyqOiOaihL/ZKneEDcprv2n4imgc2ESKF8dF5hlAWUAAA="
+    }
   },
   {
     "slug": "ps-cumberland",
@@ -1070,7 +1895,15 @@
     "commons": "Cumberland vessel.jpg",
     "kind": "drawing",
     "author": "U.S. National Park Service",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Cumberland vessel.jpg",
+      "file": "ps-cumberland-809a50ff.webp",
+      "width": 1320,
+      "height": 1068,
+      "top": 370,
+      "preview": "UklGRpoAAABXRUJQVlA4II4AAADQBACdASoYABMAPrlMnkunJKKht+gA4BcJaQAD5MsQLrasiX+oyejg7V9LR6NsAAD+ozEaG2Bm6q34ouEmpSaseaxFD+VfUpJdCBzJMLVMxjckp2H22nYJr9DrI9q/ZTtWUZuR1kUAD5RX0OhlxKUsFIlKhjS47Eo57U7LkBQo4fhyS9e5CHWUHGW4AAAA"
+    }
   },
   {
     "slug": "quincy-dredge-number-two",
@@ -1081,7 +1914,15 @@
     "kind": "photo",
     "year": 2010,
     "author": "Andrew Jameson",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Calumet and Hecla Dredge.jpg",
+      "file": "quincy-dredge-number-two-bbd84546.webp",
+      "width": 1320,
+      "height": 974,
+      "top": 370,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAACwBACdASoYABIAPtFUokuoJKMhsBgMAQAaCUAXZmMANTI6O/Cf/zF0ibIe6msWAP7N5PA1GCTmUuS9EGoyAluJuVOkWlWIB2NCu4tlKm8vw1Pii3rMEpvX9xx+opxrr8G7BPMQwyRflJobo6UHMfBa4vFZp7RFiw8mcAAA"
+    }
   },
   {
     "slug": "rex",
@@ -1092,7 +1933,15 @@
     "kind": "photo",
     "year": 1933,
     "author": "Daniela Tanzj, Andrea Bentivegna",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Italian liner Rex.jpg",
+      "file": "rex-579a0a1c.webp",
+      "width": 1280,
+      "height": 1158,
+      "top": 358,
+      "preview": "UklGRpAAAABXRUJQVlA4IIQAAADwBACdASoYABYAPtFYpkyoJSOiMBgIAQAaCWkAAC5oMvniaPzbJBJEDXDcsTgfngAA/uP25xH6mlzScl6En7OWyGtvJf3t1Vz4r2UyBGnfuiBlqOEfEauxmGYblVOtCS16ne3jsElpaxV39bKktlr7MRmhr+2MQmRx9+kIEd5X7DAAAAA="
+    }
   },
   {
     "slug": "rms-lusitania",
@@ -1102,7 +1951,15 @@
     "commons": "RMS Lusitania coming into port, possibly in New York, 1907-13-crop.jpg",
     "kind": "photo",
     "author": "George Grantham Bain",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "RMS Lusitania coming into port, possibly in New York, 1907-13-crop.jpg",
+      "file": "rms-lusitania-261a6357.webp",
+      "width": 1320,
+      "height": 1218,
+      "top": 370,
+      "preview": "UklGRp4AAABXRUJQVlA4IJIAAAAQBQCdASoYABYAPtFeqU4oJSQiKAqpABoJaQATgAHjhjcbVZcccpKLG7OusaUbnkgAAP7avhPaMIP2eYAe7t/Lnr6oLKhN//5ZYCcyZ7rowB2ho1sIVr/OgS5ysx5iGyBtT0Ozp9+Hmdpovd8bWcSvmjUb5g2T1HlcVwSfmAQmlRLcdvn1Me/vCizjEjssfNwAAA=="
+    }
   },
   {
     "slug": "robert-j-walker",
@@ -1113,7 +1970,15 @@
     "kind": "painting",
     "year": 1852,
     "author": "W. A. K. Martin",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USCSRobertJWalker1852.jpg",
+      "file": "robert-j-walker-2421b6c1.webp",
+      "width": 1280,
+      "height": 1213,
+      "top": 358,
+      "preview": "UklGRqwAAABXRUJQVlA4IKAAAABwBQCdASoYABcAPtFWo0uoJKMhsAgBABoJYwCxHyGDTcvqNuDvXP+6bSAxOGI+FDd+oYgAAP7vAD3gepMdixOf4nMlQDFGgDWpQoDyal9aQ+UREuUgePQry+qOpXsPavROOZQE2FC6hjPm1VkIfSi805qNDP41yvGFX0tVZMmIS83fE3DJGe93qMiyAQyJUR8+WAoGlx5lGrdRoTS9YAAA"
+    }
   },
   {
     "slug": "s-s-america",
@@ -1123,7 +1988,15 @@
     ],
     "commons": "America ship.png",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "America ship.png",
+      "file": "s-s-america-1e10e191.webp",
+      "width": 968,
+      "height": 866,
+      "top": 271,
+      "preview": "UklGRqAAAABXRUJQVlA4IJQAAADQBACdASoYABUAPtFYpEuoJSOhsAgBABoJZwAAW9I9eytxWRib2rL/CXUYgIAGAAD+zTuceY7SGdY1e6jCL2chDL+SdHATGTnvHuPwaqgVqEu2z118M7Dk9qE8C9IZNwLN3qHWP+Mt19UHTnO/xvPFaZH4sM9vCi861V5KPqlS9B0P53mdK3QZzrY5qHve/uZZngAA"
+    }
   },
   {
     "slug": "s-s-minnehaha",
@@ -1140,7 +2013,15 @@
     ],
     "year": 1914,
     "author": "Bain News Service",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "MINNEHAHA sailing LCCN2014696961.jpg",
+      "file": "s-s-minnehaha-8ceea9f1.webp",
+      "width": 1320,
+      "height": 1258,
+      "top": 370,
+      "preview": "UklGRp4AAABXRUJQVlA4IJIAAAAwBQCdASoYABcAPtFepUyoJaOiMBgIAQAaCWkAAI9pUretsepJlx0+mOszb1aabw06AAD+5enn0Uk53c+oYTFK4MCW1USgJ5I7yv9IrZizWDUbPu+htjbJONhmGJkB+pA2XdgxRwrwag3WF0cbraciudNyhgTeRCXrLvaU6VJXaCSI1uGUE6+7dLQJtHswsYAAAA=="
+    }
   },
   {
     "slug": "s-s-sapona",
@@ -1151,7 +2032,15 @@
     "kind": "photo",
     "year": 2009,
     "author": "Compsciscubadive",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Sapona Panoramic.jpg",
+      "file": "s-s-sapona-47f9fa58.webp",
+      "width": 1320,
+      "height": 802,
+      "top": 370,
+      "preview": "UklGRoIAAABXRUJQVlA4IHYAAAAQBACdASoYAA8APtFUpEuoJKOhsAgBABoJZQC7ACHXkTIpB4p/z4WdAAD+zVJGM6GmScx2nfiRa3dDSmtcMwEaZ2FflTf3nwl1M8OqKl6IE7pehZtSWQhpeeTLr9d9x8PRo1YjZS205RJrS0ogZopXhKXioAAA"
+    }
   },
   {
     "slug": "salem-express",
@@ -1161,7 +2050,15 @@
     "commons": "ScamaroniCGT1966.jpg",
     "kind": "photo",
     "author": "SunJackey33",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "ScamaroniCGT1966.jpg",
+      "file": "salem-express-c56a06b6.webp",
+      "width": 956,
+      "height": 839,
+      "top": 268,
+      "preview": "UklGRpwAAABXRUJQVlA4IJAAAACQBACdASoYABUAPtFepU4oJSMiKAqpABoJaQDQGBEXKwiiAUNXwkPAdzqWowAA/rvZGJnlEyAv5X+g8FZIy+V54TBIK0s//Tfnfhhv38R5EXejWRPfPAH1raeyAz5w4HY/SFps/0gaLsszi82SOZMVnEqOiXLOvOHMZ3VxVeVe3pDm+/0ScA/p7eqeBZkAAAA="
+    }
   },
   {
     "slug": "santa-fe",
@@ -1177,7 +2074,15 @@
       3
     ],
     "author": "Louis Claes",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Steigerwald, asset x1WWKWXBkNGmKOFoVqA0c3ZW.jpg",
+      "file": "santa-fe-61141d43.webp",
+      "width": 1320,
+      "height": 1241,
+      "top": 370,
+      "preview": "UklGRo4AAABXRUJQVlA4IIIAAADwBACdASoYABcAPtFWpk2oJCOiMBgIAQAaCWcA0JA0a1/Bt2JrJeAz71niE/QTRgAA/s3kNiiFMt7ZxpD2Lg+jhsinS3+WCIN0CejU/nxiwqE1S1jCEyguZHHXobLWlqto6Jc21+Am5gloM/jAqWXAkE0vc5F9RflZftgDRrhKgAAA"
+    }
   },
   {
     "slug": "saratovskiy-ledokol",
@@ -1186,7 +2091,15 @@
     ],
     "commons": "IcebreakerSaratov.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "IcebreakerSaratov.jpg",
+      "file": "saratovskiy-ledokol-9728bab9.webp",
+      "width": 600,
+      "height": 544,
+      "top": 168,
+      "preview": "UklGRqwAAABXRUJQVlA4IKAAAAAwBQCdASoYABYAPtFYpU2oJKMiMBgIAQAaCWcAyNQ0a7iOwmWrvHY/fkOaXrkBvYpUAAD+zeRdfOSXwom9xeeV9no6UFCfArDw3K1ufp/tMp5O3QX2foJWWb1K6lL+6FoO42mE3vvQMbGouEqbE68uNtNByy0uXbY8jhT6417+9YnPMp9RB4tuwzRVRKnfzr8K99Ngqd8TvSU0O+BxgAAA"
+    }
   },
   {
     "slug": "sas-good-hope",
@@ -1197,7 +2110,15 @@
     "kind": "photo",
     "year": 1945,
     "author": "Royal Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SAS Good Hope.png",
+      "file": "sas-good-hope-aafffd11.webp",
+      "width": 1280,
+      "height": 1093,
+      "top": 358,
+      "preview": "UklGRngAAABXRUJQVlA4IGwAAADQBACdASoYABQAPtFepE0oJSMiKA1RABoJaQAALmkh4xx05w61lxNehdvd6xfxAAD+vHGF5Eir6br5pA5vNXC50l8Y4spWljQRkgrCXZIbmvB2uoLrQvi2hl42pH8J/CIXuV6xezlBB94AAAA="
+    }
   },
   {
     "slug": "schweriner-see",
@@ -1208,7 +2129,15 @@
     "kind": "lake",
     "year": 2005,
     "author": "Nigrita",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SchwerinerSeeSO.jpg",
+      "file": "schweriner-see-916010e0.webp",
+      "width": 1320,
+      "height": 908,
+      "top": 370,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAABwBACdASoYABEAPtFapk2oJSOiMBgIAQAaCUAYZoIdao/tKBQRMOoO8loJwAD+ozETaQIAD6FbE7AKGq4Ml9Gnbls8oY3KjRF0GEL9eH/JcPdHK9MAdVuvZsa/usbTFeqbaZvVjTOgSow0NmEEDY8M6dTo7quYqJFoy0c/LhbZtSyO6Cyjm6gAAAA="
+    }
   },
   {
     "slug": "senftenberger-see",
@@ -1219,7 +2148,15 @@
     "kind": "lake",
     "year": 2008,
     "author": "LeonRascal",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Ausblick aussichtsturm senftenberger see.JPG",
+      "file": "senftenberger-see-5b21269f.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRqYAAABXRUJQVlA4IJoAAADwBACdASoYABkAPtFcpk6oJKMiKAqpABoJYwC1GtDKQyOAHLHNy+yjZaF+41qf3GAA/uld3ua5fwaO16orkjm857yNubYXl5M/mtmql+r3KGGaiIIoAlecb3JCSDxRgx/JSHpdebgNwYTQCZ9Upme7TGIJx7MT0N6ehYZMevAkGMZaZg8VGlQ7ttUjMo9pt57IU1phmFuD2AAA"
+    }
   },
   {
     "slug": "sms-brummer",
@@ -1229,7 +2166,15 @@
     "commons": "SMS Brummer.jpg",
     "kind": "photo",
     "year": 1918,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SMS Brummer.jpg",
+      "file": "sms-brummer-988ff83f.webp",
+      "width": 749,
+      "height": 710,
+      "top": 210,
+      "preview": "UklGRpQAAABXRUJQVlA4IIgAAADQBACdASoYABcAPtFWpEuoJKOhsAgBABoJaQAAW9FiXicfc6Uz1H+MgUP7LMzyAAD+vHEtCEFdc3V+nqOOuz7suqWO19uNk4Kh6yESNzmnJUk4vlU8pB8Cq1s1N0MgUbTkD3aE0zpzkhiAiYvdtFEwfb0Tp9S7I8DqGTN8EPD3fPakSxAIAAAA"
+    }
   },
   {
     "slug": "sms-coln",
@@ -1240,7 +2185,15 @@
     "kind": "photo",
     "year": 1919,
     "author": "Royal Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SMS Cöln (1916).jpg",
+      "file": "sms-coln-6629d5d5.webp",
+      "width": 1280,
+      "height": 1087,
+      "top": 358,
+      "preview": "UklGRnwAAABXRUJQVlA4IHAAAACQBACdASoYABQAPtFapEuoJaOhsAgBABoJaQAAW9WhyCMXJ9kS9qVzv5dSJcwA/qMxbA8rXWHdGQeRAjqABGcA7TCg1hZKr7XnDsYNa6FsI/OiweuxKxR4d2WHtVX8WCtk80aht5v7jPnLnz0VzAAA"
+    }
   },
   {
     "slug": "sms-cormoran",
@@ -1249,7 +2202,15 @@
     ],
     "commons": "SMS Cormoran (1909).jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SMS Cormoran (1909).jpg",
+      "file": "sms-cormoran-198dbbc8.webp",
+      "width": 1200,
+      "height": 996,
+      "top": 336,
+      "preview": "UklGRnIAAABXRUJQVlA4IGYAAABwBACdASoYABQAPr1MoEunJKOht+gA4BeJaQAAiL+Ob6pvXDY3+F3QvVLOgAD+zeSW5nDzmrfd5h8LdvZHq+CpoXPGiFdr/ShPr92chFyPAiQzjCWv7tJZ91QBun2lgSVUNdgAAAA="
+    }
   },
   {
     "slug": "sms-dresden-1907",
@@ -1258,7 +2219,15 @@
     ],
     "commons": "SMS Dresden German Cruiser LOC 16727.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SMS Dresden German Cruiser LOC 16727.jpg",
+      "file": "sms-dresden-1907-dd30c881.webp",
+      "width": 1320,
+      "height": 1394,
+      "top": 370,
+      "preview": "UklGRsIAAABXRUJQVlA4ILYAAAAQBQCdASoYABkAPtFUoEwoJKMiMBgMAQAaCWkAA+bDLsETRrtP503e2fViV7wVaOSAAP7pO9UkuoBTZrQOQ75HepVgvPWMsyESfK5kEx8GKwjBs5nW65ZtWce1dkoHwZ7OyuNAq5d/AH8oGD22FJizqZzIzrpzmn7iKXRg6LucjQWzNVKwXPqsl6dCUpqm9GHHKn+2V/UjLeRE4JCYW/9LGePUXBv6xFtlWe4XTjI8UkNwAUSAAA=="
+    }
   },
   {
     "slug": "sms-dresden-1917",
@@ -1268,7 +2237,15 @@
     "commons": "SMS Dresden (Light Cruiser) scuttled 17 June 1919.jpg",
     "kind": "photo",
     "year": 1919,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SMS Dresden (Light Cruiser) scuttled 17 June 1919.jpg",
+      "file": "sms-dresden-1917-7205b1dc.webp",
+      "width": 1280,
+      "height": 1007,
+      "top": 358,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAADwBACdASoYABMAPtFWpk2oJCOiMBgIAQAaCWcAAC5osbBlqZ8YiErzZd9+UyYOdgAA/qMx3qdC3Xy5Dw+696JyA2YtxZtWmCZO1IqeH0o71QhQyQVfBegXRoaQGmZDdCdw5/cVE6wRZmVY81wEZtvd44f26pBZkCb3LrqZMaqTNnvxNe9RW6tcAAA="
+    }
   },
   {
     "slug": "sms-karlsruhe",
@@ -1279,7 +2256,15 @@
     "commons": "Navy - Naval Operations - Surrender of the German Fleet - Individual Ships - Surrender of the German fleet. German light cruiser Karhsruhe - NARA - 45511666 (cropped).jpg",
     "kind": "photo",
     "author": "Central News Photo Service",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Navy - Naval Operations - Surrender of the German Fleet - Individual Ships - Surrender of the German fleet. German light cruiser Karhsruhe - NARA - 45511666 (cropped).jpg",
+      "file": "sms-karlsruhe-081e1dca.webp",
+      "width": 1320,
+      "height": 1117,
+      "top": 370,
+      "preview": "UklGRn4AAABXRUJQVlA4IHIAAADQBACdASoYABQAPtFYpU2oJKMiMBgIAQAaCWcAxnwQ61GOXbAio7XHmElZXk+cQAD+2kIm8xaSZ9BMmTWkzRwfKUussBlim14tLeX1K2ALcDqiRePtVW9GuKjdmvFlFJYw/dqOrydcEToMIpmZKUF7AAA="
+    }
   },
   {
     "slug": "sms-kronprinz-wilhelm",
@@ -1290,7 +2275,15 @@
     "kind": "photo",
     "year": 1919,
     "author": "Royal Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SMS Kronprinz Wilhelm in Scapa Flow.jpg",
+      "file": "sms-kronprinz-wilhelm-e2ba7e1b.webp",
+      "width": 1320,
+      "height": 1119,
+      "top": 370,
+      "preview": "UklGRooAAABXRUJQVlA4IH4AAADQBACdASoYABQAPtFapk0oJSOiMBgIAQAaCWkAAI9pzHVtMi1sNbXSKNGnjwOvYAD+zeRdign/BPsRGEMiP5JvBs9JOuBHv7jrt+C5tak25qV9oTUCRZRjoV7D5SQ7fZxM6yewEl7xgsIJIBwqHRYeucI1/D7XgBDQ96AAAAA="
+    }
   },
   {
     "slug": "sms-markgraf",
@@ -1301,7 +2294,15 @@
     "kind": "drawing",
     "year": 1918,
     "author": "William Lionel Wyllie",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "The German battleships 'Markgraf' and 'Bayern' in the Firth of Forth, November 1918 RMG PW1742.jpg",
+      "file": "sms-markgraf-72accea7.webp",
+      "width": 1280,
+      "height": 1179,
+      "top": 358,
+      "preview": "UklGRqQAAABXRUJQVlA4IJgAAAAwBQCdASoYABYAPtFYo0uoJSMhsAgBABoJQBdmUABpuh13Ubo537G1J051gJT/ZT46YAD+u5dYMhEAVFHvW7gLxEWVLcS2uTMvasoC5sM+9246g1n92JKNwmyWZlK4215f5/TjXJHN9LxjxhwBD2Ka846lGj1Q/miz5+S7H257Wx4C8E+GQSWN5g37yoYThiFGc99qtDzgAA=="
+    }
   },
   {
     "slug": "spiegel-grove",
@@ -1312,7 +2313,15 @@
     "kind": "photo",
     "year": 1984,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Spiegel Grove LSD-32.jpg",
+      "file": "spiegel-grove-c10e0797.webp",
+      "width": 1320,
+      "height": 1426,
+      "top": 370,
+      "preview": "UklGRqQAAABXRUJQVlA4IJgAAADQBACdASoYABoAPtFQo0uoJCMhsBgMAQAaCUAToAr9dejAyjrNuALrfUpnQ3wAAAD+2tDGsNflOnoLv72D0GypqHUcPmhQY/v4bARnf4M3gmHc7C/XL7Xce5neisudo3EDter0R2z7AP2p5phpQOIynDX5H+eX0N096XOfnTIgG4H40zQzq6Hz0nybxxicFEnDrZO9QwAAAA=="
+    }
   },
   {
     "slug": "ss-alert",
@@ -1321,7 +2330,15 @@
     ],
     "commons": "SS Alert 1882.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Alert 1882.jpg",
+      "file": "ss-alert-5d90bf6d.webp",
+      "width": 640,
+      "height": 492,
+      "top": 179,
+      "preview": "UklGRmoAAABXRUJQVlA4IF4AAACQBACdASoYABIAPs1OokunpCMht/VYAPAZiWUAwzQQ60r81UeymlIwchkC3rAA/ukxdCQnAkTXX3k3lsbaC7gYxHnvFhU0an1a5RUxYEPUIUkQeHQZIZJnBlbcMYAA"
+    }
   },
   {
     "slug": "ss-andrea-doria",
@@ -1330,7 +2347,15 @@
     ],
     "commons": "SS Andrea Doria.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Andrea Doria.jpg",
+      "file": "ss-andrea-doria-67dd94e1.webp",
+      "width": 1280,
+      "height": 941,
+      "top": 358,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAAAwBACdASoYABIAPsVUoEunpSMhsAwA8BiJaQAAW9WtuLqgTUnslS1YsgAA/rxxL1fT4o5uEghRRThxQlWxbH2QZEh9uw6ZqpUJZH9dhsko5wicsiUYy/QuHs1HQe5AZjllViCN6ZEhIQLkqp8pBmOfdA2Iz8XYhhJvgFkk/bgAAA=="
+    }
   },
   {
     "slug": "ss-antilla",
@@ -1340,7 +2365,15 @@
     "commons": "Antilla.jpg",
     "kind": "photo",
     "year": 1939,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Antilla.jpg",
+      "file": "ss-antilla-f06e5dd4.webp",
+      "width": 845,
+      "height": 757,
+      "top": 237,
+      "preview": "UklGRoIAAABXRUJQVlA4IHYAAADwBACdASoYABYAPtFcpk0oJSOiMBgIAQAaCWkAAI9owFCReAj6+gbKMu2bkykV6AAA/s3lZUevN6HD0DrU3V7G/xD85PivKxvzjZwNhsKl3amRqKiFxGLREN86MfP4WmcgICWXwUHgiHvwQprHtwPYDJJb+AAA"
+    }
   },
   {
     "slug": "ss-appomattox",
@@ -1349,7 +2382,15 @@
     ],
     "commons": "Appomattox.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Appomattox.jpg",
+      "file": "ss-appomattox-ac503173.webp",
+      "width": 1320,
+      "height": 1126,
+      "top": 370,
+      "preview": "UklGRo4AAABXRUJQVlA4IIIAAADQBACdASoYABQAPtFUpkuoJKOhsBgMAQAaCWkAAC5w0UVuXBha5/RFnkr0zFKHgAD+ozN+bDHfGsvOkn5omfao2Q/zcFIfWulZWicVn1Vhvo7mbcmjxI+McHB9cAM6gOHpfsAz/kCgnXjJhPcHaO8KTkMYu5Cnvb8nDp6VCv4AAAAA"
+    }
   },
   {
     "slug": "ss-cardena",
@@ -1359,7 +2400,15 @@
     "commons": "Off Prospect Point, c. 1925.jpg",
     "kind": "photo",
     "author": "Cyril R. Littlebury",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Off Prospect Point, c. 1925.jpg",
+      "file": "ss-cardena-5d029bd2.webp",
+      "width": 1280,
+      "height": 1212,
+      "top": 358,
+      "preview": "UklGRt4AAABXRUJQVlA4INIAAACwBQCdASoYABcAPtFYpE0oJSMiMBgIAQAaCWkAA+XRBwwHcB8M3oM5pudKji0MaradHX6eeAAA/vQrWFsEbbkVMIG7ZWRS3HBpMux/RY14gX4BsEY+HvoxL5M6qfS0YGwvHZR1H0Nc/LeHiZ6RrwUJC485yeCIwNuT1CrPFv8EyCLvnhwhsSTixd3QEzGjvD7/VStKfSzgFnBOmdjZ/kfv9P6W/o3CSrLG16r+SA61m8AG1Dkn9pr34cDNqipIB7R3qY3tvqvKtgX/rCARaQAAAAA="
+    }
   },
   {
     "slug": "ss-city-of-launceston",
@@ -1367,8 +2416,16 @@
       "osm:node/4742480779"
     ],
     "commons": "StateLibQld 1 126107 City of Launceston (ship).jpg",
-    "kind": "photo",
-    "licence": "public_domain"
+    "kind": "drawing",
+    "licence": "public_domain",
+    "made": {
+      "of": "StateLibQld 1 126107 City of Launceston (ship).jpg",
+      "file": "ss-city-of-launceston-29eac077.webp",
+      "width": 1000,
+      "height": 875,
+      "top": 280,
+      "preview": "UklGRqQAAABXRUJQVlA4IJgAAACQBACdASoYABUAPtFYpU0oJSOiKA1RABoJaQAALmfEIUgn+Nyjq/2RCzKTgUAA/tpeHV9cRGT8wRN3MyCaB8Wad+ZxnMaR6hlR/TfC4HPphNZrCl5yWqt9KlfHyLonMeW4VTWDCHjCpNnhDlSnkRo0XS/jA02ISFabLJkYLGemuQSXefXZWe5hNnxpFmviFhRPwEymDAAAAA=="
+    }
   },
   {
     "slug": "ss-columbia",
@@ -1377,7 +2434,15 @@
     ],
     "commons": "SS Columbia Undated Photograph.png",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Columbia Undated Photograph.png",
+      "file": "ss-columbia-070eaee0.webp",
+      "width": 1280,
+      "height": 1167,
+      "top": 358,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAADwBACdASoYABYAPslUoEunpKMhsAwA8BkJaQAAW9mRfsk6ftEo9QqBENTCSSjzfAAA/uQO5Dcz0L/HwUwxFqFbPNix9IeL5/W2AtbSjiEWfrfYVybZIwm1ogu/WpLdL6C5gCrjog6ARNiXmc/buiVa4GyN9kymkl2IyAAA"
+    }
   },
   {
     "slug": "ss-dauntless",
@@ -1386,7 +2451,15 @@
     ],
     "commons": "Dauntless (steamboat 1899).jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Dauntless (steamboat 1899).jpg",
+      "file": "ss-dauntless-6425a722.webp",
+      "width": 960,
+      "height": 781,
+      "top": 269,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAACwBACdASoYABQAPtFYpUyoJSOiMBgIAQAaCWkAAC5oMDGMH1kEdguM8k67qpAgAP7NUhv+22uR7MpQXrV5/iB8FgwewRnqK50f2aQH4qL6yuEaMFrj9f0aMW6tji2A2xG9z2sCyBIhZkrRfGsq3EdREqqE739b4UwXUO8NygAAAA=="
+    }
   },
   {
     "slug": "ss-lusitania",
@@ -1395,7 +2468,15 @@
     ],
     "commons": "Lusitania 2a.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Lusitania 2a.jpg",
+      "file": "ss-lusitania-2b0d227c.webp",
+      "width": 1320,
+      "height": 1166,
+      "top": 370,
+      "preview": "UklGRrYAAABXRUJQVlA4IKoAAACwBACdASoYABUAPs1SpEunpKOhsBgMAPAZiWkAzUgQ63KSBOp/W5eHgNPiQ5GkAP68cp8jljBFlFXjQnwC2yJFwPwawLrG4dvqvn9vwlAwTziHt/JPPfxUVVF0/8xof6ZtkbRHJHjqXdSGeiCeST1qk6+KctNXoDTmbj2vbkgOV6ZyfUqFZemtaxB8XyHgP/TbIOgdKAz7k8Jg+upecRJ8jfIq1gNJG+AAAA=="
+    }
   },
   {
     "slug": "ss-maori",
@@ -1405,7 +2486,15 @@
     "commons": "Maori-sinking.jpg",
     "kind": "photo",
     "year": 1909,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Maori-sinking.jpg",
+      "file": "ss-maori-23187ced.webp",
+      "width": 600,
+      "height": 468,
+      "top": 168,
+      "preview": "UklGRnoAAABXRUJQVlA4IG4AAABwBACdASoYABMAPtFYpEuoJSOhsAgBABoJaQAAW9GEZMkrpFAdVyWPAkoLYAD+ozEXYY2Fj/ekyQJ6fSfYnzyJ1NXDdk31caKfYk0wYKFHS7zpMkE/xh+LP9a9kEEfl9l8FYfLbDmniobEI7mQAA=="
+    }
   },
   {
     "slug": "ss-oryoku-maru",
@@ -1414,7 +2503,15 @@
     ],
     "commons": "S.S Ōryoku Maru(Pre War).webp",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "S.S Ōryoku Maru(Pre War).webp",
+      "file": "ss-oryoku-maru-9f140597.webp",
+      "width": 960,
+      "height": 786,
+      "top": 269,
+      "preview": "UklGRpIAAABXRUJQVlA4IIYAAADQBACdASoYABQAPtFSo0woJKMiMBgMAQAaCWkAAC5o1z6HTb53jEq4gmBA7vBH2AD+0MGTmjKqDYMjJaGedCjLkaLFm5KOLzmZm8fOHI3FwtyMvhinkTedsh5HBBc2yYoJx/oLfe1FJnVOXrT7SC2ivb4/8dppx24YytDZfIzk+p99lAAAAA=="
+    }
   },
   {
     "slug": "ss-president-coolidge",
@@ -1424,7 +2521,15 @@
     "commons": "S.S. President Coolidge at sea, 1930s.jpg",
     "kind": "photo",
     "author": "Los Angeles Times",
-    "licence": "CC BY 4.0"
+    "licence": "CC BY 4.0",
+    "made": {
+      "of": "S.S. President Coolidge at sea, 1930s.jpg",
+      "file": "ss-president-coolidge-25d6fa15.webp",
+      "width": 1320,
+      "height": 1246,
+      "top": 370,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAACwBACdASoYABcAPtFUpE0oJCOiMBgIAQAaCWkAAI9pWXZ/+CNQtFQpdGt+1YQAAP7pWESiENRmWq/LgbXVhQTWeuCGuKVTpHJHi4x30Uum13kj5x8+IytTn47wwoMM6+WbBczbqI1DGVsYiZKPckNM58jvQOEq1zIbkAAA"
+    }
   },
   {
     "slug": "ss-tahoe",
@@ -1436,7 +2541,15 @@
     "focus": 1,
     "year": 1919,
     "author": "Tallac Studio",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Steamer Tahoe 1919.jpg",
+      "file": "ss-tahoe-242e2208.webp",
+      "width": 1280,
+      "height": 1390,
+      "top": 358,
+      "preview": "UklGRq4AAABXRUJQVlA4IKIAAAAQBQCdASoYABoAPtFepUyoJaOiMBgIAQAaCWkAAC5kTevGSffwS8fHksc4nP+rub2AAP7u1p/X+6q5Kw5DhRzj0hcajV5YEo/v3/O9/d/9IQyZBH6bt2r95LR0y5+PR11BXEzZA1jukgekNhm1oMaiEoY1d51NAObqeWk3gbMBdn+P/bzuos+/Zme8skIc6mk5uwJSrrbP22CxSYrsBrVgAAA="
+    }
   },
   {
     "slug": "ss-talune",
@@ -1447,7 +2560,15 @@
     "kind": "photo",
     "year": 1910,
     "author": "Henry Winkelmann",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Tahiti. Papeete. S.S. Taluna at wharf, 1910, PH-NEG-2815 001 (cropped).jpg",
+      "file": "ss-talune-7f0f86f6.webp",
+      "width": 1320,
+      "height": 1315,
+      "top": 370,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAACQBACdASoYABgAPtFiqU+oJaOiKAgBABoJaQAA7L9BwSxalAzqBvKMpBLSCwAA/vEfQqofa35/Ap/gYWB+VERkd0xy/rlrY2kE1lY4inaoTccY9Mj7vnXXvrJ61SwQKwc9i5EF8+Ae12tRSPjVUYzI+y69jAVzqcwKAAAA"
+    }
   },
   {
     "slug": "ss-thistlegorm",
@@ -1458,7 +2579,15 @@
     "kind": "photo",
     "year": 2007,
     "author": "Woodym555, edited by Fir0002",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Thistlegorm train parts minus red edit.jpg",
+      "file": "ss-thistlegorm-6930f41b.webp",
+      "width": 1280,
+      "height": 1318,
+      "top": 358,
+      "preview": "UklGRtoAAABXRUJQVlA4IM4AAACwBgCdASoYABkAPtFcp04oJSOiKAqpABoJbACdMtU8P7pwhm924ABK/FIOTvkXhfl8rVRH6E9VEwHNW6v8YAD++If3f3oZ00Pao9S9U7QuMMMYGfhmeru9DXPIHCuz5NRBxg6suJwOC8/CBgM4e4N+womtOxSuSp/JUVixdsN36Kr7OiIW9bH96cSIxMlBBjhM7AmxYJO9JLnJnbruhXJTTWhZ7YuAcuaBKXVBo31tfacytctE0QlMON4auEkIJecxTyEU3KJcvg5F3oAAAA=="
+    }
   },
   {
     "slug": "ss-thomas-t-tucker",
@@ -1469,7 +2598,15 @@
     "kind": "photo",
     "year": 2006,
     "author": "Timothy Haig-Smith",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Thomas Tucker shipwreck 24 Jun 2006.JPG",
+      "file": "ss-thomas-t-tucker-58f8907b.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRpwAAABXRUJQVlA4IJAAAABwBACdASoYABkAPtFUoEyoJKMiMBgMAQAaCUAToAaNaeUpRVMaWxrBRRXW4AD+8tWDEN+oNZ6nCCRP0BgkgdcfLiaZBae2tze2i0hgY8dFugsIShsfN2PfvhyC+RUYlT/jHNWKrVRyx94FsSOW37NiLYpasy431DoUL8gny1AnIxfVLsszt3lwNjif+MmNwAA="
+    }
   },
   {
     "slug": "ss-umbria-wreck",
@@ -1480,7 +2617,15 @@
     "commons": "Bahia Blanca HSDG.jpg",
     "kind": "photo",
     "year": 1920,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Bahia Blanca HSDG.jpg",
+      "file": "ss-umbria-wreck-807d6ac8.webp",
+      "width": 500,
+      "height": 485,
+      "top": 140,
+      "preview": "UklGRpIAAABXRUJQVlA4IIYAAADQBACdASoYABcAPtFepU6oJSMiKAqpABoJaQAAj+iRFhpYV3kI9vCupeqQ5J82AAD+7tWx473jAn2MKg4i/+LtIVVnL5aBsHQt44X1vdbupXX0OjyGEPjOeBLnNvGejIjyryIhbgdIbPe7xtoCGhD+l+qA0toW4ke2r3lvOIygOjvegAAAAA=="
+    }
   },
   {
     "slug": "ss-united-states",
@@ -1489,7 +2634,15 @@
     ],
     "commons": "StateLibQld 1 169487 United States (ship).jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "StateLibQld 1 169487 United States (ship).jpg",
+      "file": "ss-united-states-73a088da.webp",
+      "width": 1000,
+      "height": 915,
+      "top": 280,
+      "preview": "UklGRpwAAABXRUJQVlA4IJAAAADQBACdASoYABYAPtFiq1AoJSQiqAgBABoJaQAALmnBZkFCy0x3jRwg90NDHAq/AAD+vHEtCEPmimO/tplj/vG5ejNH31CVhuXVi4ACGTsSwJkhkDL5lCWelftVaMWXvyRRwkBcXXUOrLwbvOTHQ9UeOZSQmHXDdK1kHKD7gIOWqM1f/QxHZJxUTZOSeMAAAAA="
+    }
   },
   {
     "slug": "ss-valencia",
@@ -1499,7 +2652,15 @@
     "commons": "SS Valencia Side.jpg",
     "kind": "photo",
     "year": 1904,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Valencia Side.jpg",
+      "file": "ss-valencia-a14c865e.webp",
+      "width": 720,
+      "height": 742,
+      "top": 202,
+      "preview": "UklGRpAAAABXRUJQVlA4IIQAAADQBACdASoYABkAPtFgqE+oJSOiKAgBABoJaQAA7L9HYbWi/QBxKj1TxYKNcCRgAAD+5GaPLCu47vzRlRf1WHRR8qXd7Xhs29TzVRzIu+9tatWPfo/Y66+EVHT6Ruta1iW7BNdSkM9SM8dBs9GSAr5vQ/vls4rP1dHGX0WGMCnnVebwAAA="
+    }
   },
   {
     "slug": "ss-yongala",
@@ -1509,7 +2670,15 @@
     "commons": "Yongala (ship, 1903) - SLV H91.108-2943.jpg",
     "kind": "photo",
     "author": "Allan C. Green",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Yongala (ship, 1903) - SLV H91.108-2943.jpg",
+      "file": "ss-yongala-5b235b5c.webp",
+      "width": 1320,
+      "height": 1152,
+      "top": 370,
+      "preview": "UklGRnIAAABXRUJQVlA4IGYAAABQBACdASoYABUAPsVSpEunpKOhsAwA8BiJaQAAW9KxbSRXataM/5e1Au+AAP7aQ5yYwmNmg8bGfmtGKiEnhkk6BmEf+OtkDDF6qxjWnihEaXze6rXkum3lEljnd8Zyqf/ZfjiQAAA="
+    }
   },
   {
     "slug": "stoney-cove",
@@ -1520,7 +2689,15 @@
     "kind": "photo",
     "year": 2007,
     "author": "John Greenwood",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Stoney Cove Diving.jpg",
+      "file": "stoney-cove-bcdf6e32.webp",
+      "width": 1280,
+      "height": 1390,
+      "top": 358,
+      "preview": "UklGRuIAAABXRUJQVlA4INYAAABwBQCdASoYABoAPtFYo0uoJSMhsAgBABoJYgDDNYvqyL8iy196HlWmbCkeAPJKr+UjEfmAAP7bwi8dRu13aApOERmAmDTpDf8KUItVz19F7yXo/nbo1aNydqd1bhVJcq0PkntFvSEiWMgy1egyOYWSLFz6U7/vj9dy3BRHePe82yPGXyfIXOZRG1Cy2Ml4Q1usSUAI2VHX/t/b8aeDt5mhZqL/U3nYvr6ZpeOPv/blOqxbdUi1fvHM8cLi4iNcVKcDfueV0RlRpXCZGGH5EDKEABmK2AAA"
+    }
   },
   {
     "slug": "sweepstakes",
@@ -1531,7 +2708,15 @@
     "kind": "photo",
     "year": 2011,
     "author": "Lord of the Wings",
-    "licence": "CC BY-SA 2.0"
+    "licence": "CC BY-SA 2.0",
+    "made": {
+      "of": "Tobermory, Ontario DSC 0052 (5843866983).jpg",
+      "file": "sweepstakes-5c0c7a71.webp",
+      "width": 1320,
+      "height": 1253,
+      "top": 370,
+      "preview": "UklGRp4AAABXRUJQVlA4IJIAAACQBQCdASoYABcAPsFMn0unpCKht/qoAPAYCUAX6yCQXZ5IZ0KTVLui7FbgLlS8W6qoVlHLQAD+2r6qVHyI+EPVeseqWV4Kzvv2jtAlD160CEprev7LIaLYr+8dqVJdsrV3P9Rj2ijsEn8lFUIHLAmNEC37v67kgSi8c0RNEh0JjMNkM35iBCkYQZ/KYO6G4AAAAA=="
+    }
   },
   {
     "slug": "tatsuta",
@@ -1541,7 +2726,15 @@
     "commons": "Japanese cruiser Tatsuta in Aug 1919.jpg",
     "kind": "photo",
     "year": 1919,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Japanese cruiser Tatsuta in Aug 1919.jpg",
+      "file": "tatsuta-f0b1713b.webp",
+      "width": 1280,
+      "height": 940,
+      "top": 358,
+      "preview": "UklGRmQAAABXRUJQVlA4IFgAAADQAwCdASoYABIAPsVUnkunpSKhsAwA8BiJaQAAW9FHw5mzAVuoX6AA/s3kNie7fYJo0oM+lVfuGIHPCfRP0wWiJ+VhdtulFxNSNP4+VGBrwsId6+gwrgAA"
+    }
   },
   {
     "slug": "the-conestoga",
@@ -1552,7 +2745,15 @@
     "kind": "photo",
     "year": 1906,
     "author": "Detroit Publishing Co.",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Conestoga ship.jpg",
+      "file": "the-conestoga-84e80fe1.webp",
+      "width": 1320,
+      "height": 1214,
+      "top": 370,
+      "preview": "UklGRpQAAABXRUJQVlA4IIgAAADwBACdASoYABYAPtFMo0uoI6Mht/VYAQAaCWkAAC3o3vwqAhGWF7SZ5djyQmyrhqAA/qMxE2kEI4TpGanM41sldz0cKrIkoDCUkPHuye40x8aA49hsvlGbA6qX4prAhYh382CBa7en0NzPCnMpQI3LhrpQv/OH8oQXg4T4CZCjtdVQK0m8AAAA"
+    }
   },
   {
     "slug": "tokai-maru",
@@ -1569,7 +2770,15 @@
     ],
     "year": 1937,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Tokai Maru.tif",
+      "file": "tokai-maru-d70b5513.webp",
+      "width": 1320,
+      "height": 1435,
+      "top": 370,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAABwBACdASoYABoAPtFiqk+oJaOiKAgBABoJaQAA7MAJc0qVKvhVzDiPZcMuAAD+7vJky81ZeKKnii+m61zokA4MnfjmV9aivQSK5Ae5ZPVAgnVRntgclAlpmnXv3cA6i4iMX/0PvMqoqt0ioLZINXRtWjJxabPijOFOhqq8XgAAAA=="
+    }
   },
   {
     "slug": "transylvania",
@@ -1578,7 +2787,15 @@
     ],
     "commons": "RMS Transylvania I.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "RMS Transylvania I.jpg",
+      "file": "transylvania-a472b8b1.webp",
+      "width": 1280,
+      "height": 1211,
+      "top": 358,
+      "preview": "UklGRqQAAABXRUJQVlA4IJgAAACwBACdASoYABcAPtFYo0woJSMiMAgBABoJaQAOiGO/8gbTKf3v8ViowGtYevcwAP7NSrtm97Slq3jJ2lNV85NyQYKAHZT7LL5nZSOsIL+uolK6fXa9+Dtral7Sg6F39778WQZexLLYR37VDoqCFxo0QEsQtfxkCUQ8wCn2xbmu2lUt4KH5NzLDsCTR1MOu6Dm4iwz78AAAAA=="
+    }
   },
   {
     "slug": "troy-spring",
@@ -1589,7 +2806,15 @@
     "kind": "photo",
     "year": 2009,
     "author": "Ebyabe",
-    "licence": "CC BY-SA 2.5"
+    "licence": "CC BY-SA 2.5",
+    "made": {
+      "of": "Troy Springs SP springs01.jpg",
+      "file": "troy-spring-b8baa671.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRsAAAABXRUJQVlA4ILQAAAAwBQCdASoYABkAPtFgqU+oJSOiKAgBABoJZgC1G47IdF4moBnxNHTNSYcpWBVTeWliQgD+8ucxC9V/boW8RvLHDX7HgxuPkJIzlJJ3dYvy13Ha7V4LUqiTdzXcAZBz//QUjw5rByuNMfdT0NiCjIA0mnLq+tNYEAmzhKNWz+ikbAfSEDARB71q3ps99rkbzFRtdI53YOcuuJjW9x7CEJTojUmUctYgYbSlJkCql8bQfanmAAA="
+    }
   },
   {
     "slug": "u-1105",
@@ -1599,7 +2824,15 @@
     "commons": "U1105 1949.jpg",
     "kind": "photo",
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "U1105 1949.jpg",
+      "file": "u-1105-96f20608.webp",
+      "width": 465,
+      "height": 501,
+      "top": 130,
+      "preview": "UklGRuAAAABXRUJQVlA4INQAAAAQBQCdASoYABoAPtFcpk6oJKOiKAqpABoJaQAD5bs2so0p1bgTUjsF5c9PvrQus8QAAP7pWI6SnrkVaYQdJSz2/H8TPV+IOGXCs7z04eKaCEo5oM17r/p+moTlqcZf1Dduvr1ZP9ePwAdqRszb81L5R4oQobVZVE5nhNhlI1Q4tYDc1Kc9vxXNK5gZlxU5GlOojSfYbFyzou20OWBAonIVavQg7Mkp6P/x0tj0AdC4ZsRvCKqXjfSnCX/0ANw2Mev/3NT80uxtyJZSj7boJ5GYxSQAAA=="
+    }
   },
   {
     "slug": "u-35",
@@ -1608,7 +2841,15 @@
     ],
     "commons": "U35 Kriegsmarine.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "U35 Kriegsmarine.jpg",
+      "file": "u-35-350fb0dc.webp",
+      "width": 800,
+      "height": 729,
+      "top": 224,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAACwBACdASoYABYAPtFapUwoJSOiMAgBABoJZwAAW9Ki47rPy7Ce7POP8aDbIdoAAP7aTwrMOFE2muP3xi7/NQoF1u9GCaieRNs9CKriJQ83JH5M2tKREkRx2kGA6nKUZNHFzd6/SOiyd+LKQvUtXfxtVcI+KBu8PGKoDv8RsXFiBEUWiBavLQKwAAA="
+    }
   },
   {
     "slug": "u-85",
@@ -1619,7 +2860,15 @@
     "kind": "photo",
     "year": 2008,
     "author": "Joseph Hoyt, NOAA",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "U -85 diver and deck gun.jpg",
+      "file": "u-85-b57c1afc.webp",
+      "width": 1320,
+      "height": 1247,
+      "top": 370,
+      "preview": "UklGRnQAAABXRUJQVlA4IGgAAACQAwCdASoYABcAPtFap04oJKOiKAqpABoJTMgIwADsmzUC2IYAAP7wzKBy8UE7Gn66Z18aXYfsoB6KkjJcb1unQskcZL37NSDku+b/2LI4mquWJ78t3QwyR7V6kO37i127qEMw6vaAAA=="
+    }
   },
   {
     "slug": "um-el-faroud",
@@ -1630,7 +2879,15 @@
     "kind": "photo",
     "year": 2014,
     "author": "Pstraudo",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "Partie arrière du Um El Faroud.jpg",
+      "file": "um-el-faroud-157e5ed3.webp",
+      "width": 1280,
+      "height": 1078,
+      "top": 358,
+      "preview": "UklGRpQAAABXRUJQVlA4IIgAAAAQBQCdASoYABQAPtFapU0oJSOiMBgIAQAaCUATplxvZQKjs2tOd7LjP5XcFTa/1xCAAP7sN1kKGarfZLpi18laBwG5xbBqz1/Y5NBxbgqGmOhUMOq5iY87evcr5i5XynTRQ/jbwhTbGLRwr83yEn0i1I9KtOyEcHLYLMuMfG+cyzxY0jmMgAAA"
+    }
   },
   {
     "slug": "united-malika",
@@ -1641,7 +2898,15 @@
     "kind": "photo",
     "year": 2014,
     "author": "Ammar Hassan",
-    "licence": "CC BY 2.0"
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "United Malika.jpg",
+      "file": "united-malika-b3a0d588.webp",
+      "width": 1320,
+      "height": 1248,
+      "top": 370,
+      "preview": "UklGRr4AAABXRUJQVlA4ILIAAACQBQCdASoYABcAPtFWo0uoJKMhsAgBABoJZgCdMoR+Jxm2gA4yz7d4stlsFv3Kdrd5gCbKEAD+8qqKiXQlx9/VPz6IJjICLDS5/erqK3/Pzaw8mWvUO4khNBaR2U+kNd2nRuZ1+OnL9fMOJDOxabZtjOUgzWO/OqCXrkqPnZCP7TFhldlStXsBFEsb5zEwy0RBsmRdL3Ce1xIS+99O9L1YUWY+8CTEgFEhdLLNIkXq7jAA"
+    }
   },
   {
     "slug": "usat-liberty-wreck",
@@ -1652,7 +2917,15 @@
     "kind": "photo",
     "year": 1918,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USAT Liberty.jpg",
+      "file": "usat-liberty-wreck-c33f70b4.webp",
+      "width": 740,
+      "height": 692,
+      "top": 207,
+      "preview": "UklGRrAAAABXRUJQVlA4IKQAAAAwBQCdASoYABYAPtFSoEyoJCMiMBgMAQAaCWkAA+VbLrrinjo03P65xHFWqq/tWqO6AAD+vHGldMM8HD1aLJs91g6IduAtfypRh/kUm4tEpSEF3P3bEGn/MVFOMy1bsNJIRqOFpZGeiV4Uu/NAOxVUUPhD80oTzmaFlAr2CMbGC+5JctwRI+0VoRQe96d+Matvh51R+nI0UBl6HxhkDnr85gAAAA=="
+    }
   },
   {
     "slug": "uscgc-lotus",
@@ -1663,7 +2936,15 @@
     "kind": "photo",
     "year": 1936,
     "author": "Edmond L. Arruda",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USLHT Lotus in ice.png",
+      "file": "uscgc-lotus-28eeed65.webp",
+      "width": 1320,
+      "height": 1153,
+      "top": 370,
+      "preview": "UklGRooAAABXRUJQVlA4IH4AAACwBACdASoYABUAPtFco02oJSMiKA1RABoJZwAALmi7DeduGGqugV/8c7Di8mMAAP7NUh2dDZ29W8G2G3qQ+ldIAL+XqJ82r/1XBfntl5WdDbeOduy10WpyNsQVYoMJhSlN2ZRm19ghEMtTPNgbuJOCsDJhXVXGk1ScPLmuAAA="
+    }
   },
   {
     "slug": "usns-general-hoyt-s-vandenberg",
@@ -1674,7 +2955,15 @@
     "commons": "USNS Hoyt S. Vandenberg (T-AGM-10).png",
     "kind": "photo",
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USNS Hoyt S. Vandenberg (T-AGM-10).png",
+      "file": "usns-general-hoyt-s-vandenberg-cbc81bb6.webp",
+      "width": 500,
+      "height": 464,
+      "top": 140,
+      "preview": "UklGRoAAAABXRUJQVlA4IHQAAACQBACdASoYABYAPtFYn0uoJSKhsBgMAQAaCWMAxvQQ6pD9iAInQKryK4ZdsIAA/uw3kpUqTmwmoAZLZRtW8F8h8eRDI0320yHbRQzSzFPw+1mMcpKj46eOyTwOsCc12lk7eNoNfIeWE77n+ZJ2mCm/ATwAAA=="
+    }
   },
   {
     "slug": "usns-mission-san-miguel",
@@ -1685,7 +2974,15 @@
     "kind": "photo",
     "year": 2015,
     "author": "NOAA",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "PMNM - Mission San Miguel (27226604103).jpg",
+      "file": "usns-mission-san-miguel-657ae70c.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRoAAAABXRUJQVlA4IHQAAABwBQCdASoYABkAPsFMn0unpCKht/qoAPAYCWUAwzQelh5gqOI2PTYDqNK+zHYD73A5JtgAAP70Mtgkgu2hc9PrrOb0EpoAZS04H0U2dOtI4Vf7PLVt4+4xHFjIu1wH+kx4o6qKB1WcpouSrtXDwpgalAAAAA=="
+    }
   },
   {
     "slug": "uss-aaron-ward",
@@ -1696,7 +2993,15 @@
     "kind": "photo",
     "year": 1942,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Aaron Ward (DD-483) underway in the South Pacific, 17 August 1942 (80-G-12263).jpg",
+      "file": "uss-aaron-ward-4165aa45.webp",
+      "width": 1320,
+      "height": 1391,
+      "top": 370,
+      "preview": "UklGRpwAAABXRUJQVlA4IJAAAADwBACdASoYABkAPtFepU8oJSMiKAqpABoJaQABHtDX/BkmZRXgUq38Iq9r1udyYAAA/vEfOaG3GS++IXV8nM6E5UW/Y2BtfYd29il7QpeesQbnO2FppasQxN+s1EzmJPc81iuORBilzA7DFs//TJfdpW3r8gUQZsMfW+SL0mobygECl2ZsOggz7dHMiTtgAAA="
+    }
   },
   {
     "slug": "uss-alligator-shipwreck",
@@ -1706,7 +3011,15 @@
     "commons": "USS Alligator.jpg",
     "kind": "drawing",
     "author": "NOAA",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Alligator.jpg",
+      "file": "uss-alligator-shipwreck-f2a24aea.webp",
+      "width": 1320,
+      "height": 1250,
+      "top": 370,
+      "preview": "UklGRpgAAABXRUJQVlA4IIwAAADQBACdASoYABcAPs1aoUunpaMhsBgMAPAZiWcAAI9ow4UYcBF4YHlQsaNAUPquAAD+zeQ4suBm5uJ0Lqlak7w/aWrAhQJirEIBRhyxL8X3ESj7TNviipCQzgAsq9VpekjUzULvD56/L6BW7YFhFz3n9M0Gpdxhyvf7uXH9+GQgQ+Vk+ZDw0jytLMAAAA=="
+    }
   },
   {
     "slug": "uss-cyclops",
@@ -1717,7 +3030,15 @@
     "kind": "photo",
     "year": 1911,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Cyclops in Hudson River 19111003.jpg",
+      "file": "uss-cyclops-60b4239d.webp",
+      "width": 740,
+      "height": 715,
+      "top": 207,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAADQBACdASoYABcAPtFiqk+oJaOiKAgBABoJaQAA7L+PftZpTxh/VF5+ia84xgWIAAD+5GaPNX3W7+/cLa7lfVssxvtgK5xt2AGJ0NlQ/rLABsA3TehG8E8W1FpYQNDLDUWsSAdA4yF9v1yQnwtWhjheeB5oXAC6m4cTAAAA"
+    }
   },
   {
     "slug": "uss-grouse",
@@ -1728,7 +3049,15 @@
     "kind": "photo",
     "year": 1950,
     "author": "Popman56",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "USS Grouse.jpg",
+      "file": "uss-grouse-006f4637.webp",
+      "width": 1280,
+      "height": 1132,
+      "top": 358,
+      "preview": "UklGRpQAAABXRUJQVlA4IIgAAADQBACdASoYABUAPtFcqE4oJSQiKAqpABoJZwC90BEX2njFTO+1u84TveIYvsvHAAD+ozEXYM0mSyxi14heON2cTkFzu0QvONTmgBubAFk0Qq7aNaUwCoYN9c88xIF/gTVJmcyBs3A6/3iuVkk093cXskenAPJ9M2ijECZu3gAqNDRC4O2jQAAA"
+    }
   },
   {
     "slug": "uss-gwin",
@@ -1739,7 +3068,15 @@
     "kind": "photo",
     "year": 1941,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Gwin (DD-433) underway in 1941 (NH 51094).jpg",
+      "file": "uss-gwin-fb489f82.webp",
+      "width": 1320,
+      "height": 1279,
+      "top": 370,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAADQBACdASoYABcAPsVQo0unpKMhsAwA8BiJaQAD5GoNcVxlKegDNeaXWXKPDT0gAAD+vHEtCEFbGJutjoY01PDAV5NT7H52leFXHIjuqZUeu0E2ut6VvJFE22S77VUHX+Iztd2u1NbRKKKh2p0eHrrlrBi2f2Jt4T/LgVolkFFOCOE7eB/zE5gAAAA="
+    }
   },
   {
     "slug": "uss-huron-shipwreck",
@@ -1756,7 +3093,15 @@
     ],
     "year": 1875,
     "author": "C. F. Holden",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "U. S. S. Huron, which was lost Nov. 24, 1877 near Oregon Inlet, North Carolina LCCN2013646052.tif",
+      "file": "uss-huron-shipwreck-7122ad8c.webp",
+      "width": 1076,
+      "height": 1029,
+      "top": 301,
+      "preview": "UklGRoAAAABXRUJQVlA4IHQAAACwBACdASoYABcAPtFgqk4oJaQiKAqpABoJaQAAj+tFHoa/hkwzxVvKE/FPAeyAAP7vJDSwsZcfNzHlZz7XZDwoN/w6ZypZOFvd2R7xknu2qSQYai5Lq9PEwILWyUem70bF+cfBbDl4NxL5W/QGEbAlJoAAAA=="
+    }
   },
   {
     "slug": "uss-kittiwake-shipwreck",
@@ -1765,8 +3110,22 @@
     ],
     "commons": "USS Kittiwake (ASR-13) underway, circa in the 1970s.jpg",
     "kind": "photo",
+    "edges": [
+      0,
+      0,
+      1.5,
+      1
+    ],
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Kittiwake (ASR-13) underway, circa in the 1970s.jpg",
+      "file": "uss-kittiwake-shipwreck-9cb4c25c.webp",
+      "width": 746,
+      "height": 807,
+      "top": 209,
+      "preview": "UklGRo4AAABXRUJQVlA4IIIAAACwBACdASoYABoAPs1OokunpCMht/VYAPAZiWkAA+S0NfuqCzr2u92nfWTPyVxgAP71dz+l6IKBuq4puw5OeTy9yKLUR1qb68byeDB4qBFzd/E4qd1DGwjrZp+aSAgtcFe5Rl4lSwb2lkva0TX0k3VOz2szVfF0MjiTQwBtyfnYAAAA"
+    }
   },
   {
     "slug": "uss-majaba",
@@ -1777,7 +3136,15 @@
     "kind": "photo",
     "year": 1918,
     "author": "United States Shipping Board",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SSPointBonitaJune1918.jpg",
+      "file": "uss-majaba-0effe955.webp",
+      "width": 850,
+      "height": 897,
+      "top": 238,
+      "preview": "UklGRqAAAABXRUJQVlA4IJQAAADQBACdASoYABkAPtFcqU2oJSQiKAqpABoJaQAD5XM2ruldS1BvFtpBGrp7bcG1AAD+2r6PLEqdEtbRhv7P8K6db1CybVoP8ZqNUnzp25ksj74DoYQV9qlpC+mVDzcWzzGYd/YQm3wYCws+gyTQvO3wtaIsZUjnRTpqV3IVq7wiG0DvDVhGTPdLYDOHRLIzVoj56sAA"
+    }
   },
   {
     "slug": "uss-massachusetts",
@@ -1787,7 +3154,15 @@
     "commons": "Massachusetts (BB2). Starboard bow at wharf, 06-1901 - NARA - 535432.jpg",
     "kind": "photo",
     "year": 1901,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Massachusetts (BB2). Starboard bow at wharf, 06-1901 - NARA - 535432.jpg",
+      "file": "uss-massachusetts-6a48beac.webp",
+      "width": 1320,
+      "height": 1403,
+      "top": 370,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAADwBACdASoYABoAPtFcpE6oJSMiKAqpABoJaQABHu4XHk5pETTSquAb3TFxzzUsQAAA/vLnMtnGuq3PcDw69PNloMrypskVI+zAqEzQSCjt2yu3Lk2FBykN6cw0ADOgLK0wBbWfpLVVvNcJ6L3yDYrfj9jyd+8JlgV9JuvjV9QAAA=="
+    }
   },
   {
     "slug": "uss-merrimac",
@@ -1797,7 +3172,15 @@
     "commons": "USS Merrimac - 19-N-19-18-4.jpg",
     "kind": "photo",
     "year": 1898,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Merrimac - 19-N-19-18-4.jpg",
+      "file": "uss-merrimac-436e8843.webp",
+      "width": 900,
+      "height": 825,
+      "top": 252,
+      "preview": "UklGRpYAAABXRUJQVlA4IIoAAADQBACdASoYABYAPtFepU8oJSMiKAqpABoJaQAAj+i9hUlPa5R6g6Am0A7Q/dRgAAD+zeVlTKDle9+/IPbfqVE4ONb9pAfrbATO44Xm6yw8GnXxGv2i/u+v2cSlNvi0yNPfuXp25Bc347ZhnR4UsLhJauIw2CWil3lZdHIFOnBM43JvnnajTyV2AAA="
+    }
   },
   {
     "slug": "uss-monitor",
@@ -1806,7 +3189,15 @@
     ],
     "commons": "USS Monitor at sea.jpg",
     "kind": "drawing",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Monitor at sea.jpg",
+      "file": "uss-monitor-d77f037c.webp",
+      "width": 1320,
+      "height": 1125,
+      "top": 370,
+      "preview": "UklGRm4AAABXRUJQVlA4IGIAAACQBACdASoYABQAPslQoUunpKMht/VYAPAZCWkAAC3ooAyijR43/OFZ0RIUNkAA/qMxF2GNqfPKLN/OJvl/XE5tDhwa0x/8od6Ns68pUZV/8R0Zjbch3RspWwqrAg4b44oAAA=="
+    }
   },
   {
     "slug": "uss-oriskany",
@@ -1817,7 +3208,15 @@
     "kind": "photo",
     "year": 1967,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Oriskany (CVA-34) near Midway Atoll 1967.jpg",
+      "file": "uss-oriskany-7489cdbf.webp",
+      "width": 1280,
+      "height": 1381,
+      "top": 358,
+      "preview": "UklGRp4AAABXRUJQVlA4IJIAAADQBACdASoYABoAPtFgqU+oJSOiKAgBABoJaQAA7MEYS1qY9l03WaC/DfMi7DUjwAD+6V3hdsZeMVZ04Cr7/25wF90qlEtTZJZTsmqvNCjcgWcSyhQg5Lg2bi4FxCSt+e5y3ODg5Y50X2iNP31BzcHK2VZvkOscxXAE1y0AHJC2mFbvfxei4X6AoxlfThPt0AAAAA=="
+    }
   },
   {
     "slug": "uss-pc-815",
@@ -1828,7 +3227,15 @@
     "kind": "photo",
     "year": 1943,
     "author": "U.S. Navy",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Uss pc-815 1.jpg",
+      "file": "uss-pc-815-280ed88f.webp",
+      "width": 800,
+      "height": 780,
+      "top": 224,
+      "preview": "UklGRqIAAABXRUJQVlA4IJYAAAAQBQCdASoYABcAPtFYpkyoJSOiMBgIAQAaCWkAA+UrLrV1++UFNozik32QuvkX39gAAP7avjbvJwYs8afQcA1xh+B8qG9/SH0HKJA9OsPnHPA5s0Q54XlI6Dn28rYQmyNfwWcc2Z7X3j3y7uSZT4k0BSu/HlaD2t0dUAnRp49j76Li1NHxbPdFeqmnlEDLoJCktDIAAAA="
+    }
   },
   {
     "slug": "uss-stringham",
@@ -1838,7 +3245,15 @@
     "commons": "USS Stringham (TB-19) NH 63736.jpg",
     "kind": "photo",
     "year": 1907,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "USS Stringham (TB-19) NH 63736.jpg",
+      "file": "uss-stringham-f2931632.webp",
+      "width": 1320,
+      "height": 1430,
+      "top": 370,
+      "preview": "UklGRqgAAABXRUJQVlA4IJwAAADwBACdASoYABoAPtFepE6oJSMiKAqpABoJaQABHtGuS5xcZJy9A0XFLFMhRdpHQAAA/uxaOcEsnL9y8L2oeO+4oy8gMF+8jKWY7vdGllJkfYIG1MRWZQnZxUZYl3pqEhxNf38yu1kSU5mM77GcNrWyu4lp+25f3EsWzI/o/H9bVRde36vGm9RT7bBxwaThZs8gIu9EUlTKIqFBAAA="
+    }
   },
   {
     "slug": "vendemiaire",
@@ -1847,8 +3262,22 @@
     ],
     "commons": "Vendemiaire-ELD.jpg",
     "kind": "photo",
+    "edges": [
+      0,
+      0,
+      17,
+      0
+    ],
     "author": "Eugène Le Deley",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Vendemiaire-ELD.jpg",
+      "file": "vendemiaire-5131c753.webp",
+      "width": 958,
+      "height": 773,
+      "top": 268,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAACQBACdASoYABMAPtFiqk+oJaOiKAgBABoJaQAALmi8Es3GulbYTFsBw+elvSAA/s07nHgLsn8cD/6d61NBPUghEhlkbjoBeS0dcjKakRKGcQeRwfPXXfz8j1TVU5OoKhP1sY7iXwihkGkKkviM9RhyffUa+c14ABZkFEg6AAAAAA=="
+    }
   },
   {
     "slug": "walchensee-galerie",
@@ -1865,7 +3294,15 @@
     "kind": "lake",
     "year": 2022,
     "author": "Carsten Steger",
-    "licence": "CC BY-SA 4.0"
+    "licence": "CC BY-SA 4.0",
+    "made": {
+      "of": "Aerial image of the Walchensee (view from the southwest).jpg",
+      "file": "walchensee-galerie-218bab37.webp",
+      "width": 1320,
+      "height": 1242,
+      "top": 370,
+      "preview": "UklGRqwAAABXRUJQVlA4IKAAAABwBQCdASoYABcAPtFao00oJSMiMBgIAQAaCWgAnTLQwam5gqzcg4nu6bPovVPVzAfGhlgAAP7NQhRHX9yRCI7W4OLAAp5m/+7ce1qFzaZcp2dVWL9Fzf5mDWSZ6hah/ZrNHw7eb7UrJkmoIGA8HIgoDc+BurCpSL5k5m6D9as0sHVc/zUU9ZROqMeCmTKjclQeNi8nzjnXDup4aph98AAA"
+    }
   },
   {
     "slug": "wellington",
@@ -1876,7 +3313,15 @@
     "kind": "photo",
     "year": 2005,
     "author": "Phillip Capper",
-    "licence": "CC BY 2.0"
+    "licence": "CC BY 2.0",
+    "made": {
+      "of": "Wellington arriving 2.jpg",
+      "file": "wellington-0a853f3e.webp",
+      "width": 1320,
+      "height": 1360,
+      "top": 370,
+      "preview": "UklGRqoAAABXRUJQVlA4IJ4AAABwBQCdASoYABkAPtFco02oJSMiKA1RABoJZQDB02oAnw5S6PMr5j7scH+s0Wr+yIGHdIQAAP7kWEPfZbIS9Hh3aLyyN98+cJSTA1c79y1v6UXr3pbcUONU/FInb7aeaSeIv0ETWclYOaMXbP9rV2vwo7fSo+VFlrklO44FQr9K0vxfxzzfnfnOBFjHQWrbYnCzd1GQDNcvjUN6i6nAAA=="
+    }
   },
   {
     "slug": "wexford",
@@ -1885,7 +3330,15 @@
     ],
     "commons": "Wexford prior to 1913 Great Lakes storm.png",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Wexford prior to 1913 Great Lakes storm.png",
+      "file": "wexford-79d7164e.webp",
+      "width": 800,
+      "height": 539,
+      "top": 224,
+      "preview": "UklGRmwAAABXRUJQVlA4IGAAAACQAwCdASoYABAAPtFWpUwoJKOiMAgBABoJaQAAW9GsB3pQQStAAP68cS0IQVscMuefegtDlxNcR1HCoRWpvWMAtCaiKt7O2TXlWR5xicBnFUmYQb7w9+VLZSsqfesAAAA="
+    }
   },
   {
     "slug": "winfield-scott",
@@ -1894,8 +3347,22 @@
     ],
     "commons": "Winfield Scott Litho.jpg",
     "kind": "print",
+    "edges": [
+      6,
+      4.5,
+      11,
+      4
+    ],
     "author": "Currier & Ives",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Winfield Scott Litho.jpg",
+      "file": "winfield-scott-b7919e14.webp",
+      "width": 330,
+      "height": 303,
+      "top": 92,
+      "preview": "UklGRqYAAABXRUJQVlA4IJoAAAAwBQCdASoYABYAPtFSpk4oJCOiMBgIAQAaCWUAx+Qyws7ksRQQdX9uAspBsDPPg95sAAD+6VinOwc0FgKk2U6LG3x4XZvDub0OBIukOT+h13FO0UxovWr0JeDP5Ck7bom9CuUj6dMjWFgp90ZVJA1uV5U2JHufLXZoHMPR0UBx/zUfMPv/ZfTXfJwZLOhMLA5ET700tw5i2QAA"
+    }
   },
   {
     "slug": "wrack-sagona",
@@ -1904,7 +3371,15 @@
     ],
     "commons": "SS Sagona.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "SS Sagona.jpg",
+      "file": "wrack-sagona-d71969d0.webp",
+      "width": 565,
+      "height": 552,
+      "top": 158,
+      "preview": "UklGRoIAAABXRUJQVlA4IHYAAADQBACdASoYABcAPtFWpk4oJCOiMBgIAQAaCWkAAI9owCS/pTm8IRlAuL85r1X24AD+zeQ4suBm4k58ELCVrU1tbNpHHm1l4ZAXGNM6Zn19tu3KRnQ0tZd/Vt64MwCb+zUcSqJEWBiggegYSaWqmS+NbeKngAAA"
+    }
   },
   {
     "slug": "wreck-of-the-lisbon-maru",
@@ -1913,7 +3388,15 @@
     ],
     "commons": "Lisbon-maru.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Lisbon-maru.jpg",
+      "file": "wreck-of-the-lisbon-maru-df92668f.webp",
+      "width": 657,
+      "height": 593,
+      "top": 184,
+      "preview": "UklGRpAAAABXRUJQVlA4IIQAAADQBACdASoYABYAPtFapEuoJaOhsAgBABoJaQAAW9GueJ5zkHeDRl/yW6CCpleNAAD+vHKecNXL20KRJulk5kVlbUEc8Mz0RCfPmzBOwjpFInpbMtmuTEoZmccQFxVsQRfcS6cRgG3K/nkBM94Rpx4ASYy1YL47rml+HacOhxqiHvmQAAA="
+    }
   },
   {
     "slug": "wreck-of-the-ottawa",
@@ -1922,7 +3405,15 @@
     ],
     "commons": "Ottawa ship.jpeg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Ottawa ship.jpeg",
+      "file": "wreck-of-the-ottawa-925bc36d.webp",
+      "width": 739,
+      "height": 643,
+      "top": 207,
+      "preview": "UklGRm4AAABXRUJQVlA4IGIAAACQBACdASoYABUAPsVSo0unpSOhsAwA8BiJaQAAW9GtJjVqAZbvzTThHFspF8AA/s3kMajGFwiSDEv6hQ5J4AMSJ3tm1WPrVIqev5Skmr25xilHer8yFT15kQVTnMe4XSTAAA=="
+    }
   },
   {
     "slug": "wreck-of-the-ss-chester",
@@ -1931,7 +3422,15 @@
     ],
     "commons": "Chester A. Congdon.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Chester A. Congdon.jpg",
+      "file": "wreck-of-the-ss-chester-994ff83d.webp",
+      "width": 1280,
+      "height": 1177,
+      "top": 358,
+      "preview": "UklGRp4AAABXRUJQVlA4IJIAAAAQBQCdASoYABYAPtFYpU0oJSOiMBgIAQAaCWkAAC5pWT15IoH/thY+48WkOBWhVJoAAP6jMRdhjYV75h6vBHBoWKtc1emBi4KkC+kk3oosu6iNXtzTsGBAswVI5M5IsdbuA+CulrfEE4IjxEu45XUYoxfA3q2XtlrJQQ0rQCfvnD0pTi+dmm3+X0IxsWDIYAAAAA=="
+    }
   },
   {
     "slug": "wreck-of-the-ss-emperor",
@@ -1942,7 +3441,15 @@
     "kind": "photo",
     "year": 1939,
     "author": "U.S. Army Corps of Engineers",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "The Emperor in the St. Marys River.jpg",
+      "file": "wreck-of-the-ss-emperor-7687c8e5.webp",
+      "width": 1320,
+      "height": 1104,
+      "top": 370,
+      "preview": "UklGRpgAAABXRUJQVlA4IIwAAADQBACdASoYABQAPs1Qo0unpKMht/VYAPAZiWkAAC3owc28ByyicUM7y+eWpvFZAAD+vHIqonVqjc8zWbfPt5TgjKh8OPXT9fZ64qNtaoEZDliffe2Rcn2jG0CwYQ24pz/ttCuvgPrindo1YbraotFrQqSZQwRvDbsrtfacQgONU7VDCwCUVPqa3wAAAA=="
+    }
   },
   {
     "slug": "wreck-of-the-ss-kamloops",
@@ -1952,7 +3459,15 @@
     "commons": "Kamloops ship.jpg",
     "kind": "photo",
     "year": 1925,
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Kamloops ship.jpg",
+      "file": "wreck-of-the-ss-kamloops-75fa8cef.webp",
+      "width": 600,
+      "height": 495,
+      "top": 168,
+      "preview": "UklGRowAAABXRUJQVlA4IIAAAADQBACdASoYABQAPtFepk6oJSMiKAqpABoJaQAALmkArTbOuncmpWbg0H+0nNUsAAD+ozEXYY2Fehnfs9j9wz+fQmVXhVy7e4+yKpM3soXxiC5ya+fH8gmkXjQz3PY6BHXjollcE0CAkaqvx93CIs41qVFagDMln/Z+r5xuhoAAAA=="
+    }
   },
   {
     "slug": "wreck-of-the-ss-monarch",
@@ -1961,7 +3476,15 @@
     ],
     "commons": "Monarch ship.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Monarch ship.jpg",
+      "file": "wreck-of-the-ss-monarch-6526f6ed.webp",
+      "width": 1320,
+      "height": 1214,
+      "top": 370,
+      "preview": "UklGRpwAAABXRUJQVlA4IJAAAADQBACdASoYABYAPtFYpUuoJSOhsAgBABoJaQAAW9HBnywx80kCmXrSZFi7Fn1nAAD+vHFiuZCAib4mTxJjLVdLsr8wwmm/M118O/A7tN02PaNgVFjHfi9oRNh89PPQ4h6t9v8hOgaSYOTqdg+p81cz5EdLNZqrz+I5JbToLnYQnR4+pVmDKHWAWwAsDQm4wAA="
+    }
   },
   {
     "slug": "wreck-of-the-ss-sevona",
@@ -1970,7 +3493,15 @@
     ],
     "commons": "The Sevona underway.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "The Sevona underway.jpg",
+      "file": "wreck-of-the-ss-sevona-b5ad2b33.webp",
+      "width": 1320,
+      "height": 1215,
+      "top": 370,
+      "preview": "UklGRogAAABXRUJQVlA4IHwAAABwBACdASoYABYAPtFcpk2oJSOiKAqpABoJaQAALmmZ/IuyNQapEUsCII9RQAD+vHEnG7ofjyuSl+68S0tFn2FyvD/mkiYOqydo34uvHbA4g9MrIQEzsDX/BmO96sKUTspO4tJJKRAkTGrAP92zMpZvoD7f0upCX+NSQAAA"
+    }
   },
   {
     "slug": "wreck-of-the-thomas-friant",
@@ -1979,7 +3510,15 @@
     ],
     "commons": "Thomas Friant.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Thomas Friant.jpg",
+      "file": "wreck-of-the-thomas-friant-9c177ae6.webp",
+      "width": 1320,
+      "height": 1214,
+      "top": 370,
+      "preview": "UklGRrIAAABXRUJQVlA4IKYAAADwBACdASoYABYAPtFcpk6oJSMiKAqpABoJaQAD5JkKry+mfkfRaSyxJmCeQPFCpTgA/rxxYIj5pFB5b6enZHbKPnW4MzQcP4bh6+kKrWRrM96AIuMWuIiOxur1r7dVzoPQRW+viqeZ4g0R/00SUVfqTDrZZkvPd18KvRtFszlLnYOaWky2XF4XCE2fhOwmCAfxDFFPnrgJ2SBt/GeZ1RfIBCsp99gA"
+    }
   },
   {
     "slug": "yolanda-reef",
@@ -1990,7 +3529,15 @@
     "kind": "photo",
     "year": 2005,
     "author": "Roland Unger",
-    "licence": "CC BY-SA 3.0"
+    "licence": "CC BY-SA 3.0",
+    "made": {
+      "of": "YolandaWreckToiletts.jpg",
+      "file": "yolanda-reef-2469a65e.webp",
+      "width": 800,
+      "height": 824,
+      "top": 224,
+      "preview": "UklGRtwAAABXRUJQVlA4INAAAAAQBQCdASoYABkAPtFcpEyoJSOiMBgIAQAaCWUAA+PDLwy+gh0r7XyGAO4BSBQSfj1gAP72jGSnBVePhH3HDWm9DTTwJ1M+1Rcw1mSNe/E2VJ5MdZQ5X2v9P2yPtzI70oz4ovlXD74cUry6DrqHEyOdAMndO6jDXk72FNO936meQ2E+uB+BC6rt9faZWlm+S+99mVm4TEHo4nR2Epp2r56U7H5Z/dA/TmbLmdH5RlhaHeqZiQnfRQLHU8ph9RvddcBN8dYAjdp9aof8XOAWAAAA"
+    }
   },
   {
     "slug": "yugure",
@@ -1999,6 +3546,14 @@
     ],
     "commons": "Hatsuharu-class destroyer Yūgure.jpg",
     "kind": "photo",
-    "licence": "public_domain"
+    "licence": "public_domain",
+    "made": {
+      "of": "Hatsuharu-class destroyer Yūgure.jpg",
+      "file": "yugure-53d9db5c.webp",
+      "width": 1320,
+      "height": 1185,
+      "top": 370,
+      "preview": "UklGRo4AAABXRUJQVlA4IIIAAABwBACdASoYABYAPtFapkuoJaOhsAgBABoJaQAAW9HAtP0tyU8KjIrwYCiuMAD+vHEnG8x3BpmAYJlPlP6Gwu203myzZtHVthV8/xdMP3/UrfUIr/Dwt5TIv0WghJtllXlqCiC8/QzxshJj7/KVEnngZJqHy4TiZ1OJjZdsXl/wAAAA"
+    }
   }
 ]
